@@ -15,7 +15,8 @@ import type { useFinancialData } from './useFinancialData'
 import type { useCycleNavigation } from './useCycleNavigation'
 import { hasCompleteAccountCoverage } from '../lib/ledgerAccountCoverage'
 import { PageContainer } from '../components/ui/PageContainer'
-import { AccountCoverageGateway } from './AccountCoverageGateway'
+// Only a first-run user with an uncovered bucket ever sees it, so it stays off the startup path.
+const AccountCoverageGateway = lazy(() => import('./AccountCoverageGateway').then(m => ({ default: m.AccountCoverageGateway })))
 
 const LoginView = lazy(() => import('../components/LoginView').then(m => ({ default: m.LoginView })))
 const LockScreen = lazy(() => import('../components/LockScreen').then(m => ({ default: m.LockScreen })))
@@ -145,7 +146,11 @@ export const AppGateways: React.FC<AppGatewaysProps> = ({
   }
 
   if (!hasCompleteAccountCoverage(financial.allAccounts)) {
-    return <AccountCoverageGateway session={session} prefs={prefs} dialogs={dialogs} financial={financial} nav={nav} />
+    return (
+      <Suspense fallback={<ViewFallback />}>
+        <AccountCoverageGateway session={session} prefs={prefs} dialogs={dialogs} financial={financial} nav={nav} />
+      </Suspense>
+    )
   }
 
   return <>{children}</>
