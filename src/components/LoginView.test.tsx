@@ -11,6 +11,9 @@ vi.mock('../lib/api', () => ({
   login: vi.fn(),
   verifyTwoFactorLogin: vi.fn(),
   verifyFingerprintLogin: vi.fn(),
+  getAvailableSecurityQuestions: vi.fn(),
+  setupSecurityQuestions: vi.fn(),
+  logout: vi.fn(),
 }))
 
 vi.mock('../lib/webauthn', () => ({
@@ -154,5 +157,62 @@ describe('LoginView validation', () => {
     unmount()
 
     expect(requestSignal?.aborted).toBe(true)
+  })
+})
+
+describe('LoginView new-account recovery', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    vi.clearAllMocks()
+    vi.mocked(isPlatformAuthenticatorAvailable).mockResolvedValue(false)
+    vi.mocked(api.fetchAuthStatus).mockResolvedValue({
+      isRegistered: false,
+      registrationOpen: true,
+      hasFingerprint: false,
+      hasFingerprintOnDevice: false,
+    })
+  })
+
+  async function submitRegistration() {
+    fireEvent.change(await screen.findByRole('textbox', { name: /Username/ }), { target: { value: 'alex' } })
+    fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: 'Correct-Horse-9' } })
+    fireEvent.change(screen.getByLabelText(/^Confirm password/), { target: { value: 'Correct-Horse-9' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }))
+  }
+
+  it('moves to sign-in when the account is created but the automatic sign-in fails', async () => {
+    // With Auth:MaxUsers = 1 the form stayed in register mode, so a retry hit "Registration is closed"
+    // for the account that had just been created.
+    vi.mocked(api.register).mockResolvedValue(undefined)
+    vi.mocked(api.login).mockRejectedValueOnce(new Error('Network unavailable'))
+    const onLoginSuccess = vi.fn()
+    render(<LoginView onLoginSuccess={onLoginSuccess} />)
+
+    await submitRegistration()
+
+    expect(await screen.findByText(/account was created/i)).toBeTruthy()
+    expect(screen.queryByLabelText(/^Confirm password/)).toBeNull()
+
+    vi.mocked(api.login).mockResolvedValueOnce({ token: 't', username: 'alex', hasSetupSecurityQuestions: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+
+    await waitFor(() => expect(onLoginSuccess).toHaveBeenCalledWith('t', 'alex'))
+    expect(api.register).toHaveBeenCalledTimes(1)
+  })
+
+  it('offers Sign out on the security-question screen and ends that session', async () => {
+    vi.mocked(api.register).mockResolvedValue(undefined)
+    vi.mocked(api.login).mockResolvedValue({ token: 't', username: 'alex', hasSetupSecurityQuestions: false })
+    vi.mocked(api.getAvailableSecurityQuestions).mockResolvedValue(['First pet?', 'First school?', 'Home town?'])
+    vi.mocked(api.logout).mockResolvedValue(undefined)
+    const onLoginSuccess = vi.fn()
+    render(<LoginView onLoginSuccess={onLoginSuccess} />)
+
+    await submitRegistration()
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }))
+
+    await waitFor(() => expect(api.logout).toHaveBeenCalled())
+    expect(await screen.findByRole('button', { name: 'Sign in' })).toBeTruthy()
+    expect(onLoginSuccess).not.toHaveBeenCalled()
   })
 })

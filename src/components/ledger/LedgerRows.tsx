@@ -131,6 +131,7 @@ function AccountChip({ transaction, accounts }: { transaction: Transaction; acco
         <span className="sr-only">Account: </span>
         {accountLabel(account)}
         {counterAccount && <><span aria-hidden="true"> → </span><span className="sr-only"> to </span>{accountLabel(counterAccount)}</>}
+        {transaction.postsNextStatement && <> · next statement</>}
       </span>
     </span>
   )

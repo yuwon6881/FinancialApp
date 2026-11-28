@@ -10,7 +10,7 @@ import { getStatus } from './lib/errors'
 const AiAssistantPanel = lazy(() => import('./components/AiAssistantPanel').then(m => ({ default: m.AiAssistantPanel })))
 import { AppProvider } from './contexts/AppProvider'
 import { AppErrorBanner, SyncPendingBanner } from './app/AppStatusBanner'
-import { OFFLINE_SYNC_ISSUE } from './lib/outboxDrainHelpers'
+import { getSyncBannerState } from './app/syncBannerState'
 
 // Domain Hooks
 import { useAppPreferences } from './app/useAppPreferences'
@@ -358,12 +358,7 @@ function App() {
     dialogs,
     guardSensitive,
   })
-  const syncIssue = financial.activeOps.length > 0
-    ? financial.isOffline ? OFFLINE_SYNC_ISSUE : financial.syncIssue
-    : null
-  const retryCountdown = !financial.isOffline && financial.syncCountdownMs > 0
-    ? `Retrying in ${Math.ceil(financial.syncCountdownMs / 1000)}s`
-    : undefined
+  const { syncIssue, retryCountdown } = getSyncBannerState(financial)
 
   return (
     <AppGateways

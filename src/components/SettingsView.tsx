@@ -302,6 +302,7 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => {
             activeRecurringPayments={props.accountActiveRecurringPayments}
             recurringPayments={props.recurringPayments}
             currency={view.activeSettings.currency || 'USD'}
+            cycleDay={view.activeSettings.cycleDay}
             hideSensitive={hideSensitive}
             activeSyncId={activeSyncId}
             activeSyncIds={activeSyncIds}

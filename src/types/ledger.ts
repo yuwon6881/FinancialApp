@@ -39,6 +39,11 @@ export interface Transaction {
   excludeFromAutocomplete?: boolean
   /** Server-derived marker for account balance/opening corrections, not real Stability movement. */
   isAccountBalanceAdjustment?: boolean
+  /**
+   * A card charge dated in a statement period that the bank posted after that period closed, so it
+   * belongs to the next statement. Mirrors Transaction.PostsNextStatement on the server.
+   */
+  postsNextStatement?: boolean
 }
 
 export type LedgerAccountKind = 'Bank' | 'EWallet' | 'Cash' | 'Card' | 'CreditCard' | 'Other'

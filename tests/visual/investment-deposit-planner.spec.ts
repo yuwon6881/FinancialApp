@@ -4,7 +4,7 @@ import { establishSession, mockApi, waitForStableLayout } from './visualTestSupp
 test('deposit planner uses only the entered total and explains its funding', async ({ page }) => {
   const allocation = {
     status: 'OnTrack', appCurrency: 'MYR',
-    plan: { usEquityTarget: 66, internationalExUsTarget: 10, bondsTarget: 24, watchDrift: 3, alertDrift: 5 },
+    plan: { groups: [{ key: 'USEquity', label: 'US Equity', targetPercentage: 66, forecastClass: 'USEquity' }, { key: 'InternationalExUS', label: 'International ex-US', targetPercentage: 10, forecastClass: 'InternationalExUS' }, { key: 'Bonds', label: 'Bonds', targetPercentage: 24, forecastClass: 'Bonds' }], groupingEnabled: true, targetsEnabled: true, watchDrift: 3, alertDrift: 5 },
     assignments: [], recommendations: [], incompleteReasons: [],
     sleeves: [
       { sleeve: 'USEquity', label: 'US Equity', targetPercentage: 66, currentPercentage: 66, value: 660, driftPercentagePoints: 0, status: 'OnTrack' },

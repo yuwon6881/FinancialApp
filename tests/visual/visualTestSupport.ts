@@ -140,7 +140,7 @@ const bootstrap = {
 const emptyInvestmentAllocation = {
   status: 'NotStarted',
   appCurrency: 'MYR',
-  plan: { usEquityTarget: 66, internationalExUsTarget: 10, bondsTarget: 24, watchDrift: 3, alertDrift: 5 },
+  plan: { groups: [{ key: 'USEquity', label: 'US shares', targetPercentage: 66, forecastClass: 'USEquity' }, { key: 'InternationalExUS', label: 'Shares outside the US', targetPercentage: 10, forecastClass: 'InternationalExUS' }, { key: 'Bonds', label: 'Bonds', targetPercentage: 24, forecastClass: 'Bonds' }], groupingEnabled: true, targetsEnabled: true, watchDrift: 3, alertDrift: 5 },
   assignments: [],
   sleeves: [],
   recommendations: [],

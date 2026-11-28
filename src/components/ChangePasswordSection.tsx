@@ -5,6 +5,7 @@ import * as api from '../lib/api'
 import type { ToastTone } from './ui/ToastViewport'
 import { DisclosurePanel } from './ui/DisclosurePanel'
 import { getErrorMessage } from '../lib/errors'
+import { useAppUi } from '../contexts/AppContext'
 import { buildMutationSuccessToast } from '../lib/mutationToast'
 import { Button } from './ui/Button'
 import { FormField } from './ui/FormField'
@@ -16,7 +17,10 @@ interface ChangePasswordSectionProps {
   onToast?: (message: string, title?: string, tone?: ToastTone) => void
 }
 
-export const ChangePasswordSection: React.FC<ChangePasswordSectionProps> = ({ hideSensitive, onToast }) => {
+export const ChangePasswordSection: React.FC<ChangePasswordSectionProps> = ({ hideSensitive, onToast: onToastProp }) => {
+  // Settings mounts this without a callback; fall back to the app's toast so results are never dropped.
+  const { showToast } = useAppUi()
+  const onToast = onToastProp ?? showToast
   const [open, setOpen] = useState(false)
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')

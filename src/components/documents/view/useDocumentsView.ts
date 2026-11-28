@@ -19,7 +19,9 @@ export function useDocumentsView(showToast?: (message: string, title?: string, t
   const [retentionReview, setRetentionReview] = useState<DocumentRetentionReview>(EMPTY_RETENTION_REVIEW)
   const [reliefCategories, setReliefCategories] = useState<TaxReliefCategoryDefinition[]>([])
   const [reliefCategoriesByTaxYear, setReliefCategoriesByTaxYear] = useState<Record<number, TaxReliefCategoryDefinition[]>>({})
-  
+  // The year `summary` and `reliefCategories` describe, which can differ from the list filter.
+  const [reliefTaxYear, setReliefTaxYear] = useState<number | undefined>(undefined)
+
   const [taxYear, setTaxYear] = useState<number | undefined>(undefined)
   const [selectedReliefCategories, setSelectedReliefCategories] = useState<string[]>([])
   const [sortOrder, setSortOrder] = useState<DocumentSort>('uploaded-desc')
@@ -39,8 +41,13 @@ export function useDocumentsView(showToast?: (message: string, title?: string, t
 
   const applyOverview = useCallback((overview: api.DocumentOverview, requestedTaxYear?: number, initialize = false) => {
     const matchesRequestedYear = requestedTaxYear === undefined || overview.selectedTaxYear === requestedTaxYear
+    // An empty vault still gets a year to describe (the current one) so its first relief category
+    // can be set up, but the document list is only narrowed to a year that holds a document.
+    const initialListYear = overview.selectedTaxYear !== null && overview.availableYears.includes(overview.selectedTaxYear)
+      ? overview.selectedTaxYear
+      : undefined
     if (initialize || matchesRequestedYear) {
-      overviewYearRef.current = initialize ? overview.selectedTaxYear ?? undefined : requestedTaxYear
+      overviewYearRef.current = initialize ? initialListYear : requestedTaxYear
     }
     setUsage(overview.usage)
     setAvailableYears(overview.availableYears)
@@ -53,13 +60,14 @@ export function useDocumentsView(showToast?: (message: string, title?: string, t
     if (initialize || matchesRequestedYear || requestedTaxYear === undefined) {
       setSummary(overview.summary)
       setReliefCategories(overview.reliefCategories)
+      setReliefTaxYear(overview.selectedTaxYear ?? undefined)
       if (overview.selectedTaxYear !== null) {
         const selectedYear = overview.selectedTaxYear
         requestedCategoryYearsRef.current.add(selectedYear)
         setReliefCategoriesByTaxYear(current => ({ ...current, [selectedYear]: overview.reliefCategories }))
       }
     }
-    if (initialize) setTaxYear(overview.selectedTaxYear ?? undefined)
+    if (initialize) setTaxYear(initialListYear)
     return matchesRequestedYear
   }, [])
 
@@ -296,6 +304,7 @@ export function useDocumentsView(showToast?: (message: string, title?: string, t
     retentionReview,
     reliefCategories,
     reliefCategoriesByTaxYear,
+    reliefTaxYear,
     isLoading,
     loadError,
     isTaxInsightsLoading,

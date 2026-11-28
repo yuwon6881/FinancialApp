@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
+import { lazy, Suspense, useEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import type { DashboardData, PendingNotification } from '../types'
 import { MONTH_NAMES } from '../lib/cycle'
 import type { useAppDialogs } from './useAppDialogs'
@@ -14,12 +14,11 @@ import type { useFinancialData } from './useFinancialData'
 import { openLedgerTransaction } from '../lib/openLedgerTransaction'
 import { openSearchResult } from '../lib/search/openSearchResult'
 import { CustomConfirmModal } from '../components/ui/CustomConfirmModal'
+import { FailedSyncOverlays } from './FailedSyncOverlays'
 import { updateAppSearch } from '../lib/appLocation'
 import type { QuickAddAction } from '../components/nav/QuickAddSheet'
 
 const PendingSubscriptionsModal = lazy(() => import('../components/PendingSubscriptionsModal').then(module => ({ default: module.PendingSubscriptionsModal })))
-const FailedSyncModal = lazy(() => import('../components/FailedSyncModal').then(module => ({ default: module.FailedSyncModal })))
-const AccountPlacementReviewSheet = lazy(() => import('../components/AccountPlacementReviewSheet').then(module => ({ default: module.AccountPlacementReviewSheet })))
 const PasswordPromptModal = lazy(() => import('../components/PasswordPromptModal').then(module => ({ default: module.PasswordPromptModal })))
 const LockScreen = lazy(() => import('../components/LockScreen').then(module => ({ default: module.LockScreen })))
 const CycleSummaryModal = lazy(() => import('../components/CycleSummaryModal').then(module => ({ default: module.CycleSummaryModal })))
@@ -78,7 +77,6 @@ export function AppOverlays({
     }
   }
   const searchLoanLoadAttemptedRef = useRef(false)
-  const [isAccountReviewOpen, setIsAccountReviewOpen] = useState(false)
 
   // Warm the search module once the app is otherwise idle. AppOverlays itself only mounts after
   // launch, so this costs the cold start nothing and leaves the first Ctrl+K / trigger press with
@@ -183,30 +181,7 @@ export function AppOverlays({
         />
       )}
 
-      <FailedSyncModal
-        isOpen={dialogs.showFailedOpsModal}
-        failedOps={financial.failedOps}
-        onClose={() => dialogs.setShowFailedOpsModal(false)}
-        onDiscard={financial.discardFailedOp}
-        onDiscardAll={financial.discardAllFailedOps}
-        onRetry={financial.retryFailedOp}
-        onOpenAccountReview={() => {
-          dialogs.setShowFailedOpsModal(false)
-          setIsAccountReviewOpen(true)
-        }}
-      />
-
-      <AccountPlacementReviewSheet
-        isOpen={isAccountReviewOpen}
-        failedOps={financial.failedOps}
-        accounts={financial.allAccounts}
-        recurringPayments={financial.allRecurringPayments}
-        onClose={() => setIsAccountReviewOpen(false)}
-        onResolve={(operation, selections) => {
-          financial.resolveAccountPlacementOps(operation, selections)
-          setIsAccountReviewOpen(false)
-        }}
-      />
+      <FailedSyncOverlays dialogs={dialogs} financial={financial} />
 
       <PasswordPromptModal
         isOpen={session.showPasswordPrompt}

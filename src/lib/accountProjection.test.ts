@@ -67,6 +67,10 @@ describe('projectAccountBalances', () => {
     // Deleting a charge made after the close takes it back out.
     const charged = baseTransaction({ date: '2026-11-20', amount: -40, accountId: 'visa' })
     expect(project(charged, 'delete', [charged])?.chargedSinceStatement).toBe(0)
+    // Made just before the close but posted after it, it moves to the next statement...
+    expect(project(baseTransaction({ date: '2026-11-14', amount: -60, accountId: 'visa', postsNextStatement: true }))?.chargedSinceStatement).toBe(100)
+    // ...but a mark on a purchase from the statement before that changes nothing.
+    expect(project(baseTransaction({ date: '2026-10-15', amount: -60, accountId: 'visa', postsNextStatement: true }))?.chargedSinceStatement).toBe(40)
   })
 
   it('projects an added transaction onto the server account snapshot', () => {

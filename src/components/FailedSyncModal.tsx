@@ -2,6 +2,7 @@ import { Button } from './ui/Button'
 import { ModalActions } from './ui/ModalActions'
 import type { QueuedOp } from '../lib/outbox'
 import { BottomSheet } from './ui/BottomSheet'
+import { investmentPlanFailureFields } from '../lib/investmentPlanFailureFields'
 
 interface FailedSyncModalProps {
   isOpen: boolean
@@ -26,6 +27,7 @@ const ENTITY_LABELS: Record<string, string> = {
   investmentCashFlow: 'Cash movement',
   investmentPlan: 'Investment plan',
   investmentAllocation: 'Investment classification',
+  investmentAllocationOrder: 'Investment order',
   ledgerAccount: 'Account',
   savingsGoal: 'Savings goal',
   loan: 'Loan',
@@ -69,7 +71,8 @@ function describeOp(op: QueuedOp): string {
   // of eight look exactly like one failed row.
   const count = bulkItemCount(op)
   if (count !== null) return `${count} ${count === 1 ? entityLabel.toLowerCase() : `${entityLabel.toLowerCase()}s`}`
-  return op.payload?.description || op.payload?.name || entityLabel
+  const symbol = typeof op.payload?.symbol === 'string' ? op.payload.symbol : undefined
+  return op.payload?.description || op.payload?.name || symbol || entityLabel
 }
 
 // Keys that are always suppressed — internal sync/projection artifacts, identifiers,
@@ -250,6 +253,9 @@ function getCuratedFields(op: QueuedOp): StatField[] | null {
     if (p.purchasedAt) fields.push({ label: 'Purchased', value: formatDateValue(String(p.purchasedAt)) })
     return fields.length > 0 ? fields : null
   }
+
+  const investmentFields = investmentPlanFailureFields(op)
+  if (investmentFields) return investmentFields
 
   // No curated view — fall back to generic display
   return null

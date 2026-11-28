@@ -12,7 +12,7 @@ import { InvestmentGroupTargets } from './InvestmentGroupTargets'
  * so they live here too.
  */
 export function InvestmentTargetsPanel({
-  enabled, grouping, groups, savedTargetsActive, currentMix, plan, savedPlan, setPlan, disabled, onEnabledChange, onGroupsChange,
+  enabled, grouping, groups, savedTargetsActive, currentMix, plan, savedPlan, setPlan, disabled, dirty, onEnabledChange, onGroupsChange,
 }: {
   enabled: boolean
   grouping: boolean
@@ -23,6 +23,8 @@ export function InvestmentTargetsPanel({
   savedPlan?: InvestmentPlan
   setPlan: Dispatch<SetStateAction<InvestmentPlan>>
   disabled: boolean
+  /** Whether the plan has unsaved edits; saving or discarding them relocks a saved mix. */
+  dirty: boolean
   onEnabledChange: (enabled: boolean) => void
   onGroupsChange: (groups: InvestmentGroup[]) => void
 }) {
@@ -50,7 +52,7 @@ export function InvestmentTargetsPanel({
       {status && <p className="mt-3 rounded-control inset-group p-3 text-caption text-muted-foreground">{status}</p>}
       {active && (
         <>
-          <InvestmentGroupTargets groups={groups} disabled={disabled} initiallyLocked={savedTargetsActive}
+          <InvestmentGroupTargets groups={groups} disabled={disabled} initiallyLocked={savedTargetsActive} dirty={dirty}
             currentMix={currentMix} onChange={onGroupsChange} />
           <InvestmentDriftSettings plan={plan} savedPlan={savedPlan} setPlan={setPlan} hideSensitive={disabled} />
         </>

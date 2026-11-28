@@ -2,6 +2,7 @@ import type { LedgerAccount, Transaction } from '../types'
 import type { IncomeAllocations } from './incomeSplitProjection'
 import { buildIncomeSplitRows } from './incomeSplitProjection'
 import { accountAmount, getAccountBalances } from './accountAttribution'
+import { chargeCountsSinceStatement } from './cardStatementDates'
 import { roundMoney } from './money'
 import type { QueuedOp } from './outbox'
 
@@ -35,6 +36,7 @@ function asTransaction(value: unknown, fallbackId?: string): Transaction | null 
       ? raw.stabilityReloadIntent
       : undefined,
     isAccountBalanceAdjustment: raw.isAccountBalanceAdjustment === true,
+    postsNextStatement: raw.postsNextStatement === true,
   }
 }
 
@@ -56,8 +58,10 @@ function addDelta(
     for (const account of accounts) {
       const delta = accountAmount(row, account, accountsById)
       balances.set(account.id, (balances.get(account.id) ?? 0) + direction * delta)
-      // Mirrors CardStatementService: a charge dated after the close belongs to the next statement.
-      if (delta < 0 && statementCharges?.has(account.id) && row.date.slice(0, 10) > (account.statementDate ?? ''))
+      // Mirrors CardStatementService: a charge dated after the close, or marked as posted after
+      // it, belongs to the next statement.
+      if (delta < 0 && statementCharges?.has(account.id)
+        && chargeCountsSinceStatement(account, { date: row.date, postsNextStatement: transaction.postsNextStatement }))
         statementCharges.set(account.id, (statementCharges.get(account.id) ?? 0) - direction * delta)
     }
   }

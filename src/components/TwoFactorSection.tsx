@@ -7,6 +7,7 @@ import { RecoveryCodesModal } from './ui/RecoveryCodesModal'
 import { DisclosurePanel } from './ui/DisclosurePanel'
 import { PasswordEntryModal } from './ui/PasswordEntryModal'
 import { getErrorMessage } from '../lib/errors'
+import { useAppUi } from '../contexts/AppContext'
 import { buildMutationSuccessToast } from '../lib/mutationToast'
 import { Button } from './ui/Button'
 import { FormField } from './ui/FormField'
@@ -18,7 +19,10 @@ interface TwoFactorSectionProps {
   onToast?: (message: string, title?: string, tone?: ToastTone) => void
 }
 
-export const TwoFactorSection: React.FC<TwoFactorSectionProps> = ({ hideSensitive, onToast }) => {
+export const TwoFactorSection: React.FC<TwoFactorSectionProps> = ({ hideSensitive, onToast: onToastProp }) => {
+  // Settings mounts this without a callback; fall back to the app's toast so results are never dropped.
+  const { showToast } = useAppUi()
+  const onToast = onToastProp ?? showToast
   const [open, setOpen] = useState(false)
   const [enabled, setEnabled] = useState(false)
   const [loaded, setLoaded] = useState(false)

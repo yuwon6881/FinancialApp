@@ -115,7 +115,7 @@ describe('AllocationPlan', () => {
     expect(request.title).toBe('Switch currency to SGD?')
     expect(request.confirmText).toBe('Switch to SGD')
     render(<>{request.message}</>)
-    expect(screen.getByText(/keep their numbers/)).toBeTruthy()
+    expect(screen.getByText(/amounts keep their numbers/)).toBeTruthy()
     expect(screen.getByText(/Investments are not recalculated/)).toBeTruthy()
     expect(screen.getByText(/never as zero/)).toBeTruthy()
 

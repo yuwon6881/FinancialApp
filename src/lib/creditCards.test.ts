@@ -10,6 +10,37 @@ import {
   planCardSettlement,
   splitBucketCards,
 } from './creditCards'
+import { chargeCountsSinceStatement, nearStatementClose, previousStatementDate } from './cardStatementDates'
+
+describe('statement close dates', () => {
+  const card = { kind: 'CreditCard' as const, statementDay: 20 }
+
+  it('finds the close before a close, clamping short months as the server does', () => {
+    expect(previousStatementDate(20, '2026-11-20')).toBe('2026-10-20')
+    expect(previousStatementDate(31, '2026-03-31')).toBe('2026-02-28')
+    expect(previousStatementDate(31, '2026-02-28')).toBe('2026-01-31')
+    expect(previousStatementDate(20, '2026-01-20')).toBe('2025-12-20')
+  })
+
+  it('offers the next-statement switch only in the last days up to a close', () => {
+    expect(nearStatementClose(card, '2026-11-19')).toBe('2026-11-20')
+    expect(nearStatementClose(card, '2026-11-20')).toBe('2026-11-20')
+    expect(nearStatementClose(card, '2026-11-16')).toBe('2026-11-20')
+    expect(nearStatementClose(card, '2026-11-15')).toBeNull()
+    expect(nearStatementClose(card, '2026-11-21')).toBeNull()
+    expect(nearStatementClose({ kind: 'CreditCard', statementDay: 2 }, '2026-11-29')).toBe('2026-12-02')
+    expect(nearStatementClose({ kind: 'Bank', statementDay: 20 }, '2026-11-19')).toBeNull()
+    expect(nearStatementClose({ kind: 'CreditCard' }, '2026-11-19')).toBeNull()
+  })
+
+  it('counts a charge since the close when dated after it, or marked as posted after it', () => {
+    const closed = { statementDay: 20, statementDate: '2026-11-20' }
+    expect(chargeCountsSinceStatement(closed, { date: '2026-11-21' })).toBe(true)
+    expect(chargeCountsSinceStatement(closed, { date: '2026-11-19' })).toBe(false)
+    expect(chargeCountsSinceStatement(closed, { date: '2026-11-19', postsNextStatement: true })).toBe(true)
+    expect(chargeCountsSinceStatement(closed, { date: '2026-10-20', postsNextStatement: true })).toBe(false)
+  })
+})
 
 const account = (overrides: Partial<LedgerAccount>): LedgerAccount => ({
   id: 'acct',
@@ -79,9 +110,7 @@ describe('credit cards', () => {
     ])).toBeNull()
   })
 
-  // Stability carries reload obligations and Growth carries contributions; a payment out of either
-  // needs the full ledger form, so the card sheet offers only the spending buckets.
-  it("offers open cash accounts from the spending buckets, the card's own bucket first", () => {
+  it("offers open cash accounts from every bucket, the card's own first and spending before reserves", () => {
     const visa = account({ id: 'visa', kind: 'CreditCard', remaining: -300 })
     const accounts = [
       visa,
@@ -94,7 +123,8 @@ describe('credit cards', () => {
       account({ id: 'other-card', kind: 'CreditCard', remaining: 0 }),
     ]
 
-    expect(cardPaymentSources(visa, accounts).map(source => source.id)).toEqual(['bank', 'cash', 'rewards'])
+    expect(cardPaymentSources(visa, accounts).map(source => source.id))
+      .toEqual(['bank', 'cash', 'rewards', 'reserve', 'growth'])
   })
 
   it('prefers a cashback-style inflow category for a rebate, then Other', () => {
@@ -198,8 +228,41 @@ describe('planCardSettlement', () => {
       .toMatchObject({ ok: false, field: 'amount' })
     expect(planCardSettlement({ ...base, card: { ...visa, isArchived: true } }))
       .toMatchObject({ ok: false, field: 'amount' })
-    for (const source of [visa, { ...rewardsBank, isArchived: true }, { ...rewardsBank, bucket: 'Growth' as const }]) {
+    for (const source of [visa, { ...rewardsBank, isArchived: true }]) {
       expect(planCardSettlement({ ...base, source })).toMatchObject({ ok: false, field: 'source' })
     }
+  })
+
+  it('pays from Growth as a plain cross-bucket transfer', () => {
+    const growth = account({ id: 'growth', bucket: 'Growth', remaining: 900 })
+    const plan = planCardSettlement({ ...base, source: growth })
+
+    expect(plan.ok && plan.transactions[0]).toMatchObject({ ledgerCategory: 'Transfer:Growth->Essentials', accountId: 'growth' })
+    expect(plan.ok && plan.transactions[0]).not.toHaveProperty('stabilityReloadIntent')
+  })
+
+  // A card paid out of Stability is a Stability drawdown, so it needs the same put-back answer.
+  it('asks whether a payment out of Stability will be put back and carries the answer', () => {
+    const reserve = account({ id: 'reserve', bucket: 'Stability', remaining: 5000 })
+
+    expect(planCardSettlement({ ...base, source: reserve })).toMatchObject({ ok: false, field: 'reload' })
+    expect(planCardSettlement({ ...base, source: reserve, stabilityReloadIntent: 'Unanswered' }))
+      .toMatchObject({ ok: false, field: 'reload' })
+
+    const putBack = planCardSettlement({ ...base, source: reserve, stabilityReloadIntent: 'Required', stabilityRepaymentCycles: 6 })
+    expect(putBack.ok && putBack.transactions[0]).toMatchObject({
+      ledgerCategory: 'Transfer:Stability->Essentials',
+      stabilityReloadIntent: 'Required',
+      stabilityRepaymentCycles: 6,
+    })
+
+    const spent = planCardSettlement({ ...base, source: reserve, stabilityReloadIntent: 'NotRequired', stabilityRepaymentCycles: 6 })
+    expect(spent.ok && spent.transactions[0]).toMatchObject({ stabilityReloadIntent: 'NotRequired' })
+    expect(spent.ok && spent.transactions[0]).not.toHaveProperty('stabilityRepaymentCycles')
+  })
+
+  it('ignores a put-back answer on a payment that does not come out of Stability', () => {
+    const plan = planCardSettlement({ ...base, stabilityReloadIntent: 'Required' })
+    expect(plan.ok && plan.transactions[0]).not.toHaveProperty('stabilityReloadIntent')
   })
 })

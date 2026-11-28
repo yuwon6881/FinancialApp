@@ -1,5 +1,7 @@
-import type { LedgerAccount, LedgerAccountKind, Transaction, TransactionCategory } from '../types'
+import type { LedgerAccount, LedgerAccountKind, StabilityReloadIntent, Transaction, TransactionCategory } from '../types'
 import { roundMoney } from './money'
+import { STABILITY_RECOVERY_PLAN_CYCLES } from './stabilityRecoveryPacing'
+
 
 // A credit card is a ledger account whose balance may sit below zero: the negative balance is what
 // is owed, already counted against its bucket. The limit is borrowing room and never money, so
@@ -66,10 +68,13 @@ export function splitBucketCards(accounts: ReadonlyArray<LedgerAccount>): Bucket
 }
 
 
+/** Order the other buckets are offered in after the card's own: spending money before reserves. */
+const PAYMENT_BUCKET_ORDER: ReadonlyArray<LedgerAccount['bucket']> = ['Essentials', 'Rewards', 'Stability', 'Growth']
+
 /**
- * Accounts a card can be paid from here: open cash accounts in the spending buckets, the card's own
- * bucket first and the fullest first within it. Stability and Growth are left to the ledger form,
- * which asks the reload and contribution questions a payment out of them needs.
+ * Accounts a card can be paid from: every open cash account in any bucket, the card's own bucket
+ * first, then spending buckets before Stability and Growth, and the fullest first within each.
+ * A payment out of Stability asks whether it will be put back, as any Stability drawdown does.
  */
 export function cardPaymentSources(
   card: Pick<LedgerAccount, 'id' | 'bucket'>,
@@ -79,10 +84,10 @@ export function cardPaymentSources(
     .filter(account =>
       account.id !== card.id
       && !account.isArchived
-      && !isCreditCard(account)
-      && CREDIT_CARD_BUCKETS.includes(account.bucket))
+      && !isCreditCard(account))
     .sort((left, right) =>
       Number(right.bucket === card.bucket) - Number(left.bucket === card.bucket)
+      || PAYMENT_BUCKET_ORDER.indexOf(left.bucket) - PAYMENT_BUCKET_ORDER.indexOf(right.bucket)
       || right.remaining - left.remaining)
 }
 
@@ -114,16 +119,22 @@ export interface CardSettlementInput {
   rebateCategory: string
   /** yyyy-MM-dd */
   date: string
+  /** Required only when the payment comes out of Stability. */
+  stabilityReloadIntent?: StabilityReloadIntent
+  /** Put-back term in cycles when the intent is Required. */
+  stabilityRepaymentCycles?: number
 }
+
+export type CardSettlementField = 'source' | 'amount' | 'remainder' | 'category' | 'reload'
 
 export type CardSettlementPlan =
   | { ok: true; transactions: Array<Omit<Transaction, 'id'>>; rebate: number; stillOwed: number }
-  | { ok: false; field: 'source' | 'amount' | 'remainder' | 'category'; message: string }
+  | { ok: false; field: CardSettlementField; message: string }
 
 /**
  * Turns "I paid X towards this card" into ledger rows. The payment is a structural move into the
- * card -- an AccountMove inside the bucket, or a Transfer from the other spending bucket -- so it is
- * never spending. A rebate is a separate inflow on the card in the user's chosen category: the bank
+ * card -- an AccountMove inside the bucket, or a Transfer from another bucket -- so it is never
+ * spending. Out of Stability it carries the put-back answer like any other Stability drawdown. A rebate is a separate inflow on the card in the user's chosen category: the bank
  * gave that money back, so it is visible in reports rather than hidden in a balance correction.
  */
 export function planCardSettlement(input: CardSettlementInput): CardSettlementPlan {
@@ -131,7 +142,7 @@ export function planCardSettlement(input: CardSettlementInput): CardSettlementPl
   const owed = cardOwed(card)
   if (card.isArchived || owed <= 0) return { ok: false, field: 'amount', message: 'Nothing is owed on an open card.' }
   if (!source || !cardPaymentSources(card, [source]).length) {
-    return { ok: false, field: 'source', message: 'Choose an open Essentials or Rewards account the payment came from.' }
+    return { ok: false, field: 'source', message: 'Choose the open account the payment came from.' }
   }
   if (!Number.isFinite(input.amountPaid) || input.amountPaid <= 0) {
     return { ok: false, field: 'amount', message: 'Enter the amount you paid.' }
@@ -151,6 +162,10 @@ export function planCardSettlement(input: CardSettlementInput): CardSettlementPl
   if (rebate > 0 && !rebateCategory.trim()) {
     return { ok: false, field: 'category', message: 'Choose a category for the rebate.' }
   }
+  const reloadIntent = source.bucket === 'Stability' ? input.stabilityReloadIntent : undefined
+  if (source.bucket === 'Stability' && reloadIntent !== 'Required' && reloadIntent !== 'NotRequired') {
+    return { ok: false, field: 'reload', message: 'Choose whether you will put this money back.' }
+  }
 
   const transactions: Array<Omit<Transaction, 'id'>> = [{
     date,
@@ -160,6 +175,9 @@ export function planCardSettlement(input: CardSettlementInput): CardSettlementPl
     amount: amountPaid,
     accountId: source.id,
     counterAccountId: card.id,
+    ...(reloadIntent === 'Required'
+      ? { stabilityReloadIntent: reloadIntent, stabilityRepaymentCycles: input.stabilityRepaymentCycles ?? STABILITY_RECOVERY_PLAN_CYCLES }
+      : reloadIntent ? { stabilityReloadIntent: reloadIntent } : {}),
   }]
   if (rebate > 0) {
     transactions.push({

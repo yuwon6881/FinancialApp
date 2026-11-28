@@ -12,6 +12,7 @@ import type { RecoveryOffer } from '../../../lib/stabilityRecovery'
 import type { UseTransactionFormOptions } from './useTransactionFormOptions'
 import { usePurchaseCaptureActions } from '../../../contexts/PurchaseCaptureContext'
 import { isSessionSafeDraft } from '../../../lib/sessionSafeDrafts'
+import { formCardStatementClose } from './cardStatementForm'
 
 export interface UseTransactionFormSubmitOptions extends Pick<
   UseTransactionFormOptions,
@@ -159,6 +160,7 @@ export function useTransactionFormSubmit(options: UseTransactionFormSubmitOption
     const mapped = mapFormToTransaction(state, {
       ...incomeSplitPlan,
       recoveryTopUp: resolveAcceptedTopUp(),
+      cardNearClose: formCardStatementClose(state, accounts) !== null,
     })
 
     const documentChanges = documentsFieldRef.current?.getChanges() ?? { pending: [], unlinkIds: [] }

@@ -98,7 +98,9 @@ describe('AccountBillRoster', () => {
     expect(screen.getByText('Fiber Internet')).toBeDefined()
     expect(screen.getByText('Next 28 Aug')).toBeDefined()
     expect(screen.getAllByText('Auto deduct')).toHaveLength(2)
-    expect(screen.getByText('Honda Civic')).toBeDefined()
+    // Category and loan chips belong to the bill page, not the account's short list.
+    expect(screen.queryByText('Honda Civic')).toBeNull()
+    expect(screen.queryByText('Utilities')).toBeNull()
 
     const viewButtons = screen.getAllByRole('button', { name: /View .* in recurring bills/ })
     expect(viewButtons).toHaveLength(3)

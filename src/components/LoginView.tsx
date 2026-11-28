@@ -177,7 +177,21 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
       if (registering) {
         await api.register({ username, password })
         localStorage.setItem('cached_is_registered', 'true')
-        const loginRes = await api.login({ username, password })
+        // The account exists from here on. Leave register mode now, so a failed automatic sign-in
+        // below is retried as a sign-in rather than as a second registration, which a closed
+        // registration (Auth:MaxUsers reached by this very account) would refuse.
+        setIsRegistered(true)
+        setWantsRegister(false)
+        setConfirmPassword('')
+        setLoginStep(2)
+        let loginRes: Awaited<ReturnType<typeof api.login>>
+        try {
+          loginRes = await api.login({ username, password })
+        } catch (err: unknown) {
+          console.error(err)
+          setError('Your account was created, but signing you in did not finish. Sign in to continue.')
+          return
+        }
         if ('requiresTwoFactor' in loginRes) {
           setPendingToken(loginRes.pendingToken)
         } else if (loginRes.hasSetupSecurityQuestions === false) {
@@ -287,6 +301,14 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
     return (
       <SecurityQuestionSetup
         onComplete={() => onLoginSuccess(loginResData.token, loginResData.username)}
+        onSignOut={async () => {
+          await api.logout()
+          setNeedsSecuritySetup(false)
+          setLoginResData(null)
+          setPassword('')
+          setError(null)
+          setLoginStep(2)
+        }}
       />
     )
   }

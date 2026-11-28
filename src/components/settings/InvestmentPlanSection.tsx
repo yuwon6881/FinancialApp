@@ -39,6 +39,7 @@ export function InvestmentPlanSection({ initialOverview: providedOverview }: Inv
     activeSyncId,
     activeSyncIds = [],
     operations = [],
+    failedOperations = [],
     queueMutation = () => false,
     hideSensitive,
   } = useAppContext()
@@ -139,6 +140,15 @@ export function InvestmentPlanSection({ initialOverview: providedOverview }: Inv
   useEffect(() => {
     if (investmentOps.length > 0) setOverview(projectQueuedChangesRef.current)
   }, [investmentOps])
+  // A change the server rejects for good leaves the queue for failed work with no refresh behind
+  // it, so its optimistic effect would stay on screen. Rebuild from the last server copy instead.
+  const seenFailures = useRef(new Set(failedOperations.map(operation => operation.id)))
+  useEffect(() => {
+    const fresh = failedOperations.filter(operation =>
+      operation.entity.startsWith('investment') && !seenFailures.current.has(operation.id))
+    for (const operation of failedOperations) seenFailures.current.add(operation.id)
+    if (fresh.length > 0) setOverview(projectQueuedChangesRef.current(cachedOverview()))
+  }, [failedOperations])
   useEffect(() => {
     const synced = (event: Event) => {
       const detail = (event as CustomEvent<{
@@ -196,10 +206,17 @@ export function InvestmentPlanSection({ initialOverview: providedOverview }: Inv
 
   const classify = (instrumentId: string, sleeve?: InvestmentAllocationSleeve) => {
     if (hideSensitive || !groupingEnabled(savedPlan) || (sleeve && !getInvestmentGroups(savedPlan).some(group => group.key === sleeve))) return
-    const previousSleeve = overview?.assignments.find(value => value.instrumentId === instrumentId)?.sleeve
+    const assignment = overview?.assignments.find(value => value.instrumentId === instrumentId)
+    const previousSleeve = assignment?.sleeve
+    // Display-only names let toasts and failed work say which holding moved where; the dispatcher
+    // sends only the group key.
+    const labelOf = (key?: string | null) => getInvestmentGroups(savedPlan).find(group => group.key === key)?.label ?? null
+    const symbol = assignment?.symbol ?? null
     const accepted = queueMutation('investmentAllocation', 'update', instrumentId, {
       sleeve: sleeve ?? null,
-      undoSnapshot: { sleeve: previousSleeve ?? null },
+      symbol,
+      groupLabel: labelOf(sleeve),
+      undoSnapshot: { sleeve: previousSleeve ?? null, symbol, groupLabel: labelOf(previousSleeve) },
     })
     if (!accepted) return
     setOverview(previous => previous ? {
@@ -213,32 +230,31 @@ export function InvestmentPlanSection({ initialOverview: providedOverview }: Inv
     () => [...(overview?.assignments ?? [])].sort((left, right) => left.order - right.order),
     [overview?.assignments],
   )
+  // The order on screen when a drag began: Undo returns to it, and a drag that ends where it began
+  // saves nothing. The cached copy can lag the screen and name investments the server no longer has.
+  const orderBeforeDrag = useRef<string[] | null>(null)
+  const idsInOrder = (assignments: InvestmentAllocationOverview['assignments']) =>
+    [...assignments].sort((left, right) => left.order - right.order).map(value => value.instrumentId)
   const reorderAssignments = (assignments: InvestmentAllocationOverview['assignments']) => {
     if (hideSensitive) return
+    orderBeforeDrag.current ??= idsInOrder(orderedAssignments)
     setOverview(previous => previous ? {
       ...previous,
       assignments: assignments.map((value, order) => ({ ...value, order })),
     } : previous)
   }
-  const queueAssignmentOrder = (assignments: InvestmentAllocationOverview['assignments']) => {
-    if (hideSensitive) return
-    const instrumentIds = [...assignments]
-      .sort((left, right) => left.order - right.order)
-      .map(value => value.instrumentId)
-    const queuedOrder = [...investmentOps].reverse().find(operation =>
-      operation.entity === 'investmentAllocationOrder' && operation.type === 'update')
-    const previousInstrumentIds = Array.isArray(queuedOrder?.payload?.instrumentIds)
-      ? queuedOrder.payload.instrumentIds.filter((id): id is string => typeof id === 'string')
-      : [...(cachedOverview()?.assignments ?? [])]
-          .sort((left, right) => left.order - right.order)
-          .map(value => value.instrumentId)
+  const queueAssignmentOrder = (instrumentIds: string[], previousInstrumentIds: string[]) => {
+    if (hideSensitive) return false
+    if (`${instrumentIds}` === `${previousInstrumentIds}`) return false
     return queueMutation('investmentAllocationOrder', 'update', 'classification', {
       instrumentIds,
       undoSnapshot: { instrumentIds: previousInstrumentIds },
     })
   }
   const saveAssignmentOrder = () => {
-    queueAssignmentOrder(orderedAssignments)
+    const before = orderBeforeDrag.current
+    orderBeforeDrag.current = null
+    if (before) queueAssignmentOrder(idsInOrder(orderedAssignments), before)
   }
   const moveAssignment = (instrumentId: string, direction: -1 | 1) => {
     if (hideSensitive || orderSyncing || orderPending) return
@@ -250,7 +266,7 @@ export function InvestmentPlanSection({ initialOverview: providedOverview }: Inv
     if (!moved) return
     next.splice(targetIndex, 0, moved)
     const normalized = next.map((value, order) => ({ ...value, order }))
-    if (!queueAssignmentOrder(normalized)) return
+    if (!queueAssignmentOrder(idsInOrder(normalized), idsInOrder(orderedAssignments))) return
     setOverview(previous => previous ? { ...previous, assignments: normalized } : previous)
   }
 
@@ -350,7 +366,7 @@ export function InvestmentPlanSection({ initialOverview: providedOverview }: Inv
 
       <InvestmentTargetsPanel enabled={targets} grouping={grouping} groups={groups}
         savedTargetsActive={hasActiveTargets(savedPlan)} currentMix={currentMix}
-        plan={plan} savedPlan={overview?.plan} setPlan={setPlan} disabled={planBusy}
+        plan={plan} savedPlan={overview?.plan} setPlan={setPlan} disabled={planBusy} dirty={draft !== null}
         onEnabledChange={changeTargets} onGroupsChange={changeGroups} />
 
       <div className="flex flex-wrap items-center justify-end gap-3 xl:col-span-2">

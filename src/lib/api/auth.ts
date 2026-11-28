@@ -3,6 +3,7 @@ import type { LoginCredentials, RegisterCredentials } from '../apiTypes'
 import type { QuestionAnswerDto, SecurityQuestionsRecoveryStartResponse } from '../../types'
 import { apiFetch, invalidateCache, jsonBody, noteSessionUnlocked, request, requestVoid } from './client'
 import { tokenStore } from '../auth'
+import { clearSecuritySetupPending, markSecuritySetupPending } from '../auth/securitySetupPending'
 import { getFriendlyDeviceLabel } from '../deviceLabel'
 import { getDeviceUnlockRegistrationMarker } from '../deviceUnlockRegistration'
 
@@ -23,6 +24,17 @@ export interface AuthStatus {
   hasFingerprint: boolean
   hasFingerprintOnDevice: boolean
   registrationOpen: boolean
+}
+
+/**
+ * Stores a signed-in session. The setup marker is written first, so the session is never stored
+ * for an account that still owes its security questions without a record that it does.
+ */
+async function storeSignedInSession(data: { token: string; hasSetupSecurityQuestions?: boolean }): Promise<void> {
+  if (data.hasSetupSecurityQuestions === false) markSecuritySetupPending()
+  else clearSecuritySetupPending()
+  await tokenStore.setToken(data.token)
+  invalidateCache()
 }
 
 export async function fetchAuthStatus(username?: string): Promise<AuthStatus> {
@@ -57,10 +69,7 @@ export async function login(credentials: LoginCredentials): Promise<LoginResult>
     authenticated: false,
     errorMessage: 'Invalid credentials',
   })
-  if (!('requiresTwoFactor' in data)) {
-    await tokenStore.setToken(data.token)
-    invalidateCache()
-  }
+  if (!('requiresTwoFactor' in data)) await storeSignedInSession(data)
   return data
 }
 
@@ -71,8 +80,7 @@ export async function verifyTwoFactorLogin(pendingToken: string, code: string): 
     authenticated: false,
     errorMessage: 'Invalid code',
   })
-  await tokenStore.setToken(data.token)
-  invalidateCache()
+  await storeSignedInSession(data)
   return data
 }
 
@@ -96,6 +104,7 @@ export async function logout(): Promise<void> {
     } catch (error) {
       console.error('Could not clear the local authentication token.', error)
     }
+    clearSecuritySetupPending()
     try {
       sessionStorage.removeItem('csrf_token')
     } catch (error) {
@@ -223,8 +232,7 @@ export async function verifyFingerprintLogin(challengeId: string, credential: un
     authenticated: false,
     errorMessage: 'Verification failed',
   })
-  await tokenStore.setToken(data.token)
-  invalidateCache()
+  await storeSignedInSession(data)
   return data
 }
 
@@ -350,6 +358,7 @@ export async function setupSecurityQuestions(answers: QuestionAnswerDto[]): Prom
     ...jsonBody({ answers }),
     errorMessage: 'Failed to set up security questions',
   })
+  clearSecuritySetupPending()
 }
 
 export async function startSecurityQuestionsRecovery(username: string): Promise<SecurityQuestionsRecoveryStartResponse> {

@@ -13,7 +13,11 @@ export const getTodayDateString = () => {
 
 export function mapFormToTransaction(
   state: TransactionFormState,
-  options: IncomeSplitPlan & { recoveryTopUp?: number },
+  options: IncomeSplitPlan & {
+    recoveryTopUp?: number
+    /** True when the form is a card purchase near a statement close, where the switch applies. */
+    cardNearClose?: boolean
+  },
 ) {
   const parsedAmount = parseFloat(state.amount)
   let finalAmount = parsedAmount
@@ -68,5 +72,8 @@ export function mapFormToTransaction(
       ? state.counterAccountId || undefined
       : undefined,
     splitAccountIds: isIncome ? state.splitAccountIds : undefined,
+    // Cleared whenever the switch no longer applies, so a purchase moved earlier in the period
+    // cannot keep a stale mark.
+    postsNextStatement: options.cardNearClose === true && state.postsNextStatement,
   }
 }

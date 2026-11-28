@@ -20,6 +20,7 @@ interface AccountCoverageGateProps {
   onAddAccount: (input: LedgerAccountInput) => Promise<void> | void
   onUpdateAccount: (id: string, input: LedgerAccountInput) => Promise<void> | void
   onRetry: () => void
+  onSignOut: () => void
 }
 
 
@@ -33,6 +34,7 @@ export function AccountCoverageGate({
   onAddAccount,
   onUpdateAccount,
   onRetry,
+  onSignOut,
 }: AccountCoverageGateProps) {
   const [formBucket, setFormBucket] = useState<LedgerAccount['bucket'] | null>(null)
   const [editingAccount, setEditingAccount] = useState<LedgerAccount | null>(null)
@@ -125,6 +127,10 @@ export function AccountCoverageGate({
               </Panel>
             )
           })}
+        </div>
+
+        <div className="flex justify-center">
+          <Button type="button" variant="tertiary" onClick={onSignOut}>Sign out</Button>
         </div>
 
         <AccountFormSheet

@@ -15,9 +15,9 @@ import type { useFinancialData } from './useFinancialData'
 import type { useCycleNavigation } from './useCycleNavigation'
 import { hasCompleteAccountCoverage } from '../lib/ledgerAccountCoverage'
 import { PageContainer } from '../components/ui/PageContainer'
+import { AccountCoverageGateway } from './AccountCoverageGateway'
 
 const LoginView = lazy(() => import('../components/LoginView').then(m => ({ default: m.LoginView })))
-const AccountCoverageGate = lazy(() => import('../components/AccountCoverageGate').then(m => ({ default: m.AccountCoverageGate })))
 const LockScreen = lazy(() => import('../components/LockScreen').then(m => ({ default: m.LockScreen })))
 const PwaLaunchGate = lazy(() => import('./PwaLaunchGate').then(m => ({ default: m.PwaLaunchGate })))
 const CycleSkeleton = lazy(() => import('../components/ui/CycleSkeleton').then(m => ({ default: m.CycleSkeleton })))
@@ -145,30 +145,7 @@ export const AppGateways: React.FC<AppGatewaysProps> = ({
   }
 
   if (!hasCompleteAccountCoverage(financial.allAccounts)) {
-    return (
-      <LaunchReady>
-        {/*
-          * The gate is a full return, so nothing below it is mounted -- including the toast
-          * surface the outbox reports a rejected mutation through. Account writes are queued, so
-          * their verdict always arrives after the sheet has closed; without this the first-run
-          * user whose account the server refused watched the row vanish and was told nothing.
-          */}
-        <ToastHost toasts={dialogs.toasts} onDismiss={dialogs.dismissToast} />
-        <Suspense fallback={<ViewFallback />}>
-          <AccountCoverageGate
-            accounts={financial.allAccounts}
-            currency={financial.optimisticDashboardData?.setting?.currency || 'USD'}
-            loading={financial.loading}
-            error={financial.error}
-            hideSensitive={prefs.hideSensitive}
-            formatSensitive={financial.formatSensitive}
-            onAddAccount={financial.handleAddAccount}
-            onUpdateAccount={financial.handleUpdateAccount}
-            onRetry={() => financial.loadAll(nav.selectedMonth || undefined, nav.selectedYear || undefined, true)}
-          />
-        </Suspense>
-      </LaunchReady>
-    )
+    return <AccountCoverageGateway session={session} prefs={prefs} dialogs={dialogs} financial={financial} nav={nav} />
   }
 
   return <>{children}</>

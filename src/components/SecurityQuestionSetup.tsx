@@ -11,14 +11,17 @@ import { focusFirstInvalidField } from './ui/formValidation'
 
 interface SecurityQuestionSetupProps {
   onComplete: () => void
+  /** Ends the half-finished session; the questions are asked again at the next sign-in. */
+  onSignOut: () => Promise<void>
 }
 
-export const SecurityQuestionSetup: React.FC<SecurityQuestionSetupProps> = ({ onComplete }) => {
+export const SecurityQuestionSetup: React.FC<SecurityQuestionSetupProps> = ({ onComplete, onSignOut }) => {
   const [availableQuestions, setAvailableQuestions] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  const [signingOut, setSigningOut] = useState(false)
 
   // '' is "not chosen yet", which the select renders as its muted placeholder.
   const [q1, setQ1] = useState<number | ''>('')
@@ -165,6 +168,19 @@ export const SecurityQuestionSetup: React.FC<SecurityQuestionSetupProps> = ({ on
             )}
           </Button>
         </form>
+
+        <div className="flex justify-center">
+          <Button
+            variant="tertiary"
+            disabled={submitting || signingOut}
+            onClick={() => {
+              setSigningOut(true)
+              void onSignOut().finally(() => setSigningOut(false))
+            }}
+          >
+            {signingOut ? 'Signing out…' : 'Sign out'}
+          </Button>
+        </div>
       </AuthCard>
     </AuthShell>
   )

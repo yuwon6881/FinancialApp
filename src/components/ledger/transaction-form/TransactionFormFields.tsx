@@ -19,6 +19,8 @@ import { TransactionDescriptionField } from './TransactionDescriptionField'
 import { AccountTransferFields } from './AccountTransferFields'
 import { IncomeSplitAccountsCard } from './IncomeSplitAccountsCard'
 import { StabilityReloadIntentCard } from './StabilityReloadIntentCard'
+import { NextStatementSwitch } from './NextStatementSwitch'
+import { formCardStatementClose } from './cardStatementForm'
 import { CategoryTiles, ChipPicker } from './TransactionPickers'
 import { getCategoryChartColor } from '../../../lib/categoryColors'
 import { cn } from '../../../lib/utils'
@@ -150,6 +152,7 @@ export function TransactionFormFields({
   ], [state.transactionType])
 
   const isAccountMove = state.ledgerCategory === 'AccountMove'
+  const statementClose = formCardStatementClose(state, accounts)
   const accountMoveBucket = accounts.find(account => account.id === state.accountId)?.bucket
     ?? accounts.find(account => account.id === state.counterAccountId)?.bucket
   const accountMoveOptions = React.useMemo(() => accounts
@@ -358,6 +361,14 @@ export function TransactionFormFields({
             />
           </FormField>
 
+          {statementClose && (
+            <NextStatementSwitch
+              closeDate={statementClose}
+              checked={state.postsNextStatement}
+              onChange={value => onSetField('postsNextStatement', value)}
+            />
+          )}
+
           {!hideSensitive && incomeSplitPlan && (
             <StabilityTopUpOffer
               offer={topUpOffer}
@@ -400,12 +411,16 @@ export function TransactionFormFields({
 
       {isStabilityReloadFormDrawdown(state) && (
         <StabilityReloadIntentCard
-          state={state}
+          date={state.date}
+          amount={state.amount}
+          intent={state.stabilityReloadIntent}
+          repaymentCycles={state.stabilityRepaymentCycles}
           cycleDay={cycleDay}
           currency={currency}
           hideSensitive={hideSensitive}
-          errors={errors}
-          onSetField={onSetField}
+          error={errors.stabilityReloadIntent}
+          onIntentChange={value => onSetField('stabilityReloadIntent', value)}
+          onRepaymentCyclesChange={value => onSetField('stabilityRepaymentCycles', value)}
         />
       )}
     </>

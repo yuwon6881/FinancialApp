@@ -6,7 +6,7 @@ import { InvestmentPlanPanel } from './investments/InvestmentPlanPanel'
 const allocation = (status: InvestmentAllocationOverview['status']): InvestmentAllocationOverview => ({
   status,
   appCurrency: 'USD',
-  plan: { usEquityTarget: 66, internationalExUsTarget: 10, bondsTarget: 24, watchDrift: 3, alertDrift: 5 },
+  plan: { groups: [{ key: 'USEquity', label: 'US Equity', targetPercentage: 66, forecastClass: 'USEquity' }, { key: 'InternationalExUS', label: 'International ex-US', targetPercentage: 10, forecastClass: 'InternationalExUS' }, { key: 'Bonds', label: 'Bonds', targetPercentage: 24, forecastClass: 'Bonds' }], groupingEnabled: true, targetsEnabled: true, watchDrift: 3, alertDrift: 5 },
   assignments: [],
   sleeves: [
     { sleeve: 'USEquity', label: 'US shares', targetPercentage: 66, currentPercentage: undefined, value: undefined, status },

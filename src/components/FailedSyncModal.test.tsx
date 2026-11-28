@@ -171,4 +171,36 @@ describe('FailedSyncModal', () => {
     const dateElements = screen.getAllByText(/2026/)
     expect(dateElements.length).toBeGreaterThan(0)
   })
+
+  it('describes failed investment plan, classification and order changes without keys or ids', () => {
+    const groupKey = 'a1111111111111111111111111111111'
+    const instrumentId = 'c25ed475-0ed2-419c-a799-5a7bfe01cfce'
+    const base = { createdAt: Date.now(), retryCount: 1, lastError: 'Rejected' }
+    const { container } = render(
+      <FailedSyncModal
+        isOpen
+        failedOps={[
+          { ...base, id: 'plan', entity: 'investmentPlan', type: 'update', targetId: 'three-fund', payload: {
+            groups: [{ key: groupKey, label: 'Shares', targetPercentage: 100, forecastClass: null }],
+            groupingEnabled: true, targetsEnabled: true, watchDrift: 3, alertDrift: 5,
+          } },
+          { ...base, id: 'classify', entity: 'investmentAllocation', type: 'update', targetId: instrumentId,
+            payload: { sleeve: groupKey, symbol: 'VT', groupLabel: 'Shares' } },
+          { ...base, id: 'order', entity: 'investmentAllocationOrder', type: 'update', targetId: 'classification',
+            payload: { instrumentIds: [instrumentId, 'd25ed475-0ed2-419c-a799-5a7bfe01cfce'] } },
+        ]}
+        onClose={vi.fn()}
+        onDiscard={vi.fn()}
+        onDiscardAll={vi.fn()}
+      />,
+    )
+
+    const text = document.body.textContent ?? container.textContent ?? ''
+    expect(text).not.toContain(groupKey)
+    expect(text).not.toContain(instrumentId)
+    expect(screen.getAllByText('Investment order').length).toBeGreaterThan(0)
+    expect(screen.getByText('Shares 100%')).toBeTruthy()
+    expect(screen.getByText('VT')).toBeTruthy()
+    expect(screen.getByText('Shares')).toBeTruthy()
+  })
 })

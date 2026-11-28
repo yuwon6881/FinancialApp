@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { InvestmentPortfolio } from '../types'
 import { buildSleeveIndex } from './investmentAllocation'
-import { filterHoldings, matchesAllocationFilter, matchesCashFilter } from './investmentHoldingFilter'
+import { filterHoldings, liveAllocationFilter, matchesAllocationFilter, matchesCashFilter } from './investmentHoldingFilter'
 
 type Holding = InvestmentPortfolio['holdings'][number]
 
@@ -51,5 +51,23 @@ describe('investment holding allocation filters', () => {
     expect(matchesCashFilter(cash, { mode: 'currency', key: 'SGD' })).toBe(true)
     expect(matchesCashFilter(cash, { mode: 'sleeve', key: 'USEquity' })).toBe(false)
     expect(matchesCashFilter(cash, { mode: 'sleeve', key: 'Cash' })).toBe(true)
+  })
+})
+
+describe('liveAllocationFilter', () => {
+  const plan = {
+    groups: [{ key: 'a1111111111111111111111111111111', label: 'Shares', targetPercentage: 100, forecastClass: null }],
+    groupingEnabled: true, targetsEnabled: true, watchDrift: 3, alertDrift: 5,
+  }
+
+  it('keeps a slice for a group that still exists, the unsorted slice, and other modes', () => {
+    expect(liveAllocationFilter({ mode: 'sleeve', key: 'a1111111111111111111111111111111' }, plan)).toEqual({ mode: 'sleeve', key: 'a1111111111111111111111111111111' })
+    expect(liveAllocationFilter({ mode: 'sleeve', key: 'Unassigned' }, plan)).toEqual({ mode: 'sleeve', key: 'Unassigned' })
+    expect(liveAllocationFilter({ mode: 'currency', key: 'USD' }, { ...plan, groupingEnabled: false })).toEqual({ mode: 'currency', key: 'USD' })
+  })
+
+  it('drops a slice whose group a sync removed or whose grouping was turned off', () => {
+    expect(liveAllocationFilter({ mode: 'sleeve', key: 'b2222222222222222222222222222222' }, plan)).toBeNull()
+    expect(liveAllocationFilter({ mode: 'sleeve', key: 'a1111111111111111111111111111111' }, { ...plan, groupingEnabled: false })).toBeNull()
   })
 })

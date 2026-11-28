@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Archive, CircleHelp } from 'lucide-react'
 import { BottomSheet } from '../../ui/BottomSheet'
 import { Button } from '../../ui/Button'
-import { Checkbox } from '../../ui/Checkbox'
+import { PillSwitch } from '../../ui/PillSwitch'
 import { CustomSelect } from '../../ui/CustomSelect'
 import { FormField } from '../../ui/FormField'
 import { Input } from '../../ui/Input'
@@ -430,58 +430,40 @@ export function AccountFormSheet({
           <div className="space-y-3 pt-1">
             {/* Account Status / Archive Card */}
             <div
-              className={`rounded-2xl border transition duration-150 ${
-                isArchived
-                  ? 'border-transparent inset-group'
-                  : 'border-border/60 bg-muted/10 hover:bg-muted/15'
-              }`}
+              className={`flex items-center gap-3 rounded-2xl border p-3.5 transition duration-150 ${
+                isArchived ? 'border-transparent inset-group' : 'border-border/60 bg-muted/10'
+              } ${isArchiveBlocked ? 'opacity-60' : ''}`}
             >
-              <label
-                className={`flex items-start justify-between gap-3 p-3.5 ${
-                  isArchiveBlocked
-                    ? 'cursor-not-allowed opacity-60'
-                    : 'cursor-pointer'
+              <div
+                className={`grid size-9 shrink-0 place-items-center rounded-xl border transition duration-150 ${
+                  isArchived
+                    ? 'border-border bg-muted/60 text-foreground'
+                    : 'border-border/60 bg-muted/30 text-muted-foreground'
                 }`}
+                aria-hidden="true"
               >
-                <div className="flex min-w-0 flex-1 items-start gap-3">
-                  <div
-                    className={`grid size-9 shrink-0 place-items-center rounded-xl border mt-0.5 transition duration-150 ${
-                      isArchived
-                        ? 'border-border bg-muted/60 text-foreground'
-                        : 'border-border/60 bg-muted/30 text-muted-foreground'
-                    }`}
-                    aria-hidden="true"
-                  >
-                    <Archive className="size-4" />
-                  </div>
-                  <div className="min-w-0 flex-1 space-y-0.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-xs font-semibold text-foreground sm:text-sm">
-                        Mark account as closed
-                      </span>
-                      {isArchived && (
-                        <span className="inline-flex items-center rounded-md border border-border/60 bg-muted/50 px-1.5 py-0.5 text-label font-medium text-muted-foreground">
-                          Closed
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-xs leading-relaxed text-muted-foreground">
-                      {isBalanceDirty
-                        ? 'Save the balance correction first.'
-                        : isCard && owesOnCard
-                          ? 'Pay off this card before closing it.'
-                          : 'Hidden from new entries.'}
-                    </p>
-                  </div>
-                </div>
-                <Checkbox
-                  checked={isArchived}
-                  onChange={event => setIsArchived(event.target.checked)}
-                  disabled={isArchiveBlocked}
-                  aria-label="Mark account as closed"
-                  className="mt-1"
-                />
-              </label>
+                <Archive className="size-4" />
+              </div>
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <p id="account-closed-label" className="text-xs font-semibold text-foreground sm:text-sm">
+                  {isArchived ? 'Account closed' : 'Close account'}
+                </p>
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  {isBalanceDirty
+                    ? 'Save the balance correction first.'
+                    : isCard && owesOnCard
+                      ? 'Pay off this card before closing it.'
+                      : isArchived
+                        ? 'Hidden from new entries. Switch off to reopen.'
+                        : 'Hides it from new entries. History stays.'}
+                </p>
+              </div>
+              <PillSwitch
+                checked={isArchived}
+                onChange={setIsArchived}
+                disabled={isArchiveBlocked}
+                ariaLabel="Mark account as closed"
+              />
             </div>
           </div>
         )}

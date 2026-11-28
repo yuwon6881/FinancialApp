@@ -21,9 +21,10 @@ export function groupTargetStep(groups: readonly InvestmentGroup[]): number {
   return groups.every(group => Number.isInteger(group.targetPercentage)) ? 1 : 0.01
 }
 
-export function groupTargetLimit(groups: readonly InvestmentGroup[], lockedKey: string | null): number {
+export function groupTargetLimit(
+  groups: readonly InvestmentGroup[], lockedKey: string | null, step = groupTargetStep(groups),
+): number {
   const locked = groups.find(group => group.key === lockedKey)
-  const step = groupTargetStep(groups)
   const adjustable = groups.length - Number(Boolean(locked))
   return Math.round((100 - (locked?.targetPercentage ?? 0) - (adjustable - 1) * step) * 100) / 100
 }
@@ -55,9 +56,10 @@ function splitTargets(groups: readonly InvestmentGroup[], budget: number, scale:
 
 export function changeGroupTarget(
   groups: readonly InvestmentGroup[], key: string, requested: number, lockedKey: string | null = null,
+  step = groupTargetStep(groups),
 ): InvestmentGroup[] {
   if (key === lockedKey || !groups.some(group => group.key === key)) return [...groups]
-  const scale = 1 / groupTargetStep(groups)
+  const scale = Math.round(1 / step)
   const lockedUnits = Math.round((groups.find(group => group.key === lockedKey)?.targetPercentage ?? 0) * scale)
   const others = groups.filter(group => group.key !== key && group.key !== lockedKey)
   const available = 100 * scale - lockedUnits

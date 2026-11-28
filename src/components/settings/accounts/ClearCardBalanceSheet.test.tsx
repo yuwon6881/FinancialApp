@@ -172,10 +172,26 @@ describe('ClearCardBalanceSheet', () => {
     expect(screen.queryByRole('radio', { name: /Statement balance/ })).toBeNull()
   })
 
-  it('explains where to pay from when the spending buckets have no cash account', () => {
-    renderSheet({ accounts: [visa, account({ id: 'reserve', bucket: 'Stability', remaining: 5000 })] })
+  it('explains where to pay from when there is no cash account at all', () => {
+    renderSheet({ accounts: [visa] })
 
-    expect(screen.getByRole('alert').textContent).toMatch(/Add an account to Essentials or Rewards/)
+    expect(screen.getByRole('alert').textContent).toMatch(/Add an account to pay this card from/)
     expect((screen.getByRole('button', { name: 'Clear balance' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('pays from Stability only after the put-back question is answered', () => {
+    const { onConfirm } = renderSheet({ accounts: [visa, account({ id: 'reserve', name: 'Reserve', bucket: 'Stability', remaining: 5000 })] })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear balance' }))
+    expect(onConfirm).not.toHaveBeenCalled()
+    expect(screen.getByText('Choose whether you will put this money back.')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('radio', { name: "This one's spent for good" }))
+    fireEvent.click(screen.getByRole('button', { name: 'Clear balance' }))
+    expect(onConfirm).toHaveBeenCalledWith([expect.objectContaining({
+      ledgerCategory: 'Transfer:Stability->Essentials',
+      accountId: 'reserve',
+      stabilityReloadIntent: 'NotRequired',
+    })])
   })
 })

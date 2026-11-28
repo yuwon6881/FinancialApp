@@ -30,6 +30,8 @@ interface AccountsSectionProps {
   accounts: LedgerAccount[]
   recurringPayments?: readonly RecurringPayment[]
   currency: string
+  /** Day the financial cycle starts; a card paid out of Stability schedules its put-back from it. */
+  cycleDay?: number
   hideSensitive: boolean
   activeSyncId?: string | null
   activeSyncIds?: ReadonlyArray<string>
@@ -76,6 +78,7 @@ export function AccountsSection({
   activeRecurringPayments,
   recurringPayments,
   currency,
+  cycleDay = 1,
   hideSensitive,
   activeSyncId,
   activeSyncIds,
@@ -415,6 +418,7 @@ export function AccountsSection({
           accounts={accounts}
           categories={categories}
           currency={currency}
+          cycleDay={cycleDay}
           onClose={() => setClearingCardId(null)}
           onConfirm={onSettleCard}
         />

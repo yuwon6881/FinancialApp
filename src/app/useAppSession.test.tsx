@@ -153,6 +153,24 @@ describe('useAppSession', () => {
     expect(options.onPreferenceOwnerChange).toHaveBeenCalledWith('alice')
   })
 
+  it('signs out a session reloaded before its security questions were set, without adopting the last user', async () => {
+    // Bob signed in on Alice's device and reloaded on the security-question screen. The session
+    // flag is written at sign-in, so the reload used to drop Bob into the app with no recovery set
+    // up, and restored "alice" as the owner of Bob's session and of this device's state.
+    localStorage.removeItem('auth_username')
+    localStorage.setItem('last_auth_username', 'alice')
+    localStorage.setItem('auth_security_setup_pending', '1')
+    const options = createOptions()
+    const { result } = renderHook(() => useAppSession(options))
+
+    await waitFor(() => expect(result.current.isSessionResolved).toBe(true))
+
+    expect(result.current.token).toBeNull()
+    expect(mocks.logout).toHaveBeenCalled()
+    expect(localStorage.getItem('auth_username')).toBeNull()
+    expect(options.onPreferenceOwnerChange).not.toHaveBeenCalledWith('alice')
+  })
+
   it('keeps the startup PWA gate separate from the normal session lock', async () => {
     const options = createOptions()
     const { result } = renderHook(() => useAppSession(options))

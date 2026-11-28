@@ -4,7 +4,6 @@ import type { AccountBillRoster as AccountBillRosterType, AccountBillSummary } f
 import { formatBillDueDate, isBillDueSoon } from '../../../lib/accountBillRoster'
 import { hasBillingEnded, RECURRING_PAYMENT_MODE_LABELS } from '../../../lib/recurringPayments'
 import { formatCurrencyVal } from '../../../lib/utils'
-import { getCategoryBadgeClass } from '../../../lib/categoryColors'
 import { navigateToAppTab } from '../../../lib/appLocation'
 import { Badge } from '../../ui/Badge'
 import { Button } from '../../ui/Button'
@@ -52,29 +51,17 @@ function BillItemRow({
     >
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
-          {/* `leading-5` matches the chips' `min-h-5`, so the name and every chip beside it share
-              one line box. They used to be sized by `py-0.2`, which is a fifth of a spacing step:
-              the chips came out shorter than the name's own line and sat visibly high against it,
-              and each chip's height depended on its text. `min-w-0` is what lets the truncation
-              actually happen -- without it a long bill name pushed its category chip off the row
-              instead of shortening itself. */}
+          {/* `leading-5` matches the chips' `min-h-5`, so the name and any chip beside it share one
+              line box; `min-w-0` lets a long name truncate instead of pushing a chip off the row. */}
           <span className="min-w-0 max-w-full truncate text-xs font-semibold leading-5 text-foreground">
             {payment.name}
           </span>
-          {/* The bill's own spending category, in the colour it already carries in the Ledger and
-              the charts. This list was previously entirely grey, so a dozen bills read as one
-              undifferentiated block and nothing said what kind of spending each one was. */}
-          <span className={`${CHIP_CLASS} font-semibold ${getCategoryBadgeClass(payment.category)}`}>
-            {payment.category}
-          </span>
+          {/* Under an account the row answers only "which bill, how it is paid, when, how much";
+              category and loan details live on the bill itself. Annual stays because it changes
+              what the amount means. */}
           {payment.frequency === 'Annually' && (
             <span className={`${CHIP_CLASS} border-border/60 bg-muted/40 font-medium text-muted-foreground`}>
               Annual
-            </span>
-          )}
-          {payment.linkedLoanName && (
-            <span className={`${CHIP_CLASS} max-w-full truncate border-border/60 bg-primary/10 font-medium text-accent-ink`}>
-              {payment.linkedLoanName}
             </span>
           )}
           {isPaused && (

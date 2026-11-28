@@ -5,16 +5,10 @@
  */
 export function CurrencySwitchNotice({ from, to }: { from: string; to: string }) {
   return (
-    <div className="space-y-2">
-      <p>
-        Amounts you have already recorded keep their numbers. Only the currency shown changes from {from} to {to}; nothing in your budget or ledger is converted. Amounts added while using {to} will also be labelled {from} if you switch back.
-      </p>
-      <p>
-        Investments are not recalculated. Each fund keeps its own currency, and investment totals in {to} use today&apos;s exchange rate, so gains and returns still show what the markets did.
-      </p>
-      <p>
-        If today&apos;s {to} rate has not been fetched yet, investment totals show as unavailable until it arrives, never as zero.
-      </p>
-    </div>
+    <ul className="list-disc space-y-1.5 pl-4">
+      <li>Your amounts keep their numbers. Only the label changes from {from} to {to}; nothing is converted.</li>
+      <li>Investments are not recalculated. Their totals use today&apos;s {to} rate.</li>
+      <li>Until that rate arrives, investment totals show as unavailable, never as zero.</li>
+    </ul>
   )
 }

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { InvestmentPortfolio } from '../../types'
-import { AccountForm, ActivityForm, CashForm } from './InvestmentForms'
+import { AccountForm, ActivityForm, CashForm, InstrumentForm } from './InvestmentForms'
 
 const portfolio = (appCurrency?: string): InvestmentPortfolio => ({
   appCurrency: appCurrency as string,
@@ -451,5 +451,44 @@ describe('investment forms', () => {
     expect(units.readOnly).toBe(true)
     expect(price.readOnly).toBe(false)
     expect(gross.readOnly).toBe(false)
+  })
+})
+
+describe('adding an investment without market search', () => {
+  it('saves a manual investment when search is offline or unconfigured', async () => {
+    // A new user with no market-data provider (or no connection) had no way to add any investment:
+    // Save stayed disabled until a search result was picked, though the server accepts isCustom.
+    localStorage.setItem('financial-app:currency-catalog:v1', JSON.stringify([
+      { code: 'MYR', name: 'Malaysian Ringgit', symbol: 'RM' },
+      { code: 'USD', name: 'US Dollar', symbol: '$' },
+    ]))
+    const onSave = vi.fn().mockResolvedValue(true)
+    render(<InstrumentForm busy={false} offline existingInstruments={[]} onCancel={noop} onSave={onSave} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add it manually' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save investment' }))
+    expect(screen.getByText('Symbol is required.')).toBeTruthy()
+    expect(onSave).not.toHaveBeenCalled()
+
+    fireEvent.change(inputFor('Symbol'), { target: { value: 'asnb' } })
+    fireEvent.change(inputFor('Name'), { target: { value: 'ASNB Amanah Saham' } })
+    chooseOption('Investment type', 'Mutual fund')
+    fireEvent.click(screen.getByRole('button', { name: /^Currency/ }))
+    fireEvent.click(screen.getByRole('option', { name: /MYR/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save investment' }))
+
+    expect(onSave).toHaveBeenCalledWith({
+      symbol: 'ASNB', name: 'ASNB Amanah Saham', type: 'MutualFund', currency: 'MYR', isCustom: true,
+    })
+  })
+
+  it('refuses a manual symbol that is already saved', () => {
+    render(<InstrumentForm busy={false} offline={false} existingInstruments={[{ symbol: 'ASNB' }]} onCancel={noop} onSave={vi.fn()} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add it manually' }))
+    fireEvent.change(inputFor('Symbol'), { target: { value: 'asnb' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save investment' }))
+
+    expect(screen.getByText('An investment with this symbol is already saved.')).toBeTruthy()
   })
 })

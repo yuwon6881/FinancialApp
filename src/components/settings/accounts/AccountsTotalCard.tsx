@@ -104,7 +104,7 @@ function WorthNote({ value, money, hideSensitive }: {
     ? 'Worth today needs the value of your investments and broker cash, plus enough exchange-rate data to compare with net broker deposits.'
     : hideSensitive
       ? 'Worth today adjusts your ledger balance by the difference between your portfolio value and net broker deposits.'
-      : `Investments and broker cash are worth ${money(value.worth)}. Net broker deposits were ${money(value.sent)} after withdrawals. Both use today’s exchange rates.`
+      : `Investments and broker cash are worth ${money(value.worth)}. Net broker deposits were ${money(value.sent)} after withdrawals. Both use today’s exchange rates. Growth money not yet sent to the broker counts in full in both figures, so only the market ${value.gain < 0 ? 'loss' : 'gain'} separates them.`
   return (
     <p className="mt-4 flex items-start gap-2 border-t border-border/60 pt-4 text-caption text-muted-foreground">
       <TrendingUp className="mt-px size-4 shrink-0" aria-hidden="true" />

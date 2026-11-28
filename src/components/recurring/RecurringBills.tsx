@@ -1,5 +1,5 @@
 import React from 'react'
-import { ChevronRight, Repeat, X } from 'lucide-react'
+import { BellRing, ChevronRight, Repeat, X } from 'lucide-react'
 import type { ActiveRecurringPayment, LedgerAccount, RecurringPayment, RecurringReminderSettings } from '../../types'
 import { describeBillDue, getBillCycleState, groupBills, type BillCycleState } from '../../lib/billGroups'
 import { useIsDenseContent } from '../../lib/breakpoints'
@@ -171,6 +171,16 @@ export const RecurringBills: React.FC<RecurringBillsProps> = ({
   )
 }
 
+/** A bill with a push reminder set carries a small bell beside its name. */
+function ReminderIndicator() {
+  return (
+    <span className="inline-flex shrink-0 items-center text-muted-foreground" title="Reminder on">
+      <BellRing className="size-3.5" aria-hidden="true" />
+      <span className="sr-only">Reminder on</span>
+    </span>
+  )
+}
+
 function BillListRow({
   row,
   selected,
@@ -221,6 +231,7 @@ function BillListRow({
       <div className={cn('pointer-events-none relative min-w-0 flex-1', state.group === 'paused' && 'opacity-60')}>
         <h3 className="flex min-w-0 items-center gap-1.5 text-body font-medium text-foreground">
           <span className="truncate">{rp.name}</span>
+          {rp.reminderEnabled && <ReminderIndicator />}
           <RowSyncStatus isDeleting={isDeleting} isSyncing={isSyncing} isPending={rp.isPendingSync} entityLabel="subscription" />
         </h3>
         <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-caption">

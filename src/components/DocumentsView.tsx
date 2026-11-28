@@ -44,6 +44,7 @@ export function DocumentsView({ onNavigateToTransaction }: DocumentsViewProps) {
     retentionReview,
     reliefCategories,
     reliefCategoriesByTaxYear,
+    reliefTaxYear,
     isLoading,
     loadError,
     isTaxInsightsLoading,
@@ -127,7 +128,7 @@ export function DocumentsView({ onNavigateToTransaction }: DocumentsViewProps) {
   }
   const [reviewRequest, setReviewRequest] = useState<DocumentReviewRequest | null>(null)
 
-  const selectedReliefYear = taxYear ?? availableYears[0]
+  const selectedReliefYear = taxYear ?? reliefTaxYear ?? availableYears[0]
   const taxReliefOperations = useMemo(() => operations.filter(operation =>
     operation.entity === 'taxReliefCategory'
     && operation.payload?.taxYear === selectedReliefYear,
@@ -294,13 +295,13 @@ export function DocumentsView({ onNavigateToTransaction }: DocumentsViewProps) {
         </section>
       )}
 
-      {/* The tracker needs a tax year to describe; an empty vault has none, and its "Manage limits"
-          could not open, so it would only have been a box saying there was nothing in it. */}
-      {(availableYears.length > 0 || optimisticReliefCategories.length > 0) && (
+      {/* Always shown once a year is known, even for an empty vault: an upload needs a relief
+          category, and this tracker's Manage limits is where the first one is set up. */}
+      {selectedReliefYear !== undefined && (
         <TaxReliefOverview
           summary={summary}
           categories={optimisticReliefCategories}
-          taxYear={taxYear}
+          taxYear={selectedReliefYear}
           currency={currency}
           isLoading={isTaxInsightsLoading}
           selectedReliefCategories={selectedReliefCategories}

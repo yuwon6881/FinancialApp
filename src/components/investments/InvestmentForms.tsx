@@ -9,6 +9,7 @@ import { Input } from '../ui/Input'
 import { ModalActions } from '../ui/ModalActions'
 import { MutationButtonContent } from '../ui/MutationButtonContent'
 import { focusFirstInvalidField } from '../ui/formValidation'
+import { ManualInstrumentForm } from './ManualInstrumentForm'
 
 export { ActivityForm } from './ActivityForm'
 export { CashForm } from './CashForm'
@@ -86,6 +87,7 @@ export const InstrumentForm = ({ busy, offline, existingInstruments = [], onCanc
   const [results, setResults] = useState<InstrumentSearchResult[]>([])
   const [message, setMessage] = useState('')
   const [selected, setSelected] = useState<InstrumentSearchResult | null>(null)
+  const [manual, setManual] = useState(false)
   useEffect(() => {
     if (offline || query.trim().length < 3) {
       setResults([])
@@ -110,9 +112,13 @@ export const InstrumentForm = ({ busy, offline, existingInstruments = [], onCanc
         instrument.marketDataReference.externalId === selected.marketDataReference.externalId
       : instrument.symbol === selected?.symbol && (instrument.providerMic ?? '') === (selected?.mic ?? ''))
   const selectedUnavailable = selected ? marketAvailability(selected) === 'Unavailable' : false
+  if (manual) {
+    return <ManualInstrumentForm busy={busy} existingInstruments={existingInstruments} onBack={() => setManual(false)} onCancel={onCancel} onSave={onSave} />
+  }
   return <div className="space-y-4">
     <>
       <Field label="Symbol or company / fund name"><span className="relative block"><Search className="pointer-events-none absolute left-3 top-1/2 z-10 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" /><Input value={query} onChange={event => { setQuery(event.target.value); setSelected(null) }} onClear={() => { setQuery(''); setSelected(null) }} clearLabel="Clear search" placeholder="Search at least 3 characters" className="pl-9" />{searching && <Loader2 className="absolute right-12 top-3 size-4 animate-spin text-accent-ink lg:right-11" />}</span></Field>
+      {offline && <p className="text-xs text-muted-foreground">Search needs a connection. You can still add the investment manually.</p>}
       {message && <p className="text-xs text-muted-foreground">{message}</p>}
       {selected ? (
         <div className="rounded-xl border border-primary bg-primary/5 p-3">
@@ -129,6 +135,7 @@ export const InstrumentForm = ({ busy, offline, existingInstruments = [], onCanc
       {alreadySaved && <p role="alert" className="text-xs font-semibold text-destructive">This investment is already saved. Pick a different one, or record activity against the existing entry.</p>}
       {/* The sheet's own surface, not the card's: a different fill read as a dark bar behind the buttons. */}
       <div className="sticky bottom-0 flex justify-end gap-2 border-t border-border/60 bg-popover pt-4">
+        <Button type="button" variant="tertiary" className="mr-auto" onClick={() => setManual(true)}>Add it manually</Button>
         <Button type="button" variant="tertiary" onClick={onCancel}>Cancel</Button>
         <Button disabled={busy || !selected || selectedUnavailable || alreadySaved} aria-busy={busy} onClick={() => selected && !selectedUnavailable && !alreadySaved && void onSave({ symbol: selected.symbol, name: selected.name, type: selected.type, currency: selected.currency, exchange: selected.exchange, mic: selected.mic, country: selected.country, providerSymbol: selected.symbol, providerMic: selected.mic, marketDataReference: selected.marketDataReference, isCustom: false })}>
           <MutationButtonContent state={busy ? 'saving' : null} entityLabel="investment" idleLabel="Save investment" />

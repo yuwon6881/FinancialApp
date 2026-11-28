@@ -21,6 +21,7 @@ import { updateAppSearch } from '../lib/appLocation'
 import { Capacitor } from '@capacitor/core'
 import { setNativeFinancialContentHidden } from '../lib/native/privacyScreen'
 import { clearSessionSafeDrafts } from '../lib/sessionSafeDrafts'
+import { isSecuritySetupPending } from '../lib/auth/securitySetupPending'
 
 function getRestoredUsername(): string {
   return localStorage.getItem('auth_username')?.trim()
@@ -93,8 +94,16 @@ export function useAppSession(options: UseAppSessionOptions): AppSession {
     let cancelled = false
     void (async () => {
       try {
-        const sessionToken = await resolveSessionToken()
+        let sessionToken = await resolveSessionToken()
         if (cancelled) return
+        if (sessionToken && isSecuritySetupPending()) {
+          // Reloaded between sign-in and security-question setup. Opening the app here would skip
+          // the setup, and nothing on this device says whose session it is: the last user's name
+          // is not proof. End it; the next sign-in asks for the questions again.
+          await api.logout()
+          if (cancelled) return
+          sessionToken = null
+        }
         const restoredUsername = getRestoredUsername()
         if (sessionToken && restoredUsername && !localStorage.getItem('auth_username')?.trim()) {
           localStorage.setItem('auth_username', restoredUsername)

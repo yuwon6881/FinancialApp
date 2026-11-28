@@ -46,6 +46,8 @@ export interface TransactionFormState {
   /** Required only when the transaction takes money out of Stability. */
   stabilityRepaymentCycles?: number
   stabilityReloadIntent: StabilityReloadIntent
+  /** A card purchase made just before a statement close that the bank posted on the next statement. */
+  postsNextStatement: boolean
   /** True when category was explicitly supplied by an OCR scan or AI draft. */
   categoryFromReceipt: boolean
   errors: Record<string, string>
@@ -53,8 +55,8 @@ export interface TransactionFormState {
 
 export type TransactionFormAction =
   | { type: 'OPEN_CREATE'; payload?: { defaultCategory: string; todayDate: string } }
-  | { type: 'OPEN_EDIT'; payload: { id: string; description: string; amount: string; date: string; category: string; ledgerCategory: string; txType: TransactionType; transferSource?: TransferBucket | ''; transferTarget?: TransferBucket | ''; accountId?: string | null; counterAccountId?: string | null; splitAccountIds?: Record<string, string> | null; stabilityRecoveryTopUpAmount?: number | null; stabilityRepaymentCycles?: number | null; stabilityReloadIntent?: StabilityReloadIntent } }
-  | { type: 'OPEN_DRAFT'; payload: { id: string; description: string; amount: string; date: string; category: string; ledgerCategory: string; txType: TransactionType; transferSource?: TransferBucket | ''; transferTarget?: TransferBucket | ''; accountId?: string | null; counterAccountId?: string | null; splitAccountIds?: Record<string, string> | null; stabilityRecoveryTopUpAmount?: number | null; stabilityRepaymentCycles?: number | null; stabilityReloadIntent?: StabilityReloadIntent } }
+  | { type: 'OPEN_EDIT'; payload: { id: string; description: string; amount: string; date: string; category: string; ledgerCategory: string; txType: TransactionType; transferSource?: TransferBucket | ''; transferTarget?: TransferBucket | ''; accountId?: string | null; counterAccountId?: string | null; splitAccountIds?: Record<string, string> | null; stabilityRecoveryTopUpAmount?: number | null; stabilityRepaymentCycles?: number | null; stabilityReloadIntent?: StabilityReloadIntent; postsNextStatement?: boolean } }
+  | { type: 'OPEN_DRAFT'; payload: { id: string; description: string; amount: string; date: string; category: string; ledgerCategory: string; txType: TransactionType; transferSource?: TransferBucket | ''; transferTarget?: TransferBucket | ''; accountId?: string | null; counterAccountId?: string | null; splitAccountIds?: Record<string, string> | null; stabilityRecoveryTopUpAmount?: number | null; stabilityRepaymentCycles?: number | null; stabilityReloadIntent?: StabilityReloadIntent; postsNextStatement?: boolean } }
   | { type: 'SET_FIELD'; field: keyof TransactionFormState; value: any }
   | { type: 'SET_SPLIT_ACCOUNT'; bucket: TransferBucket; accountId: string }
   | { type: 'SWAP_TRANSFER' }
@@ -89,6 +91,7 @@ export const getInitialState = (todayDate: string, defaultCategory: string): Tra
   stabilityTopUpAccepted: false,
   stabilityTopUpAmount: '',
   stabilityReloadIntent: 'Unanswered',
+  postsNextStatement: false,
   errors: {},
 })
 
@@ -134,6 +137,7 @@ export function transactionFormReducer(state: TransactionFormState, action: Tran
         stabilityTopUpAmount: '',
         stabilityRepaymentCycles: undefined,
         stabilityReloadIntent: 'Unanswered',
+        postsNextStatement: false,
         errors: {},
       }
     case 'OPEN_EDIT':
@@ -171,6 +175,7 @@ export function transactionFormReducer(state: TransactionFormState, action: Tran
           : '',
         stabilityReloadIntent: normalizeReloadIntent(action.payload.stabilityReloadIntent),
         stabilityRepaymentCycles: action.payload.stabilityRepaymentCycles ?? undefined,
+        postsNextStatement: action.payload.postsNextStatement === true,
         errors: {},
       }
     case 'SET_FIELD':
@@ -222,6 +227,7 @@ export function transactionFormReducer(state: TransactionFormState, action: Tran
         stabilityTopUpAmount: '',
         stabilityRepaymentCycles: undefined,
         stabilityReloadIntent: 'Unanswered',
+        postsNextStatement: false,
         errors: {},
       }
     }
@@ -277,6 +283,7 @@ export function transactionFormReducer(state: TransactionFormState, action: Tran
         stabilityTopUpAmount: '',
         stabilityRepaymentCycles: undefined,
         stabilityReloadIntent: 'Unanswered',
+        postsNextStatement: false,
         errors: {},
       }
     }

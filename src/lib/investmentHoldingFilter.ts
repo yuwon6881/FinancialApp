@@ -1,5 +1,6 @@
-import type { InvestmentPortfolio } from '../types'
-import { sleeveOf, type SleeveIndexEntry } from './investmentAllocation'
+import type { InvestmentPlan, InvestmentPortfolio } from '../types'
+import { sleeveOf, UNASSIGNED_SLEEVE_KEY, type SleeveIndexEntry } from './investmentAllocation'
+import { getInvestmentGroups, hasActiveGroups } from './investmentGroups'
 
 type Holding = InvestmentPortfolio['holdings'][number]
 
@@ -49,4 +50,17 @@ export function matchesCashFilter(balance: CashBalance, filter: AllocationFilter
     case 'currency': return balance.currency === filter.key
     default: return filter.key === 'Cash'
   }
+}
+
+/**
+ * The filter as it applies to the current plan. A group slice stays chosen only while that group
+ * exists: a sync that removes it, or turns grouping off, would otherwise leave the table filtered
+ * on a group nothing can belong to and showing no holdings.
+ */
+export function liveAllocationFilter(filter: AllocationFilter, plan: InvestmentPlan): AllocationFilter {
+  if (filter?.mode !== 'sleeve') return filter
+  if (!hasActiveGroups(plan)) return null
+  return filter.key === UNASSIGNED_SLEEVE_KEY || getInvestmentGroups(plan).some(group => group.key === filter.key)
+    ? filter
+    : null
 }

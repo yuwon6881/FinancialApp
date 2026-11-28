@@ -70,7 +70,8 @@ export function SleeveCard({
           />
           <div className="mt-1.5 flex min-w-0 items-center justify-between gap-2">
             <p className="min-w-0 truncate text-caption text-muted-foreground">
-              {known || (target === undefined && sleeve.value != null) || (sleeve.value ?? 0) > 0 ? money(sleeve.value) : 'Waiting on prices'}
+              {/* A basket with nothing in it is a known $0; only an unknown value waits on prices. */}
+              {known || sleeve.value != null ? money(sleeve.value) : 'Waiting on prices'}
               {sleeve.driftPercentagePoints !== undefined
                 ? ` · ${Math.abs(sleeve.driftPercentagePoints) < 0.05 ? 'on target' : `${Math.abs(sleeve.driftPercentagePoints).toFixed(1)} percentage points ${sleeve.driftPercentagePoints > 0 ? 'above' : 'below'} target`}`
                 : ''}

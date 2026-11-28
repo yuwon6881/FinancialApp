@@ -7,15 +7,20 @@ import { getMonthCycleLabel, getMonthLabel } from '../../../lib/monthCycleLabel'
 import { cycleKeyForDate, STABILITY_RECOVERY_PLAN_CYCLES } from '../../../lib/stabilityRecoveryPacing'
 import { stabilityRepaymentPresets, stabilityRepaymentTermOptions } from '../../../lib/stabilityRepaymentTerms'
 import { formatCurrencyVal } from '../../../lib/utils'
-import type { TransactionFormState } from './transactionFormReducer'
+import type { StabilityReloadIntent } from '../../../types'
 
 export interface StabilityReloadIntentCardProps {
-  state: TransactionFormState
-  errors: Record<string, string>
+  /** yyyy-MM-dd of the drawdown; repayment opens the cycle after it. */
+  date: string
+  amount: string | number
+  intent: StabilityReloadIntent
+  repaymentCycles: number | null | undefined
+  error?: string
   cycleDay: number
   currency: string
   hideSensitive: boolean
-  onSetField: (field: keyof TransactionFormState, value: any) => void
+  onIntentChange: (intent: StabilityReloadIntent) => void
+  onRepaymentCyclesChange: (cycles: number) => void
 }
 
 /** "Sep 2026 cycle" for one payment, otherwise "Sep – Nov 2026 · 3 payments". Repayment opens the cycle after the spending. */
@@ -30,19 +35,23 @@ function repaymentWindowLabel(origin: string, cycles: number): string | undefine
 }
 
 export const StabilityReloadIntentCard: React.FC<StabilityReloadIntentCardProps> = ({
-  state,
-  errors,
+  date,
+  amount,
+  intent,
+  repaymentCycles: chosenCycles,
+  error,
   cycleDay,
   currency,
   hideSensitive,
-  onSetField,
+  onIntentChange,
+  onRepaymentCyclesChange,
 }) => {
-  const repaymentCycles = state.stabilityRepaymentCycles ?? STABILITY_RECOVERY_PLAN_CYCLES
+  const repaymentCycles = chosenCycles ?? STABILITY_RECOVERY_PLAN_CYCLES
   const [choosingOther, setChoosingOther] = useState(false)
   const isCustomTerm = choosingOther || !stabilityRepaymentPresets.some(option => option.value === repaymentCycles)
-  const origin = cycleKeyForDate(state.date, cycleDay)
+  const origin = cycleKeyForDate(date, cycleDay)
   const schedule = origin ? repaymentWindowLabel(origin, repaymentCycles) : undefined
-  const cents = Math.round(Math.abs(Number(state.amount)) * 100)
+  const cents = Math.round(Math.abs(Number(amount)) * 100)
   // The cumulative schedule rounds to cents, so individual installments may differ by a cent.
   const share = !hideSensitive && cents > 0
     ? formatCurrencyVal(Math.ceil(cents / repaymentCycles) / 100, currency)
@@ -63,20 +72,20 @@ export const StabilityReloadIntentCard: React.FC<StabilityReloadIntentCardProps>
         className="grid gap-2 sm:grid-cols-2"
         role="radiogroup"
         aria-labelledby="stability-reload-intent-label"
-        aria-describedby={errors.stabilityReloadIntent ? 'stability-reload-intent-error' : undefined}
+        aria-describedby={error ? 'stability-reload-intent-error' : undefined}
       >
         {([
           ['Required', "I'll put this back"],
           ['NotRequired', "This one's spent for good"],
         ] as const).map(([value, label]) => {
-          const selected = state.stabilityReloadIntent === value
+          const selected = intent === value
           return (
             <Button
               key={value}
               variant="tertiary"
               role="radio"
               aria-checked={selected}
-              onClick={() => onSetField('stabilityReloadIntent', value)}
+              onClick={() => onIntentChange(value)}
               className={`flex w-full items-center gap-2 rounded-lg border px-3 py-2.5 justify-start text-left text-xs font-semibold transition ${
                 selected
                   ? 'border-amber-500/50 bg-amber-500/15 hover:bg-amber-500/15 text-amber-700 dark:text-amber-300'
@@ -96,14 +105,14 @@ export const StabilityReloadIntentCard: React.FC<StabilityReloadIntentCardProps>
           )
         })}
       </div>
-      {state.stabilityReloadIntent === 'Required' && (
+      {intent === 'Required' && (
         <div className="space-y-2 border-t border-border pt-3">
           <FormField label="Repayment term">
             <CustomSelect
               value={isCustomTerm ? 'other' : repaymentCycles}
               onChange={value => {
                 setChoosingOther(value === 'other')
-                if (value !== 'other') onSetField('stabilityRepaymentCycles', value)
+                if (value !== 'other') onRepaymentCyclesChange(value)
               }}
               options={stabilityRepaymentPresets}
               className="w-full"
@@ -113,7 +122,7 @@ export const StabilityReloadIntentCard: React.FC<StabilityReloadIntentCardProps>
             <FormField label="Custom repayment term">
               <CustomSelect
                 value={repaymentCycles}
-                onChange={value => onSetField('stabilityRepaymentCycles', value)}
+                onChange={value => onRepaymentCyclesChange(value)}
                 options={stabilityRepaymentTermOptions()}
                 className="w-full"
               />
@@ -136,9 +145,9 @@ export const StabilityReloadIntentCard: React.FC<StabilityReloadIntentCardProps>
           </div>
         </div>
       )}
-      {errors.stabilityReloadIntent && (
+      {error && (
         <p id="stability-reload-intent-error" role="alert" className="text-xs text-destructive">
-          {errors.stabilityReloadIntent}
+          {error}
         </p>
       )}
     </div>

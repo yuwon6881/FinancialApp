@@ -23,7 +23,7 @@ import type { PendingInvestmentActivity, PendingInvestmentCashFlow } from '../li
 import { InvestmentPlanPanel } from './investments/InvestmentPlanPanel'
 import { ValueChart } from './investments/InvestmentCharts'
 import { AllocationChart } from './investments/AllocationChart'
-import type { AllocationFilter } from '../lib/investmentHoldingFilter'
+import { liveAllocationFilter, type AllocationFilter } from '../lib/investmentHoldingFilter'
 import { hasActiveGroups } from '../lib/investmentGroups'
 import { HoldingsTable, PagedActivityTable } from './investments/InvestmentTables'
 import { HoldingDetailSheet } from './investments/HoldingDetailSheet'
@@ -323,7 +323,7 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
               <HoldingsTable
                 portfolio={portfolio}
                 masked={passiveMask}
-                filter={allocationFilter?.mode === 'sleeve' && !hasActiveGroups(portfolio.allocation.plan) ? null : allocationFilter}
+                filter={liveAllocationFilter(allocationFilter, portfolio.allocation.plan)}
                 onClearFilter={() => setAllocationFilter(null)}
                 onSelectHolding={holding => setDetailHoldingKey({ accountId: holding.accountId, instrumentId: holding.instrumentId })}
               />
@@ -336,7 +336,7 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
               />
               <div className="grid grid-cols-1 gap-6 @5xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
                 <ValueChart portfolio={portfolio} masked={passiveMask} range={range} isFetching={loading} onRangeChange={setRange} />
-                <AllocationChart portfolio={portfolio} masked={passiveMask} selected={allocationFilter} onSelect={setAllocationFilter} />
+                <AllocationChart portfolio={portfolio} masked={passiveMask} selected={liveAllocationFilter(allocationFilter, portfolio.allocation.plan)} onSelect={setAllocationFilter} />
               </div>
               {/* Each fund's gain already sits in What you hold, so the tools close the view. */}
               <section aria-label="Portfolio tools" className={cn(panelClass, 'divide-y divide-border/60 overflow-hidden')}>

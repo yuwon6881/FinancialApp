@@ -131,6 +131,39 @@ describe('DocumentsView', () => {
     await waitFor(() => expect(screen.queryByText(/categor(y|ies) changes? staged/i)).toBeNull())
   })
 
+  it('lets a brand-new account set up its first relief category with no documents yet', async () => {
+    // Uploading requires a configured category, and the tracker's Manage limits is the only place
+    // to add one. An empty vault used to hide the tracker, so a new user could never upload.
+    api.listDocuments.mockResolvedValue({ items: [], totalCount: 0 })
+    api.getDocumentOverview.mockResolvedValue({
+      ...documentOverview,
+      usage: { totalBytes: 0, documentCount: 0, quotaBytes: 1000 },
+      availableYears: [],
+      selectedTaxYear: 2026,
+      summary: null,
+      reliefCategories: [],
+    })
+    const queueMutation = vi.fn(() => true)
+    render(
+      <AppSyncContext.Provider value={{ queueMutation } as never}>
+        <DocumentsView />
+      </AppSyncContext.Provider>,
+    )
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Manage limits' }))
+    fireEvent.click(screen.getByRole('button', { name: /Add category/i }))
+    fireEvent.change(screen.getByPlaceholderText('e.g. Education'), { target: { value: 'Lifestyle' } })
+    fireEvent.change(screen.getByLabelText(/Limit \(MYR\)/), { target: { value: '2500' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+
+    await waitFor(() => expect(queueMutation).toHaveBeenCalledWith(
+      'taxReliefCategory', 'add', expect.any(String),
+      expect.objectContaining({ name: 'Lifestyle', limit: 2500, taxYear: 2026 }),
+    ))
+    // The list is not narrowed to a year that holds nothing: the empty vault still reads as empty.
+    expect(api.listDocuments.mock.calls.every(call => call[0] === undefined)).toBe(true)
+  })
+
   it('saves a relief category the moment it is picked', async () => {
     const queueMutation = vi.fn(() => true)
     render(

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { LedgerAccount } from '../types'
 import { hasCompleteAccountCoverage } from '../lib/ledgerAccountCoverage'
@@ -46,8 +46,29 @@ describe('AccountCoverageGate', () => {
         onAddAccount={vi.fn()}
         onUpdateAccount={vi.fn()}
         onRetry={vi.fn()}
+        onSignOut={vi.fn()}
       />,
     )
     expect(screen.getByText('2 of 4 set up')).toBeTruthy()
+  })
+
+
+  it('offers Sign out, since the gate replaces the whole app shell', () => {
+    const onSignOut = vi.fn()
+    render(
+      <AccountCoverageGate
+        accounts={[]}
+        currency="MYR"
+        loading={false}
+        hideSensitive={false}
+        formatSensitive={value => String(value)}
+        onAddAccount={vi.fn()}
+        onUpdateAccount={vi.fn()}
+        onRetry={vi.fn()}
+        onSignOut={onSignOut}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+    expect(onSignOut).toHaveBeenCalled()
   })
 })

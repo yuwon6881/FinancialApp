@@ -6,7 +6,7 @@ import { CustomSelect } from '../../ui/CustomSelect'
 import { FormField } from '../../ui/FormField'
 import { ModalActions } from '../../ui/ModalActions'
 import { SmartAmountInput } from '../../ui/SmartAmountInput'
-import type { LedgerAccount, Transaction, TransactionCategory } from '../../../types'
+import type { LedgerAccount, StabilityReloadIntent, Transaction, TransactionCategory } from '../../../types'
 import {
   cardOwed,
   cardPaymentSources,
@@ -14,18 +14,22 @@ import {
   defaultRebateCategory,
   planCardSettlement,
   type CardRemainder,
+  type CardSettlementField,
 } from '../../../lib/creditCards'
 import { formatBillDueDate } from '../../../lib/accountBillRoster'
 import { roundMoney } from '../../../lib/money'
 import { formatCurrencyVal, maskCurrencyInput } from '../../../lib/utils'
 import { getCategoryBadgeClass } from '../../../lib/categoryColors'
 import { getTodayDateString } from '../../ledger/transaction-form/transactionFormMapping'
+import { StabilityReloadIntentCard } from '../../ledger/transaction-form/StabilityReloadIntentCard'
 
 interface ClearCardBalanceSheetProps {
   card: LedgerAccount | null
   accounts: LedgerAccount[]
   categories: TransactionCategory[]
   currency: string
+  /** Day the financial cycle starts; a payment out of Stability schedules its put-back from it. */
+  cycleDay?: number
   onClose: () => void
   onConfirm: (transactions: Array<Omit<Transaction, 'id'>>) => void
 }
@@ -40,6 +44,7 @@ export function ClearCardBalanceSheet({
   accounts,
   categories,
   currency,
+  cycleDay = 1,
   onClose,
   onConfirm,
 }: ClearCardBalanceSheetProps) {
@@ -48,6 +53,8 @@ export function ClearCardBalanceSheet({
   const [remainder, setRemainder] = useState<CardRemainder | null>(null)
   const [rebateCategory, setRebateCategory] = useState('')
   const [showErrors, setShowErrors] = useState(false)
+  const [reloadIntent, setReloadIntent] = useState<StabilityReloadIntent>('Unanswered')
+  const [repaymentCycles, setRepaymentCycles] = useState<number | null>(null)
 
   const sources = useMemo(() => (card ? cardPaymentSources(card, accounts) : []), [accounts, card])
   const rebateCategories = useMemo(
@@ -70,6 +77,8 @@ export function ClearCardBalanceSheet({
     setRemainder(null)
     setRebateCategory(defaultRebateCategory(categories))
     setShowErrors(false)
+    setReloadIntent('Unanswered')
+    setRepaymentCycles(null)
     // Reset only when a different card opens; live balance updates must not wipe what was typed.
   }, [card?.id])
 
@@ -86,15 +95,18 @@ export function ClearCardBalanceSheet({
   // Paying the statement leaves the newer purchases on the card for the next one; that rest is
   // still owed by definition, so there is nothing to ask about it.
   const paysStatement = canPayStatement && Number.isFinite(parsedAmount) && roundMoney(parsedAmount) === statementDue
+  const today = getTodayDateString()
   const plan = planCardSettlement({
     card,
     source,
     amountPaid: parsedAmount,
     remainder: paysStatement ? 'owed' : remainder,
     rebateCategory: rebateCategories.some(category => category.name === rebateCategory) ? rebateCategory : '',
-    date: getTodayDateString(),
+    date: today,
+    stabilityReloadIntent: reloadIntent,
+    stabilityRepaymentCycles: repaymentCycles ?? undefined,
   })
-  const errorFor = (field: 'source' | 'amount' | 'remainder' | 'category') =>
+  const errorFor = (field: CardSettlementField) =>
     !plan.ok && plan.field === field && (showErrors || field === 'amount' && Number.isFinite(parsedAmount))
       ? plan.message
       : undefined
@@ -160,11 +172,11 @@ export function ClearCardBalanceSheet({
 
         {sources.length === 0 ? (
           <p role="alert" className="rounded-control inset-group p-3 text-xs leading-relaxed text-muted-foreground">
-            Add an account to Essentials or Rewards to pay this card from. A payment out of Stability or Growth goes through the ledger form.
+            Add an account to pay this card from.
           </p>
         ) : (
           <div className="space-y-3.5">
-            <FormField label="Pay from" required error={errorFor('source')} hint="Only Essentials and Rewards accounts are listed.">
+            <FormField label="Pay from" required error={errorFor('source')}>
               <CustomSelect
                 value={sourceId}
                 onChange={setSourceId}
@@ -216,6 +228,21 @@ export function ClearCardBalanceSheet({
                 placeholder={owed.toFixed(2)}
               />
             </FormField>
+
+            {source?.bucket === 'Stability' && (
+              <StabilityReloadIntentCard
+                date={today}
+                amount={amount}
+                intent={reloadIntent}
+                repaymentCycles={repaymentCycles}
+                error={errorFor('reload')}
+                cycleDay={cycleDay}
+                currency={currency}
+                hideSensitive={false}
+                onIntentChange={setReloadIntent}
+                onRepaymentCyclesChange={setRepaymentCycles}
+              />
+            )}
 
             {rest > 0 && !paysStatement && Number.isFinite(parsedAmount) && parsedAmount > 0 && (
               <div className="space-y-2 rounded-control inset-group p-3">

@@ -175,9 +175,13 @@ export const handlers = [
     status: 'NotStarted',
     appCurrency: 'USD',
     plan: {
-      usEquityTarget: 66,
-      internationalExUsTarget: 10,
-      bondsTarget: 24,
+      groups: [
+        { key: 'USEquity', label: 'US Equity', targetPercentage: 66, forecastClass: 'USEquity' },
+        { key: 'InternationalExUS', label: 'International ex-US', targetPercentage: 10, forecastClass: 'InternationalExUS' },
+        { key: 'Bonds', label: 'Bonds', targetPercentage: 24, forecastClass: 'Bonds' },
+      ],
+      groupingEnabled: true,
+      targetsEnabled: true,
       watchDrift: 3,
       alertDrift: 5,
     },

@@ -109,6 +109,7 @@ export function useTransactionFormLifecycle(options: UseTransactionFormLifecycle
         splitAccountIds: deriveIncomeSplitAccountIds(t),
         stabilityRecoveryTopUpAmount: t.stabilityRecoveryTopUpAmount,
         stabilityReloadIntent: t.stabilityReloadIntent,
+        postsNextStatement: t.postsNextStatement === true,
         stabilityRepaymentCycles: t.stabilityRepaymentCycles,
       }
     })

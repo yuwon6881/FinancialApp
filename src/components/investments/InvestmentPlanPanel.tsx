@@ -70,7 +70,13 @@ export function InvestmentPlanPanel({
   const steps = showAllSteps ? allocation.incompleteReasons : allocation.incompleteReasons.slice(0, CHECKLIST_PREVIEW)
   const hiddenSteps = allocation.incompleteReasons.length - steps.length
   const actualKnown = allocation.sleeves.some(sleeve => sleeve.currentPercentage !== undefined)
-  const allCurrentPercentagesKnown = allocation.sleeves.every(sleeve => sleeve.currentPercentage !== undefined)
+  // Without a current mix, say what is actually missing: money, sorting, or prices.
+  const mixUnavailable = holdings.length === 0 && allocation.sleeves.every(sleeve => sleeve.value === 0)
+    ? 'Nothing invested yet'
+    : holdings.every(holding => holding.valueApp != null) && allocation.sleeves.every(sleeve => sleeve.value != null)
+      ? 'Sort every holding into a group to see your mix'
+      : 'Waiting on prices'
+  const allCurrentPercentagesKnown =allocation.sleeves.every(sleeve => sleeve.currentPercentage !== undefined)
   const shown = allCurrentPercentagesKnown && unassigned.length === 0
     ? roundSharesToTenth(allocation.sleeves.map(s => s.currentPercentage!))
     : null
@@ -155,7 +161,7 @@ export function InvestmentPlanPanel({
                     segments={allocation.sleeves.map((sleeve, index) => ({ value: sleeve.currentPercentage ?? 0, color: investmentGroupColor(index), label: sleeve.label }))}
                     label={`Current mix: ${allocation.sleeves.map((sleeve, index) => `${sleeve.label} ${displayShare(index) === 'unknown' ? 'unknown' : `${displayShare(index)}%`}`).join(', ')}`}
                   />
-                : <span>Waiting on prices</span>}
+                : <span>{mixUnavailable}</span>}
               <span>Target</span>
               <SegmentedMeter
                 size="md"
