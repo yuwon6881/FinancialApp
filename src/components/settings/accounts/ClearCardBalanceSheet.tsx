@@ -10,10 +10,12 @@ import type { LedgerAccount, Transaction, TransactionCategory } from '../../../t
 import {
   cardOwed,
   cardPaymentSources,
+  cardStatementDue,
   defaultRebateCategory,
   planCardSettlement,
   type CardRemainder,
 } from '../../../lib/creditCards'
+import { formatBillDueDate } from '../../../lib/accountBillRoster'
 import { roundMoney } from '../../../lib/money'
 import { formatCurrencyVal, maskCurrencyInput } from '../../../lib/utils'
 import { getCategoryBadgeClass } from '../../../lib/categoryColors'
@@ -56,11 +58,15 @@ export function ClearCardBalanceSheet({
     [categories],
   )
   const owed = card ? cardOwed(card) : 0
+  const statementDue = card ? cardStatementDue(card) : null
+  // Worth offering only when it differs from paying everything off.
+  const canPayStatement = statementDue !== null && statementDue > 0 && statementDue < owed
 
   useEffect(() => {
     if (!card) return
     setSourceId(sources[0]?.id ?? '')
-    setAmount(owed > 0 ? owed.toFixed(2) : '')
+    // A card with a statement is usually paid by its statement, so that is the starting amount.
+    setAmount(canPayStatement ? statementDue.toFixed(2) : owed > 0 ? owed.toFixed(2) : '')
     setRemainder(null)
     setRebateCategory(defaultRebateCategory(categories))
     setShowErrors(false)
@@ -77,11 +83,14 @@ export function ClearCardBalanceSheet({
   const source = sources.find(candidate => candidate.id === sourceId)
   const parsedAmount = amount.trim() ? Number(amount) : Number.NaN
   const rest = Number.isFinite(parsedAmount) ? roundMoney(owed - parsedAmount) : 0
+  // Paying the statement leaves the newer purchases on the card for the next one; that rest is
+  // still owed by definition, so there is nothing to ask about it.
+  const paysStatement = canPayStatement && Number.isFinite(parsedAmount) && roundMoney(parsedAmount) === statementDue
   const plan = planCardSettlement({
     card,
     source,
     amountPaid: parsedAmount,
-    remainder,
+    remainder: paysStatement ? 'owed' : remainder,
     rebateCategory: rebateCategories.some(category => category.name === rebateCategory) ? rebateCategory : '',
     date: getTodayDateString(),
   })
@@ -91,6 +100,15 @@ export function ClearCardBalanceSheet({
       : undefined
   const money = (value: number) => formatCurrencyVal(value, currency)
   const willClear = plan.ok && plan.stillOwed === 0
+  const submitLabel = paysStatement
+    ? 'Pay statement'
+    : remainder === 'owed' && rest > 0 ? 'Record payment' : 'Clear balance'
+  const amountChoices = canPayStatement
+    ? [
+        { label: 'Statement balance', value: statementDue, detail: `Closed ${formatBillDueDate(card.statementDate) ?? 'last month'}` },
+        { label: 'Full balance', value: owed, detail: 'Includes newer purchases' },
+      ]
+    : []
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault()
@@ -105,14 +123,14 @@ export function ClearCardBalanceSheet({
   return (
     <BottomSheet
       isOpen
-      title="Clear card balance"
+      title="Pay card"
       onClose={onClose}
       maxWidthClassName="max-w-xl"
       footer={(
         <ModalActions>
           <Button variant="secondary" type="button" onClick={onClose} className="rounded-xl">Cancel</Button>
           <Button variant="primary" type="submit" form="clear-card-balance-form" disabled={sources.length === 0} className="rounded-xl shadow-md">
-            {remainder === 'owed' && rest > 0 ? 'Record payment' : 'Clear balance'}
+            {submitLabel}
           </Button>
         </ModalActions>
       )}
@@ -127,6 +145,16 @@ export function ClearCardBalanceSheet({
             <p className="text-xs text-muted-foreground">
               Owed today <span className="font-semibold text-foreground">{money(owed)}</span>
             </p>
+            {statementDue !== null && (
+              <p className="text-xs text-muted-foreground">
+                Statement balance <span className="font-semibold text-foreground">{statementDue > 0 ? money(statementDue) : 'paid'}</span>
+              </p>
+            )}
+            {typeof card.statementDay !== 'number' && (
+              <p className="text-xs text-muted-foreground">
+                To pay just the statement balance, set the day it closes in this card&apos;s settings.
+              </p>
+            )}
           </div>
         </div>
 
@@ -150,6 +178,32 @@ export function ClearCardBalanceSheet({
               />
             </FormField>
 
+            {amountChoices.length > 0 && (
+              <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="What to pay">
+                {amountChoices.map(choice => {
+                  const selected = Number.isFinite(parsedAmount) && roundMoney(parsedAmount) === choice.value
+                  return (
+                    <Button
+                      key={choice.label}
+                      variant="tertiary"
+                      role="radio"
+                      aria-checked={selected}
+                      onClick={() => setAmount(choice.value.toFixed(2))}
+                      className={`flex h-auto w-full flex-col items-start justify-start gap-0.5 rounded-lg border px-3 py-2.5 text-left transition ${
+                        selected
+                          ? 'border-primary/60 bg-primary/10 hover:bg-primary/10'
+                          : 'border-border/60 bg-card/60 hover:bg-muted/40'
+                      }`}
+                    >
+                      <span className="block text-xs font-semibold text-foreground">{choice.label}</span>
+                      <span className="block text-sm font-semibold tabular-nums text-foreground">{money(choice.value)}</span>
+                      <span className="block whitespace-normal text-xs font-normal text-muted-foreground">{choice.detail}</span>
+                    </Button>
+                  )
+                })}
+              </div>
+            )}
+
             <FormField
               label={`Amount paid (${currency})`}
               required
@@ -163,7 +217,7 @@ export function ClearCardBalanceSheet({
               />
             </FormField>
 
-            {rest > 0 && Number.isFinite(parsedAmount) && parsedAmount > 0 && (
+            {rest > 0 && !paysStatement && Number.isFinite(parsedAmount) && parsedAmount > 0 && (
               <div className="space-y-2 rounded-control inset-group p-3">
                 <p id="card-remainder-label" className="text-sm font-semibold text-foreground">
                   What about the other {money(rest)}?

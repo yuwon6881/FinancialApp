@@ -10,3 +10,9 @@ export function financialDate(value: Date = new Date()): string {
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find(item => item.type === type)?.value ?? ''
   return `${part('year')}-${part('month')}-${part('day')}`
 }
+
+// A date-only value for consumers that do local calendar arithmetic with Date.
+export function financialCalendarDate(value?: Date): Date {
+  const [year, month, day] = financialDate(value).split('-').map(Number)
+  return new Date(year, month - 1, day)
+}

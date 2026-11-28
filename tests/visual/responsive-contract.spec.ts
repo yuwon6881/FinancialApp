@@ -408,7 +408,7 @@ test('Rewards bucket keeps committed and free amounts readable across widths', a
   }))
   expect(geometry.contentWidth).toBeLessThanOrEqual(geometry.ownWidth + 1)
   expect(geometry.clippedValues).toEqual([])
-  await expect(card.getByText('Net change')).toBeVisible()
+  await expect(card.getByText('Balance now')).toBeVisible()
   if (test.info().project.name === 'compact-320-light' ||
       (width === 390 && (test.info().project.name === 'mobile-light' || test.info().project.name === 'mobile-dark'))) {
     // Centre the card so the floating tab bar cannot sit over its actions in the capture.
@@ -679,6 +679,57 @@ test('commitments and rewards detail labels are never clipped', async ({ page })
     expect(measured.rows, `no ${tab} detail rows were measured`).toBeGreaterThan(4)
     expect(measured.clipped, `${tab} detail text is clipped rather than wrapped`).toEqual([])
   }
+})
+
+test.describe('commitment funding in the financial calendar', () => {
+  test.use({ timezoneId: 'UTC' })
+
+  test('commitment rows show this cycle funding and update after a top-up', async ({ page }) => {
+    // July 28 in Kuala Lumpur, still July 27 in the browser.
+    await page.clock.setFixedTime(new Date('2026-07-27T16:10:00Z'))
+    const savingsGoals = [{
+      id: 41, name: 'Car Maintenance', targetAmount: 500, earmarkedAmount: 120,
+      fundingBucket: 'Rewards' as const, targetDate: '2026-09-15', priority: 'Medium' as const,
+      status: 'active' as const, cycleFundedKey: '2026-07', cycleFundedAmount: 20,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    }, {
+      id: 42, name: 'Car Insurance', targetAmount: 1000, earmarkedAmount: 175,
+      fundingBucket: 'Rewards' as const, targetDate: '2026-10-15', priority: 'Medium' as const,
+      status: 'active' as const, cycleFundedKey: '2026-06', cycleFundedAmount: 75,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    }]
+    await mockApi(page, {
+      savingsGoals,
+      dashboard: {
+        categories: [{
+          id: 'rewards', name: 'Rewards', allocation: 0.1, target: 500,
+          incomeAllocated: 500, budget: 1000, netChange: 500, spent: 0, remaining: 1500,
+        }],
+      },
+    })
+    await page.route('**/api/savings-goals/41/contribute', async route => {
+      expect(route.request().method()).toBe('POST')
+      savingsGoals[0] = { ...savingsGoals[0], earmarkedAmount: 175, cycleFundedAmount: 75 }
+      await route.fulfill({ json: { ...savingsGoals[0], appliedAmount: 55 } })
+    })
+
+    await page.goto('/plan/goals')
+    const maintenance = page.locator('#commitment-card-41')
+    const insurance = page.locator('#commitment-card-42')
+    await expect(maintenance.getByText(/RM\s*20\.00 set aside this cycle/)).toBeVisible()
+    await expect(insurance.getByText(/RM\s*0\.00 set aside this cycle/)).toBeVisible()
+
+    await maintenance.getByRole('button', { name: 'Add money to Car Maintenance' }).click()
+    const sheet = page.getByRole('dialog', { name: 'Top Up This Commitment' })
+    await sheet.getByRole('textbox', { name: /Amount/ }).fill('55.00')
+    await sheet.getByRole('button', { name: 'Set Aside', exact: true }).click()
+    await expect(sheet).toBeHidden()
+    const cycleFunding = maintenance.getByText(/RM\s*75\.00 set aside this cycle/)
+    await expect(cycleFunding).toBeVisible()
+    await expect(insurance.getByText(/RM\s*0\.00 set aside this cycle/)).toBeVisible()
+    await expect.poll(() => cycleFunding.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1)
+    await maintenance.screenshot({ path: test.info().outputPath('commitment-cycle-funding.png') })
+  })
 })
 
 test('bill review never auto-opens and exposes no automatic-open preference', async ({ page }) => {

@@ -191,6 +191,8 @@ export interface ActiveRecurringPayment {
   ledgerCategory: string
   dueDate: string
   dueDay?: number
+  /** Paused schedules retain their occurrences without reserving money for them. */
+  isActiveSchedule?: boolean
   isPaid: boolean
   isDiscarded: boolean
   status: "Pending" | "PartiallyPaid" | "Paid" | "Discarded" | "SettledByLoanPayoff"

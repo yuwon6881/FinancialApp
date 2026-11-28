@@ -27,26 +27,37 @@ export function CategoryWatchExceptionCard({
   if (exceptions.length === 0) return null
 
   const exceeded = exceptions.filter(item => item.status === 'Exceeded')
-  // Lead with the worst case: over budget first, then whichever is closest to its limit.
+  // Lead with categories already over budget, then whichever is pacing farthest over its limit.
   const worst = [...exceptions].sort((a, b) => {
     if ((a.status === 'Exceeded') !== (b.status === 'Exceeded')) return a.status === 'Exceeded' ? -1 : 1
+    if (a.status === 'Exceeded') return b.percentUsed - a.percentUsed
+    const aPace = a.limit > 0 ? a.projectedSpend / a.limit : 0
+    const bPace = b.limit > 0 ? b.projectedSpend / b.limit : 0
+    if (bPace !== aPace) return bPace - aPace
     return b.percentUsed - a.percentUsed
   })[0]
   const anyExceeded = exceeded.length > 0
+  const pendingBillsOnly = worst.status === 'Watch' && worst.spent <= 0 && worst.pendingCommitted > 0
   const others = exceptions.length - 1
+
+  const title = anyExceeded
+    ? `${worst.category} is over its budget`
+    : pendingBillsOnly
+      ? `${worst.category} is projected over its budget`
+      : `${worst.category} is pacing over its budget`
 
   return (
     <NoticeCard
       tone={anyExceeded ? 'urgent' : 'attention'}
       icon={anyExceeded ? <AlertTriangle /> : <Gauge />}
       titleId="category-watch-exception"
-      title={anyExceeded
-        ? `${worst.category} is over its budget`
-        : `${worst.category} is close to its budget`}
+      title={title}
       description={(
         <>
           {worst.status === 'Exceeded' ? (
             <>Spent {formatSensitive(worst.spent)} of {formatSensitive(worst.limit)} — {formatSensitive(Math.abs(worst.remaining))} over.</>
+          ) : pendingBillsOnly ? (
+            <>Nothing spent yet; {formatSensitive(worst.pendingCommitted)} in upcoming bills against {formatSensitive(worst.limit)}.</>
           ) : (
             <>Spent {formatSensitive(worst.spent)} of {formatSensitive(worst.limit)}; at this pace, finish near {formatSensitive(worst.projectedSpend)}.</>
           )}

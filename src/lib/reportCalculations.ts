@@ -1,4 +1,5 @@
 import type { CategoryBreakdown, Transaction } from '../types'
+import { financialCalendarDate } from './financialDate'
 import { isReportableOutflow } from './transactionReportSemantics'
 
 const dateKey = (date: Date) => {
@@ -27,7 +28,7 @@ export function buildCycleSummaryInsights(
   transactions: Transaction[],
   start: Date,
   end: Date,
-  referenceDate: Date = new Date(),
+  referenceDate: Date = financialCalendarDate(),
 ) {
   const startMidnight = new Date(start.getFullYear(), start.getMonth(), start.getDate())
   const endMidnight = new Date(end.getFullYear(), end.getMonth(), end.getDate())
@@ -73,9 +74,11 @@ export function buildCycleSummaryInsights(
       : Math.round((referenceMidnight.getTime() - startMidnight.getTime()) / 86_400_000) + 1
 
   let distinctExpenseDaysElapsed = 0
-  for (const date of dayTotals.keys()) {
+  let elapsedSpend = 0
+  for (const [date, amount] of dayTotals) {
     if (date >= startKey && date <= referenceKey && date <= endKey) {
       distinctExpenseDaysElapsed += 1
+      elapsedSpend += amount
     }
   }
 
@@ -84,9 +87,8 @@ export function buildCycleSummaryInsights(
     largestExpenseAmount: largest ? Math.abs(largest.amount) : undefined,
     biggestDayDate: biggestDay?.[0],
     biggestDayTotal: biggestDay?.[1],
-    // Mirrors the server: a spend rate is per elapsed day, not per whole-cycle day, so the
-    // figure agrees with the cycle calendar's own daily average mid-cycle.
-    avgDailySpend: expenseCount > 0 && elapsedDays > 0 ? totalSpend / elapsedDays : undefined,
+    // Future-dated ledger entries belong to the cycle totals but do not affect elapsed pacing.
+    avgDailySpend: distinctExpenseDaysElapsed > 0 ? elapsedSpend / elapsedDays : undefined,
     cycleLengthDays,
     velocityFirstHalf: expenseCount > 0 ? velocityFirstHalf : undefined,
     velocitySecondHalf: expenseCount > 0 ? totalSpend - velocityFirstHalf : undefined,

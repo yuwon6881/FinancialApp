@@ -37,7 +37,7 @@ import { InvestmentHistoryPanel } from './investments/InvestmentHistoryPanel'
 import { AccountsAndInstruments } from './investments/AccountsAndInstruments'
 import { ActionToolbar, EmptyState } from './investments/InvestmentToolbars'
 import { CalculationWarnings } from './investments/CalculationWarnings'
-import { Tabs } from './ui/Tabs'
+import { InvestmentViewTabs, type InvestmentView } from './investments/InvestmentViewTabs'
 import { usePanelSwitchHold } from './ui/usePanelSwitchHold'
 import { cn } from '../lib/utils'
 import { PANEL_TONES, panelClass } from './ui/panelStyles'
@@ -56,14 +56,6 @@ interface InvestmentsViewProps {
 }
 
 type Panel = 'account' | 'instrument' | 'activity' | 'cash' | null
-type InvestmentView = 'portfolio' | 'history' | 'activity'
-
-// Today's holdings, the long view, and the record behind both: three questions, one at a time.
-const investmentViews = [
-  { value: 'portfolio', label: 'Portfolio', panelId: 'investment-view-portfolio-panel' },
-  { value: 'history', label: 'History', panelId: 'investment-view-history-panel' },
-  { value: 'activity', label: 'Activity', panelId: 'investment-view-activity-panel' },
-] as const satisfies ReadonlyArray<{ value: InvestmentView; label: string; panelId: string }>
 
 export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
   onNavigate,
@@ -101,7 +93,7 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
   const busy = false
   const [allocationFilter, setAllocationFilter] = useState<AllocationFilter>(null)
   const [view, setView] = useState<InvestmentView>('portfolio')
-  const { areaRef: viewAreaRef, style: viewAreaStyle, change: changeView } = usePanelSwitchHold<InvestmentView>(setView)
+  const { areaRef: viewAreaRef, stickyRef: viewTabsRef, style: viewAreaStyle, change: changeView } = usePanelSwitchHold<InvestmentView>(setView)
   const [detailHoldingKey, setDetailHoldingKey] = useState<{ accountId: string; instrumentId: string } | null>(null)
 
   const detailHolding = useMemo(() => detailHoldingKey
@@ -315,13 +307,7 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
               onUpdatePrices={() => void updatePrices()}
             />}
           />
-          <Tabs
-            value={view}
-            onValueChange={changeView}
-            options={investmentViews}
-            label="Investment views"
-            idPrefix="investment-view"
-          />
+          <InvestmentViewTabs value={view} onValueChange={changeView} stickyRef={viewTabsRef} />
           {/* Scroll anchoring must not latch onto a panel that is about to be swapped out. */}
           <div ref={viewAreaRef} style={viewAreaStyle} className="[overflow-anchor:none]">
           {view === 'portfolio' && (

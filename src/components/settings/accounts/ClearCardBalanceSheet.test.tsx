@@ -116,6 +116,62 @@ describe('ClearCardBalanceSheet', () => {
     expect(onConfirm).not.toHaveBeenCalled()
   })
 
+  describe('with a statement', () => {
+    // Owes 450: 370 was on the statement that closed 15 Nov, and 80 was bought since.
+    const statementCard = account({
+      id: 'visa', name: 'Visa', kind: 'CreditCard', remaining: -450,
+      statementDay: 15, statementDate: '2026-11-15', chargedSinceStatement: 80,
+    })
+    const renderStatementSheet = () => renderSheet({ card: statementCard, accounts: [bank, statementCard] })
+
+    it('starts at the statement balance and pays it without asking about the newer purchases', () => {
+      const { onConfirm } = renderStatementSheet()
+
+      expect((screen.getByLabelText(/Amount paid \(MYR\)/i) as HTMLInputElement).value).toBe('370.00')
+      expect(screen.getByRole('radio', { name: /Statement balance/ }).getAttribute('aria-checked')).toBe('true')
+      expect(screen.getByText(/Closed 15 Nov/)).toBeTruthy()
+      expect(screen.queryByText(/What about the other/)).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Pay statement' }))
+
+      expect(onConfirm).toHaveBeenCalledWith([
+        expect.objectContaining({ ledgerCategory: 'AccountMove', amount: 370, accountId: 'bank', counterAccountId: 'visa' }),
+      ])
+    })
+
+    it('switches to the full balance in one tap', () => {
+      const { onConfirm } = renderStatementSheet()
+
+      fireEvent.click(screen.getByRole('radio', { name: /Full balance/ }))
+      expect((screen.getByLabelText(/Amount paid \(MYR\)/i) as HTMLInputElement).value).toBe('450.00')
+      fireEvent.click(screen.getByRole('button', { name: 'Clear balance' }))
+
+      expect(onConfirm).toHaveBeenCalledWith([expect.objectContaining({ amount: 450 })])
+    })
+
+    it('still asks about the rest when the amount is neither choice', () => {
+      renderStatementSheet()
+
+      fireEvent.change(screen.getByLabelText(/Amount paid \(MYR\)/i), { target: { value: '30000' } })
+
+      expect(screen.getByText(/What about the other/)).toBeTruthy()
+      expect(screen.getByRole('radio', { name: /Statement balance/ }).getAttribute('aria-checked')).toBe('false')
+    })
+
+    it('offers no statement choice once the statement is paid', () => {
+      renderSheet({ card: { ...statementCard, remaining: -80 }, accounts: [bank, { ...statementCard, remaining: -80 }] })
+
+      expect(screen.queryByRole('radio', { name: /Statement balance/ })).toBeNull()
+      expect((screen.getByLabelText(/Amount paid \(MYR\)/i) as HTMLInputElement).value).toBe('80.00')
+    })
+  })
+
+  it('points to the card settings when no statement day is recorded', () => {
+    renderSheet()
+
+    expect(screen.getByText(/set the day it closes in this card's settings/)).toBeTruthy()
+    expect(screen.queryByRole('radio', { name: /Statement balance/ })).toBeNull()
+  })
+
   it('explains where to pay from when the spending buckets have no cash account', () => {
     renderSheet({ accounts: [visa, account({ id: 'reserve', bucket: 'Stability', remaining: 5000 })] })
 

@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
-import type { ActiveRecurringPayment, AutocompleteSuggestion, InvestmentActivity, Loan, PendingNotification, RecurringPayment, SavingsGoal, TaxReliefCategoryDefinition, VaultDocument, WishlistItem } from '../../src/types'
+import type { ActiveRecurringPayment, AutocompleteSuggestion, DashboardData, InvestmentActivity, Loan, PendingNotification, RecurringPayment, SavingsGoal, TaxReliefCategoryDefinition, Transaction, VaultDocument, WishlistItem } from '../../src/types'
 
 const transaction = {
   id: 'tx-visual-1',
@@ -238,9 +238,9 @@ interface MockApiOptions {
   /** Lets a spec give categories explicit flow types; the default fixture leaves them all `both`. */
   categories?: Array<{ id: string; name: string; type?: string }>
   /** Adds ledger rows to exercise populated pagination states in browser tests. */
-  transactions?: Array<typeof transaction>
+  transactions?: Transaction[]
   /** Adds report-specific density without replacing unrelated bootstrap fixture fields. */
-  dashboard?: Partial<typeof dashboard>
+  dashboard?: Partial<typeof dashboard> & Pick<DashboardData, 'cycleSummaryInsights'>
   currentCycleBills?: ActiveRecurringPayment[]
   pendingNotifications?: PendingNotification[]
   recurringPayments?: RecurringPayment[]

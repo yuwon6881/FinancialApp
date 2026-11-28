@@ -307,6 +307,20 @@ describe('AccountFormSheet', () => {
       })))
     })
 
+    it('keeps the recorded statement day when saving, and sends none for a card without one', async () => {
+      const onSave = vi.fn()
+      const { rerender } = render(
+        <AccountFormSheet isOpen={true} account={{ ...mockCard, statementDay: 15 }} currency="MYR" onClose={vi.fn()} onSave={onSave} />,
+      )
+      expect(screen.getByText('15th of the month')).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+      await waitFor(() => expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ statementDay: 15 })))
+
+      rerender(<AccountFormSheet isOpen={true} account={{ ...mockCard, id: 'acct-amex' }} currency="MYR" onClose={vi.fn()} onSave={onSave} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+      await waitFor(() => expect(onSave).toHaveBeenLastCalledWith(expect.objectContaining({ statementDay: null })))
+    })
+
     it('will not close a card that still owes money', () => {
       render(
         <AccountFormSheet
@@ -339,6 +353,133 @@ describe('AccountFormSheet', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
 
       expect(screen.getByText('Enter a credit limit above zero, or leave it blank.')).toBeDefined()
+      expect(onSave).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('Rewards editing', () => {
+    const mockRewardsBank: LedgerAccount = {
+      ...mockAccount,
+      id: 'acct-ryt',
+      name: 'RYT Reward',
+      bucket: 'Rewards',
+      kind: 'Bank',
+      remaining: 1052.43,
+    }
+    const mockRewardsCash: LedgerAccount = {
+      ...mockAccount,
+      id: 'acct-rewards-cash',
+      name: 'Rewards cash',
+      bucket: 'Rewards',
+      kind: 'Cash',
+      remaining: 100,
+    }
+
+    it('renders Committed as fixed with breakdown, allows editing Free to spend, and previews account + pool totals', async () => {
+      const onSave = vi.fn()
+      render(
+        <AccountFormSheet
+          isOpen={true}
+          account={mockRewardsBank}
+          bucketAccounts={[mockRewardsBank, mockRewardsCash]}
+          bucketTotal={1152.43}
+          rewardsAvailability={{ committed: 487.25, freeToSpend: 665.18 }}
+          rewardsBreakdown={{ goals: 400, bills: 87.25 }}
+          currency="MYR"
+          onClose={vi.fn()}
+          onSave={onSave}
+        />,
+      )
+
+      expect(screen.getByRole('dialog', { name: 'Edit Rewards account' })).toBeDefined()
+      expect(screen.getByText('Fixed')).toBeDefined()
+      expect(screen.getByText(/400\.00 in commitments · .*87\.25 in pending bills/)).toBeDefined()
+      expect(screen.getByText('Other Rewards account')).toBeDefined()
+      expect(screen.getByText(/100\.00 \(unchanged\)/)).toBeDefined()
+      expect(screen.queryByLabelText(/Balance today/i)).toBeNull()
+
+      const freeInput = screen.getByRole('textbox', { name: /^Free to spend/ }) as HTMLInputElement
+      expect(freeInput.value).toBe('665.18')
+
+      fireEvent.change(freeInput, { target: { value: '300.00' } })
+      expect(screen.getByText(/Was .*665\.18 · −.*365\.18 on RYT Reward/)).toBeDefined()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+      await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
+        targetBalance: 687.25,
+        expectedRewardsCommitted: 487.25,
+      })))
+    })
+
+    it('rejects a Free to spend reduction larger than the selected Rewards account holds', () => {
+      const onSave = vi.fn()
+      render(
+        <AccountFormSheet
+          isOpen={true}
+          account={mockRewardsCash}
+          bucketAccounts={[mockRewardsBank, mockRewardsCash]}
+          bucketTotal={1152.43}
+          rewardsAvailability={{ committed: 487.25, freeToSpend: 665.18 }}
+          currency="MYR"
+          onClose={vi.fn()}
+          onSave={onSave}
+        />,
+      )
+
+      const freeInput = screen.getByRole('textbox', { name: /^Free to spend/ })
+      fireEvent.change(freeInput, { target: { value: '400.00' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+
+      expect(screen.getByText(/This account does not hold enough to make that correction/)).toBeDefined()
+      expect(onSave).not.toHaveBeenCalled()
+    })
+
+    it('shows shortfall guidance when commitments exceed Rewards balance', () => {
+      render(
+        <AccountFormSheet
+          isOpen={true}
+          account={{ ...mockRewardsBank, remaining: 300 }}
+          bucketAccounts={[{ ...mockRewardsBank, remaining: 300 }]}
+          bucketTotal={300}
+          rewardsAvailability={{ committed: 500, freeToSpend: 0 }}
+          currency="MYR"
+          onClose={vi.fn()}
+          onSave={vi.fn()}
+        />,
+      )
+
+      expect(screen.getByText(/Commitments exceed Rewards by .*200\.00/)).toBeDefined()
+    })
+
+    it('blocks changing an owing Rewards credit card to Bank with a clear error', () => {
+      const onSave = vi.fn()
+      const rewardsCard: LedgerAccount = {
+        ...mockAccount,
+        id: 'acct-rewards-card',
+        name: 'Rewards Card',
+        bucket: 'Rewards',
+        kind: 'CreditCard',
+        remaining: -200,
+      }
+      render(
+        <AccountFormSheet
+          isOpen={true}
+          account={rewardsCard}
+          bucketAccounts={[mockRewardsBank, rewardsCard]}
+          bucketTotal={852.43}
+          rewardsAvailability={{ committed: 300, freeToSpend: 552.43 }}
+          currency="MYR"
+          onClose={vi.fn()}
+          onSave={onSave}
+        />,
+      )
+
+      expect(screen.getByText(/Owed .*200\.00/)).toBeDefined()
+      fireEvent.click(screen.getByRole('combobox', { name: 'Account type' }))
+      fireEvent.click(screen.getByRole('option', { name: 'Bank account' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+
+      expect(screen.getByText('Pay off what is owed on this card before changing its account type.')).toBeDefined()
       expect(onSave).not.toHaveBeenCalled()
     })
   })

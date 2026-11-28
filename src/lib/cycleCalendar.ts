@@ -1,5 +1,6 @@
 import type { ActiveRecurringPayment, Transaction } from '../types'
 import { getCycleRangeDates } from './cycle'
+import { financialDate } from './financialDate'
 import { isReportableCashMovement } from './transactionReportSemantics'
 
 const MONTH_INDEX: Record<string, number> = {
@@ -88,7 +89,7 @@ export function buildCycleCalendar(options: {
   const { start, end } = getCycleRangeDates(options.selectedYear, monthIndex + 1, options.cycleDay)
   const startKey = formatCalendarDate(start)
   const endKey = formatCalendarDate(end)
-  const todayKey = formatCalendarDate(options.today ?? new Date())
+  const todayKey = options.today ? formatCalendarDate(options.today) : financialDate()
 
   const transactionsByDay = new Map<string, Transaction[]>()
   const netByDay = new Map<string, number>()
@@ -96,7 +97,7 @@ export function buildCycleCalendar(options: {
   const outflowByDay = new Map<string, number>()
 
   for (const transaction of options.transactions) {
-    if (transaction.date < startKey || transaction.date > endKey || !isReportableCashMovement(transaction)) continue
+    if (transaction.isPendingDelete || transaction.date < startKey || transaction.date > endKey || !isReportableCashMovement(transaction)) continue
     
     const dayTransactions = transactionsByDay.get(transaction.date) || []
     dayTransactions.push(transaction)
@@ -137,7 +138,7 @@ export function buildCycleCalendar(options: {
     const net = netByDay.get(dateKey)
 
     const pendingBills = dayRecurring.filter(isPendingCalendarBill)
-    const projectedBillsAmount = pendingBills.reduce((sum, p) => sum + Math.abs(p.remainingAmount ?? p.scheduledAmount ?? p.amount ?? 0), 0)
+    const projectedBillsAmount = pendingBills.filter(bill => bill.isActiveSchedule !== false).reduce((sum, p) => sum + Math.abs(p.remainingAmount ?? p.scheduledAmount ?? p.amount ?? 0), 0)
     const hasPendingBills = pendingBills.length > 0
     const hasPaidBills = dayRecurring.some(bill => ['Paid', 'SettledByLoanPayoff'].includes(calendarBillStatus(bill)))
 
@@ -212,7 +213,8 @@ export function buildCycleCalendar(options: {
   const totalNet = days.reduce((acc, d) => acc + (d.net ?? 0), 0)
   const pastOrTodayDays = days.filter(d => !d.isFuture)
   const noSpendDaysCount = pastOrTodayDays.filter(d => d.outflow === 0).length
-  const averageDailySpend = pastOrTodayDays.length > 0 ? totalOutflow / pastOrTodayDays.length : null
+  const elapsedOutflow = pastOrTodayDays.reduce((sum, day) => sum + day.outflow, 0)
+  const averageDailySpend = elapsedOutflow > 0 ? elapsedOutflow / pastOrTodayDays.length : null
 
   return {
     startDayOfWeek,

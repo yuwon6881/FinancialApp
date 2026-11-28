@@ -53,6 +53,12 @@ export interface LedgerAccount {
   remaining: number
   /** A credit card's borrowing limit, never money held. Null or absent when not recorded. */
   creditLimit?: number | null
+  /** The day of the month a card's statement closes (1-31). Null or absent when not recorded. */
+  statementDay?: number | null
+  /** The latest statement close (yyyy-MM-dd), set by the server only while a statement day is known. */
+  statementDate?: string | null
+  /** Charged to the card after that close. What is owed less this is still due on the statement. */
+  chargedSinceStatement?: number | null
   createdAt: string
   updatedAt: string
   isPendingSync?: boolean

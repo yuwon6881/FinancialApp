@@ -169,7 +169,7 @@ describe('ReportsView', () => {
     expect(screen.getByTestId('cycle-net').textContent).toContain('900')
     expect(screen.getByText('Kept 75% of what came in.')).toBeTruthy()
     const strip = document.querySelector('dl[aria-label="This cycle at a glance"]')!
-    expect(strip.textContent).toContain('Transactions7')
+    expect(strip.textContent).toContain('Expense entries7')
     expect(strip.textContent).toContain('No-spend days4')
     expect(strip.textContent).toContain('Biggest expense$120Groceries')
     // Nothing in the ledger matched the expense, so the cell stays a plain figure.
@@ -187,7 +187,7 @@ describe('ReportsView', () => {
       />,
     )
     const strip = document.querySelector('dl[aria-label="This cycle at a glance"]')!
-    expect(strip.textContent).toContain('Transactions—')
+    expect(strip.textContent).toContain('Expense entries—')
     expect(strip.textContent).toContain('No-spend days—')
   })
 

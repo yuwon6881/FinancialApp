@@ -48,6 +48,7 @@ export function deobfuscateLedgerAccount(account: WireLedgerAccount): LedgerAcco
     ...account,
     remaining: deobfuscateAmount(account.remaining),
     creditLimit: account.creditLimit == null ? null : deobfuscateAmount(account.creditLimit),
+    chargedSinceStatement: account.chargedSinceStatement == null ? null : deobfuscateAmount(account.chargedSinceStatement),
   }
 }
 

@@ -8,7 +8,8 @@ import type { TransactionFormState, TransferBucket, SelectableLedgerCategory } f
 import type { LedgerAccount } from '../../../types'
 import { FormField } from '../../ui/FormField'
 import { StabilityTopUpOffer } from './StabilityTopUpOffer'
-import type { RecoveryBucketState, RecoveryOffer } from '../../../lib/stabilityRecovery'
+import type { IncomeSplitPlan } from '../../../lib/incomeSplit'
+import type { RecoveryOffer } from '../../../lib/stabilityRecovery'
 import { isStabilityReloadFormDrawdown } from '../../../lib/stabilityRecovery'
 import { isSelectableTransactionCategory } from '../../../lib/categoryFlow'
 import type { BucketOutflowWarning } from '../../../lib/transactionBucketWarnings'
@@ -53,11 +54,10 @@ interface TransactionFormFieldsProps {
   }
   /** Null unless this is income with an amount and the emergency fund is genuinely short. */
   topUpOffer?: RecoveryOffer | null
-  topUpBuckets?: RecoveryBucketState[]
+  incomeSplitPlan?: IncomeSplitPlan
   stabilityTopUpError?: string
   bucketOutflowWarning?: BucketOutflowWarning | null
   hideSensitive?: boolean
-  stabilityAlloc?: number
   selectedMonth?: string
   selectedYear?: number
   cycleDay?: number
@@ -88,11 +88,10 @@ export function TransactionFormFields({
   quickSuggestionEntries,
   suggestions,
   topUpOffer = null,
-  topUpBuckets = [],
+  incomeSplitPlan,
   stabilityTopUpError,
   bucketOutflowWarning = null,
   hideSensitive = false,
-  stabilityAlloc = 0,
   selectedMonth,
   selectedYear,
   cycleDay = 28,
@@ -359,17 +358,16 @@ export function TransactionFormFields({
             />
           </FormField>
 
-          {!hideSensitive && (
+          {!hideSensitive && incomeSplitPlan && (
             <StabilityTopUpOffer
               offer={topUpOffer}
               accepted={state.stabilityTopUpAccepted}
               onToggle={value => onSetField('stabilityTopUpAccepted', value)}
               amount={state.stabilityTopUpAmount}
               onAmountChange={value => onSetField('stabilityTopUpAmount', value)}
-              buckets={topUpBuckets}
+              income={{ ...incomeSplitPlan, amount: parseFloat(state.amount) }}
               currency={currency}
               hideSensitive={hideSensitive}
-              stabilityAlloc={stabilityAlloc}
               error={errors.stabilityTopUpAmount || stabilityTopUpError}
             />
           )}

@@ -26,4 +26,17 @@ describe('CategoryLimitPerformance', () => {
 
     expect(screen.getByLabelText('Food: 75% of limit used')).toBeTruthy()
   })
+
+  it('labels watch categories by pacing instead of raw Watch status', () => {
+    prefs.hideSensitive = false
+    const pacingItem = {
+      category: 'Food', limit: 400, spent: 20, remaining: 380, percentUsed: 0.05,
+      projectedSpend: 600, pendingCommitted: 0, status: 'Watch',
+    } as unknown as CategoryLimitProgress
+    render(<CategoryLimitPerformance items={[pacingItem]} formatSensitive={value => `RM ${value.toFixed(2)}`} />)
+
+    expect(screen.getByText('Pacing over')).toBeTruthy()
+    expect(screen.queryByText('Watch')).toBeNull()
+    expect(screen.getByText(/projects RM 600\.00/)).toBeTruthy()
+  })
 })

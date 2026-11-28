@@ -149,6 +149,28 @@ describe('CategoryLimitsCard', () => {
     expect(screen.getByRole('progressbar', { name: 'Food limit used this cycle' }).firstElementChild?.className).toContain('bg-red-500')
   })
 
+  it('explains why an amber limit bar is on watch at low spend and updates with draft limit', () => {
+    render(
+      <CategoryLimitsCard
+        categories={[{ id: 'cat-food', name: 'Food', cycleLimit: 400 }]}
+        currency="MYR"
+        hideSensitive={false}
+        limitProgress={[{ category: 'Food', limit: 400, spent: 20, remaining: 380, pendingCommitted: 0, projectedSpend: 600, percentUsed: 0.05, status: 'Watch' }]}
+        onUpdate={vi.fn()}
+      />,
+    )
+    expect(screen.getByText(/spent · on pace for/)).toBeTruthy()
+    expect(screen.getByRole('progressbar', { name: 'Food limit used this cycle' }).firstElementChild?.className).toContain('bg-amber-500')
+
+    // Raising the draft limit above the projected spend clears the pacing warning immediately.
+    fireEvent.click(screen.getByRole('button', { name: /^Food/ }))
+    fireEvent.change(screen.getByRole('textbox', { name: /^Food limit per cycle/i }), {
+      target: { value: '700' },
+    })
+    expect(screen.queryByText(/on pace for/)).toBeNull()
+    expect(screen.getByRole('progressbar', { name: 'Food limit used this cycle' }).firstElementChild?.className).not.toContain('bg-amber-500')
+  })
+
   it('folds categories without a limit under one row until opened', () => {
     render(
       <CategoryLimitsCard

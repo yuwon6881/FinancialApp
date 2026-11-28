@@ -126,7 +126,11 @@ export const maskCurrencyInput = (rawVal: string, currentValue: string): string 
 
 
 
-export const getCurrencySymbol = (currencyCode: string = 'USD') => {
+/** For an optional amount whose absence means zero (fees, taxes): the field can never be blank. */
+export const maskCurrencyInputWithZeroFloor = (rawVal: string, currentValue: string): string =>
+  maskCurrencyInput(rawVal, currentValue) || '0.00'
+
+export const getCurrencySymbol =(currencyCode: string = 'USD') => {
   const code = currencyCode.toUpperCase()
   if (code === 'RM' || code === 'MYR') return 'RM'
   if (code === 'CNY') return '¥'

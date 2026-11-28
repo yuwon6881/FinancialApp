@@ -124,7 +124,6 @@ export function useStabilityTopUpOffer(options: UseStabilityTopUpOfferOptions) {
 
   return {
     resolveAcceptedTopUp,
-    topUpBuckets,
     topUpOffer,
     isRecoveryCycleDate,
     savedTopUpMovedAcrossCycles: hasSavedTopUpCycleMismatch(state, cycleDay),

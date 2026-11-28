@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { establishSession, mockApi, openTransactionForm } from './visualTestSupport'
+import { establishSession, mockApi, openTransactionForm, stabilityRecoveryFixture } from './visualTestSupport'
 
 const isCompact = () => (test.info().project.use.viewport?.width ?? 0) < 640
 
@@ -129,4 +129,35 @@ test('compact ledger actions can be opened and dismissed by keyboard', async ({ 
   await trigger.press('Enter')
   await edit.press('Enter')
   await expect(page.getByRole('dialog', { name: 'Edit Transaction' })).toBeVisible()
+})
+
+test('income put-back previews the before and after split in the transaction sheet', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-08-10T04:00:00Z'))
+  if (isCompact()) await page.setViewportSize({ width: 320, height: 720 })
+  await establishSession(page)
+  await mockApi(page, { stabilityRecovery: stabilityRecoveryFixture })
+  await page.goto('/ledger')
+  await openTransactionForm(page)
+
+  const dialog = page.getByRole('dialog', { name: 'Add Transaction' })
+  await dialog.getByRole('radio', { name: 'Inflow' }).click()
+  await dialog.getByPlaceholder('0.00', { exact: true }).fill('1000.00')
+  await dialog.getByRole('radio', { name: 'Split income', exact: true }).click()
+  await dialog.getByRole('checkbox', { name: /Put money back into your emergency fund/ }).check()
+
+  const table = dialog.getByRole('table', { name: /Estimated split of this income/ })
+  const essentials = table.getByRole('row', { name: /^Essentials/ }).getByRole('cell')
+  await expect(essentials.nth(0)).toHaveText(/500\.00/)
+  await expect(essentials.nth(2)).toHaveText('—')
+  await dialog.getByRole('textbox', { name: /Amount to put back \(up to/ }).fill('100.00')
+  await expect(essentials.nth(1)).toHaveText('−58.82')
+  await expect(essentials.nth(2)).toHaveText(/441\.18/)
+  const fund = table.getByRole('row', { name: /^Emergency fund/ }).getByRole('cell')
+  await expect(fund.nth(0)).toHaveText(/150\.00/)
+  await expect(fund.nth(1)).toHaveText('+100.00')
+  await expect(fund.nth(2)).toHaveText(/250\.00/)
+  await expect.poll(() => dialog.evaluate(panel => panel.scrollWidth - panel.clientWidth)).toBeLessThanOrEqual(1)
+  await table.screenshot({ path: test.info().outputPath('income-put-back-preview.png') })
+  await dialog.getByRole('button', { name: /^All RM/ }).click()
+  await expect(fund.nth(2)).toHaveText(/501\.77/)
 })

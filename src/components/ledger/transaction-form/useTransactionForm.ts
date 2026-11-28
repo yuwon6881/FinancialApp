@@ -116,7 +116,6 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
 
   const {
     resolveAcceptedTopUp,
-    topUpBuckets,
     topUpOffer,
     isRecoveryCycleDate,
     savedTopUpMovedAcrossCycles,
@@ -398,6 +397,17 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
     window.setTimeout(() => firstInputRef.current?.focus(), 0)
   }
 
+  const recoveryContext = isRecoveryCycleDate ? stabilityTopUpContext : undefined
+  const incomeSplitPlan = {
+    essentialsAlloc: recoveryContext?.essentialsAlloc ?? essentialsAlloc,
+    growthAlloc: recoveryContext?.growthAlloc ?? growthAlloc,
+    stabilityAlloc: recoveryContext?.stabilityAlloc ?? stabilityAlloc,
+    rewardsAlloc: recoveryContext?.rewardsAlloc ?? rewardsAlloc,
+    stabilityBalance: recoveryContext?.recovery.currentBalance ?? stabilityBalance,
+    stabilityTarget: recoveryContext?.recovery.target ?? stabilityTarget,
+    stabilityOverflowRedirect: recoveryContext?.stabilityOverflowRedirect ?? stabilityOverflowRedirect,
+  }
+
   const { handleSubmit, isSubmitting } = useTransactionFormSubmit({
     state,
     dispatch,
@@ -409,15 +419,7 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
     savedTopUpMovedAcrossCycles,
     topUpOffer,
     documentsFieldRef,
-    isRecoveryCycleDate,
-    stabilityTopUpContext,
-    essentialsAlloc,
-    growthAlloc,
-    stabilityAlloc,
-    rewardsAlloc,
-    stabilityBalance,
-    stabilityTarget,
-    stabilityOverflowRedirect,
+    incomeSplitPlan,
     onUpdateTransaction,
     onUpdateDraftTransaction,
     onAddTransaction,
@@ -458,7 +460,7 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
     documentFieldRevision,
     existingDocuments,
     topUpOffer,
-    topUpBuckets,
+    incomeSplitPlan,
     bucketOutflowWarning,
     bucketImpact,
     stabilityTopUpError: savedTopUpMovedAcrossCycles

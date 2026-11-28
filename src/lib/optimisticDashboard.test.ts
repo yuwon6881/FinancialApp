@@ -228,6 +228,38 @@ describe('computeOptimisticDashboard', () => {
     expect(result.stats.monthlyExpenses).toBe(70)
   })
 
+  it('reports the cumulative paid amount and zero remainder when a queued payment closes a partial bill', () => {
+    const source = dashboard()
+    source.activeRecurringPayments = [{
+      id: 'occ', recurringPaymentId: 'rent', name: 'Rent', amount: 30, scheduledAmount: 50,
+      paidAmount: 20, remainingAmount: 30, category: 'Bills', ledgerCategory: 'Essentials',
+      dueDate: '2026-08-12', isPaid: false, isDiscarded: false, status: 'PartiallyPaid',
+    }]
+    const result = computeOptimisticDashboard(source, {
+      activeOps: [op({
+        entity: 'recurringOccurrence', type: 'settle', targetId: 'occ',
+        payload: {
+          recurringPaymentId: 'rent', occurrenceDate: '2026-08-12', status: 'Paid', paidDate: '2026-08-14',
+          optimisticTransaction: transaction({ id: 'rent-final', amount: -30, recurringPaymentId: 'rent' }),
+        },
+      })],
+      transactions: baseTransactions(),
+    })!
+
+    const paidBill = { status: 'Paid', paidAmount: 50, remainingAmount: 0, amount: 50, paidDate: '2026-08-14' }
+    expect(result.activeRecurringPayments[0]).toMatchObject(paidBill)
+
+    const resultTransaction = transaction({ id: 'rent-final', amount: -30, recurringPaymentId: 'rent' })
+    const refreshed = computeOptimisticDashboard(result, {
+      activeOps: [op({
+        entity: 'recurringOccurrence', type: 'settle', targetId: 'occ', isCompleted: true,
+        payload: { recurringPaymentId: 'rent', occurrenceDate: '2026-08-12', status: 'Paid', resultTransaction },
+      })],
+      transactions: [...baseTransactions(), resultTransaction],
+    })!
+    expect(refreshed.activeRecurringPayments[0]).toMatchObject(paidBill)
+  })
+
   it('keeps a part-paid prior-cycle alert, with the remaining amount in the server sign', () => {
     const source = dashboard()
     // The bill is from last cycle, so only its alert is visible -- no selected-cycle bill row.

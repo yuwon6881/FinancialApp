@@ -156,7 +156,7 @@ describe('BucketAccountGroup credit card rows', () => {
     expect(screen.getByRole('progressbar', { name: 'Visa credit used' })).toBeDefined()
   })
 
-  it('offers Clear balance only on an open card that owes something', () => {
+  it('offers Pay card only on an open card that owes something', () => {
     const onClearCard = vi.fn()
     const owing = makeAccount({ id: 'acc-visa', name: 'Visa', kind: 'CreditCard', remaining: -280 })
     const paid = makeAccount({ id: 'acc-amex', name: 'Amex', kind: 'CreditCard', remaining: 0 })
@@ -178,8 +178,8 @@ describe('BucketAccountGroup credit card rows', () => {
       />,
     )
 
-    screen.getByRole('button', { name: 'Clear Visa balance' }).click()
+    screen.getByRole('button', { name: 'Pay Visa' }).click()
     expect(onClearCard).toHaveBeenCalledWith(owing)
-    expect(screen.queryByRole('button', { name: 'Clear Amex balance' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Pay Amex' })).toBeNull()
   })
 })

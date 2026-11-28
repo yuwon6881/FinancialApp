@@ -101,16 +101,44 @@ describe('BucketsSection', () => {
     renderBuckets()
     const essentials = within(screen.getByTestId('bucket-essentials'))
     expect(essentials.getByText('Income added')).toBeTruthy()
-    expect(essentials.getByText('RM 1896.00')).toBeTruthy()
     expect(essentials.getByText('Carried over')).toBeTruthy()
     expect(essentials.getByText('RM 7.93')).toBeTruthy()
-    expect(essentials.getByText('+RM 364.42')).toBeTruthy()
-    expect(essentials.getByText('Available budget')).toBeTruthy()
+    // The rows read as a sum: carried over + income - spent + moves = the balance now.
+    expect(essentials.getByText('+RM 1896.00')).toBeTruthy()
+    expect(essentials.getByText('-RM 1539.51')).toBeTruthy()
+    expect(essentials.getByText('Moves and adjustments')).toBeTruthy()
+    expect(essentials.getByText('+RM 7.93')).toBeTruthy()
+    expect(essentials.getByText('Balance now')).toBeTruthy()
+    expect(essentials.getAllByText('RM 372.35').length).toBeGreaterThan(0)
+    expect(essentials.queryByText('Net change')).toBeNull()
+    expect(essentials.queryByText('Available budget')).toBeNull()
     expect(essentials.getByText('19.6%')).toBeTruthy()
 
     const growth = within(screen.getByTestId('bucket-growth'))
     expect(growth.getByText('Plan target · 25% of income')).toBeTruthy()
     expect(growth.getByText('84.4%')).toBeTruthy()
+  })
+
+  it('explains a bucket that went below zero without a meaningless 0% meter', () => {
+    renderBuckets({
+      categories: [{
+        name: 'Essentials', allocation: 0.5, target: 2070.62, incomeAllocated: 2070.62,
+        budget: -1401.37, spent: 950.26, netChange: 1120.36, remaining: -281.01, accounts: [],
+      }],
+      pendingDeductionsByCategory: { Essentials: 1444.13 },
+      essentialsMetric: { totalAvailable: 669.25, currentPct: 0, pending: 1444.13, projectedPct: 0, atRiskPct: 0 },
+    })
+    const essentials = within(screen.getByTestId('bucket-essentials'))
+    expect(essentials.getByText('RM -1401.37')).toBeTruthy()
+    expect(essentials.getByText('+RM 2070.62')).toBeTruthy()
+    expect(essentials.getByText('-RM 950.26')).toBeTruthy()
+    // Income less spending accounts for the whole change, so there is no moves row.
+    expect(essentials.queryByText('Moves and adjustments')).toBeNull()
+    expect(essentials.getAllByText('RM -281.01').length).toBeGreaterThan(0)
+    expect(essentials.getByText('RM -1725.14')).toBeTruthy()
+    expect(essentials.queryByText('Remaining')).toBeNull()
+    expect(essentials.queryByText('0.0%')).toBeNull()
+    expect(essentials.getByText('Below zero, so nothing is left to spend this cycle.')).toBeTruthy()
   })
 
   it('projects pending bills onto the plan measure', () => {

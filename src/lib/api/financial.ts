@@ -73,6 +73,7 @@ export function mapDashboardCore(data: WireDashboardData, month?: string, year?:
         monthlyInflow: deobfuscateAmount(data.stats.monthlyInflow),
         monthlyExpenses: deobfuscateAmount(data.stats.monthlyExpenses),
         activeRecurringTotal: deobfuscateAmount(data.stats.activeRecurringTotal),
+        stabilityTargetAtCycleClose: optionalInsightAmount(data.stats.stabilityTargetAtCycleClose),
       },
       activeRecurringPayments: (data.activeRecurringPayments || []).map(
         (payment: WireActiveRecurringPayment) => deobfuscateActiveRecurringPayment(payment),

@@ -1,11 +1,11 @@
 import type { DashboardData, Loan, Transaction, WishlistItem } from '../types'
-import { getCycleRangeDates } from './cycle'
+import { formatDateForApi, getCycleRangeDates } from './cycle'
+import { calendarBillStatus } from './cycleCalendar'
+import { financialDate } from './financialDate'
 import { isReportableOutflow } from './transactionReportSemantics'
 
 const ENVELOPES = ['Essentials', 'Growth', 'Stability', 'Rewards'] as const
 const EPSILON = 0.005
-
-const localDateKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 
 export function formatRate(value: number): string {
   return `${Math.round(value * 100)}%`
@@ -70,20 +70,33 @@ export function buildCycleSummary(
   // header above it reported.
   const otherCategories = rankedCategories.slice(8)
   const bills = data.activeRecurringPayments || []
-  const paidBills = bills.filter(bill => bill.status === 'Paid')
-  const partPaidBills = bills.filter(bill => bill.status === 'PartiallyPaid')
-  const paidOffBills = bills.filter(bill => bill.status === 'SettledByLoanPayoff')
-  const pendingBills = bills.filter(bill => bill.status === 'Pending')
-  const discardedBills = bills.filter(bill => bill.status === 'Discarded')
+  const paidBills = bills.filter(bill => calendarBillStatus(bill) === 'Paid')
+  const partPaidBills = bills.filter(bill => calendarBillStatus(bill) === 'PartiallyPaid')
+  const paidOffBills = bills.filter(bill => calendarBillStatus(bill) === 'SettledByLoanPayoff')
+  const pendingBills = bills.filter(bill => calendarBillStatus(bill) === 'Pending')
+  const discardedBills = bills.filter(bill => calendarBillStatus(bill) === 'Discarded')
+  const openBills = [...pendingBills, ...partPaidBills]
+  const knownRemainingAmounts = openBills.flatMap(bill => {
+    const remaining = bill.remainingAmount ?? bill.amount
+    return remaining == null ? [] : [Math.abs(remaining)]
+  })
   const { start, end } = getCycleRangeDates(year, monthIndex, cycleDay)
-  const startKey = localDateKey(start)
-  const endKey = localDateKey(end)
+  const startKey = formatDateForApi(start)
+  const endKey = formatDateForApi(end)
+  const cycleTransactions = (transactions ?? []).filter(transaction => {
+    const date = transaction.date.slice(0, 10)
+    return !transaction.isPendingDelete && date >= startKey && date <= endKey
+  })
   const purchasedThisCycle = wishlist.flatMap(item => {
     if (!item.isPurchased) return []
-    const linkedTx = transactions?.find(t => t.wishlistItemId === item.id || (item.purchaseTransactionId && String(t.id) === String(item.purchaseTransactionId)))
-    const rawDate = linkedTx?.date || item.purchasedAt
-    if (!rawDate) return []
-    const purchaseDateKey = rawDate.slice(0, 10)
+    const linkedTx = transactions?.find(transaction => !transaction.isPendingDelete && (
+      transaction.wishlistItemId === item.id ||
+      (item.purchaseTransactionId && String(transaction.id) === String(item.purchaseTransactionId))
+    ))
+    const purchasedAt = item.purchasedAt ? new Date(item.purchasedAt) : null
+    const purchaseDateKey = linkedTx?.date.slice(0, 10) ??
+      (item.purchasedAt?.length === 10 ? item.purchasedAt
+        : purchasedAt && Number.isFinite(purchasedAt.getTime()) ? financialDate(purchasedAt) : '')
     if (!/^\d{4}-\d{2}-\d{2}$/.test(purchaseDateKey) || purchaseDateKey < startKey || purchaseDateKey > endKey) return []
     return [{ ...item, price: linkedTx ? Math.abs(linkedTx.amount) : item.price }]
   })
@@ -102,7 +115,7 @@ export function buildCycleSummary(
     paidAheadTotal: number
     paidOffThisCycle: boolean
   }>()
-  for (const transaction of transactions ?? []) {
+  for (const transaction of cycleTransactions) {
     if (!transaction.recurringPaymentId || !isReportableOutflow(transaction)) continue
     const loan = loansByPaymentId.get(transaction.recurringPaymentId)
     if (!loan) continue
@@ -163,7 +176,8 @@ export function buildCycleSummary(
   const growthNow = data.categories.find(category => category.name === 'Growth')?.remaining ?? null
   const growthBefore = previousData?.categories.find(category => category.name === 'Growth')?.remaining ?? null
   const growthDelta = growthNow === null || growthBefore === null ? null : growthNow - growthBefore
-  const hasActivity = inflow > EPSILON || expenses > EPSILON || bills.length > 0 || purchasedThisCycle.length > 0
+  const hasActivity = inflow > EPSILON || expenses > EPSILON || bills.length > 0 || purchasedThisCycle.length > 0 ||
+    cycleTransactions.some(transaction => Math.abs(transaction.amount) > EPSILON)
   const previousHasActivity = previousData != null && (
     (previousInflow ?? 0) > EPSILON || (previousExpenses ?? 0) > EPSILON ||
     (previousData.monthlyCategoryBreakdown || []).length > 0
@@ -175,6 +189,9 @@ export function buildCycleSummary(
       const rank = { Exceeded: 0, Watch: 1, OnTrack: 2 } as const
       return rank[a.status] - rank[b.status] || b.percentUsed - a.percentUsed
     })
+
+  const stabilityBalance = data.categories.find(category => category.name === 'Stability')?.remaining ?? 0
+  const stabilityTarget = data.stats.stabilityTargetAtCycleClose ?? data.setting.targetStabilityFund
 
   return {
     income,
@@ -193,28 +210,26 @@ export function buildCycleSummary(
     growthDelta,
     growthEnding: growthNow,
     envelopes,
-    stabilityPct: Math.max(0, Math.min(1, data.stats.stabilityPercentReached)),
-    stabilityTarget: data.setting.targetStabilityFund,
-    // The percentage is clamped so the bar cannot overflow; the balance behind it is not, so a
-    // fund that has overshot its target still reports what it actually holds.
-    stabilityBalance: data.categories.find(category => category.name === 'Stability')?.remaining ?? 0,
+    stabilityPct: stabilityTarget > 0 ? Math.max(0, Math.min(1, stabilityBalance / stabilityTarget)) : 0,
+    stabilityTarget,
+    stabilityBalance,
     topCategories,
     topMax,
     otherCategoriesCount: otherCategories.length,
     otherCategoriesTotal: otherCategories.reduce((sum, category) => sum + category.amount, 0),
     paidBillsCount: paidBills.length,
     paidTotal: [...paidBills, ...partPaidBills, ...paidOffBills].reduce(
-      (sum, bill) => sum + Math.abs(bill.paidAmount ?? (bill.status === 'Paid' ? bill.amount ?? 0 : 0)),
+      (sum, bill) => sum + Math.abs(bill.paidAmount ?? (calendarBillStatus(bill) === 'Paid' ? bill.amount ?? 0 : 0)),
       0,
     ),
     partPaidCount: partPaidBills.length,
     paidOffBillsCount: paidOffBills.length,
     clearedBillsCount: paidBills.length + paidOffBills.length,
-    outstandingCount: pendingBills.length + partPaidBills.length,
-    outstandingTotal: [...pendingBills, ...partPaidBills].reduce(
-      (sum, bill) => sum + Math.abs(bill.remainingAmount ?? bill.amount ?? 0),
-      0,
-    ),
+    outstandingCount: openBills.length,
+    unknownOutstandingCount: openBills.length - knownRemainingAmounts.length,
+    outstandingTotal: knownRemainingAmounts.length > 0
+      ? knownRemainingAmounts.reduce((sum, amount) => sum + amount, 0)
+      : null,
     discardedCount: discardedBills.length,
     billsCount: bills.length,
     loanActivity,
@@ -227,11 +242,11 @@ export function buildCycleSummary(
     purchasedTotal: purchasedThisCycle.reduce((sum, item) => sum + item.price, 0),
     cycleLabel: data.cycleLabel,
     // Backend insights
-    largestTxn: insights?.largestExpenseDescription 
-      ? { description: insights.largestExpenseDescription, amount: insights.largestExpenseAmount ?? 0 } 
+    largestTxn: insights?.largestExpenseAmount != null
+      ? { description: insights.largestExpenseDescription || 'Unnamed expense', amount: insights.largestExpenseAmount }
       : null,
-    biggestDay: insights?.biggestDayDate 
-      ? { date: insights.biggestDayDate, total: insights.biggestDayTotal ?? 0 } 
+    biggestDay: insights?.biggestDayDate && insights.biggestDayTotal != null
+      ? { date: insights.biggestDayDate, total: insights.biggestDayTotal }
       : null,
     avgDailySpend: insights?.avgDailySpend ?? null,
     velocityFirstHalf: insights?.velocityFirstHalf ?? null,

@@ -86,9 +86,10 @@ export interface WireSavingsGoalFundingUndoResult {
   goals?: WireSavingsGoal[]
 }
 
-export type WireLedgerAccount = Omit<LedgerAccount, 'remaining' | 'creditLimit'> & {
+export type WireLedgerAccount = Omit<LedgerAccount, 'remaining' | 'creditLimit' | 'chargedSinceStatement'> & {
   remaining: WireAmount
   creditLimit?: WireAmount | null
+  chargedSinceStatement?: WireAmount | null
 }
 
 export interface WireSavingsGoalCompletionResult {
@@ -114,13 +115,14 @@ export type WireCategorySummary = Omit<CategorySummary, 'target' | 'incomeAlloca
 // they've moved to WireDashboardInsights below (see fetchDashboardInsights).
 type WireDashboardStats = Omit<
   DashboardStats,
-  'totalBalance' | 'monthlyIncome' | 'monthlyInflow' | 'monthlyExpenses' | 'activeRecurringTotal' | 'pastThreeMonthsRewardsAverage' | 'hasRewardsHistory'
+  'totalBalance' | 'monthlyIncome' | 'monthlyInflow' | 'monthlyExpenses' | 'activeRecurringTotal' | 'stabilityTargetAtCycleClose' | 'pastThreeMonthsRewardsAverage' | 'hasRewardsHistory'
 > & {
   totalBalance: WireAmount
   monthlyIncome: WireAmount
   monthlyInflow: WireAmount
   monthlyExpenses: WireAmount
   activeRecurringTotal: WireAmount
+  stabilityTargetAtCycleClose?: WireAmount | null
 }
 
 // Every money field on an occurrence arrives obfuscated, not just `amount`. Typing the

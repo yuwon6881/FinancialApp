@@ -221,8 +221,7 @@ describe('RewardsPoolBar cycle share', () => {
   // pool panel for a single goal; each figure now has one home, so assert that directly.
   it('states each figure once when the pool and its only commitment are on screen together', () => {
     asMobile()
-    // A per-cycle figure distinct from the earmarked total, so "RM 60.00 appears nowhere" is a
-    // statement about the cycle figures alone and cannot be satisfied by the card's headline.
+    // Use a cycle contribution distinct from the earmarked total.
     const cyclePace = pace({ requiredPerCycle: 60, fundedThisCycle: 60 })
     const single = summary({
       activeGoals: [goal],
@@ -257,10 +256,8 @@ describe('RewardsPoolBar cycle share', () => {
       </>,
     )
 
-    // Both tails are collapsed, so no per-cycle figure is on screen and the only thing said about
-    // this cycle is the card's one status line. Before the restructure this same tree rendered the
-    // per-cycle amount three times: the pool inset, the Committed tile and the card inset.
-    expect(visible(money(60))).toHaveLength(0)
+    // The row carries the cycle contribution while both detail panels are collapsed.
+    expect(visible(money(60))).toHaveLength(1)
     expect(visible(/of RM 60\.00 set aside/)).toHaveLength(0)
     expect(visible('Committed')).toHaveLength(0)
     expect(visible('Done for this cycle')).toHaveLength(1)
@@ -268,7 +265,7 @@ describe('RewardsPoolBar cycle share', () => {
     // The earmarked total is the card's headline, and belongs to the card alone.
     expect(visible(money(175))).toHaveLength(1)
 
-    // Every figure stays reachable, exactly once, when the tails are opened.
+    // Opening the panels still exposes the pool and pacing context.
     openDetails(0)
     openDetails(1)
     expect(visible('Committed')).toHaveLength(1)
@@ -317,8 +314,10 @@ describe('RewardsPoolBar cycle share', () => {
 })
 
 describe('SavingsGoalCard cycle share', () => {
-  it('leads with what this cycle still owes and keeps the figures in the tail', () => {
+  it('shows what was set aside and what is still needed before opening details', () => {
     renderCard({ fundedThisCycle: 70, outstandingThisCycle: 105 })
+    expect(visible((_, element) => element?.tagName === 'P'
+      && /RM 70\.00 set aside this cycle/.test(element.textContent ?? ''))).toHaveLength(1)
     // The figure is set apart from its sentence, so match the whole status line.
     expect(screen.getByText((_, element) => element?.tagName === 'P'
       && /RM 105\.00 needed this cycle/.test(element.textContent ?? ''))).toBeTruthy()
@@ -332,7 +331,8 @@ describe('SavingsGoalCard cycle share', () => {
 
   it('marks a paced cycle done on the always-visible status line', () => {
     renderCard()
-    // Asserted without opening the tail: this is the one line the card must always show.
+    expect(visible((_, element) => element?.tagName === 'P'
+      && /RM 175\.00 set aside this cycle/.test(element.textContent ?? ''))).toHaveLength(1)
     expect(screen.getByText('Done for this cycle')).toBeTruthy()
     openDetails()
     expect(screen.getByText(/of RM 175\.00 · 100%/)).toBeTruthy()
@@ -342,6 +342,16 @@ describe('SavingsGoalCard cycle share', () => {
     renderCard({ isFunded: true, remaining: 0 })
     expect(screen.getByText('Ready to use')).toBeTruthy()
     expect(screen.queryByText(/still to set aside/)).toBeNull()
+    expect(screen.getByText('set aside this cycle')).toBeTruthy()
+  })
+
+  it('shows zero before funding and masks the new figure in sensitive mode', () => {
+    renderCard({ fundedThisCycle: 0, outstandingThisCycle: 175 })
+    expect(visible((_, element) => element?.tagName === 'P'
+      && /RM 0\.00 set aside this cycle/.test(element.textContent ?? ''))).toHaveLength(1)
+
+    renderCard({ fundedThisCycle: 56.78 }, {}, { hideSensitive: true })
+    expect(screen.queryByText('RM 56.78')).toBeNull()
   })
 
   // One action on the row -- the one the commitment needs next -- and the rest in its menu, so no

@@ -11,7 +11,7 @@ import {
   validateActivityBalances,
 } from '../../lib/investmentValidation'
 import { getErrorMessage } from '../../lib/errors'
-import { maskCurrencyInput } from '../../lib/utils'
+import { maskCurrencyInput, maskCurrencyInputWithZeroFloor } from '../../lib/utils'
 import { Button } from '../ui/Button'
 import { CustomSelect } from '../ui/CustomSelect'
 import { DatePicker } from '../ui/DatePicker'
@@ -452,8 +452,8 @@ export const ActivityForm = ({ portfolio, initial, pendingActivities, busy, scan
         />
       </Field>
       {type !== 'FeeTax' && <>
-        <Field label={`Fees${feesLabelSuffix}`}><SmartAmountInput min="0" value={fees} onChange={event => setFees(maskCurrencyInput(event.target.value, fees))} /></Field>
-        <Field className={type === 'Dividend' ? 'sm:col-span-2' : ''} label={`Taxes${feesLabelSuffix}`}><SmartAmountInput min="0" value={taxes} onChange={event => setTaxes(maskCurrencyInput(event.target.value, taxes))} /></Field>
+        <Field label={`Fees${feesLabelSuffix}`}><SmartAmountInput min="0" value={fees} onChange={event => setFees(maskCurrencyInputWithZeroFloor(event.target.value, fees))} /></Field>
+        <Field className={type === 'Dividend' ? 'sm:col-span-2' : ''} label={`Taxes${feesLabelSuffix}`}><SmartAmountInput min="0" value={taxes} onChange={event => setTaxes(maskCurrencyInputWithZeroFloor(event.target.value, taxes))} /></Field>
       </>}
     </div>
     {selectedInstrument && selectedInstrument.currency !== portfolio?.appCurrency && <p className="text-xs text-muted-foreground">Amounts use {selectedInstrument.currency}. Reports show {portfolio?.appCurrency} at today’s rate. Convert cash in “Manage cash” before trading.</p>}

@@ -1,4 +1,4 @@
-import { computeIncomeLedgerCategory } from '../../../lib/incomeSplit'
+import { computeIncomeLedgerCategory, type IncomeSplitPlan } from '../../../lib/incomeSplit'
 import { isStabilityReloadFormDrawdown } from '../../../lib/stabilityRecovery'
 import { STABILITY_RECOVERY_PLAN_CYCLES } from '../../../lib/stabilityRecoveryPacing'
 import type { TransactionFormState } from './transactionFormReducer'
@@ -13,17 +13,7 @@ export const getTodayDateString = () => {
 
 export function mapFormToTransaction(
   state: TransactionFormState,
-  options: {
-    essentialsAlloc: number
-    growthAlloc: number
-    stabilityAlloc: number
-    rewardsAlloc: number
-    stabilityBalance: number
-    stabilityTarget: number
-    stabilityOverflowRedirect: string
-    /** Accepted emergency-fund top-up, already capped. Zero when the offer was left unticked. */
-    recoveryTopUp?: number
-  }
+  options: IncomeSplitPlan & { recoveryTopUp?: number },
 ) {
   const parsedAmount = parseFloat(state.amount)
   let finalAmount = parsedAmount

@@ -62,3 +62,39 @@ describe('handleSettleCard', () => {
     expect(queue()).toEqual([])
   })
 })
+
+describe('handleReconcileAccounts', () => {
+  it('sets undo expectedBucketTotal to the post-reconciliation total', () => {
+    let queue: QueuedOp[] = []
+    const actions = createLedgerAccountActions({
+      accounts: [
+        { id: 'main', name: 'RYT Reward', bucket: 'Rewards', kind: 'Bank', remaining: 1052.43, isArchived: false, createdAt: '', updatedAt: '' },
+        { id: 'cash', name: 'Rewards cash', bucket: 'Rewards', kind: 'Cash', remaining: 100, isArchived: false, createdAt: '', updatedAt: '' },
+      ],
+      guardSensitive: () => true,
+      enqueue,
+      mutateQueue: update => { queue = update(queue) },
+      snapshotForUndo: vi.fn(),
+      setConfirmModalData: vi.fn(),
+    })
+
+    actions.handleReconcileAccounts({
+      operationId: 'op-rewards-1',
+      bucket: 'Rewards',
+      expectedBucketTotal: 1152.43,
+      expectedRewardsCommitted: 487.25,
+      targets: [
+        { id: 'main', name: 'RYT Reward', kind: 'Bank', isArchived: false, expectedCurrent: 1052.43, target: 687.25 },
+        { id: 'cash', name: 'Rewards cash', kind: 'Cash', isArchived: false, expectedCurrent: 100, target: 100 },
+      ],
+    })
+
+    const op = queue[0]
+    expect(op.entity).toBe('ledgerAccountReconcile')
+    expect(op.payload?.undoReconciliation).toMatchObject({
+      operationId: 'op-rewards-1-undo',
+      expectedBucketTotal: 787.25,
+      expectedRewardsCommitted: 487.25,
+    })
+  })
+})

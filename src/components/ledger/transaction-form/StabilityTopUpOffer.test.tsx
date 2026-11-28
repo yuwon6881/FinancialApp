@@ -12,6 +12,11 @@ const offer = {
   draws: [],
 }
 
+const income = {
+  amount: 1000, essentialsAlloc: 0.5, growthAlloc: 0.25, stabilityAlloc: 0.15, rewardsAlloc: 0.1,
+  stabilityBalance: 8000, stabilityTarget: 10000, stabilityOverflowRedirect: 'Growth 100%',
+}
+
 describe('StabilityTopUpOffer', () => {
   it('keeps a no-default optional reimbursement visible after the cycle plan is covered', () => {
     const onToggle = vi.fn()
@@ -22,10 +27,9 @@ describe('StabilityTopUpOffer', () => {
         onToggle={onToggle}
         amount=""
         onAmountChange={vi.fn()}
-        buckets={[]}
+        income={income}
         currency="USD"
         hideSensitive={false}
-        stabilityAlloc={0.15}
       />,
     )
 
@@ -45,10 +49,9 @@ describe('StabilityTopUpOffer', () => {
         onToggle={vi.fn()}
         amount=""
         onAmountChange={vi.fn()}
-        buckets={[]}
+        income={income}
         currency="USD"
         hideSensitive={false}
-        stabilityAlloc={0.15}
       />,
     )
 
@@ -66,14 +69,15 @@ describe('StabilityTopUpOffer', () => {
         onToggle={vi.fn()}
         amount=""
         onAmountChange={vi.fn()}
-        buckets={[]}
+        income={income}
         currency="USD"
         hideSensitive={false}
-        stabilityAlloc={0.15}
       />,
     )
 
     expect(screen.getByPlaceholderText('Enter an amount').getAttribute('aria-invalid')).toBe('true')
+    expect(screen.getByText('Enter a valid amount to see the updated split.')).toBeTruthy()
+    expect(screen.getAllByText('—')).toHaveLength(8)
   })
 
   it('shows a "Put back RM x" button when unticked with a proposal and clicking it calls onToggle(true) and onAmountChange("")', () => {
@@ -86,10 +90,9 @@ describe('StabilityTopUpOffer', () => {
         onToggle={onToggle}
         amount=""
         onAmountChange={onAmountChange}
-        buckets={[]}
+        income={income}
         currency="MYR"
         hideSensitive={false}
-        stabilityAlloc={0.15}
       />,
     )
 
@@ -112,10 +115,9 @@ describe('StabilityTopUpOffer', () => {
         onToggle={vi.fn()}
         amount=""
         onAmountChange={onAmountChange}
-        buckets={[]}
+        income={income}
         currency="MYR"
         hideSensitive={false}
-        stabilityAlloc={0.15}
       />,
     )
 
@@ -137,10 +139,9 @@ describe('StabilityTopUpOffer', () => {
         onToggle={vi.fn()}
         amount=""
         onAmountChange={vi.fn()}
-        buckets={[]}
+        income={income}
         currency="USD"
         hideSensitive={false}
-        stabilityAlloc={0.15}
       />,
     )
 
@@ -156,10 +157,9 @@ describe('StabilityTopUpOffer', () => {
         onToggle={vi.fn()}
         amount=""
         onAmountChange={vi.fn()}
-        buckets={[]}
+        income={income}
         currency="USD"
         hideSensitive={false}
-        stabilityAlloc={0.15}
       />,
     )
 
@@ -175,10 +175,9 @@ describe('StabilityTopUpOffer', () => {
         onToggle={vi.fn()}
         amount=""
         onAmountChange={vi.fn()}
-        buckets={[]}
+        income={income}
         currency="USD"
         hideSensitive
-        stabilityAlloc={0.15}
       />,
     )
 
@@ -187,6 +186,7 @@ describe('StabilityTopUpOffer', () => {
 
     const resultLine = screen.getByText(/goes back into your emergency fund/i)
     expect(resultLine.textContent).not.toMatch(/\d/)
+    expect(screen.queryByRole('table')).toBeNull()
   })
 
   it('prevents All chip, placeholder, and over-max/safe-cap threshold oracles when hideSensitive is true', () => {
@@ -198,10 +198,9 @@ describe('StabilityTopUpOffer', () => {
         onToggle={vi.fn()}
         amount="999"
         onAmountChange={onAmountChange}
-        buckets={[]}
+        income={income}
         currency="USD"
         hideSensitive
-        stabilityAlloc={0.15}
       />,
     )
 
@@ -224,10 +223,9 @@ describe('StabilityTopUpOffer', () => {
         onToggle={vi.fn()}
         amount="150"
         onAmountChange={vi.fn()}
-        buckets={[]}
+        income={income}
         currency="USD"
         hideSensitive={false}
-        stabilityAlloc={0.15}
       />,
     )
 
@@ -240,10 +238,9 @@ describe('StabilityTopUpOffer', () => {
         onToggle={vi.fn()}
         amount="250"
         onAmountChange={vi.fn()}
-        buckets={[]}
+        income={income}
         currency="USD"
         hideSensitive={false}
-        stabilityAlloc={0.15}
       />,
     )
 
@@ -259,19 +256,22 @@ describe('StabilityTopUpOffer', () => {
         onToggle={vi.fn()}
         amount="100"
         onAmountChange={vi.fn()}
-        buckets={[
-          { bucket: 'Essentials', alloc: 0.5, balance: 1000, committed: 0 },
-          { bucket: 'Growth', alloc: 0.3, balance: 500, committed: 0 },
-        ]}
+        income={income}
         currency="USD"
         hideSensitive={false}
-        stabilityAlloc={0.15}
       />,
     )
 
     const details = screen.getByText('Where it comes from').closest('details')
     expect(details?.hasAttribute('open')).toBe(true)
-    expect(screen.getByText(/Your usual 15% emergency-fund share is added on top, as set in your plan\./i)).toBeTruthy()
-    expect(screen.getByText('Essentials')).toBeTruthy()
+    expect(screen.getByRole('table', { name: /Estimated split of this income/ })).toBeTruthy()
+    const rows = screen.getAllByRole('row').map(row =>
+      Array.from(row.querySelectorAll('td')).map(cell => cell.textContent?.replace(/\s/g, '')))
+    expect(rows.slice(1)).toEqual([
+      ['500.00', '−58.82', '441.18'],
+      ['250.00', '−29.41', '220.59'],
+      ['150.00', '+100.00', '250.00'],
+      ['100.00', '−11.77', '88.23'],
+    ])
   })
 })

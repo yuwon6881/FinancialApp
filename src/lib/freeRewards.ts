@@ -13,18 +13,30 @@ export const isActiveGoal = (goal: SavingsGoal): boolean =>
  * Wishlist and AI actions: the same Rewards balance cannot be spent twice by a goal, a pending
  * bill and a wishlist item.
  */
+export function getRewardsBreakdown(
+  goals: readonly SavingsGoal[],
+  pendingRewards: number,
+): { goals: number; bills: number; committed: number } {
+  const earmarked = Math.round(goals.reduce(
+    (sum, goal) => isActiveGoal(goal) && (goal.fundingBucket ?? 'Rewards') === 'Rewards'
+      ? sum + goal.earmarkedAmount
+      : sum,
+    0,
+  ) * 100) / 100
+  const bills = Math.round(Math.max(0, pendingRewards) * 100) / 100
+  return {
+    goals: earmarked,
+    bills,
+    committed: Math.round((earmarked + bills) * 100) / 100,
+  }
+}
+
 export function getRewardsAvailability(
   rewardsBalance: number,
   goals: readonly SavingsGoal[],
   pendingRewards: number,
 ): { committed: number; freeToSpend: number } {
-  const earmarked = goals.reduce(
-    (sum, goal) => isActiveGoal(goal) && (goal.fundingBucket ?? 'Rewards') === 'Rewards'
-      ? sum + goal.earmarkedAmount
-      : sum,
-    0,
-  )
-  const committed = Math.round((earmarked + Math.max(0, pendingRewards)) * 100) / 100
+  const { committed } = getRewardsBreakdown(goals, pendingRewards)
   return {
     committed,
     freeToSpend: Math.round(Math.max(0, rewardsBalance - committed) * 100) / 100,
@@ -54,11 +66,11 @@ export function calculateFreeRewardsBalance(
 }
 
 export function pendingRecurringAmount(
-  payments: readonly Pick<ActiveRecurringPayment, 'status' | 'amount' | 'remainingAmount' | 'ledgerCategory'>[] | undefined,
+  payments: readonly Pick<ActiveRecurringPayment, 'status' | 'amount' | 'remainingAmount' | 'ledgerCategory' | 'isActiveSchedule'>[] | undefined,
   fundingBucket: string,
 ): number {
   const total = (payments ?? []).reduce((sum, payment) => {
-    if (payment.status !== 'Pending' && payment.status !== 'PartiallyPaid') return sum
+    if (payment.isActiveSchedule === false || (payment.status !== 'Pending' && payment.status !== 'PartiallyPaid')) return sum
     // remainingAmount when the server sent one, else amount — which the API already narrows to the
     // still-owed figure for a part-paid row, so the two agree.
     const outstanding = payment.remainingAmount ?? payment.amount
@@ -84,7 +96,7 @@ export function pendingRecurringAmount(
  * reach it without pulling the whole pacing module onto the critical bundle.
  */
 export function pendingRewardsAmount(
-  payments: readonly Pick<ActiveRecurringPayment, 'status' | 'amount' | 'remainingAmount' | 'ledgerCategory'>[] | undefined,
+  payments: readonly Pick<ActiveRecurringPayment, 'status' | 'amount' | 'remainingAmount' | 'ledgerCategory' | 'isActiveSchedule'>[] | undefined,
 ): number {
   return pendingRecurringAmount(payments, 'Rewards')
 }

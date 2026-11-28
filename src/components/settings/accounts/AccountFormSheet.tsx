@@ -15,9 +15,11 @@ import { cardOwed, isCreditCardKind } from '../../../lib/creditCards'
 import { roundMoney } from '../../../lib/money'
 import { formatCurrencyVal, maskCurrencyInput } from '../../../lib/utils'
 import { ACCOUNT_KIND_ICONS, ACCOUNT_KIND_LABELS, accountBucketOptionsFor, accountKindOptionsFor } from './accountOptions'
+import { RewardsBalanceSplitSection, type RewardsCommitmentBreakdown } from './RewardsBalanceSplitSection'
 
 export interface AccountFormSaveInput extends LedgerAccountInput {
   targetBalance?: number
+  expectedRewardsCommitted?: number
 }
 interface AccountFormSheetProps {
   isOpen: boolean
@@ -30,11 +32,13 @@ interface AccountFormSheetProps {
   existingAccounts?: readonly LedgerAccount[]
   bucketAccounts?: LedgerAccount[]
   bucketTotal?: number
+  rewardsAvailability?: { committed: number; freeToSpend: number }
+  rewardsBreakdown?: RewardsCommitmentBreakdown
   defaultBucket?: LedgerAccount['bucket']
   defaultKind?: LedgerAccountKind
   currency: string
   onClose: () => void
-  onSave: (input: AccountFormSaveInput) => Promise<void> | void
+  onSave: (input: AccountFormSaveInput) => Promise<void | false> | void | false
 }
 
 const parseField = (value: string) => value.trim() ? Number(value) : Number.NaN
@@ -44,12 +48,26 @@ const parseField = (value: string) => value.trim() ? Number(value) : Number.NaN
 const toSigned = (field: number, isCard: boolean) => isCard ? 0 - field : field
 const toField = (signed: number, isCard: boolean) => toSigned(signed, isCard).toFixed(2)
 
+const ordinal = (day: number) => {
+  const tens = day % 100
+  const suffix = tens >= 11 && tens <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[day % 10] ?? 'th'
+  return `${day}${suffix}`
+}
+
+// 0 stands for "not recorded" so the select keeps one value type.
+const STATEMENT_DAY_OPTIONS = [
+  { value: 0, label: 'Not set' },
+  ...Array.from({ length: 31 }, (_, index) => ({ value: index + 1, label: `${ordinal(index + 1)} of the month` })),
+]
+
 export function AccountFormSheet({
   isOpen,
   account,
   existingAccounts,
   bucketAccounts,
   bucketTotal,
+  rewardsAvailability,
+  rewardsBreakdown,
   defaultBucket = 'Essentials',
   defaultKind = 'Bank',
   currency,
@@ -62,6 +80,7 @@ export function AccountFormSheet({
   const [openingAmount, setOpeningAmount] = useState('')
   const [balanceAmount, setBalanceAmount] = useState('')
   const [creditLimitAmount, setCreditLimitAmount] = useState('')
+  const [statementDay, setStatementDay] = useState(0)
   const [isArchived, setIsArchived] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [openingError, setOpeningError] = useState<string | null>(null)
@@ -70,6 +89,7 @@ export function AccountFormSheet({
   const [isSaving, setIsSaving] = useState(false)
 
   const isEditing = Boolean(account)
+  const isRewardsEdit = account?.bucket === 'Rewards'
   const isCard = isCreditCardKind(kind)
 
   useEffect(() => {
@@ -79,19 +99,22 @@ export function AccountFormSheet({
     setBucket(account?.bucket ?? defaultBucket)
     setKind(initialKind)
     setOpeningAmount('')
-    setBalanceAmount(account ? toField(account.remaining, isCreditCardKind(initialKind)) : '')
+    setBalanceAmount(isRewardsEdit
+      ? rewardsAvailability?.freeToSpend.toFixed(2) ?? ''
+      : account ? toField(account.remaining, isCreditCardKind(initialKind)) : '')
     setCreditLimitAmount(typeof account?.creditLimit === 'number' ? account.creditLimit.toFixed(2) : '')
+    setStatementDay(account?.statementDay ?? 0)
     setIsArchived(account?.isArchived ?? false)
     setError(null)
     setOpeningError(null)
     setBalanceError(null)
     setCreditLimitError(null)
-  }, [account, defaultBucket, defaultKind, isOpen])
+  }, [account, defaultBucket, defaultKind, isOpen, isRewardsEdit, rewardsAvailability])
 
   const changeKind = (nextKind: LedgerAccountKind) => {
     const wasCard = isCreditCardKind(kind)
     const willBeCard = isCreditCardKind(nextKind)
-    if (wasCard !== willBeCard) {
+    if (!isRewardsEdit && wasCard !== willBeCard) {
       const balance = parseField(balanceAmount)
       if (Number.isFinite(balance)) setBalanceAmount(toField(toSigned(balance, wasCard), willBeCard))
       const opening = parseField(openingAmount)
@@ -100,21 +123,37 @@ export function AccountFormSheet({
     setKind(nextKind)
   }
 
-  const parsedBalanceField = parseField(balanceAmount)
-  // A card may sit in credit, so only a non-card balance is held at zero or above.
-  const isBalanceValid = Number.isFinite(parsedBalanceField) && (isCard || parsedBalanceField >= 0)
-  const parsedBalance = isBalanceValid ? toSigned(parsedBalanceField, isCard) : Number.NaN
-  const balanceDiff = isBalanceValid && account ? parsedBalance - account.remaining : 0
-  const isBalanceDirty = isEditing && !account?.isArchived && isBalanceValid && Math.abs(balanceDiff) >= 0.005
-  const owesOnCard = Boolean(account && !account.isArchived && cardOwed(account) > 0)
-  const isArchiveBlocked = isBalanceDirty || (isCard && owesOnCard)
-
   const effectiveBucketTotal = bucketTotal ?? (
     bucketAccounts
       ? bucketAccounts.reduce((sum, item) => sum + item.remaining, 0)
       : (account ? account.remaining : 0)
   )
-  const nextBucketTotal = effectiveBucketTotal + balanceDiff
+  const parsedBalanceField = parseField(balanceAmount)
+  const isFreeEdited = isRewardsEdit && rewardsAvailability != null &&
+    roundMoney(parsedBalanceField) !== rewardsAvailability.freeToSpend
+  const parsedBalance = isRewardsEdit && account
+    ? isFreeEdited && rewardsAvailability
+      ? roundMoney(account.remaining + rewardsAvailability.committed + parsedBalanceField - effectiveBucketTotal)
+      : account.remaining
+    : toSigned(parsedBalanceField, isCard)
+  const canEditRewardsBalance = isRewardsEdit && rewardsAvailability != null &&
+    !account?.isArchived && !isArchived && bucket === 'Rewards'
+  const isCardConversionBlocked = Boolean(
+    isRewardsEdit && account && !isFreeEdited && !isCard && account.remaining < 0,
+  )
+  const isBalanceValid = isRewardsEdit
+    ? Number.isFinite(parsedBalanceField) && parsedBalanceField >= 0 && (isCard || parsedBalance >= 0)
+    : Number.isFinite(parsedBalanceField) && (isCard || parsedBalanceField >= 0)
+  const balanceDiff = isBalanceValid && account ? roundMoney(parsedBalance - account.remaining) : 0
+  const isBalanceDirty = isEditing && !account?.isArchived && isBalanceValid && Math.abs(balanceDiff) >= 0.005
+  const owesOnCard = Boolean(account && !account.isArchived && cardOwed(account) > 0)
+  const isArchiveBlocked = isBalanceDirty || (isCard && owesOnCard)
+  const nextBucketTotal = roundMoney(effectiveBucketTotal + balanceDiff)
+  const rewardsDisabledHint = account?.isArchived
+    ? 'Reopen this account to adjust free-to-spend money.'
+    : isArchived
+      ? 'Keep this account open to adjust free-to-spend money.'
+      : 'Keep this account in Rewards to adjust free-to-spend money.'
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -146,8 +185,17 @@ export function AccountFormSheet({
       return
     }
 
-    if (isEditing && !account?.isArchived && !isBalanceValid) {
-      setBalanceError(Number.isFinite(parsedBalanceField) ? 'Account balance cannot be negative.' : 'Enter a valid balance.')
+    if (isCardConversionBlocked) {
+      setBalanceError('Pay off what is owed on this card before changing its account type.')
+      return
+    }
+
+    if (isEditing && !account?.isArchived && (!isRewardsEdit || canEditRewardsBalance) && !isBalanceValid) {
+      setBalanceError(isRewardsEdit
+        ? Number.isFinite(parsedBalanceField) && parsedBalanceField >= 0
+          ? 'This account does not hold enough to make that correction. Edit another Rewards account or enter a higher amount.'
+          : 'Enter a free-to-spend amount of zero or more.'
+        : Number.isFinite(parsedBalanceField) ? 'Account balance cannot be negative.' : 'Enter a valid balance.')
       return
     }
 
@@ -163,17 +211,19 @@ export function AccountFormSheet({
     setCreditLimitError(null)
     setIsSaving(true)
     try {
-      await onSave({
+      const saved = await onSave({
         name: trimmedName,
         bucket,
         kind,
         openingAmount: isEditing ? undefined : toSigned(parsedOpeningField, isCard),
-        targetBalance: isEditing && isBalanceDirty ? parsedBalance : undefined,
+        targetBalance: isBalanceDirty && (!isRewardsEdit || canEditRewardsBalance) ? parsedBalance : undefined,
+        ...(canEditRewardsBalance && isBalanceDirty && rewardsAvailability
+          ? { expectedRewardsCommitted: rewardsAvailability.committed } : {}),
         isArchived,
         // The server drops the limit itself when an account stops being a card.
-        ...(isCard ? { creditLimit: parsedLimit } : {}),
+        ...(isCard ? { creditLimit: parsedLimit, statementDay: statementDay || null } : {}),
       })
-      onClose()
+      if (saved !== false) onClose()
     } finally {
       setIsSaving(false)
     }
@@ -186,7 +236,7 @@ export function AccountFormSheet({
   return (
     <BottomSheet
       isOpen={isOpen}
-      title={isEditing ? 'Edit account' : 'Add account'}
+      title={isRewardsEdit ? 'Edit Rewards account' : isEditing ? 'Edit account' : 'Add account'}
       onClose={onClose}
       maxWidthClassName="max-w-xl"
       footer={(
@@ -199,14 +249,15 @@ export function AccountFormSheet({
       )}
     >
       <form id="ledger-account-form" noValidate onSubmit={submit} className="space-y-4">
-        {/* Header summary banner */}
         <div className="flex items-center gap-3 rounded-control inset-group p-3.5">
           <div className={`grid size-10 shrink-0 place-items-center rounded-xl border ${bucketBadgeClass}`} aria-hidden="true">
             <AccountIcon className="size-5" />
           </div>
           <div className="min-w-0 flex-1 space-y-0.5">
             <div className="flex flex-wrap items-center gap-2">
-              <p className="text-caption font-semibold text-foreground">{isEditing ? 'Update this account' : 'New account'}</p>
+              <p className="text-caption font-semibold text-foreground">
+                {isRewardsEdit ? 'Update this Rewards account' : isEditing ? 'Update this account' : 'New account'}
+              </p>
               {isEditing && isArchived && (
                 <span className="inline-flex items-center rounded-md border border-border/60 bg-muted/40 px-1.5 py-0.5 text-label font-medium text-muted-foreground">
                   Closed
@@ -214,6 +265,11 @@ export function AccountFormSheet({
               )}
             </div>
             <p className="text-xs text-muted-foreground">{ACCOUNT_KIND_LABELS[kind]} in {bucket}</p>
+            {isRewardsEdit && rewardsAvailability && (
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                Committed money stays reserved for commitments and bills. Adjust free to spend to update this account.
+              </p>
+            )}
             {isCard && (
               <p className="text-xs leading-relaxed text-muted-foreground">
                 Purchases count as spending when you make them. Paying the card later is a move between your accounts, not new spending.
@@ -222,8 +278,41 @@ export function AccountFormSheet({
           </div>
         </div>
 
+        {isRewardsEdit && rewardsAvailability && account && (
+          <RewardsBalanceSplitSection
+            accountName={name}
+            accountRemaining={account.remaining}
+            isCard={isCard}
+            bucketAccountsCount={bucketAccounts?.length ?? 1}
+            effectiveBucketTotal={effectiveBucketTotal}
+            nextBucketTotal={nextBucketTotal}
+            rewardsAvailability={rewardsAvailability}
+            rewardsBreakdown={rewardsBreakdown}
+            balanceAmount={balanceAmount}
+            balanceError={balanceError}
+            balanceDiff={balanceDiff}
+            isBalanceDirty={isBalanceDirty}
+            isBalanceValid={isBalanceValid}
+            canEdit={canEditRewardsBalance}
+            disabledHint={rewardsDisabledHint}
+            currency={currency}
+            onBalanceChange={next => {
+              setBalanceError(null)
+              setBalanceAmount(maskCurrencyInput(next, balanceAmount))
+            }}
+          />
+        )}
+        {isRewardsEdit && !rewardsAvailability && !account?.isArchived && (
+          <div className="rounded-control inset-group p-3.5 text-label text-muted-foreground">
+            Open bills are still loading. Reopen this editor once loaded to adjust free-to-spend money.
+          </div>
+        )}
+
         {/* Core fields */}
         <div className="space-y-3.5">
+          {isRewardsEdit && (
+            <p className="pt-1 text-label font-medium text-muted-foreground">Account details</p>
+          )}
           <FormField label="Account name" required error={error ?? undefined} hint="e.g. Main bank account or Cash wallet">
             <Input
               value={name}
@@ -276,7 +365,7 @@ export function AccountFormSheet({
                 placeholder="0.00"
               />
             </FormField>
-          ) : (
+          ) : !isRewardsEdit ? (
             <div className="space-y-1.5">
               <FormField
                 label={balanceLabel}
@@ -304,7 +393,7 @@ export function AccountFormSheet({
                 </div>
               )}
             </div>
-          )}
+          ) : null}
 
           {isCard && (
             <FormField
@@ -316,6 +405,21 @@ export function AccountFormSheet({
                 value={creditLimitAmount}
                 onChange={event => setCreditLimitAmount(maskCurrencyInput(event.target.value, creditLimitAmount))}
                 placeholder="No limit recorded"
+              />
+            </FormField>
+          )}
+
+          {isCard && (
+            <FormField
+              label="Statement closes on"
+              hint="Optional. The day your bank closes each statement, so you can pay just the statement balance. In a shorter month it closes on the last day."
+            >
+              <CustomSelect
+                value={statementDay}
+                onChange={setStatementDay}
+                options={STATEMENT_DAY_OPTIONS}
+                ariaLabel="Day the statement closes"
+                className="w-full"
               />
             </FormField>
           )}

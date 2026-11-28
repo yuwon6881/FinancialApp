@@ -4,7 +4,7 @@ import React from 'react'
 import { ChartNoAxesCombined } from 'lucide-react'
 import type { AppTab, DashboardData, SavingsGoal, Transaction, WishlistItem } from '../types'
 import { useAppPrefs } from '../contexts/AppContext'
-import { getCycleProgress } from '../lib/cycle'
+import { getCycleProgress, MONTH_NAMES } from '../lib/cycle'
 import { CycleSkeleton } from './ui/CycleSkeleton'
 import { useDashboardView } from './dashboard/useDashboardView'
 import { TrendLineChart } from './dashboard/TrendLineChart'
@@ -12,6 +12,7 @@ import { CycleCalendar } from './dashboard/CycleCalendar'
 import { getCategoryLimitCardId } from './dashboard/types'
 import { SubscriptionsTimelineCard } from './dashboard/SubscriptionsTimelineCard'
 import { useHighlightedElement } from './ui/useHighlightedElement'
+import { calculateStabilityMetric } from '../lib/financialPlanMetrics'
 import { buildBillTimelineModel } from '../lib/billTimeline'
 import { isReportableOutflow } from '../lib/transactionReportSemantics'
 import { PageHeader } from './ui/PageHeader'
@@ -49,8 +50,6 @@ interface ReportsViewProps {
   onClearHighlightedSection?: () => void
 }
 
-const REPORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-
 export const ReportsView: React.FC<ReportsViewProps> = ({
   dashboardData,
   transactions,
@@ -87,17 +86,21 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
   // The end-of-cycle summary only makes sense for a cycle that has actually closed. Offer the
   // manual re-open button whenever the viewed cycle has ended.
-  const selectedMonthIndex = REPORT_MONTHS.indexOf(view.activeSettings.selectedMonth) + 1
+  const selectedMonthIndex = MONTH_NAMES.indexOf(view.activeSettings.selectedMonth) + 1
   const selectedCycleEnded = selectedMonthIndex > 0 &&
     getCycleProgress(view.activeSettings.selectedYear, selectedMonthIndex, view.activeSettings.cycleDay).phase === 'ended'
+  const reportTransactions = React.useMemo(
+    () => transactions.filter(transaction => !transaction.isPendingDelete),
+    [transactions],
+  )
   const selectedCycleRecurring = React.useMemo(() => buildBillTimelineModel({
     activeRecurringPayments: view.activeRecurring,
-    transactions,
+    transactions: reportTransactions,
     selectedMonth: view.activeSettings.selectedMonth,
     selectedYear: view.activeSettings.selectedYear,
     cycleDay: view.activeSettings.cycleDay,
   }).processedPayments, [
-    transactions,
+    reportTransactions,
     view.activeRecurring,
     view.activeSettings.cycleDay,
     view.activeSettings.selectedMonth,
@@ -106,25 +109,21 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
   const largestExpenseTransaction = React.useMemo(() => {
     const insights = dashboardData?.cycleSummaryInsights
-    if (insights?.largestExpenseAmount != null && insights?.largestExpenseDescription) {
-      const exactMatch = transactions.find(t =>
-        isReportableOutflow(t) &&
-        Math.abs(Math.abs(t.amount) - Math.abs(insights.largestExpenseAmount!)) < 0.005 &&
-        t.description === insights.largestExpenseDescription,
-      )
-      if (exactMatch) return exactMatch
-    }
-    let largest: Transaction | undefined
-    for (const transaction of transactions) {
-      if (!isReportableOutflow(transaction)) continue
-      const amount = Math.abs(transaction.amount)
-      if (!largest || amount > Math.abs(largest.amount)) {
-        largest = transaction
-      }
-    }
-    return largest
-  }, [transactions, dashboardData?.cycleSummaryInsights])
+    const amount = insights?.largestExpenseAmount
+    if (amount == null) return undefined
+    return reportTransactions.find(transaction =>
+      isReportableOutflow(transaction) &&
+      Math.abs(Math.abs(transaction.amount) - Math.abs(amount)) < 0.005 &&
+      (transaction.description || '') === (insights?.largestExpenseDescription || ''),
+    )
+  }, [reportTransactions, dashboardData?.cycleSummaryInsights])
 
+  const historicalStabilityTarget = dashboardData?.stats?.stabilityTargetAtCycleClose
+  const stabilityMetric = historicalStabilityTarget == null ? view.stabilityMetric : calculateStabilityMetric(
+    view.categories.find(category => category.name === 'Stability'),
+    historicalStabilityTarget,
+    view.pendingDeductionsByCategory.Stability ?? 0,
+  )
   const currency = view.activeSettings.currency || 'USD'
 
   if (isSwitchingCycle) return <CycleSkeleton variant="reports" />
@@ -176,9 +175,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         formatSensitive={view.formatSensitive}
         growthMetric={view.growthMetric}
         essentialsMetric={view.essentialsMetric}
-        stabilityMetric={view.stabilityMetric}
+        stabilityMetric={stabilityMetric}
         growthAlloc={view.activeSettings.growthAlloc}
-        targetStabilityFund={view.activeSettings.targetStabilityFund}
+        targetStabilityFund={historicalStabilityTarget ?? view.activeSettings.targetStabilityFund}
         onNavigateToAccounts={onNavigateToAccounts}
         onNavigateToLedger={onNavigateToLedger}
         onNavigate={onNavigate}
@@ -213,7 +212,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         selectedYear={view.activeSettings.selectedYear}
         cycleDay={view.activeSettings.cycleDay}
         cycleLabel={view.cycleLabel}
-        transactions={transactions}
+        transactions={reportTransactions}
         recurringPayments={view.activeRecurring}
         formatNet={view.formatCompactSensitive}
         hideSensitive={hideSensitive}

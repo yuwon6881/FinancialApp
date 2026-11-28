@@ -81,6 +81,11 @@ export function BucketsSection({
   const [openBuckets, setOpenBuckets] = useState<ReadonlySet<string>>(() => new Set())
   const [accountsBucket, setAccountsBucket] = useState<CategorySummary | null>(null)
   const amount = (value: number) => amountsMasked ? SENSITIVE_AMOUNT_MASK : formatCurrency(value)
+  const signed = (value: number) => amountsMasked
+    ? SENSITIVE_AMOUNT_MASK
+    : Math.abs(value) < 0.005
+      ? formatCurrency(0)
+      : `${value < 0 ? '-' : '+'}${formatCurrency(Math.abs(value))}`
 
   const toggle = (name: string) => setOpenBuckets(current => {
     const next = new Set(current)
@@ -90,6 +95,8 @@ export function BucketsSection({
   })
 
   const planMeter = (bucket: CategorySummary): PlanMeter | null => {
+    // Below zero there is no share left to measure; the caption says so instead of 0% -> 0%.
+    if (bucket.name === 'Essentials' && bucket.remaining < 0) return null
     if (bucket.name === 'Essentials') {
       return { label: 'Remaining', current: essentialsMetric.currentPct, projected: essentialsMetric.pending > 0 ? essentialsMetric.projectedPct : undefined, fill: essentialsMetric.projectedPct, atRisk: essentialsMetric.pending > 0 ? essentialsMetric.atRiskPct : 0 }
     }
@@ -123,6 +130,9 @@ export function BucketsSection({
           const plan = planMeter(bucket)
           const freeShare = rewards && bucket.remaining > 0 ? Math.min(1, rewards.freeToSpend / bucket.remaining) : null
           const projected = bucket.remaining - pending
+          const income = bucket.incomeAllocated ?? bucket.target
+          // Whatever income and spending do not explain: transfers between buckets, adjustments, refunds.
+          const moves = bucket.netChange - income + (bucket.spent ?? 0)
 
           return (
             <li key={bucket.name} data-testid={`bucket-${key}`} className="flex min-w-0 flex-col bg-card">
@@ -181,14 +191,16 @@ export function BucketsSection({
                       <SegmentedMeter
                         size="sm"
                         total={1}
-                        label={`${bucket.name}: ${Math.round(freeShare * 100)}% free to spend`}
+                        label={`${bucket.name}: ${Math.round(freeShare * 100)}% of the balance is not set aside for goals`}
                         segments={[{ label: 'Free to spend', value: freeShare, color }]}
                       />
                       <p className="mt-1.5 flex items-baseline justify-between gap-2 text-caption">
-                        <span className="text-muted-foreground">Free share</span>
+                        <span className="text-muted-foreground">Not set aside for goals</span>
                         <span className="tabular-nums text-foreground">{Math.round(freeShare * 100)}%</span>
                       </p>
                     </div>
+                  ) : bucket.name === 'Essentials' && bucket.remaining < 0 ? (
+                    <p className="mt-3 text-caption text-red-600 dark:text-red-400">Below zero, so nothing is left to spend this cycle.</p>
                   ) : bucket.name === 'Stability' ? (
                     <p className="mt-3 text-caption text-muted-foreground">No Stability limit is set.</p>
                   ) : null}
@@ -197,12 +209,15 @@ export function BucketsSection({
 
               <div id={detailsId} className={cn('min-w-0 flex-1 flex-col px-4 pb-4 @xl:flex @xl:px-5 @xl:pb-5', open ? 'flex' : 'hidden')}>
                 <dl className="space-y-2 rounded-control inset-group p-3 @xl:rounded-none @xl:shadow-none @xl:border-t @xl:border-border/60 @xl:bg-transparent @xl:px-0 @xl:pb-0 @xl:pt-3">
-                  <DetailRow label="Income added" value={amount(bucket.incomeAllocated ?? bucket.target)} />
+                  {/* A sum the reader can check: carried over + income - spent + moves = balance now. */}
                   <DetailRow label="Carried over" value={amount(bucket.budget)} />
+                  <DetailRow label="Income added" value={signed(income)} />
+                  {bucket.spent !== undefined && <DetailRow label="Spent" value={signed(-bucket.spent)} />}
+                  {Math.abs(moves) >= 0.005 && <DetailRow label="Moves and adjustments" value={signed(moves)} />}
                   <DetailRow
-                    label="Net change"
-                    value={amountsMasked ? SENSITIVE_AMOUNT_MASK : `${bucket.netChange > 0 ? '+' : ''}${formatCurrency(bucket.netChange)}`}
-                    className={bucket.netChange > 0 && !amountsMasked ? 'text-emerald-600 dark:text-emerald-400' : undefined}
+                    label="Balance now"
+                    value={amount(bucket.remaining)}
+                    className={bucket.remaining < 0 && !amountsMasked ? 'text-red-600 dark:text-red-400' : undefined}
                   />
                   {rewards ? (
                     <>
@@ -218,9 +233,6 @@ export function BucketsSection({
                         className={projected < 0 ? 'text-red-600 dark:text-red-400' : undefined}
                       />
                     </>
-                  )}
-                  {bucket.name === 'Essentials' && (
-                    <DetailRow label="Available budget" value={formatSensitive(essentialsMetric.totalAvailable)} />
                   )}
                   {bucket.name === 'Growth' && (
                     <DetailRow

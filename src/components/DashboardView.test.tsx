@@ -158,7 +158,7 @@ describe('DashboardView focused Today experience', () => {
     render(<DashboardView {...props} />)
 
     // The seeded Transport limit is on Watch.
-    expect(screen.getByText('Transport is close to its budget')).toBeTruthy()
+    expect(screen.getByText('Transport is pacing over its budget')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'See categories' }))
     expect(props.onNavigateToCategoryLimits).toHaveBeenCalledWith('Transport')
   })
@@ -173,7 +173,8 @@ describe('DashboardView focused Today experience', () => {
       },
     })} />)
 
-    expect(screen.queryByText(/is close to its budget/)).toBeNull()
+    expect(screen.queryByText(/is pacing over its budget/)).toBeNull()
+    expect(screen.queryByText(/is projected over its budget/)).toBeNull()
     expect(screen.queryByText(/is over its budget/)).toBeNull()
   })
 

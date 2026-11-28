@@ -27,6 +27,8 @@ export interface LedgerAccountInput {
   isArchived?: boolean
   /** Omitted keeps the stored limit; null clears it. */
   creditLimit?: number | null
+  /** Omitted keeps the stored statement day; null clears it. */
+  statementDay?: number | null
 }
 
 export function createLedgerAccountActions(deps: LedgerAccountActionDependencies) {
@@ -54,6 +56,7 @@ export function createLedgerAccountActions(deps: LedgerAccountActionDependencies
       openingAmount,
       remaining: openingAmount,
       ...(value.creditLimit !== undefined ? { creditLimit: value.creditLimit } : {}),
+      ...(value.statementDay !== undefined ? { statementDay: value.statementDay } : {}),
     }
     mutateQueue(previous => enqueue(previous, 'ledgerAccount', 'add', id, payload))
   }
@@ -77,10 +80,15 @@ export function createLedgerAccountActions(deps: LedgerAccountActionDependencies
     }
     snapshotForUndo('ledgerAccount', id, previous)
     const isArchived = value.isArchived ?? false
+    // Only the server knows the close date and what was charged since it. A new statement day
+    // makes the old figures wrong, so they read as unknown until the server answers.
+    const isStatementDayChanged = value.statementDay !== undefined
+      && (previous?.statementDay ?? null) !== value.statementDay
     mutateQueue(queue => enqueue(queue, 'ledgerAccount', 'update', id, {
       ...value,
       name: value.name.trim(),
       isArchived,
+      ...(isStatementDayChanged ? { statementDate: null, chargedSinceStatement: null } : {}),
       undoSnapshot: previous,
     }))
   }
@@ -139,6 +147,9 @@ export function createLedgerAccountActions(deps: LedgerAccountActionDependencies
             expectedIsArchived: target.isArchived,
           }
     })
+    const undoExpectedBucketTotal = roundMoney(
+      undoTargets.reduce((sum, target) => sum + target.expectedCurrent, 0),
+    )
     mutateQueue(queue => enqueue(queue, 'ledgerAccountReconcile', 'add', input.operationId, {
       name: `${input.bucket} account reconciliation`,
       description: `Reconcile ${input.bucket} account balances`,
@@ -146,6 +157,7 @@ export function createLedgerAccountActions(deps: LedgerAccountActionDependencies
       undoReconciliation: {
         ...input,
         operationId: sanitizeReconciliationOperationId(`${input.operationId}-undo`),
+        expectedBucketTotal: undoExpectedBucketTotal,
         targets: undoTargets,
       },
     }))

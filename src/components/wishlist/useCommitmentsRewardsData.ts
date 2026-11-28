@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import type { SavingsGoal, WishlistItem } from '../../types'
 import { previewRequiredPerCycle, summarizePool } from '../../lib/savingsGoals'
+import { financialDate } from '../../lib/financialDate'
 import { getActiveWishlistItem, orderRewardsForRail } from '../../lib/wishlist'
 
 interface Options {
@@ -21,7 +22,7 @@ interface Options {
 }
 
 export function useCommitmentsRewardsData(options: Options) {
-  const todayKey = new Date().toLocaleDateString('en-CA')
+  const todayKey = financialDate()
   const today = useMemo(() => new Date(`${todayKey}T00:00:00`), [todayKey])
   const rewardsPool = useMemo(
     () => summarizePool(options.savingsGoals, options.rewardsBalance, options.rewardsTarget, today, options.cycleDay, options.pendingRewardsDeduction, 'Rewards'),

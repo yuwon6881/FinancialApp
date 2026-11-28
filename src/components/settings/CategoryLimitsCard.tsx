@@ -185,7 +185,11 @@ export function CategoryLimitsCard({
       const limit = Number.isFinite(draftAmount) && draftAmount > 0 ? draftAmount : null
       const percent = limit ? (spent / limit) * 100 : 0
       const unchanged = limit != null && category.cycleLimit != null && Math.abs(limit - category.cycleLimit) < 0.005
-      const status = unchanged && progress ? progress.status : percent > 100 ? 'Exceeded' : percent >= 80 ? 'Watch' : 'OnTrack'
+      const status = unchanged && progress
+        ? progress.status
+        : limit != null && progress
+          ? (spent > limit ? 'Exceeded' : progress.projectedSpend > limit ? 'Watch' : 'OnTrack')
+          : percent > 100 ? 'Exceeded' : percent >= 80 ? 'Watch' : 'OnTrack'
       const over = limit != null ? spent - limit : 0
       const error = errors[category.id]
       const open = enabled && (expandedId === category.id || Boolean(error))
@@ -206,7 +210,11 @@ export function CategoryLimitsCard({
                         : enabled
                           ? (over > 0
                             ? <><AmountText value={over} currency={currency} /> over</>
-                            : <><AmountText value={spent} currency={currency} /> spent</>)
+                            : status === 'Watch' && progress
+                              ? (progress.spent <= 0 && progress.pendingCommitted > 0
+                                ? <><AmountText value={spent} currency={currency} /> spent · projects <AmountText value={progress.projectedSpend} currency={currency} /></>
+                                : <><AmountText value={spent} currency={currency} /> spent · on pace for <AmountText value={progress.projectedSpend} currency={currency} /></>)
+                              : <><AmountText value={spent} currency={currency} /> spent</>)
                           : spent > 0
                             ? <>No limit · <AmountText value={spent} currency={currency} /> spent</>
                             : 'No limit'}

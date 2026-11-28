@@ -64,7 +64,7 @@ export function RecapStory({ steps, step, onStepChange, finalActions, dismissAct
             onClick={() => go(index)}
             aria-label={`Chapter ${index + 1}: ${item.title}`}
             aria-current={index === step ? 'step' : undefined}
-            className="h-6 min-h-0 flex-1 rounded-full p-0 hover:bg-transparent lg:min-h-0"
+            className="h-11 min-w-0 flex-1 rounded-full p-0 hover:bg-transparent lg:h-9"
           >
             <span className={cn('h-1 w-full rounded-full transition-colors', index <= step ? 'bg-foreground' : 'bg-foreground/15')} />
           </Button>
@@ -79,19 +79,19 @@ export function RecapStory({ steps, step, onStepChange, finalActions, dismissAct
         </div>
       </section>
 
-      <div className="mt-6 flex items-center justify-between gap-3 border-t border-border/60 pt-4">
+      <div className="sticky bottom-0 z-10 mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border bg-popover py-3">
         <Button variant="secondary" size="sm" onClick={() => go(step - 1)} disabled={isFirst}>
           <ChevronLeft className="size-4" aria-hidden="true" /> Back
         </Button>
         {!isLast ? (
-          <div className="flex items-center gap-2">
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
             {dismissAction}
             <Button variant="primary" size="sm" onClick={() => go(step + 1)}>
               {steps[step + 1].title} <ChevronRight className="size-4" aria-hidden="true" />
             </Button>
           </div>
         ) : finalActions ? (
-          <div className="flex items-center gap-2">{finalActions}</div>
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">{finalActions}</div>
         ) : null}
       </div>
     </div>

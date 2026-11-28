@@ -78,3 +78,37 @@ test('inline calculator keys stay on the balance field once the live result appe
     return Math.abs((b.y + b.height / 2) - (a.y + a.height / 2))
   }), { timeout: 5_000 }).toBeLessThanOrEqual(1)
 })
+
+test('a card with a statement offers the statement balance and keeps both choices tappable', async ({ page }) => {
+  const accounts = ['Essentials', 'Growth', 'Stability', 'Rewards'].map((bucket, index) => ({
+    id: `account-${index}`, name: index === 0 ? 'CIMB' : bucket, bucket, kind: 'Bank',
+    interestEnabled: false, interestRatePercent: 0, interestFrequency: 'Monthly',
+    isArchived: false, remaining: index === 0 ? 2000 : 0,
+    createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
+  }))
+  accounts.push({
+    ...accounts[0], id: 'visa', name: 'CIMB Credit Card', kind: 'CreditCard', remaining: -1681.13,
+    ...{ creditLimit: 4000, statementDay: 15, statementDate: '2026-11-15', chargedSinceStatement: 412.5 },
+  })
+  await establishSession(page)
+  await mockApi(page, { accounts })
+  await page.goto('/settings?section=accounts', { waitUntil: 'domcontentloaded' })
+  const card = page.locator('#account-row-visa')
+  await expect(card.getByText('Statement · closed 15 Nov')).toBeVisible()
+  await expect(card.getByText('RM 1,268.63')).toBeVisible()
+  await card.getByRole('button', { name: 'Pay CIMB Credit Card', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Pay card' })
+  await expect(dialog.getByRole('textbox', { name: /Amount paid/ })).toHaveValue('1268.63')
+  for (const name of [/Statement balance/, /Full balance/]) {
+    const choice = dialog.getByRole('radio', { name })
+    await choice.scrollIntoViewIfNeeded()
+    expect(await choice.evaluate(element => {
+      const rect = element.getBoundingClientRect()
+      return rect.height >= 44 && element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
+    })).toBe(true)
+  }
+  await expect(dialog.getByRole('button', { name: 'Pay statement' })).toBeVisible()
+  expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
+  await waitForStableLayout(page)
+  await expect(dialog).toHaveScreenshot('credit-card-pay-statement.png')
+})

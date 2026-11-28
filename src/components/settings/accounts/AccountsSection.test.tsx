@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { AccountsSection } from './AccountsSection'
 
@@ -31,14 +31,58 @@ describe('AccountsSection', () => {
       onReconcileAccounts: vi.fn(), onSettleCard: vi.fn(),
     }
     const { rerender } = render(<AccountsSection {...props} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Clear Visa balance' }))
-    expect(screen.getByRole('dialog', { name: 'Clear card balance' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Pay Visa' }))
+    expect(screen.getByRole('dialog', { name: 'Pay card' })).toBeTruthy()
     rerender(<AccountsSection {...props} hideSensitive />)
-    expect(screen.queryByRole('dialog', { name: 'Clear card balance' })).toBeNull()
+    expect(screen.queryByRole('dialog', { name: 'Pay card' })).toBeNull()
     expect(props.onSettleCard).not.toHaveBeenCalled()
     rerender(<AccountsSection {...props} />)
-    expect(screen.queryByRole('dialog', { name: 'Clear card balance' })).toBeNull()
+    expect(screen.queryByRole('dialog', { name: 'Pay card' })).toBeNull()
   })
+  it('edits free Rewards money and leaves commitments and other account balances fixed', async () => {
+    const onReconcileAccounts = vi.fn()
+    render(<AccountsSection
+      accounts={[
+        { id: 'main', name: 'Rewards bank', bucket: 'Rewards', kind: 'Bank', remaining: 1052.43, isArchived: false, createdAt: '', updatedAt: '' },
+        { id: 'other', name: 'Rewards cash', bucket: 'Rewards', kind: 'Cash', remaining: 100, isArchived: false, createdAt: '', updatedAt: '' },
+      ]}
+      savingsGoals={[{
+        id: 1, name: 'Car service', targetAmount: 500, earmarkedAmount: 487.25, fundingBucket: 'Rewards',
+        status: 'active', priority: 'Medium', targetDate: '2027-03-01',
+        isRecurring: false, recurrenceMonths: 12, cycleFundedAmount: 0, createdAt: '',
+      }]}
+      activeRecurringPayments={[]}
+      currency="MYR"
+      hideSensitive={false}
+      onAddAccount={vi.fn()}
+      onUpdateAccount={vi.fn()}
+      onRequestDeleteAccount={vi.fn()}
+      onReconcileAccounts={onReconcileAccounts}
+    />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Rewards bank' }))
+    const editor = screen.getByRole('dialog', { name: 'Edit Rewards account' })
+    const free = within(editor).getByRole('textbox', { name: /^Free to spend/ }) as HTMLInputElement
+    expect(free.value).toBe('665.18')
+    expect(within(editor).getByText('Committed')).toBeTruthy()
+    expect(within(editor).queryByRole('textbox', { name: /^Balance today/ })).toBeNull()
+
+    fireEvent.change(free, { target: { value: '300.00' } })
+    fireEvent.click(within(editor).getByRole('button', { name: 'Save changes' }))
+    const review = await screen.findByRole('dialog', { name: 'Confirm balance correction' })
+    expect(within(review).getByText('New free to spend')).toBeTruthy()
+    fireEvent.click(within(review).getByRole('button', { name: 'Apply balance correction' }))
+
+    await waitFor(() => expect(onReconcileAccounts).toHaveBeenCalledWith(expect.objectContaining({
+      expectedBucketTotal: 1152.43,
+      expectedRewardsCommitted: 487.25,
+      targets: expect.arrayContaining([
+        expect.objectContaining({ id: 'main', target: 687.25 }),
+        expect.objectContaining({ id: 'other', target: 100 }),
+      ]),
+    })))
+  })
+
   it('clears a local account filter when search navigates to a hidden account', () => {
     const accounts = [
       { id: 'acc-maybank', name: 'Maybank', bucket: 'Essentials', kind: 'Bank', remaining: 100, isArchived: false },

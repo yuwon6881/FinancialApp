@@ -88,6 +88,7 @@ describe('reportCalculations', () => {
       const insights = buildCycleSummaryInsights(transactions, cycleStart, cycleEnd, referenceDate)
       // 10 elapsed days - 2 days with spending in the elapsed window = 8 no-spend days
       expect(insights.noSpendDays).toBe(8)
+      expect(insights.avgDailySpend).toBe(4.5)
     })
 
     it('counts all days in a completed past cycle', () => {

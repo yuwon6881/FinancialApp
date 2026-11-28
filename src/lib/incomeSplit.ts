@@ -35,6 +35,8 @@ export interface IncomeSplitInput {
   recoveryTopUp?: number
 }
 
+export type IncomeSplitPlan = Omit<IncomeSplitInput, 'amount' | 'recoveryTopUp'>
+
 const REDIRECTABLE = ['Essentials', 'Growth', 'Rewards']
 
 /**

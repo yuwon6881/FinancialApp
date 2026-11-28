@@ -94,14 +94,21 @@ export function useCycleSummary(options: UseCycleSummaryOptions) {
   // Once-per-cycle auto trigger. Fires only when the persisted marker lags the current cycle,
   // i.e. a cycle boundary was crossed since the user last acknowledged a summary.
   useEffect(() => {
-    if (!token || !dashboardData) return
+    if (!token) {
+      setAutoOpen(false)
+      setManualTarget(null)
+      advancedKeyRef.current = null
+      dismissedKeyRef.current = null
+      return
+    }
+    if (!dashboardData) return
     if (summaryMarker == null) {
       // First ever run: silently adopt the current cycle -- never show a summary for a cycle
       // the user was never actually present for.
       onMarkSummarySeenRef.current(currentKey)
       return
     }
-    if (summaryMarker !== currentKey && dismissedKeyRef.current !== currentKey) {
+    if (summaryMarker < currentKey && dismissedKeyRef.current !== currentKey) {
       // Navigate before opening: context navigation dismisses existing sheets.
       // The summary target remains the closed cycle, independent of this selection.
       if (advancedKeyRef.current !== currentKey) {
@@ -121,15 +128,9 @@ export function useCycleSummary(options: UseCycleSummaryOptions) {
 
   const closeManual = useCallback(() => setManualTarget(null), [])
 
-  const closeAuto = useCallback(() => {
-    dismissedKeyRef.current = currentKey
-    onMarkSummarySeenRef.current(currentKey)
-    setAutoOpen(false)
-  }, [currentKey])
-
   // Manual re-open wins over the auto trigger if both would apply.
   const isManual = manualTarget != null
-  const target: CycleSummaryTarget | null = manualTarget ?? (autoOpen ? justClosed : null)
+  const target: CycleSummaryTarget | null = token ? manualTarget ?? (autoOpen ? justClosed : null) : null
 
   // Is the summary's target the cycle currently loaded into the app? If so we can serve the live
   // optimistic data (updates on every edit); otherwise we fetch that cycle's dashboard fresh.
@@ -169,41 +170,35 @@ export function useCycleSummary(options: UseCycleSummaryOptions) {
     // For a different target cycle, keep the loading state until its own data arrives.
     setIsLoading(!targetIsSelected)
     setLoadError(null)
-    Promise.allSettled([
-      targetIsSelected ? Promise.resolve(null) : api.fetchDashboard(month, target.year, ac.signal, false, true),
-      targetIsSelected ? Promise.resolve(null) : api.fetchTransactions(month, target.year, undefined, ac.signal),
-      api.fetchDashboard(priorMonth, prior.year, ac.signal, false, true),
-    ])
-      .then(([targetResult, transactionsResult, previousResult]) => {
-        if (targetResult.status === 'fulfilled') {
-          if (targetResult.value) setFetched({ key, data: completeDashboard(targetResult.value) })
-          else setFetched(null)
-        } else if (getErrorName(targetResult.reason) !== 'AbortError') {
-          setFetched(null)
-          setLoadError('Could not load this cycle. Please try again.')
-          console.warn('Could not load end-of-cycle summary data', targetResult.reason)
-        }
-
-        if (transactionsResult.status === 'fulfilled') {
-          if (transactionsResult.value) setFetchedTransactions({ key, items: transactionsResult.value })
-          else setFetchedTransactions(null)
-        } else if (getErrorName(transactionsResult.reason) !== 'AbortError') {
-          setFetchedTransactions(null)
-          setLoadError('Could not load this cycle. Please try again.')
-          console.warn('Could not load end-of-cycle summary transactions', transactionsResult.reason)
-        }
-
-        if (previousResult.status === 'fulfilled') {
-          setPrevious({ key: priorKey, data: completeDashboard(previousResult.value) })
-        } else {
-          setPrevious(null)
-          if (getErrorName(previousResult.reason) !== 'AbortError') {
-            console.warn('Could not load previous-cycle comparison data', previousResult.reason)
-          }
-        }
-      })
-      .finally(() => {
+    if (!targetIsSelected) {
+      void Promise.all([
+        api.fetchDashboard(month, target.year, ac.signal, false, true),
+        api.fetchTransactions(month, target.year, undefined, ac.signal),
+      ]).then(([core, items]) => {
+        if (ac.signal.aborted) return
+        setFetched({ key, data: completeDashboard(core) })
+        setFetchedTransactions({ key, items })
+      }).catch(error => {
+        if (ac.signal.aborted) return
+        setFetched(null)
+        setFetchedTransactions(null)
+        setLoadError('Could not load this cycle. Please close the summary and try again.')
+        console.warn('Could not load end-of-cycle summary', error)
+      }).finally(() => {
         if (!ac.signal.aborted) setIsLoading(false)
+      })
+    }
+
+    void api.fetchDashboard(priorMonth, prior.year, ac.signal, false, true)
+      .then(core => {
+        if (!ac.signal.aborted) setPrevious({ key: priorKey, data: completeDashboard(core) })
+      })
+      .catch(error => {
+        if (ac.signal.aborted) return
+        setPrevious(null)
+        if (getErrorName(error) !== 'AbortError') {
+          console.warn('Could not load previous-cycle comparison data', error)
+        }
       })
     return () => ac.abort()
     // The selected cycle reads optimisticDashboardData directly below. Depending on that object's
@@ -223,6 +218,12 @@ export function useCycleSummary(options: UseCycleSummaryOptions) {
     : fetchedTransactions?.key === fetchedKey
       ? fetchedTransactions.items
       : []
+
+  const closeAuto = useCallback(() => {
+    dismissedKeyRef.current = currentKey
+    if (data && !isLoading) onMarkSummarySeenRef.current(currentKey)
+    setAutoOpen(false)
+  }, [currentKey, data, isLoading])
 
   return {
     isOpen: target != null,

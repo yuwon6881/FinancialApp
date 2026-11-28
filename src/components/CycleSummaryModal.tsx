@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -58,16 +58,18 @@ export function CycleSummaryModal({
   variant,
   onViewLedger,
 }: CycleSummaryModalProps) {
-  const { formatSensitive, hideSensitive } = useAppPrefs()
+  const prefs = useAppPrefs()
+  const { formatSensitive } = prefs
+  const hideSensitive = prefs.maskPassiveFinancialFigures ?? prefs.hideSensitive
   const headingRef = useRef<HTMLDivElement>(null)
   const summary = useMemo(
     () => data ? buildCycleSummary(data, previousData, wishlist, year, monthIndex, cycleDay, transactions, loans) : null,
     [data, previousData, wishlist, year, monthIndex, cycleDay, transactions, loans],
   )
 
-  const [step, setStep] = useState(0)
+  const [stepId, setStepId] = useState('net')
   // Every opening, and every other cycle, starts the story from the top.
-  useEffect(() => { if (isOpen) setStep(0) }, [isOpen, monthIndex, year])
+  useEffect(() => { if (isOpen) setStepId('net') }, [isOpen, monthIndex, year])
 
   const savingsRateChange = savingsRatePointChange(summary?.savingsRate ?? null, summary?.previousSavingsRate ?? null)
 
@@ -80,11 +82,11 @@ export function CycleSummaryModal({
   const closeActions = (
     <>
       {onViewLedger && summary?.hasActivity && (
-        <Button variant="tertiary" onClick={onViewLedger} className="flex-1 rounded-control bg-surface-2/70 px-3 py-2 text-caption font-semibold text-foreground transition hover:bg-muted/70 sm:flex-none">
+        <Button variant="secondary" size="sm" onClick={onViewLedger}>
           View ledger
         </Button>
       )}
-      <Button variant="tertiary" onClick={onClose} className="flex-1 rounded-lg bg-foreground px-4 py-2 text-caption font-semibold text-background transition hover:bg-foreground/90 sm:flex-none">
+      <Button variant="primary" size="sm" onClick={onClose}>
         {variant === 'auto' ? 'Got it' : 'Close'}
       </Button>
     </>
@@ -95,6 +97,7 @@ export function CycleSummaryModal({
       isOpen={isOpen}
       onClose={onClose}
       maxWidthClassName="max-w-3xl"
+      panelClassName="scroll-pb-20"
       initialFocusRef={headingRef}
       ariaLabel="Cycle summary"
       title={
@@ -297,7 +300,7 @@ export function CycleSummaryModal({
                       : summary.spendingDelta < 0 ? 'Less than last cycle' : 'More than last cycle'}
                   />
                 )}
-                {summary.savingsRate !== null && (
+                {!hideSensitive && summary.savingsRate !== null && (
                   <InsightCard
                     title="Savings rate"
                     value={formatRate(summary.savingsRate)}
@@ -354,7 +357,7 @@ export function CycleSummaryModal({
                   <div className="rounded-control inset-group p-3.5">
                     <p className="text-label font-medium text-muted-foreground">Largest single expense</p>
                     <p className="mt-1 truncate text-caption font-semibold text-foreground" title={summary.largestTxn.description}>{summary.largestTxn.description}</p>
-                    <p className="mt-0.5 text-caption font-semibold text-orange-400">{formatSensitive(Math.abs(summary.largestTxn.amount))}</p>
+                    <p className="mt-0.5 text-caption font-semibold text-foreground">{formatSensitive(Math.abs(summary.largestTxn.amount))}</p>
                   </div>
                 )}
                 {summary.biggestDay && (
@@ -363,7 +366,7 @@ export function CycleSummaryModal({
                     <p className="mt-1 text-caption font-semibold text-foreground">
                       {new Date(summary.biggestDay.date + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
                     </p>
-                    <p className="mt-0.5 text-caption font-semibold text-orange-400">{formatSensitive(summary.biggestDay.total)}</p>
+                    <p className="mt-0.5 text-caption font-semibold text-foreground">{formatSensitive(summary.biggestDay.total)}</p>
                   </div>
                 )}
                 {summary.avgDailySpend !== null && (
@@ -377,39 +380,39 @@ export function CycleSummaryModal({
                   <p className="mt-1 text-caption font-semibold text-emerald-500">{summary.noSpendDays} days</p>
                 </div>
                 <div className="rounded-control inset-group p-3.5">
-                  <p className="text-label font-medium text-muted-foreground">Transaction count</p>
-                  <p className="mt-1 text-caption font-semibold text-foreground">{summary.transactionCount} expense entries</p>
+                  <p className="text-label font-medium text-muted-foreground">Expense entries</p>
+                  <p className="mt-1 text-display font-semibold tabular-nums text-foreground">{summary.transactionCount}</p>
                 </div>
                 {summary.committedSpend + summary.discretionarySpend > 0 && (
                   <div className="rounded-control inset-group p-3.5">
-                    <p className="text-label font-medium text-muted-foreground">Spend Type</p>
+                    <p className="text-label font-medium text-muted-foreground">Spending by bill link</p>
                     <div className="mt-2 space-y-1.5">
                       <div className="flex items-center justify-between text-xs">
-                        <span className="text-muted-foreground">Committed</span>
+                        <span className="text-muted-foreground">Linked to bills</span>
                         <span className="font-semibold text-foreground">{formatSensitive(summary.committedSpend)}</span>
                       </div>
                       <div className="flex items-center justify-between text-xs">
-                        <span className="text-muted-foreground">Discretionary</span>
+                        <span className="text-muted-foreground">Other expenses</span>
                         <span className="font-semibold text-foreground">{formatSensitive(summary.discretionarySpend)}</span>
                       </div>
                     </div>
-                    <div className="mt-2 flex h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                    {!hideSensitive && <div aria-hidden className="mt-2 flex h-1.5 w-full overflow-hidden rounded-full bg-muted">
                       <div className="bg-primary" style={{ width: `${(summary.committedSpend / (summary.committedSpend + summary.discretionarySpend)) * 100}%` }} />
                       <div className="bg-purple-500" style={{ width: `${(summary.discretionarySpend / (summary.committedSpend + summary.discretionarySpend)) * 100}%` }} />
-                    </div>
+                    </div>}
                   </div>
                 )}
                 {summary.velocityFirstHalf !== null && summary.velocitySecondHalf !== null && (
                   <div className="rounded-control inset-group p-3.5 sm:col-span-2">
-                    <p className="text-label font-medium text-muted-foreground">Spending velocity</p>
+                    <p className="text-label font-medium text-muted-foreground">Spending by half</p>
                     <div className="mt-2 space-y-1.5">
                       <div className="flex items-center justify-between text-xs">
                         <span className="text-muted-foreground">First half</span>
-                        <span className={`font-semibold ${summary.velocityFirstHalf > summary.velocitySecondHalf ? 'text-orange-400' : 'text-foreground'}`}>{formatSensitive(summary.velocityFirstHalf)}</span>
+                        <span className="font-semibold text-foreground">{formatSensitive(summary.velocityFirstHalf)}</span>
                       </div>
                       <div className="flex items-center justify-between text-xs">
                         <span className="text-muted-foreground">Second half</span>
-                        <span className={`font-semibold ${summary.velocitySecondHalf > summary.velocityFirstHalf ? 'text-orange-400' : 'text-foreground'}`}>{formatSensitive(summary.velocitySecondHalf)}</span>
+                        <span className="font-semibold text-foreground">{formatSensitive(summary.velocitySecondHalf)}</span>
                       </div>
                     </div>
                   </div>
@@ -417,88 +420,79 @@ export function CycleSummaryModal({
               </div>
             </Section>
             ) }] : []),
-            { id: 'where', title: 'Where it went', node: (
-              <>
-{summary.topCategories.length > 0 ? (
-            <div className="grid gap-6 lg:grid-cols-2">
-              <div>
-                <Section bare title="Where it went">
-                  <div className="space-y-2.5 rounded-control inset-group p-3.5">
-                    {summary.topCategories.map(category => (
-                      <div key={category.category} className="flex items-center gap-2">
-                        {/* Badge Container: fixed width so all bars start at the same X position without stretching the badge */}
-                        <div className="w-20 shrink-0 flex items-center sm:w-24">
-                          <span
-                            className={`max-w-full truncate rounded border px-1.5 py-0.5 text-caption font-semibold leading-tight ${getCategoryBadgeClass(category.category)}`}
-                            title={category.category}
-                          >
-                            {category.category}
-                          </span>
-                        </div>
-                        {/* Bar: grows to fill remaining space */}
-                        <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-muted">
-                          <div
-                            className="h-full rounded-full bg-foreground/40 transition-all"
-                            style={{ width: `${summary.topMax > 0 ? (category.amount / summary.topMax) * 100 : 0}%` }}
-                          />
-                        </div>
-                        {/* Amount: fixed right-aligned column */}
-                        <span className="shrink-0 text-right text-caption font-semibold tabular-nums text-foreground">
-                          {formatSensitive(category.amount)}
-                        </span>
-                      </div>
-                    ))}
-                    {summary.otherCategoriesCount > 0 && (
-                      <div className="flex items-center justify-between gap-2 border-t border-border/40 pt-2.5 text-xs text-muted-foreground">
-                        <span className="min-w-0 truncate">
-                          {summary.otherCategoriesCount} smaller {summary.otherCategoriesCount === 1 ? 'category' : 'categories'}
-                        </span>
-                        <span className="w-20 shrink-0 text-right font-semibold">{formatSensitive(summary.otherCategoriesTotal)}</span>
-                      </div>
-                    )}
-                  </div>
-                </Section>
-              </div>
-
-              <div className="space-y-6">
-                {summary.stabilityTarget > 0 && (
-                  <StabilityFundSection summary={summary} formatSensitive={formatSensitive} hideSensitive={hideSensitive} />
-                )}
-
-                <CycleActivitySections summary={summary} formatSensitive={formatSensitive} />
-              </div>
-            </div>
-          ) : (
-            <div className="grid gap-6 sm:grid-cols-2">
-              {summary.stabilityTarget > 0 && (
-                <StabilityFundSection summary={summary} formatSensitive={formatSensitive} hideSensitive={hideSensitive} />
-              )}
-
-              <CycleActivitySections summary={summary} formatSensitive={formatSensitive} />
-            </div>
-          )}
-              </>
-            ) },
+            ...(summary.topCategories.length > 0 ? [{
+              id: 'where', title: 'Where it went', node: (
+                <SpendingBreakdown summary={summary} formatSensitive={formatSensitive} hideSensitive={hideSensitive} />
+              ),
+            }] : []),
+            ...(summary.stabilityTarget > 0 || summary.loanActivity.length > 0 ||
+              summary.billsCount > 0 || summary.purchasedThisCycle.length > 0 ? [{
+              id: 'activity', title: 'Cycle activity', node: (
+                <div className="grid items-start gap-4 sm:grid-cols-2">
+                  {summary.stabilityTarget > 0 && (
+                    <StabilityFundSection summary={summary} formatSensitive={formatSensitive} hideSensitive={hideSensitive} />
+                  )}
+                  <CycleActivitySections summary={summary} formatSensitive={formatSensitive} />
+                </div>
+              ),
+            }] : []),
           ]
-          return <RecapStory steps={steps} step={Math.min(step, steps.length - 1)} onStepChange={setStep} finalActions={closeActions} dismissAction={dismissButton} />
+          const step = Math.max(0, steps.findIndex(item => item.id === stepId))
+          return (
+            <RecapStory
+              steps={steps}
+              step={step}
+              onStepChange={next => {
+                if (next === step) return
+                setStepId(steps[next].id)
+                headingRef.current?.closest('[role="dialog"]')?.scrollTo({ top: 0, behavior: 'instant' })
+              }}
+              finalActions={closeActions}
+              dismissAction={dismissButton}
+            />
+          )
         })()
       )}
     </BottomSheet>
   )
 }
 
-/**
- * `neutral` exists because these cards compare two cycles, and "no change" is a real third
- * answer. Forced into good/warn it had to be painted as one of them, and `trendUp` — a boolean —
- * had to pick an arrow, so an unchanged figure drew a downward trend in a colour that claimed a
- * verdict nobody had reached.
- */
-
-/**
- * Tone for a card that reports a change between two cycles, from the change alone.
- *
- * `change` is in whatever unit the card rounds to before it words the detail line, so a movement
- * the copy calls "same as last cycle" cannot be painted as a movement. `higherIsBetter` flips it
- * for the cards where going up is the good news (savings rate, growth) versus the ones where going
- * down is (spending). `null` means there is nothing to compare against, not a change of zero.
- */
+function SpendingBreakdown({
+  summary,
+  formatSensitive,
+  hideSensitive,
+}: {
+  summary: ReturnType<typeof buildCycleSummary>
+  formatSensitive: (value: number) => ReactNode
+  hideSensitive: boolean
+}) {
+  return (
+    <dl className="divide-y divide-border/60 rounded-control inset-group px-3.5 sm:px-4">
+      {summary.topCategories.map(category => (
+        <div key={category.category} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 py-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(6rem,auto)]">
+          <dt className="min-w-0">
+            <span className={`inline-block max-w-full wrap-anywhere rounded border px-1.5 py-0.5 text-caption font-semibold ${getCategoryBadgeClass(category.category)}`}>
+              {category.category}
+            </span>
+          </dt>
+          <dd className="contents">
+            <span className="text-right text-label font-semibold tabular-nums text-foreground sm:col-start-3 sm:row-start-1">
+              {formatSensitive(category.amount)}
+            </span>
+            {!hideSensitive && (
+              <span aria-hidden className="col-span-2 block h-1.5 overflow-hidden rounded-full bg-foreground/8 sm:col-span-1 sm:col-start-2 sm:row-start-1">
+                <span className="block h-full rounded-full bg-foreground/40" style={{ width: `${category.amount / summary.topMax * 100}%` }} />
+              </span>
+            )}
+          </dd>
+        </div>
+      ))}
+      {summary.otherCategoriesCount > 0 && (
+        <div className="flex items-center justify-between gap-3 py-2.5 text-label text-muted-foreground">
+          <dt>{summary.otherCategoriesCount} smaller {summary.otherCategoriesCount === 1 ? 'category' : 'categories'}</dt>
+          <dd className="shrink-0 font-semibold tabular-nums text-foreground">{formatSensitive(summary.otherCategoriesTotal)}</dd>
+        </div>
+      )}
+    </dl>
+  )
+}

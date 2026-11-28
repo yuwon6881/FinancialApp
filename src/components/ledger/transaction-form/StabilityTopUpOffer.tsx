@@ -1,5 +1,9 @@
 import { useId } from 'react'
-import { drawsFor, type RecoveryBucketState, type RecoveryOffer } from '../../../lib/stabilityRecovery'
+import { ChevronRight } from 'lucide-react'
+import { formatAmountParts } from '../../../lib/amountFormat'
+import { computeIncomeLedgerCategory, type IncomeSplitInput } from '../../../lib/incomeSplit'
+import { getIncomeSplitAmounts } from '../../../lib/incomeSplitProjection'
+import type { RecoveryOffer } from '../../../lib/stabilityRecovery'
 import { formatCurrencyVal, maskCurrencyInput } from '../../../lib/utils'
 import { Button } from '../../ui/Button'
 import { Checkbox } from '../../ui/Checkbox'
@@ -13,11 +17,9 @@ interface StabilityTopUpOfferProps {
   /** Empty string means "follow the offer's default", so it tracks a changing salary. */
   amount: string
   onAmountChange: (amount: string) => void
-  buckets: RecoveryBucketState[]
+  income: Omit<IncomeSplitInput, 'recoveryTopUp'>
   currency: string
   hideSensitive: boolean
-  /** The usual share the fund receives, as a fraction of 1, for the "on top of" wording. */
-  stabilityAlloc: number
   error?: string
 }
 
@@ -35,10 +37,9 @@ export function StabilityTopUpOffer({
   onToggle,
   amount,
   onAmountChange,
-  buckets,
+  income,
   currency,
   hideSensitive,
-  stabilityAlloc,
   error,
 }: StabilityTopUpOfferProps) {
   const checkboxId = useId()
@@ -46,11 +47,10 @@ export function StabilityTopUpOffer({
   if (!offer || offer.maxTopUp <= 0) return null
 
   const typed = parseFloat(amount)
-  const chosen = amount.trim() === '' || !Number.isFinite(typed) ? offer.proposedTopUp : typed
+  const chosen = amount.trim() === '' ? offer.proposedTopUp : typed
   const overMax = chosen > offer.maxTopUp
   const overSafe = !overMax && chosen > offer.safeCap
-  const invalid = (!hideSensitive && overMax) || chosen <= 0 || Boolean(error)
-  const draws = invalid ? [] : drawsFor(chosen, buckets)
+  const invalid = (!hideSensitive && overMax) || !Number.isFinite(chosen) || chosen <= 0 || Boolean(error)
 
   const isSuggestedPressed = amount.trim() === ''
   const hasCustomAmount = amount.trim() !== '' && Number.isFinite(typed)
@@ -177,24 +177,74 @@ export function StabilityTopUpOffer({
             </p>
           )}
 
-          <details open className="rounded-control bg-muted dark:bg-card p-2.5">
-            <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
-              Where it comes from
-            </summary>
-            <ul className="mt-2 space-y-1">
-              {draws.map(draw => (
-                <li key={draw.bucket} className="flex items-center justify-between text-xs text-muted-foreground">
-                  <span>{draw.bucket}</span>
-                  <span className="tabular-nums font-semibold">{money(draw.amount)}</span>
-                </li>
-              ))}
-            </ul>
-            <p className="mt-2 text-xs text-muted-foreground border-t border-border/30 pt-1.5">
-              Your usual {Math.round(stabilityAlloc * 100)}% emergency-fund share is added on top, as set in your plan.
-            </p>
-          </details>
+          {!hideSensitive && (
+            <TopUpSplitPreview income={income} recoveryTopUp={invalid ? undefined : chosen} currency={currency} />
+          )}
         </div>
       )}
     </div>
+  )
+}
+
+function TopUpSplitPreview({
+  income,
+  recoveryTopUp,
+  currency,
+}: {
+  income: Omit<IncomeSplitInput, 'recoveryTopUp'>
+  recoveryTopUp?: number
+  currency: string
+}) {
+  const before = getIncomeSplitAmounts({ amount: income.amount, ledgerCategory: computeIncomeLedgerCategory(income) }, income)
+  const after = recoveryTopUp == null ? null : getIncomeSplitAmounts({
+    amount: income.amount,
+    ledgerCategory: computeIncomeLedgerCategory({ ...income, recoveryTopUp }),
+  }, income)
+  const money = (value: number) => {
+    const { integer, fraction } = formatAmountParts(value, currency)
+    return integer + fraction
+  }
+
+  return (
+    <details open className="group rounded-control bg-muted p-2.5 dark:bg-card">
+      <summary className="flex min-h-11 cursor-pointer items-center gap-1.5 text-label font-medium text-foreground lg:min-h-9 [&::-webkit-details-marker]:hidden">
+        <ChevronRight className="size-3.5 shrink-0 group-open:rotate-90" aria-hidden />
+        Where it comes from
+      </summary>
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-caption tabular-nums">
+          <caption className="pb-2 text-left text-muted-foreground">Estimated split of this income with and without the put-back ({currency})</caption>
+          <thead>
+            <tr className="border-b border-border text-muted-foreground">
+              <th scope="col" className="pb-1.5 text-left font-medium">Bucket</th>
+              <th scope="col" className="px-0.5 pb-1.5 text-right font-medium">Before</th>
+              <th scope="col" className="px-0.5 pb-1.5 text-right font-medium">Change</th>
+              <th scope="col" className="pb-1.5 text-right font-medium">After</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {before.map(({ bucket, amount }, index) => {
+              const next = after?.[index]?.amount
+              const change = next == null ? null : Math.round((next - amount) * 100) / 100
+              return (
+                <tr key={bucket}>
+                  <th scope="row" className="py-2 pr-1 text-left font-medium text-foreground">
+                    {bucket === 'Stability' ? 'Emergency fund' : bucket}
+                  </th>
+                  <td className="whitespace-nowrap px-0.5 py-2 text-right text-muted-foreground">{money(amount)}</td>
+                  <td className="whitespace-nowrap px-0.5 py-2 text-right text-muted-foreground">
+                    {change == null ? '—' : `${change > 0 ? '+' : change < 0 ? '−' : ''}${money(Math.abs(change))}`}
+                  </td>
+                  <td className="whitespace-nowrap py-2 text-right font-semibold text-foreground">{next == null ? '—' : money(next)}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+      {!after && (
+        <p className="mt-2 text-caption text-muted-foreground">Enter a valid amount to see the updated split.</p>
+      )}
+    </details>
   )
 }

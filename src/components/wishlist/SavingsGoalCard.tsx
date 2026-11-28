@@ -55,9 +55,8 @@ function describeHorizon(pace: GoalPace): string {
 
 /**
  * One commitment as a row of the commitments list: a ring for how much is set aside, the name over
- * its bucket and deadline, the saved / target figures, and one status line carrying the one action
- * the commitment needs next. The rest of the actions sit in its menu; the pacing figures fold away
- * behind a tap on the row's figures.
+ * its bucket and deadline, saved and target amounts, and the current cycle's funding and status.
+ * The rest of the pacing figures fold away behind the row's totals.
  */
 export const SavingsGoalCard: React.FC<SavingsGoalCardProps> = ({
   goal,
@@ -150,21 +149,27 @@ export const SavingsGoalCard: React.FC<SavingsGoalCardProps> = ({
         </Button>
 
         <div className="mt-1 flex min-h-11 flex-wrap items-center justify-end gap-x-1 gap-y-1 lg:min-h-9">
-          {/* One status line. The per-cycle figures behind it fold away under Details, so the same
-              number is not said by the pool, its tiles and every row at once. */}
-          <p className={cn('min-w-0 flex-[1_1_9rem] text-label', pace.isFunded || cycleDone ? 'font-medium text-emerald-700 dark:text-emerald-300' : style.text)}>
-            {pace.isFunded ? (
-              <span className="flex items-center gap-1.5">
-                <CheckCircle2 className="size-3.5 shrink-0" aria-hidden /> Ready to use
-              </span>
-            ) : cycleDone ? (
-              <span className="flex items-center gap-1.5">
-                <CheckCircle2 className="size-3.5 shrink-0" aria-hidden /> Done for this cycle
-              </span>
-            ) : (
-              <><span className="font-semibold text-foreground tabular-nums">{formatSensitive(pace.outstandingThisCycle)}</span> needed this cycle</>
+          <div className="min-w-0 flex-[1_1_9rem]">
+            {!hideSensitive && (
+              <p className="text-label text-muted-foreground">
+                <span className="font-semibold tabular-nums text-foreground">{formatSensitive(pace.fundedThisCycle)}</span>{' '}
+                set aside this cycle
+              </p>
             )}
-          </p>
+            <p className={cn('text-label', pace.isFunded || cycleDone ? 'font-medium text-emerald-700 dark:text-emerald-300' : style.text)}>
+              {pace.isFunded ? (
+                <span className="flex items-center gap-1.5">
+                  <CheckCircle2 className="size-3.5 shrink-0" aria-hidden /> Ready to use
+                </span>
+              ) : cycleDone ? (
+                <span className="flex items-center gap-1.5">
+                  <CheckCircle2 className="size-3.5 shrink-0" aria-hidden /> Done for this cycle
+                </span>
+              ) : (
+                <><span className="font-semibold text-foreground tabular-nums">{formatSensitive(pace.outstandingThisCycle)}</span> needed this cycle</>
+              )}
+            </p>
+          </div>
 
           {completeIsPrimary ? (
             <Button

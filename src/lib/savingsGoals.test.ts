@@ -242,6 +242,7 @@ describe('free Rewards balance', () => {
     expect(pendingRecurringAmount([
       { status: 'Pending', amount: 120, ledgerCategory: 'Essentials' },
       { status: 'Pending', amount: 80, ledgerCategory: 'Rewards' },
+      { status: 'PartiallyPaid', amount: 70, ledgerCategory: 'Essentials', isActiveSchedule: false },
     ], 'Essentials')).toBe(120)
   })
 

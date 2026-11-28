@@ -1,3 +1,5 @@
+import { financialCalendarDate } from './financialDate'
+
 export const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 // JavaScript's Date#setMonth overflows (Jan 31 + one month becomes March).
@@ -60,7 +62,7 @@ function atMidnight(date: Date): Date {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate())
 }
 
-export function getCycleProgress(year: number, monthIndex: number, cycleDay: number, referenceDate = new Date()): CycleProgress {
+export function getCycleProgress(year: number, monthIndex: number, cycleDay: number, referenceDate = financialCalendarDate()): CycleProgress {
   const { start, end } = getCycleRangeDates(year, monthIndex, cycleDay)
   const startMidnight = atMidnight(start)
   const endMidnight = atMidnight(end)
@@ -131,7 +133,7 @@ export function getStartOfNCyclesAgo(activeYear: number, activeMonthIndex: numbe
 // period, which is a different concept -- last viewed, not current). Mirrors
 // the backend's GetCycleYearAndMonthIndexForDate.
 export function getCurrentCycleYearAndMonth(cycleDay: number): { year: number; monthIndex: number } {
-  return getCycleYearAndMonthForDate(new Date(), cycleDay)
+  return getCycleYearAndMonthForDate(financialCalendarDate(), cycleDay)
 }
 
 // Which cycle a given calendar date falls into, given the configured cycleDay.

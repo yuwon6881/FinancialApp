@@ -4,7 +4,7 @@ import type { DashboardData } from '../types'
 import { useCycleSummary } from './useCycleSummary'
 
 const { fetchDashboard, fetchTransactions } = vi.hoisted(() => ({
-  fetchDashboard: vi.fn((_args?: unknown) => new Promise<never>(() => {})),
+  fetchDashboard: vi.fn((_month?: string) => new Promise<DashboardData>(() => {})),
   fetchTransactions: vi.fn(),
 }))
 vi.mock('../lib/api', () => ({
@@ -36,7 +36,7 @@ const dashboard = (): DashboardData => ({
 describe('useCycleSummary', () => {
   it('advances once at rollover while retaining the closed cycle summary', () => {
     vi.useFakeTimers()
-    vi.setSystemTime(new Date(2026, 7, 31, 23, 59, 50))
+    vi.setSystemTime(new Date('2026-08-31T15:59:50Z'))
     const initial = dashboard()
     initial.setting.lastSummaryCycleSeen = '2026-08'
     const onAdvanceCycle = vi.fn()
@@ -53,6 +53,38 @@ describe('useCycleSummary', () => {
     expect(onAdvanceCycle).toHaveBeenCalledTimes(1)
     unmount()
     vi.useRealTimers()
+  })
+
+  it('ignores an acknowledgement ahead of the current cycle', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-08-31T15:59:50Z'))
+    const initial = dashboard()
+    initial.setting.lastSummaryCycleSeen = '2026-09'
+    const onAdvanceCycle = vi.fn()
+    const { result, unmount } = renderHook(() => useCycleSummary({
+      token: 'token', dashboardData: initial, optimisticDashboardData: initial,
+      selectedTransactions: [], onMarkSummarySeen: vi.fn(), onAdvanceCycle,
+    }))
+    expect(result.current.isOpen).toBe(false)
+    expect(onAdvanceCycle).not.toHaveBeenCalled()
+    unmount()
+    vi.useRealTimers()
+  })
+
+  it('opens a fetched recap without waiting for the previous-cycle comparison', async () => {
+    const initial = dashboard()
+    const target = { ...initial, cycleLabel: 'Jun 01 ~ Jun 30, 2026' }
+    fetchDashboard.mockResolvedValueOnce(target)
+    fetchTransactions.mockResolvedValueOnce([])
+    const { result } = renderHook(() => useCycleSummary({
+      token: 'token', dashboardData: initial, optimisticDashboardData: initial,
+      selectedTransactions: [], onMarkSummarySeen: vi.fn(),
+    }))
+
+    act(() => result.current.openManual(6, 2026))
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+    expect(result.current.data?.cycleLabel).toBe(target.cycleLabel)
+    expect(result.current.previousData).toBeNull()
   })
 
   it('does not restart requests or hide selected-cycle data when optimistic state changes identity', async () => {

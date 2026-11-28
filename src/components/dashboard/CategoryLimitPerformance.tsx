@@ -27,7 +27,7 @@ const statusRank = { Exceeded: 0, Watch: 1, OnTrack: 2 } as const
 
 const STATUS = {
   Exceeded: { label: 'Over', text: 'text-red-600 dark:text-red-400', fill: 'var(--color-red-500)' },
-  Watch: { label: 'Watch', text: 'text-amber-700 dark:text-amber-300', fill: 'var(--color-amber-500)' },
+  Watch: { label: 'Pacing over', text: 'text-amber-700 dark:text-amber-300', fill: 'var(--color-amber-500)' },
   OnTrack: { label: 'On track', text: 'text-muted-foreground', fill: 'color-mix(in srgb, var(--foreground) 40%, transparent)' },
 } as const
 

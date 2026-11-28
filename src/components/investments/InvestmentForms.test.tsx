@@ -346,6 +346,35 @@ describe('investment forms', () => {
     expect(onSave).not.toHaveBeenCalled()
   })
 
+  it('keeps the 0.00 default in fees and taxes however much is deleted', () => {
+    render(
+      <ActivityForm
+        portfolio={portfolio('USD')}
+        initial={null}
+        pendingActivities={[]}
+        busy={false}
+        onCancel={noop}
+        onSave={vi.fn().mockResolvedValue(true)}
+        onNeedAccount={noop}
+        onNeedInstrument={noop}
+      />,
+    )
+    for (const label of ['Fees (EUR)', 'Taxes (EUR)']) {
+      const input = inputFor(label)
+      expect(input.value).toBe('0.00')
+      // Backspace on the default, then select-all and delete.
+      fireEvent.change(input, { target: { value: '0.0' } })
+      expect(input.value).toBe('0.00')
+      fireEvent.change(input, { target: { value: '' } })
+      expect(input.value).toBe('0.00')
+      // Typing still works from the kept default, and clearing a real amount returns to it.
+      fireEvent.change(input, { target: { value: '0.005' } })
+      expect(input.value).toBe('0.05')
+      fireEvent.change(input, { target: { value: '' } })
+      expect(input.value).toBe('0.00')
+    }
+  })
+
   it('formats currency inputs using ATM-style decimal entry in ActivityForm and CashForm', () => {
     render(
       <ActivityForm

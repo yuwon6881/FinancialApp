@@ -45,6 +45,7 @@ function addDelta(
   accountsById: ReadonlyMap<string, LedgerAccount>,
   allocations: IncomeAllocations | undefined,
   direction: 1 | -1,
+  statementCharges?: Map<string, number>,
 ) {
   const incomeSplitRows = buildIncomeSplitRows(
     transaction,
@@ -55,6 +56,9 @@ function addDelta(
     for (const account of accounts) {
       const delta = accountAmount(row, account, accountsById)
       balances.set(account.id, (balances.get(account.id) ?? 0) + direction * delta)
+      // Mirrors CardStatementService: a charge dated after the close belongs to the next statement.
+      if (delta < 0 && statementCharges?.has(account.id) && row.date.slice(0, 10) > (account.statementDate ?? ''))
+        statementCharges.set(account.id, (statementCharges.get(account.id) ?? 0) - direction * delta)
     }
   }
 }
@@ -96,6 +100,10 @@ export function projectAccountBalances(
   const accountsById = new Map(projectedAccounts.map(account => [account.id, account]))
   const balances = new Map(projectedAccounts.map(account => [account.id, account.remaining]))
   const confirmedTransactionIds = new Set(baseTransactions.map(transaction => String(transaction.id)))
+  // Only cards whose statement the server has worked out; an unknown figure stays unknown.
+  const statementCharges = new Map(projectedAccounts
+    .filter(account => typeof account.statementDate === 'string' && typeof account.chargedSinceStatement === 'number')
+    .map(account => [account.id, account.chargedSinceStatement as number]))
   const operations = activeOps
     .filter(operation => operation.entity === 'transaction' || operation.entity === 'ledgerAccountReconcile')
     .sort((left, right) => left.createdAt - right.createdAt)
@@ -108,7 +116,7 @@ export function projectAccountBalances(
     }
     if (operation.type === 'add') {
       const transaction = currentTransaction(operation)
-      if (transaction) addDelta(balances, transaction, projectedAccounts, accountsById, incomeAllocations, 1)
+      if (transaction) addDelta(balances, transaction, projectedAccounts, accountsById, incomeAllocations, 1, statementCharges)
       continue
     }
     if (operation.type === 'bulkAdd') {
@@ -118,31 +126,34 @@ export function projectAccountBalances(
         // A failed bulk request can already have committed its first rows. Their effects are in
         // the canonical snapshot; replaying their stable IDs on retry must not add them again.
         if (transaction && !confirmedTransactionIds.has(transaction.id))
-          addDelta(balances, transaction, projectedAccounts, accountsById, incomeAllocations, 1)
+          addDelta(balances, transaction, projectedAccounts, accountsById, incomeAllocations, 1, statementCharges)
       }
       continue
     }
     if (operation.type === 'update') {
       for (const previous of snapshotTransactions(operation, baseTransactions))
-        addDelta(balances, previous, projectedAccounts, accountsById, incomeAllocations, -1)
+        addDelta(balances, previous, projectedAccounts, accountsById, incomeAllocations, -1, statementCharges)
       const next = currentTransaction(operation)
-      if (next) addDelta(balances, next, projectedAccounts, accountsById, incomeAllocations, 1)
+      if (next) addDelta(balances, next, projectedAccounts, accountsById, incomeAllocations, 1, statementCharges)
       continue
     }
     if (operation.type === 'delete' || operation.type === 'bulkDelete') {
       for (const previous of snapshotTransactions(operation, baseTransactions))
-        addDelta(balances, previous, projectedAccounts, accountsById, incomeAllocations, -1)
+        addDelta(balances, previous, projectedAccounts, accountsById, incomeAllocations, -1, statementCharges)
       continue
     }
     if (operation.type === 'bulkRestore') {
       for (const restored of snapshotTransactions(operation, baseTransactions))
-        addDelta(balances, restored, projectedAccounts, accountsById, incomeAllocations, 1)
+        addDelta(balances, restored, projectedAccounts, accountsById, incomeAllocations, 1, statementCharges)
     }
   }
 
   return projectedAccounts.map(account => ({
     ...account,
     remaining: roundMoney(balances.get(account.id) ?? account.remaining),
+    ...(statementCharges.has(account.id)
+      ? { chargedSinceStatement: roundMoney(Math.max(0, statementCharges.get(account.id) ?? 0)) }
+      : {}),
   }))
 }
 

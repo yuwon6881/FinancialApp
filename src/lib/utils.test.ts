@@ -5,6 +5,7 @@ import {
   cn,
   formatCurrencyVal,
   maskCurrencyInput,
+  maskCurrencyInputWithZeroFloor,
 } from './utils'
 
 describe('utils', () => {
@@ -42,6 +43,20 @@ describe('utils', () => {
 
       const rm = formatCurrencyVal(100, 'RM')
       expect(rm).toContain('100.00')
+    })
+  })
+
+  describe('maskCurrencyInputWithZeroFloor', () => {
+    it('falls back to 0.00 wherever the plain mask would clear the field', () => {
+      expect(maskCurrencyInputWithZeroFloor('0.0', '0.00')).toBe('0.00')
+      expect(maskCurrencyInputWithZeroFloor('', '1.25')).toBe('0.00')
+      expect(maskCurrencyInputWithZeroFloor('abc', '0.00')).toBe('0.00')
+    })
+
+    it('otherwise formats exactly like the plain mask', () => {
+      expect(maskCurrencyInputWithZeroFloor('0.005', '0.00')).toBe('0.05')
+      expect(maskCurrencyInputWithZeroFloor('1.250', '1.25')).toBe('12.50')
+      expect(maskCurrencyInputWithZeroFloor('1.00+200', '1.00')).toBe('1.00+2.00')
     })
   })
 

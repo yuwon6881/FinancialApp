@@ -98,7 +98,14 @@ export const GoalsSectionSkeleton: React.FC<{ kind: 'commitments' | 'rewards'; i
         {Array.from({ length: items }, (_, i) => (
           <div key={i} className="flex items-start gap-3.5 px-4 py-4 sm:px-5">
             <Skeleton className="size-[3.25rem] shrink-0 rounded-full" />
-            <div className="min-w-0 flex-1 space-y-2"><Skeleton className="h-4 w-32" /><Skeleton className="h-3 w-40" /><Skeleton className="h-9 w-40 rounded-full" /></div>
+            <div className="min-w-0 flex-1 space-y-2">
+              <Skeleton className="h-4 w-32 max-w-full" />
+              <Skeleton className="h-3 w-40 max-w-full" />
+              <div className="flex min-h-11 flex-col justify-center gap-1 lg:min-h-9">
+                <Skeleton className="h-3 w-36 max-w-full" />
+                <Skeleton className="h-3 w-28 max-w-full" />
+              </div>
+            </div>
             <Skeleton className="h-4 w-16" />
           </div>
         ))}

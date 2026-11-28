@@ -7,6 +7,7 @@ import { focusFirstInvalidField } from '../../ui/formValidation'
 import { getErrorMessage } from '../../../lib/errors'
 import { isTransactionOutsideCycle } from '../../../lib/transactionCyclePlacement'
 import type { TransactionDocumentsFieldRef } from './TransactionDocumentsField'
+import type { IncomeSplitPlan } from '../../../lib/incomeSplit'
 import type { RecoveryOffer } from '../../../lib/stabilityRecovery'
 import type { UseTransactionFormOptions } from './useTransactionFormOptions'
 import { usePurchaseCaptureActions } from '../../../contexts/PurchaseCaptureContext'
@@ -14,17 +15,9 @@ import { isSessionSafeDraft } from '../../../lib/sessionSafeDrafts'
 
 export interface UseTransactionFormSubmitOptions extends Pick<
   UseTransactionFormOptions,
-  | 'essentialsAlloc'
-  | 'growthAlloc'
-  | 'stabilityAlloc'
-  | 'rewardsAlloc'
   | 'cycleDay'
   | 'selectedMonth'
   | 'selectedYear'
-  | 'stabilityBalance'
-  | 'stabilityTarget'
-  | 'stabilityOverflowRedirect'
-  | 'stabilityTopUpContext'
   | 'onAddTransaction'
   | 'onUpdateTransaction'
   | 'onUpdateDraftTransaction'
@@ -39,7 +32,7 @@ export interface UseTransactionFormSubmitOptions extends Pick<
   resolveAcceptedTopUp: () => number | undefined
   savedTopUpMovedAcrossCycles: boolean
   topUpOffer: RecoveryOffer | null
-  isRecoveryCycleDate: boolean
+  incomeSplitPlan: IncomeSplitPlan
   todayDate: string
   documentsFieldRef: RefObject<TransactionDocumentsFieldRef | null>
   clearFormDraft: () => void
@@ -64,15 +57,7 @@ export function useTransactionFormSubmit(options: UseTransactionFormSubmitOption
     savedTopUpMovedAcrossCycles,
     topUpOffer,
     documentsFieldRef,
-    isRecoveryCycleDate,
-    stabilityTopUpContext,
-    essentialsAlloc,
-    growthAlloc,
-    stabilityAlloc,
-    rewardsAlloc,
-    stabilityBalance,
-    stabilityTarget,
-    stabilityOverflowRedirect,
+    incomeSplitPlan,
     onUpdateTransaction,
     onUpdateDraftTransaction,
     onAddTransaction,
@@ -172,15 +157,7 @@ export function useTransactionFormSubmit(options: UseTransactionFormSubmitOption
     }
 
     const mapped = mapFormToTransaction(state, {
-      essentialsAlloc: isRecoveryCycleDate ? stabilityTopUpContext!.essentialsAlloc : essentialsAlloc,
-      growthAlloc: isRecoveryCycleDate ? stabilityTopUpContext!.growthAlloc : growthAlloc,
-      stabilityAlloc: isRecoveryCycleDate ? stabilityTopUpContext!.stabilityAlloc : stabilityAlloc,
-      rewardsAlloc: isRecoveryCycleDate ? stabilityTopUpContext!.rewardsAlloc : rewardsAlloc,
-      stabilityBalance: isRecoveryCycleDate ? stabilityTopUpContext!.recovery.currentBalance : stabilityBalance,
-      stabilityTarget: isRecoveryCycleDate ? stabilityTopUpContext!.recovery.target : stabilityTarget,
-      stabilityOverflowRedirect: isRecoveryCycleDate
-        ? stabilityTopUpContext!.stabilityOverflowRedirect
-        : stabilityOverflowRedirect,
+      ...incomeSplitPlan,
       recoveryTopUp: resolveAcceptedTopUp(),
     })
 

@@ -62,15 +62,10 @@ function resolveExplicitRecoveryShares(
   return shares
 }
 
-/**
- * The bucket rows a saved income transaction will generate, or `[]` when it generates none
- * (an expense, a zero split, or a plain `Income` saved before any plan was loaded).
- */
-export function buildIncomeSplitRows(
-  transaction: Pick<Transaction, 'id' | 'date' | 'postedAt' | 'description' | 'ledgerCategory' | 'amount' | 'stabilityRecoveryTopUpAmount' | 'splitAccountIds'>,
+export function getIncomeSplitAmounts(
+  transaction: Pick<Transaction, 'ledgerCategory' | 'amount' | 'stabilityRecoveryTopUpAmount'>,
   allocations: IncomeAllocations | undefined,
-  previousAccountIdByBucket?: Readonly<Record<string, string | undefined>>,
-): Transaction[] {
+) {
   const shares = resolveIncomeSplitShares(transaction, allocations)?.map(share => share > 0 ? share : 0)
   const shareTotal = shares?.reduce((sum, share) => sum + share, 0) ?? 0
   if (!shares || !(shareTotal > 0)) return []
@@ -86,16 +81,29 @@ export function buildIncomeSplitRows(
   const remaining = totalCents - cents.reduce((sum, value) => sum + value, 0)
   for (let i = 0; i < remaining; i += 1) cents[byRemainder[i % 4]] += 1
 
+  return BUCKETS.map((bucket, index) => ({ bucket, amount: cents[index] / 100 }))
+}
+
+/**
+ * The bucket rows a saved income transaction will generate, or `[]` when it generates none
+ * (an expense, a zero split, or a plain `Income` saved before any plan was loaded).
+ */
+export function buildIncomeSplitRows(
+  transaction: Pick<Transaction, 'id' | 'date' | 'postedAt' | 'description' | 'ledgerCategory' | 'amount' | 'stabilityRecoveryTopUpAmount' | 'splitAccountIds'>,
+  allocations: IncomeAllocations | undefined,
+  previousAccountIdByBucket?: Readonly<Record<string, string | undefined>>,
+): Transaction[] {
+  const split = getIncomeSplitAmounts(transaction, allocations)
   // Deliberately do not copy stabilityReloadIntent: generated children are positive credits, never
   // drawdowns, and the replay groups the Stability child with its income parent.
-  return BUCKETS.flatMap((bucket, index) => cents[index] <= 0 ? [] : [{
+  return split.flatMap(({ bucket, amount }) => amount <= 0 ? [] : [{
     id: `${transaction.id}-split-${bucket}`,
     date: transaction.date,
     postedAt: transaction.postedAt,
     description: `[Split: ${bucket}] ${transaction.description}`,
     category: 'Transfer',
     ledgerCategory: `Transfer:Income->${bucket}`,
-    amount: cents[index] / 100,
+    amount,
     excludeFromAutocomplete: true,
     // splitAccountIds only ever arrives on a create/update request — the list DTO does not carry
     // it — so re-deriving children for a saved row falls back to the account each child already

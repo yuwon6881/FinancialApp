@@ -46,6 +46,29 @@ describe('projectAccountBalances', () => {
       expect(result.find(account => account.id === 'visa')?.remaining).toBe(0)
     }
   })
+  it('sets a queued purchase after the statement close aside for the next statement', () => {
+    const card: LedgerAccount = {
+      ...accounts[0], id: 'visa', kind: 'CreditCard', remaining: -500,
+      statementDay: 15, statementDate: '2026-11-15', chargedSinceStatement: 40,
+    }
+    const project = (transaction: Transaction, type: QueuedOp['type'] = 'add', base: Transaction[] = []) =>
+      projectAccountBalances([accounts[0], card], [op({ type, targetId: transaction.id, payload: transaction as unknown as OutboxPayload })], base)
+        .find(account => account.id === 'visa')
+
+    const purchase = project(baseTransaction({ date: '2026-11-20', amount: -60, accountId: 'visa' }))
+    expect(purchase?.remaining).toBe(-560)
+    expect(purchase?.chargedSinceStatement).toBe(100)
+    // Backdated to the statement period, it joins the statement instead.
+    expect(project(baseTransaction({ date: '2026-11-15', amount: -60, accountId: 'visa' }))?.chargedSinceStatement).toBe(40)
+    // A payment lowers what is owed and is never a charge.
+    const payment = project(baseTransaction({ date: '2026-11-20', category: 'Transfer', ledgerCategory: 'AccountMove', amount: 200, counterAccountId: 'visa' }))
+    expect(payment?.remaining).toBe(-300)
+    expect(payment?.chargedSinceStatement).toBe(40)
+    // Deleting a charge made after the close takes it back out.
+    const charged = baseTransaction({ date: '2026-11-20', amount: -40, accountId: 'visa' })
+    expect(project(charged, 'delete', [charged])?.chargedSinceStatement).toBe(0)
+  })
+
   it('projects an added transaction onto the server account snapshot', () => {
     const result = projectAccountBalances(accounts, [op({ payload: baseTransaction({ id: 'tx-new', amount: -15 }) as unknown as Record<string, unknown>, targetId: 'tx-new' })])
 

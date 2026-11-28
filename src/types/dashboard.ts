@@ -32,6 +32,7 @@ export interface DashboardStats {
   activeRecurringTotal: number
   growthPercentAchieved: number
   stabilityPercentReached: number
+  stabilityTargetAtCycleClose?: number
   pastThreeMonthsRewardsAverage: number
   hasRewardsHistory: boolean
 }

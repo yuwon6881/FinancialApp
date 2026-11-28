@@ -4,7 +4,8 @@ import { getCycleRangeDates, MONTH_NAMES } from './cycle'
 import type { IncomeAllocations } from './incomeSplitProjection'
 import { netBucketAmount } from './bucketAttribution'
 import { buildCycleSummaryInsights, buildReportBreakdown } from './reportCalculations'
-import { isReportableInflow, isReportableOutflow } from './transactionReportSemantics'
+import { financialDate } from './financialDate'
+import { isReportableIncome, isReportableInflow, isReportableOutflow } from './transactionReportSemantics'
 import { buildStabilityPlanPoints, projectStabilityRecovery } from './stabilityRecovery'
 
 export interface OptimisticDashboardInputs {
@@ -14,11 +15,6 @@ export interface OptimisticDashboardInputs {
 
 const dateKey = (date: Date) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
-
-const isIncomeTransaction = (transaction: Pick<Transaction, 'amount' | 'ledgerCategory'>) =>
-  transaction.amount > 0 && (
-    transaction.ledgerCategory.toLowerCase() === 'income' ||
-    transaction.ledgerCategory.toLowerCase().startsWith('incomesplit:'))
 
 export function computeOptimisticDashboard(
   dashboardData: DashboardData | null,
@@ -168,7 +164,7 @@ export function computeOptimisticDashboard(
     .reduce((sum, transaction) => sum + transaction.amount, 0)
   data.stats.monthlyExpenses = projectedCycleTransactions.filter(isReportableOutflow)
     .reduce((sum, transaction) => sum + Math.abs(transaction.amount), 0)
-  data.stats.monthlyIncome = projectedCycleTransactions.filter(isIncomeTransaction)
+  data.stats.monthlyIncome = projectedCycleTransactions.filter(isReportableIncome)
     .reduce((sum, transaction) => sum + transaction.amount, 0)
   const baseBreakdown = buildReportBreakdown(baseCycleTransactions)
   const projectedBreakdown = buildReportBreakdown(projectedCycleTransactions)
@@ -192,9 +188,9 @@ export function computeOptimisticDashboard(
     }
     return [...values.values()].sort((left, right) => right.amount - left.amount || left.category.localeCompare(right.category))
   }
-  if (selectedStart <= dateKey(new Date())) {
-    data.last3CategoryBreakdown = applyBreakdownDelta(data.last3CategoryBreakdown || [])
-    data.last6CategoryBreakdown = applyBreakdownDelta(data.last6CategoryBreakdown || [])
+  data.last3CategoryBreakdown = applyBreakdownDelta(data.last3CategoryBreakdown || [])
+  data.last6CategoryBreakdown = applyBreakdownDelta(data.last6CategoryBreakdown || [])
+  if (selectedStart <= financialDate()) {
     data.yearlyCategoryBreakdown = applyBreakdownDelta(data.yearlyCategoryBreakdown || [])
   }
   data.cycleSummaryInsights = buildCycleSummaryInsights(
@@ -216,9 +212,15 @@ export function computeOptimisticDashboard(
     ? Math.max(0, growth.netChange / growth.target)
     : 0
 
+  // A completed outbox operation can still be present when the refreshed ledger arrives.
+  const baseTransactionIds = new Set(transactions.map(transaction => String(transaction.id)))
   // Occurrence state is also visible independently from its projected Ledger row.
   for (const operation of activeOps) {
     if (operation.entity !== 'recurringOccurrence' || operation.type !== 'settle') continue
+    const result = operation.payload?.resultTransaction
+    if (operation.isCompleted && result && typeof result === 'object' && 'id' in result &&
+      baseTransactionIds.has(String(result.id))) continue
+
     const paymentId = typeof operation.payload?.recurringPaymentId === 'string'
       ? operation.payload.recurringPaymentId
       : ''
@@ -228,6 +230,8 @@ export function computeOptimisticDashboard(
     const index = data.activeRecurringPayments.findIndex(payment =>
       payment.recurringPaymentId === paymentId && payment.dueDate === occurrenceDate)
     const existing = index >= 0 ? data.activeRecurringPayments[index] : undefined
+    if (existing && existing.status !== 'Pending' && existing.status !== 'PartiallyPaid') continue
+
     // A prior-cycle bill has an alert but no selected-cycle row, so its figures come from the alert:
     // the server sends what is still owed as the alert's (positive) amount beside what was paid.
     const notiIndex = data.pendingNotifications.findIndex(notification =>
@@ -250,7 +254,12 @@ export function computeOptimisticDashboard(
       : coversRemainder ? 'Paid' : 'PartiallyPaid'
 
     if (index >= 0 && existing) {
-      const paidAmount = status === 'PartiallyPaid' ? alreadyPaid + (requestedAmount ?? 0) : existing.paidAmount
+      const scheduledAmount = existing.scheduledAmount ?? existing.amount
+      const paymentAmount = requestedAmount ?? Math.abs(existing.remainingAmount ?? existing.amount ?? 0)
+      const paidAmount = status === 'Discarded' ? alreadyPaid : alreadyPaid + paymentAmount
+      const remainingAmount = scheduledAmount == null
+        ? undefined
+        : Math.max(0, Math.abs(scheduledAmount) - paidAmount)
       data.activeRecurringPayments[index] = {
         ...existing,
         status,
@@ -259,8 +268,9 @@ export function computeOptimisticDashboard(
         paidAmount,
         // The server sends the still-owed figure as the row's amount while a bill is part paid, so
         // the projection has to narrow it the same way or committed-money totals disagree.
-        remainingAmount: status === 'PartiallyPaid' ? Math.max(0, scheduled - (paidAmount ?? 0)) : existing.remainingAmount,
-        amount: status === 'PartiallyPaid' ? Math.max(0, scheduled - (paidAmount ?? 0)) : existing.amount,
+        scheduledAmount: scheduledAmount ?? undefined,
+        remainingAmount,
+        amount: status === 'PartiallyPaid' ? remainingAmount ?? null : scheduledAmount,
         paidDate: status === 'Paid' && typeof operation.payload?.paidDate === 'string'
           ? operation.payload.paidDate
           : null,
@@ -284,10 +294,10 @@ export function computeOptimisticDashboard(
   }
 
   const pendingBills = data.activeRecurringPayments.filter(payment =>
-    payment.status === 'Pending' || payment.status === 'PartiallyPaid')
+    payment.isActiveSchedule !== false && (payment.status === 'Pending' || payment.status === 'PartiallyPaid'))
   const categoryCollator = new Intl.Collator(undefined, { sensitivity: 'accent' })
   const totalDays = data.cycleSummaryInsights.cycleLengthDays
-  const todayKey = dateKey(new Date())
+  const todayKey = financialDate()
   const elapsedDays = todayKey < selectedStart
     ? 0
     : todayKey > selectedEnd

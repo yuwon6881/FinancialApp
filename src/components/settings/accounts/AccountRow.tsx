@@ -1,7 +1,8 @@
 import { CircleHelp, Pencil, Trash2 } from 'lucide-react'
 import type { LedgerAccount } from '../../../types'
 import type { AccountBillRoster as AccountBillRosterType } from '../../../lib/accountBillRoster'
-import { cardAvailableCredit, cardOwed, isCreditCard } from '../../../lib/creditCards'
+import { formatBillDueDate } from '../../../lib/accountBillRoster'
+import { cardAvailableCredit, cardOwed, cardStatementDue, isCreditCard } from '../../../lib/creditCards'
 import { cn, formatCurrencyVal } from '../../../lib/utils'
 import { getCategoryChartColor } from '../../../lib/categoryColors'
 import { Button } from '../../ui/Button'
@@ -44,6 +45,7 @@ export function AccountRow({
   const isCard = isCreditCard(account)
   const owed = cardOwed(account)
   const availableCredit = cardAvailableCredit(account)
+  const statementDue = cardStatementDue(account)
   const formatMoney = (value: number) => formatCurrencyVal(value, currency)
 
   const balanceClass = account.isArchived ? 'text-muted-foreground' : 'text-foreground'
@@ -127,10 +129,10 @@ export function AccountRow({
         />
       </div>
 
-      {isCard && !account.isArchived && (availableCredit !== null || (owed > 0 && onClearCard)) && (
+      {isCard && !account.isArchived && (availableCredit !== null || statementDue !== null || (owed > 0 && onClearCard)) && (
         // One inset block for the card's credit, full width on a phone (the icon gutter used to
         // squeeze it) and under the name from 640px up. The two figures sit side by side as
-        // label-over-value pairs, and Clear balance takes the trailing edge rather than a row of
+        // label-over-value pairs, and Pay card takes the trailing edge rather than a row of
         // its own.
         <div className="mb-1 mt-1.5 space-y-3 rounded-control inset-group p-3 sm:ml-[3.125rem]">
           {availableCredit !== null && owed > 0 && (
@@ -159,6 +161,18 @@ export function AccountRow({
               </div>
             </dl>
             )}
+            {statementDue !== null && (
+              <dl className="min-w-0">
+                <dt className="text-caption text-muted-foreground">
+                  Statement · closed {formatBillDueDate(account.statementDate) ?? ''}
+                </dt>
+                <dd className="mt-0.5 text-label font-semibold tabular-nums text-foreground">
+                  {statementDue > 0
+                    ? <SensitiveAmount value={statementDue} isMasked={hideSensitive} formatFn={formatMoney} />
+                    : 'Paid'}
+                </dd>
+              </dl>
+            )}
             {owed > 0 && onClearCard && (
               <Button
                 type="button"
@@ -166,10 +180,10 @@ export function AccountRow({
                 size="sm"
                 onClick={() => onClearCard(account)}
                 disabled={disabled || isDeleting || hideSensitive}
-                aria-label={`Clear ${account.name} balance`}
+                aria-label={`Pay ${account.name}`}
                 className="ml-auto"
               >
-                Clear balance
+                Pay card
               </Button>
             )}
           </div>

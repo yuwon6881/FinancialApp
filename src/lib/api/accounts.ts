@@ -12,6 +12,8 @@ export interface LedgerAccountMutation {
   openingAmount?: number
   /** Omitted keeps the stored limit; null clears it. */
   creditLimit?: number | null
+  /** Omitted keeps the stored statement day; null clears it. */
+  statementDay?: number | null
 }
 
 export interface LedgerAccountReconcileTarget {
@@ -39,6 +41,7 @@ export interface LedgerAccountReconcileInput {
   operationId: string
   bucket: LedgerAccount['bucket']
   expectedBucketTotal: number
+  expectedRewardsCommitted?: number
   description?: string
   /** Accepted for compatibility with queued pre-change operations; new callers omit it. */
   adjustmentAccountId?: string | null
@@ -73,6 +76,7 @@ function toBody(account: LedgerAccountMutation) {
     isArchived: account.isArchived ?? false,
     openingAmount: obfuscateAmount(account.openingAmount ?? 0),
     ...creditLimitField(account.creditLimit),
+    ...(account.statementDay === undefined ? {} : { statementDay: account.statementDay }),
   }
 }
 
@@ -122,6 +126,8 @@ export async function reconcileLedgerAccounts(input: LedgerAccountReconcileInput
       operationId: input.operationId,
       bucket: input.bucket,
       expectedBucketTotal: obfuscateAmount(input.expectedBucketTotal),
+      expectedRewardsCommitted: input.expectedRewardsCommitted === undefined
+        ? undefined : obfuscateAmount(input.expectedRewardsCommitted),
       description: input.description,
       adjustmentAccountId: input.adjustmentAccountId ?? null,
       targets: input.targets.map(target => ({

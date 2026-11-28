@@ -4,6 +4,7 @@ import {
   cardAvailableCredit,
   cardOwed,
   cardPaymentSources,
+  cardStatementDue,
   defaultRebateCategory,
   isKindAllowedInBucket,
   planCardSettlement,
@@ -41,6 +42,24 @@ describe('credit cards', () => {
     expect(cardAvailableCredit(account({ kind: 'CreditCard', remaining: -300, creditLimit: 5000 }))).toBe(4700)
     expect(cardAvailableCredit(account({ kind: 'CreditCard', remaining: -300 }))).toBeNull()
     expect(cardAvailableCredit(account({ kind: 'CreditCard', remaining: -300, creditLimit: null }))).toBeNull()
+  })
+
+  it('leaves charges since the close for the next statement and counts payments against this one', () => {
+    const card = (overrides: Partial<LedgerAccount>) => account({
+      kind: 'CreditCard', remaining: -450, statementDay: 15, statementDate: '2026-11-15', chargedSinceStatement: 80, ...overrides,
+    })
+    expect(cardStatementDue(card({}))).toBe(370)
+    // Paid more than the statement since the close: nothing is due, never a negative amount.
+    expect(cardStatementDue(card({ remaining: -50 }))).toBe(0)
+    expect(cardStatementDue(card({ remaining: 20 }))).toBe(0)
+  })
+
+  it('does not guess a statement balance the server has not worked out', () => {
+    const card = { kind: 'CreditCard' as const, remaining: -450 }
+    expect(cardStatementDue(account(card))).toBeNull()
+    expect(cardStatementDue(account({ ...card, statementDay: 15, statementDate: null, chargedSinceStatement: null }))).toBeNull()
+    expect(cardStatementDue(account({ ...card, statementDay: null, statementDate: '2026-11-15', chargedSinceStatement: 0 }))).toBeNull()
+    expect(cardStatementDue(account({ remaining: 100, statementDay: 15, statementDate: '2026-11-15', chargedSinceStatement: 0 }))).toBeNull()
   })
 
   it('splits a bucket into cash and card debt, flagging when the cash cannot cover it', () => {

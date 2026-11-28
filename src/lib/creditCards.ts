@@ -19,6 +19,22 @@ export const isKindAllowedInBucket = (kind: LedgerAccountKind, bucket: LedgerAcc
 export const cardOwed = (account: Pick<LedgerAccount, 'kind' | 'remaining'>): number =>
   isCreditCard(account) ? roundMoney(Math.max(0, -account.remaining)) : 0
 
+/**
+ * What is still due on the card's latest statement, or null when it is not known: no statement day
+ * is recorded, or the server has not yet answered for a new one. Charges after the close belong to
+ * the next statement, so they come off what is owed; payments and refunds since the close have
+ * already lowered what is owed, so they count against this statement. Mirrors CardStatementService.
+ */
+export const cardStatementDue = (
+  account: Pick<LedgerAccount, 'kind' | 'remaining' | 'statementDay' | 'statementDate' | 'chargedSinceStatement'>,
+): number | null =>
+  isCreditCard(account)
+    && typeof account.statementDay === 'number'
+    && typeof account.statementDate === 'string'
+    && typeof account.chargedSinceStatement === 'number'
+    ? roundMoney(Math.max(0, cardOwed(account) - account.chargedSinceStatement))
+    : null
+
 /** Borrowing room left, or null when no limit is recorded -- unknown is not zero. */
 export const cardAvailableCredit = (
   account: Pick<LedgerAccount, 'kind' | 'remaining' | 'creditLimit'>,

@@ -32,6 +32,7 @@ describe('buildCycleCalendar', () => {
         { id: '2', date: '2026-07-02', description: 'Purchase', category: 'Food', ledgerCategory: 'Essentials', amount: -50 },
         { id: '3', date: '2026-07-03', description: 'Income', category: 'Salary', ledgerCategory: 'Income', amount: 100 },
         { id: '4', date: '2026-07-03', description: 'Groceries', category: 'Food', ledgerCategory: 'Essentials', amount: -100 },
+        { id: '5', date: '2026-07-04', description: 'Removed', category: 'Food', ledgerCategory: 'Essentials', amount: -500, isPendingDelete: true },
       ],
     })
 

@@ -120,6 +120,22 @@ describe('buildCycleSummary', () => {
     expect(summary.stabilityPct).toBe(1)
   })
 
+  it('uses the historical target for Stability and keeps unknown bill amounts absent', () => {
+    const source = dashboard()
+    source.stats.stabilityTargetAtCycleClose = 200
+    source.activeRecurringPayments = [{
+      id: 'unknown', recurringPaymentId: 'bill', name: 'Unknown bill', amount: null,
+      category: 'Bills', ledgerCategory: 'Essentials', dueDate: '2026-07-15', status: 'Pending', isPaid: false, isDiscarded: false,
+    }]
+
+    const summary = buildCycleSummary(source, null, [], 2026, 7, 1)
+    expect(summary.stabilityTarget).toBe(200)
+    expect(summary.stabilityPct).toBe(0.5)
+    expect(summary.outstandingCount).toBe(1)
+    expect(summary.outstandingTotal).toBeNull()
+    expect(summary.unknownOutstandingCount).toBe(1)
+  })
+
   it('keeps the account-level closing balances behind each ledger bucket', () => {
     const data = dashboard({
       categories: dashboard().categories.map(category => category.name === 'Essentials'

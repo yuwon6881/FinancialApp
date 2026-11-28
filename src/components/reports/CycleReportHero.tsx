@@ -112,7 +112,7 @@ export function CycleReportHero({
           aria-label="This cycle at a glance"
           className="grid grid-cols-2 gap-px border-t border-border/60 bg-border/60 @xl:grid-cols-4"
         >
-          <GlanceStat label="Transactions" value={insights.transactionCount} />
+          <GlanceStat label="Expense entries" value={insights.transactionCount} />
           <GlanceStat label="No-spend days" value={insights.noSpendDays} />
           <GlanceStat
             label="Average per day"
