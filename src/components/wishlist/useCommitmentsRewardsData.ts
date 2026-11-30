@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import type { SavingsGoal, WishlistItem } from '../../types'
 import { previewRequiredPerCycle, summarizePool } from '../../lib/savingsGoals'
 import { financialDate } from '../../lib/financialDate'
-import { getActiveWishlistItem, orderRewardsForRail } from '../../lib/wishlist'
+import { estimateRewardDate, getActiveWishlistItem, orderRewardsForRail } from '../../lib/wishlist'
 
 interface Options {
   wishlist: WishlistItem[]
@@ -57,11 +57,13 @@ export function useCommitmentsRewardsData(options: Options) {
   const claimableBalance = rewardsPool.unassigned
   const freeAfterGoalPace = Math.round((claimableBalance - rewardsPool.outstandingThisCycleTotal) * 100) / 100
   const freeInflowPerCycle = useMemo(() => {
-    const budgeted = Math.max(0, options.rewardsTarget - rewardsPool.requiredPerCycleTotal)
-    return options.hasRewardsHistory
-      ? Math.max(0, options.pastThreeMonthsRewardsAverage - rewardsPool.requiredPerCycleTotal)
-      : budgeted
-  }, [options.rewardsTarget, options.pastThreeMonthsRewardsAverage, options.hasRewardsHistory, rewardsPool.requiredPerCycleTotal])
+    let unfinishedPace = 0
+    for (const pace of rewardsPool.paces.values()) {
+      if (!pace.isFunded) unfinishedPace += pace.requiredPerCycle
+    }
+    const inflow = options.hasRewardsHistory ? options.pastThreeMonthsRewardsAverage : options.rewardsTarget
+    return Math.max(0, inflow - Math.round(unfinishedPace * 100) / 100)
+  }, [options.rewardsTarget, options.pastThreeMonthsRewardsAverage, options.hasRewardsHistory, rewardsPool.paces])
   const activeItem = useMemo(() => getActiveWishlistItem(options.wishlist), [options.wishlist])
   const rewardItems = useMemo(() => orderRewardsForRail(options.wishlist, activeItem), [options.wishlist, activeItem])
   const affordableCount = useMemo(
@@ -72,10 +74,9 @@ export function useCommitmentsRewardsData(options: Options) {
   const rewardTimeline = (itemPrice: number) => {
     const remaining = itemPrice - claimableBalance
     if (remaining <= 0) return 'Available now'
-    if (freeInflowPerCycle <= 0) return 'No estimate available'
-    const days = Math.ceil((remaining / freeInflowPerCycle) * 30)
-    const targetDate = new Date(today)
-    targetDate.setDate(targetDate.getDate() + days)
+    const estimate = estimateRewardDate(today, remaining, freeInflowPerCycle)
+    if (!estimate) return 'No estimate available'
+    const { days, targetDate } = estimate
     const date = targetDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
     return days < 30 ? `about ${days} days (${date})` : `about ${(days / 30).toFixed(1)} months (${date})`
   }

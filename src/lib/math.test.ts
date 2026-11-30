@@ -41,6 +41,12 @@ describe('evaluateMathString', () => {
     expect(evaluateMathString('0.1+0.2')).toBe(0.3)
   })
 
+  it('rounds halfway amounts away from zero, including calculated fractions', () => {
+    expect(evaluateMathString('20.15÷2')).toBe(10.08)
+    expect(evaluateMathString('-2.25÷2')).toBe(-1.13)
+    expect(evaluateMathString('1000000000000×1000000000')).toBe(1e21)
+  })
+
   it('returns null for incomplete or invalid expressions', () => {
     expect(evaluateMathString('12.00+')).toBeNull()
     expect(evaluateMathString('×5')).toBeNull()

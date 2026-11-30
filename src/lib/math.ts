@@ -1,3 +1,5 @@
+import { roundMoney } from './money'
+
 // Evaluates a basic arithmetic expression (+ - * / and parentheses) with a
 // hand-rolled recursive-descent parser. The production build ships a CSP
 // without 'unsafe-eval' (see cspMetaPlugin in vite.config.ts), so `eval` /
@@ -65,8 +67,7 @@ export const evaluateMathString = (input: string): number | null => {
     // Unconsumed input means the expression was malformed, e.g. "1)2".
     if (pos !== sanitized.length) return null
     if (!Number.isFinite(result)) return null
-    // Return rounded to 2 decimal places max, avoiding floating point chaos
-    return Math.round(result * 100) / 100
+    return roundMoney(result)
   } catch {
     return null
   }

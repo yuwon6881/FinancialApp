@@ -135,6 +135,8 @@ export function TaxReliefOverview({
   const deleteBlockedById = new Map(categories.map(category => [category.id, blockedDeleteReason(summaryByCategory.get(category.id))]))
   const money = (value: number) => hideSensitive ? SENSITIVE_AMOUNT_MASK : formatCurrencyVal(value, currency)
   const totalLimit = categories.reduce((total, category) => total + category.limit, 0)
+  const totalClaimed = trackerCategories.reduce((total, category) =>
+    total + Math.min(category.confirmedAmount, category.limit), 0)
 
   const beginEdit = (category: TaxReliefCategoryDefinition) => {
     setEditingId(category.id)
@@ -270,7 +272,7 @@ export function TaxReliefOverview({
       <p className="mt-0.5 text-caption text-muted-foreground">
         {summary
           ? <>
-              <span className="font-medium text-foreground tabular-nums">{money(summary.confirmedAmount)}</span> claimed
+              <span className="font-medium text-foreground tabular-nums">{money(totalClaimed)}</span> claimed
               {totalLimit > 0 && <> of <span className="tabular-nums">{money(totalLimit)}</span></>}
               {' '}across {categories.length} relief{categories.length === 1 ? '' : 's'}
               {summary.pendingReviewAmount > 0 && <> · <span className="whitespace-nowrap text-amber-700 dark:text-amber-300">{money(summary.pendingReviewAmount)} to review</span></>}

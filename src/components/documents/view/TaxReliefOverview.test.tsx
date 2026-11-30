@@ -18,6 +18,7 @@ interface RenderOptions {
   onDeleteCategory?: (categoryId: string) => Promise<unknown>
   summary?: TaxYearReliefSummary | null
   currency?: string
+  categories?: (typeof category)[]
 }
 
 const summaryWithDocuments = (documentCount: number): TaxYearReliefSummary => ({
@@ -34,10 +35,10 @@ const summaryWithDocuments = (documentCount: number): TaxYearReliefSummary => ({
   }],
 })
 
-const renderOverview = ({ onAddCategory, onDeleteCategory, summary = null, currency = 'MYR' }: RenderOptions = {}) => render(
+const renderOverview = ({ onAddCategory, onDeleteCategory, summary = null, currency = 'MYR', categories = [category] }: RenderOptions = {}) => render(
   <TaxReliefOverview
     summary={summary}
-    categories={[category]}
+    categories={categories}
     taxYear={CURRENT_YEAR}
     currency={currency}
     isLoading={false}
@@ -60,6 +61,18 @@ function httpError(message: string, status: number): Error {
 }
 
 describe('tax relief currency', () => {
+  it('caps the claimed total per category and retains the confirmed receipt amount', () => {
+    const summary = summaryWithDocuments(2)
+    const lifestyle = { ...category, id: 'lifestyle', name: 'Lifestyle' }
+    summary.confirmedAmount = 1700
+    summary.categories[0].confirmedAmount = 1500
+    summary.categories.push({ ...summary.categories[0], ...lifestyle, confirmedAmount: 200 })
+    renderOverview({ summary, categories: [category, lifestyle] })
+
+    expect(screen.getByText(/RM\s?1,200/).parentElement?.textContent).toMatch(/claimed.*2,000/)
+    expect(screen.getByTestId('relief-row-education').textContent).toMatch(/RM\s?1,500/)
+  })
+
   it('shows MYR totals and limits even when the app uses USD', () => {
     const summary = summaryWithDocuments(1)
     summary.confirmedAmount = 600

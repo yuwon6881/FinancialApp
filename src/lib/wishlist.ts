@@ -4,6 +4,16 @@
 import type { WishlistItem } from '../types'
 import { priorityRank } from './savingsGoals'
 
+export function estimateRewardDate(today: Date, remaining: number, freeInflowPerCycle: number) {
+  if (remaining <= 0 || freeInflowPerCycle <= 0) return null
+
+  const days = Math.ceil(remaining * 30 / freeInflowPerCycle)
+  const targetDate = new Date(today)
+  targetDate.setDate(targetDate.getDate() + days)
+  const year = targetDate.getFullYear()
+  return year >= 1 && year <= 9999 ? { days, targetDate } : null
+}
+
 /**
  * The wishlist item to feature as the current goal: the explicitly-active,
  * not-yet-purchased item if one exists, otherwise the most recently created

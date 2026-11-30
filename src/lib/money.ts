@@ -8,6 +8,7 @@
  */
 export function roundMoney(value: number, scale = 2): number {
   if (!Number.isFinite(value) || !Number.isInteger(scale) || scale < 0 || scale > 12) return value
+  if (Math.abs(value) >= 1e21) return value
   const factor = 10 ** scale
   const fixed = Math.abs(value).toFixed(12)
   const [whole, fraction = ''] = fixed.split('.')

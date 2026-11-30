@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { getActiveWishlistItem, orderRewardsForRail } from './wishlist'
+import { estimateRewardDate, getActiveWishlistItem, orderRewardsForRail } from './wishlist'
 import type { WishlistItem } from '../types'
+import { formatDateForApi } from './cycle'
+import rewardForecast from '../test/parity/fixtures/reward-forecast.cases.json'
+
+it.each(rewardForecast.cases)('estimates a reward date for $id', ({ today, remaining, rate, days, date }) => {
+  const estimate = estimateRewardDate(new Date(`${today}T00:00:00`), remaining, rate)
+  expect(estimate?.days ?? null).toBe(days)
+  expect(estimate ? formatDateForApi(estimate.targetDate) : null).toBe(date)
+})
 
 function item(partial: Partial<WishlistItem>): WishlistItem {
   return {
