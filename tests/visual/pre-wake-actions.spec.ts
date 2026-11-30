@@ -203,6 +203,8 @@ async function seedNativePreWakeCapture(page: Page) {
 }
 
 test('pre-wake transaction creation stays open across bootstrap hideSensitive resolution and stages a session-safe draft', async ({ page }) => {
+  // The cached July snapshot represents the current cycle for this scenario.
+  await page.clock.setFixedTime(new Date('2026-07-30T10:00:00+08:00'))
   const pageErrors: string[] = []
   page.on('pageerror', error => pageErrors.push(error.message))
 
