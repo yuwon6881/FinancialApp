@@ -1,0 +1,45 @@
+import { useEffect, useEffectEvent } from 'react'
+import { REFRESH_SLICES, type RefreshSlice } from '../../lib/refreshSlices'
+
+// Another device can change any slice, and the revision does not say which. Investments and
+// documents ride the same refresh so their open views update through their existing sync events.
+const CATCH_UP_SLICES: readonly RefreshSlice[] = REFRESH_SLICES
+
+interface FinancialCatchUpOptions {
+  token: string | null
+  isLocked: boolean
+  getActiveLoad: () => Promise<void> | null
+  selectedMonth: string
+  selectedYear: number
+  loadAll: (
+    month: string | undefined,
+    year: number | undefined,
+    isBackground: boolean,
+    rethrowOnError: boolean,
+    shouldCommit: () => boolean,
+    refreshSlices: readonly RefreshSlice[],
+  ) => Promise<void>
+}
+
+export function useFinancialCatchUp({
+  token, isLocked, getActiveLoad, selectedMonth, selectedYear, loadAll,
+}: FinancialCatchUpOptions) {
+  const catchUp = useEffectEvent((shouldCommit: () => boolean) => {
+    // The targeted endpoint reads the selected cycle without persisting the viewing device's selection.
+    return loadAll(selectedMonth || undefined, selectedYear || undefined, true, false, shouldCommit, CATCH_UP_SLICES)
+  })
+
+  useEffect(() => {
+    if (!token || isLocked) return
+
+    let active = true
+    let dispose: (() => void) | undefined
+    void import('../../lib/financialCatchUpRuntime').then(({ installFinancialCatchUp }) => {
+      if (active) dispose = installFinancialCatchUp(getActiveLoad, shouldCommit => catchUp(shouldCommit))
+    }).catch(() => undefined)
+    return () => {
+      active = false
+      dispose?.()
+    }
+  }, [token, isLocked, getActiveLoad])
+}

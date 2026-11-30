@@ -456,7 +456,8 @@ export function useLoadAll(deps: LoadAllDependencies) {
    * and `rethrowOnError`/`shouldCommit` callers have per-call semantics that a shared promise
    * cannot honour, so those always get their own request.
    */
-  const inFlightBackgroundLoadRef = useRef<{ key: string; promise: Promise<void> } | null>(null)
+  const activeLoadRef = useRef<{ key: string | null; promise: Promise<void> } | null>(null)
+  const getActiveLoad = useCallback(() => activeLoadRef.current?.promise ?? null, [])
 
   const loadAll = useCallback(async (
     month?: string,
@@ -467,22 +468,16 @@ export function useLoadAll(deps: LoadAllDependencies) {
     refreshSlices?: readonly RefreshSlice[],
   ) => {
     const isShareable = isBackground && !rethrowOnError && !shouldCommit && !refreshSlices
-    if (!isShareable) {
-      return loadAllInner(month, year, isBackground, rethrowOnError, shouldCommit, refreshSlices)
-    }
+    const key = isShareable ? `${month ?? ''}:${year ?? ''}` : null
+    const inFlight = activeLoadRef.current
+    if (isShareable && inFlight?.key === key) return inFlight.promise
 
-    const key = `${month ?? ''}:${year ?? ''}`
-    const inFlight = inFlightBackgroundLoadRef.current
-    if (inFlight?.key === key) return inFlight.promise
-
-    const promise = loadAllInner(month, year, true, false, undefined, refreshSlices).finally(() => {
-      if (inFlightBackgroundLoadRef.current?.promise === promise) {
-        inFlightBackgroundLoadRef.current = null
-      }
+    const promise = loadAllInner(month, year, isBackground, rethrowOnError, shouldCommit, refreshSlices).finally(() => {
+      if (activeLoadRef.current?.promise === promise) activeLoadRef.current = null
     })
-    inFlightBackgroundLoadRef.current = { key, promise }
+    activeLoadRef.current = { key, promise }
     return promise
   }, [loadAllInner])
 
-  return loadAll
+  return { loadAll, getActiveLoad }
 }

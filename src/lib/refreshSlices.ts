@@ -3,6 +3,7 @@
  * root parity fixture; do not silently add a client-only slice here.
  */
 export const REFRESH_HEADER_NAME = 'X-FinancialApp-Refresh-Slices'
+export const FINANCIAL_CATCH_UP_EVENT = 'financialapp:catch-up'
 export const REFRESH_SLICES = [
   'core',
   'recurring',

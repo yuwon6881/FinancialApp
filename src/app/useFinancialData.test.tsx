@@ -4,6 +4,7 @@ import { queuedTransactionDeleteCoversTarget, useFinancialData } from './useFina
 import * as api from '../lib/api'
 import type { RecurringPayment } from '../types'
 import { clearSessionSafeDrafts, markSessionSafeDrafts } from '../lib/sessionSafeDrafts'
+import { REFRESH_SLICES } from '../lib/refreshSlices'
 
 class ApiErrorLike extends Error {
   status: number
@@ -62,7 +63,7 @@ const markSessionLocked = vi.fn()
 const markSensitivePreferenceUnavailable = vi.fn()
 const mountedFinancialDataHooks = new Set<() => void>()
 
-function renderFinancialData(guardSensitive: () => boolean = () => true, hideSensitive = false) {
+function renderFinancialData(guardSensitive: () => boolean = () => true, hideSensitive = false, selectedMonth = 'July') {
   // Every option must be stable across renders -- an inline literal or `vi.fn()` here
   // would churn `loadAll`'s identity by itself and mask the churn these tests pin.
   const setDarkMode = vi.fn()
@@ -84,7 +85,7 @@ function renderFinancialData(guardSensitive: () => boolean = () => true, hideSen
     markSensitivePreferenceUnavailable,
     setDarkMode,
     loadAllAbortRef: { current: null as AbortController | null },
-    selectedMonth: 'July',
+    selectedMonth,
     setSelectedMonth: vi.fn(),
     selectedYear: 2026,
     setSelectedYear: vi.fn(),
@@ -149,6 +150,37 @@ describe('useFinancialData', () => {
       targetId: 'bulk-1',
       payload: { transactionIds: ['tx-1'] },
     }, 'tx-2')).toBe(false)
+  })
+
+  it('catches up on return and reconnect without a periodic refresh', async () => {
+    mockHappyApi()
+    const refresh = vi.spyOn(api, 'fetchBootstrapRefresh').mockResolvedValue({
+      month: 'Jul', year: 2026, dashboard, insights, transactions: [], walletBalance: 200,
+      accounts: [], autocomplete: [], recurringPayments: [payment], categories: [], wishlist: [],
+      savingsGoals: [], loans: [],
+      // Only presence matters here: the catch-up asks for every slice, and the hook rejects a
+      // response that omits one it requested.
+      investments: { allocation: {} as never },
+      documents: {
+        usage: { totalBytes: 0, documentCount: 0, quotaBytes: 1000 },
+        availableYears: [], retention: { taxYears: [], noticeWindowDays: 180, keepYears: 7 },
+        selectedTaxYear: 2026, summary: null, reliefCategories: [],
+      },
+    })
+    const { result } = renderFinancialData(undefined, false, 'Jul')
+    await waitFor(() => expect(result.current.walletBalance).toBe(100))
+    expect(refresh).not.toHaveBeenCalled()
+
+    act(() => {
+      window.dispatchEvent(new Event('focus'))
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await waitFor(() => expect(result.current.walletBalance).toBe(200))
+    expect(refresh).toHaveBeenCalledTimes(1)
+    expect(refresh).toHaveBeenCalledWith([...REFRESH_SLICES], 'Jul', 2026, expect.any(AbortSignal))
+
+    act(() => window.dispatchEvent(new Event('online')))
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(2))
   })
 
   it('blocks financial mutation handlers at execution time in sensitive mode', async () => {

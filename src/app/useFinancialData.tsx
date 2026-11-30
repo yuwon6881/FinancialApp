@@ -9,6 +9,7 @@ import { formatCurrencyVal, SENSITIVE_AMOUNT_MASK } from '../lib/utils'
 import { useFinancialBaseData } from './financialData/useFinancialBaseData'
 import { useSessionRestore } from './financialData/useSessionRestore'
 import { useLoadAll } from './financialData/useLoadAll'
+import { useFinancialCatchUp } from './financialData/useFinancialCatchUp'
 import { useProjectedFinancialData } from './financialData/useProjectedFinancialData'
 import { useFinancialDomainActions } from './financialData/useFinancialDomainActions'
 import { createOutboxRefreshHandler } from './financialData/useOutboxRefresh'
@@ -122,7 +123,7 @@ export function useFinancialData(options: Omit<UseFinancialDataOptions, 'usernam
     removePendingLedgerTransaction,
   } = useDirectSyncState()
 
-  const loadAllRef = useRef<ReturnType<typeof useLoadAll>>(() => Promise.resolve())
+  const loadAllRef = useRef<ReturnType<typeof useLoadAll>['loadAll']>(() => Promise.resolve())
   const getPendingOpsRef = useRef<() => QueuedOp[]>(() => [])
 
   const outboxRefresh = useCallback(async (
@@ -242,7 +243,7 @@ export function useFinancialData(options: Omit<UseFinancialDataOptions, 'usernam
   )
 
   // Fetch initial ledger and dashboard statistics
-  const loadAll = useLoadAll({
+  const { loadAll, getActiveLoad } = useLoadAll({
     token,
     getActiveOps,
     getFailedOps,
@@ -315,6 +316,7 @@ export function useFinancialData(options: Omit<UseFinancialDataOptions, 'usernam
     processQueue,
     setIsOffline,
   })
+  useFinancialCatchUp({ token, isLocked, getActiveLoad, selectedMonth, selectedYear, loadAll })
 
   const {
     optimisticDashboardData,

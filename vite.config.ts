@@ -17,18 +17,23 @@ import { configDefaults } from 'vitest/config'
 // header) is also Capacitor's recommended CSP delivery — the native bridge is evaluated
 // outside page CSP, so this won't break the Android app. Build-only so it never interferes
 // with the dev server / HMR websocket.
-function cspMetaPlugin(apiUrl: string | undefined): Plugin {
+function cspMetaPlugin(apiUrl: string | undefined, realtimeUrl: string | undefined): Plugin {
   return {
     name: 'inject-csp-meta',
     apply: 'build',
     transformIndexHtml(html) {
       let apiOrigin = ''
+      let realtimeOrigin = ''
       try {
         if (apiUrl && /^https?:\/\//i.test(apiUrl)) apiOrigin = new URL(apiUrl).origin
       } catch { /* malformed VITE_API_URL -> treat API as same-origin */ }
+      try {
+        if (realtimeUrl && /^wss:\/\//i.test(realtimeUrl)) realtimeOrigin = new URL(realtimeUrl).origin
+      } catch { /* Invalid Realtime configuration leaves the fallback available. */ }
       const connectSrc = [
         "'self'",
         apiOrigin,
+        realtimeOrigin,
         'https://firebaseinstallations.googleapis.com',
         'https://fcmregistrations.googleapis.com',
         'https://fcm.googleapis.com',
@@ -79,7 +84,7 @@ export default defineConfig(({ mode }) => {
     react(),
     babel({ presets: [reactCompilerPreset({ target: '19' })] }),
     tailwindcss(),
-    cspMetaPlugin(env.VITE_API_URL),
+    cspMetaPlugin(env.VITE_API_URL, isNativeBuild ? undefined : env.VITE_NEON_REALTIME_URL),
     ...(!isNativeBuild ? [VitePWA({
       strategies: 'injectManifest',
       srcDir: 'src',
@@ -170,7 +175,8 @@ export default defineConfig(({ mode }) => {
         // pdfjs-dist renders a vault document fetched from object storage, so the preview can
         // never work offline regardless; precaching 417 kB of renderer for it buys nothing. It
         // stays a lazy import in PdfDocumentPreview and is fetched on demand when online.
-        globIgnores: ['**/UiSpecimen-*.js', '**/pdf-*.js'],
+        // Neon Realtime needs a network connection. Import it on demand after launch.
+        globIgnores: ['**/UiSpecimen-*.js', '**/pdf-*.js', '**/financial-realtime-*.js'],
       }
     })] : []),
     // Opt-in bundle breakdown: ANALYZE=1 npm run build -> stats.html (not emitted otherwise).
@@ -244,6 +250,7 @@ export default defineConfig(({ mode }) => {
         // it stays cached across app deploys instead of invalidating with every
         // build alongside app code, and can download in parallel with it.
         manualChunks(id: string) {
+          if (/[/\\]src[/\\]lib[/\\]subscribeToFinancialRevision\.ts$|[/\\]node_modules[/\\]@neon[/\\]realtime[/\\]/.test(id)) return 'financial-realtime'
           if (id.includes('node_modules')) {
             if (id.includes('react-dom') || id.includes('/react/') || id.includes('\\react\\')) return 'vendor-react'
             // framer-motion is deliberately NOT pinned to a single chunk. main.tsx

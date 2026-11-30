@@ -1,4 +1,7 @@
 {
+  "functions": {
+    "api/realtime-capability.js": { "regions": ["sin1"] }
+  },
   "headers": [
     {
       "source": "/.well-known/assetlinks.json",
@@ -40,7 +43,7 @@
       "headers": [
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://financialapp-api-i47taxhzba-as.a.run.app https://firebaseinstallations.googleapis.com https://fcmregistrations.googleapis.com https://fcm.googleapis.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://financialapp-api-i47taxhzba-as.a.run.app https://firebaseinstallations.googleapis.com https://fcmregistrations.googleapis.com https://fcm.googleapis.com wss://live.neon.tech; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
         },
         {
           "key": "Strict-Transport-Security",
@@ -67,8 +70,8 @@
   ],
   "rewrites": [
     {
-      "source": "/api/:path*",
-      "destination": "https://financialapp-api-i47taxhzba-as.a.run.app/api/:path*"
+      "source": "/api/:path((?!realtime-capability$).+)",
+      "destination": "https://financialapp-api-i47taxhzba-as.a.run.app/api/:path"
     },
     {
       "source": "/((?!assets/|api/|\\.well-known/).*)",

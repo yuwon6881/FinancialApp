@@ -172,7 +172,9 @@ if (!fs.existsSync(distAssetsPath)) {
 // 228.5: raised from 227.0 (measured 227.04; 226.68 before the change). The Forecast workspace adds
 // one route, its lazy import and a profile-menu entry; the view, its API client and scenario logic
 // stay in a lazy chunk. The same seven chunks remain eager, and the limit restores the ~1.5 kB margin.
-const CRITICAL_PATH_LIMIT_KB = 228.5
+// 230.0: the catch-up hook and its outbox-aware load tracking add 0.32 kB (228.55 measured).
+// The lifecycle coordinator and Neon SDK remain lazy. Keep roughly 1.5 kB of gzip variance margin.
+const CRITICAL_PATH_LIMIT_KB = 230.0
 const PRECACHE_RAW_LIMIT_KB = 3 * 1024
 
 function criticalPathChunks(files) {
@@ -252,6 +254,7 @@ const precacheFiles = walkFiles(path.join(process.cwd(), 'dist')).filter(filePat
   // Mirrors globIgnores in vite.config.ts: the lazy pdfjs renderer is not precached, so it
   // must not count against the ceiling either.
   if (/^pdf-.*\.js$/.test(name)) return false
+  if (/^financial-realtime-.*\.js$/.test(name)) return false
   return precacheExtensions.has(path.extname(name)) || /^geist-latin-wght-normal-.*\.woff2$/.test(name)
 })
 const precacheRawKb = precacheFiles.reduce((sum, filePath) => sum + fs.statSync(filePath).size, 0) / 1024

@@ -1,5 +1,6 @@
-import { useState, useMemo, useEffect, useCallback, useRef } from 'react'
+import { useState, useMemo, useEffect, useEffectEvent, useCallback, useRef } from 'react'
 import type { PagedTransactionResult } from '../../../lib/api'
+import { FINANCIAL_CATCH_UP_EVENT } from '../../../lib/refreshSlices'
 import { getCycleRangeDates, getStartOfNCyclesAgo, formatDateForApi } from '../../../lib/cycle'
 import type { TransactionSort } from '../../../lib/transactionOrdering'
 import {
@@ -458,13 +459,23 @@ export function useLedgerServerData(options: UseLedgerServerDataOptions) {
     prevDeletingTxId.current = deletingTxId || null
   }, [deletingTxId, showAllCycles, currentPage, appliedSearch, appliedSearchMode, appliedFilters, appliedTxTypeFilter, appliedReloadFilter, appliedAccountIds, appliedStartDate, appliedEndDate, appliedMinAmount, appliedMaxAmount, appliedRecurringFilter, appliedWishlistFilter, pageSize, onFetchPagedTransactions, runServerFetch, sortOrder])
 
-  const retryServerFetch = useCallback(() => runServerFetch({
+  const refreshCurrentServerPage = useCallback((background: boolean) => runServerFetch({
     page: currentPage, search: appliedSearch, searchMode: appliedSearchMode, filters: appliedFilters,
     txType: appliedTxTypeFilter, reloadFilter: appliedReloadFilter, accountIds: appliedAccountIds, startDate: appliedStartDate, endDate: appliedEndDate,
     minAmount: appliedMinAmount, maxAmount: appliedMaxAmount,
     recurringFilter: appliedRecurringFilter, wishlistFilter: appliedWishlistFilter,
-    sort: sortOrder, pSize: pageSize,
+    sort: sortOrder, pSize: pageSize, background,
   }), [currentPage, appliedSearch, appliedSearchMode, appliedFilters, appliedTxTypeFilter, appliedReloadFilter, appliedAccountIds, appliedStartDate, appliedEndDate, appliedMinAmount, appliedMaxAmount, appliedRecurringFilter, appliedWishlistFilter, sortOrder, pageSize, runServerFetch])
+
+  const retryServerFetch = useCallback(() => refreshCurrentServerPage(false), [refreshCurrentServerPage])
+  const catchUpServerPage = useEffectEvent(() => { refreshCurrentServerPage(true) })
+
+  useEffect(() => {
+    if (!showAllCycles || !onFetchPagedTransactions) return
+    const refresh = () => catchUpServerPage()
+    window.addEventListener(FINANCIAL_CATCH_UP_EVENT, refresh)
+    return () => window.removeEventListener(FINANCIAL_CATCH_UP_EVENT, refresh)
+  }, [showAllCycles, onFetchPagedTransactions])
 
   return {
     serverResult,
