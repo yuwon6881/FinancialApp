@@ -1,16 +1,11 @@
 import { netBucketAmount } from './bucketAttribution'
+import { isReportTransfer, isReportableCashMovement } from './transactionReportSemantics'
 
 export interface LedgerTotalTransaction {
   id: string
   amount: number
   category?: string | null
   ledgerCategory?: string | null
-}
-
-function isTransferTransaction(transaction: LedgerTotalTransaction): boolean {
-  return (transaction.ledgerCategory ?? '').toLowerCase().startsWith('transfer:') ||
-    (transaction.ledgerCategory ?? '').toLowerCase() === 'accountmove' ||
-    (transaction.category ?? '').toLowerCase() === 'transfer'
 }
 
 /**
@@ -24,12 +19,13 @@ function isTransferTransaction(transaction: LedgerTotalTransaction): boolean {
  * on, and it uses each row's share of that bucket rather than its face amount.
  */
 export function calculateLedgerTotals(transactions: LedgerTotalTransaction[], bucket?: string | null) {
-  const totals = transactions.reduce(
+  const movements = transactions.filter(transaction => isReportTransfer(transaction) || isReportableCashMovement(transaction))
+  const totals = movements.reduce(
     (totals, transaction) => {
       // Transfers are internal movement between buckets: they are deliberately
       // kept out of debit/credit, but we still surface their volume so the user
       // can see this money was moved/allocated rather than silently dropped.
-      if (isTransferTransaction(transaction)) {
+      if (isReportTransfer(transaction)) {
         totals.transfer += Math.abs(transaction.amount)
         return totals
       }
@@ -47,7 +43,7 @@ export function calculateLedgerTotals(transactions: LedgerTotalTransaction[], bu
   return {
     ...totals,
     bucket: bucket ?? null,
-    bucketNet: bucket ? netBucketAmount(transactions, bucket) : 0,
+    bucketNet: bucket ? netBucketAmount(movements, bucket) : 0,
   }
 }
 

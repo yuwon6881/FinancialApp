@@ -40,7 +40,8 @@ export function hasSavedTopUpCycleMismatch(
 }
 
 export function useStabilityTopUpOffer(options: UseStabilityTopUpOfferOptions) {
-  const { state, transactions, cycleDay, stabilityTopUpContext } = options
+  const { state, cycleDay, stabilityTopUpContext } = options
+  const transactions = stabilityTopUpContext?.transactions ?? options.transactions
   const isRecoveryCycleDate = isDateInStabilityTopUpCycle(state.date, stabilityTopUpContext)
 
   const topUpBuckets = useMemo(() => [
@@ -49,15 +50,11 @@ export function useStabilityTopUpOffer(options: UseStabilityTopUpOfferOptions) {
     { bucket: 'Rewards', alloc: stabilityTopUpContext?.rewardsAlloc ?? 0, balance: stabilityTopUpContext?.rewardsBalance ?? 0, committed: stabilityTopUpContext?.recovery.rewardsCommitted ?? 0 },
   ], [stabilityTopUpContext])
 
-  const topUpOffer = useMemo(() => {
-    if (state.transactionType !== 'inflow' || state.ledgerCategory !== 'Income') return null
-    const amount = parseFloat(state.amount)
-    if (!Number.isFinite(amount) || amount <= 0) return null
-
+  const { recoveryForOffer, bucketsForOffer } = useMemo(() => {
     let recoveryForOffer = isRecoveryCycleDate ? stabilityTopUpContext?.recovery : undefined
     let bucketsForOffer = topUpBuckets
-    const original = state.editingId
-      ? transactions.find(transaction => String(transaction.id) === String(state.editingId))
+    const original = state.mode === 'edit'
+      ? state.originalTransaction ?? transactions.find(transaction => String(transaction.id) === String(state.editingId))
       : undefined
     const originalIsIncome = Boolean(original && original.amount > 0 && (
       original.ledgerCategory.toLowerCase() === 'income' ||
@@ -71,10 +68,8 @@ export function useStabilityTopUpOffer(options: UseStabilityTopUpOfferOptions) {
         const child = transactions.find(transaction => transaction.id === `${original.id}-split-${bucket.bucket}`)
         return child ? { ...bucket, balance: bucket.balance - child.amount } : bucket
       })
-      const originalStabilityContribution = transactions
-        .filter(transaction => String(transaction.id) === String(original.id) ||
-          String(transaction.id).startsWith(`${original.id}-split-`))
-        .reduce((sum, transaction) => sum + bucketAmount(transaction, 'Stability'), 0)
+      const stabilityChild = transactions.find(transaction => transaction.id === `${original.id}-split-Stability`)
+      const originalStabilityContribution = bucketAmount(stabilityChild ?? original, 'Stability')
       const withoutOriginal = transactions.filter(transaction =>
         String(transaction.id) !== String(original.id) &&
         !String(transaction.id).startsWith(`${original.id}-split-`))
@@ -93,6 +88,13 @@ export function useStabilityTopUpOffer(options: UseStabilityTopUpOfferOptions) {
       })
     }
 
+    return { recoveryForOffer, bucketsForOffer }
+  }, [isRecoveryCycleDate, state.mode, state.originalTransaction, state.editingId, stabilityTopUpContext, topUpBuckets, transactions])
+
+  const topUpOffer = useMemo(() => {
+    if (state.transactionType !== 'inflow' || state.ledgerCategory !== 'Income') return null
+    const amount = parseFloat(state.amount)
+    if (!Number.isFinite(amount) || amount <= 0) return null
     const liveOffer = proposeTopUp(
       recoveryForOffer,
       Math.abs(amount),
@@ -114,7 +116,7 @@ export function useStabilityTopUpOffer(options: UseStabilityTopUpOfferOptions) {
       isDeferred: false,
       draws: drawsFor(saved, bucketsForOffer),
     }
-  }, [isRecoveryCycleDate, state, stabilityTopUpContext, topUpBuckets, transactions])
+  }, [state, stabilityTopUpContext?.stabilityAlloc, recoveryForOffer, bucketsForOffer])
 
   const resolveAcceptedTopUp = () => {
     if (!state.stabilityTopUpAccepted || !topUpOffer) return 0
@@ -126,6 +128,7 @@ export function useStabilityTopUpOffer(options: UseStabilityTopUpOfferOptions) {
     resolveAcceptedTopUp,
     topUpOffer,
     isRecoveryCycleDate,
+    incomeStabilityBalance: recoveryForOffer?.currentBalance,
     savedTopUpMovedAcrossCycles: hasSavedTopUpCycleMismatch(state, cycleDay),
   }
 }

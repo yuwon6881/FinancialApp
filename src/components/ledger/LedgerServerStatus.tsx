@@ -1,7 +1,5 @@
-import { useMemo } from 'react'
 import { AlertCircle, RefreshCw, UploadCloud } from 'lucide-react'
 import type { Transaction } from '../../types'
-import { calculateLedgerTotals } from '../../lib/ledgerTotals'
 import { Button } from '../ui/Button'
 import { LedgerTransactionList } from './LedgerTransactionList'
 import type { LedgerListProps } from './ledgerListShared'
@@ -25,12 +23,6 @@ export function LedgerServerStatus({
   listProps,
   onRetry,
 }: LedgerServerStatusProps) {
-  // The bucket travels on the server page's totals because it comes from the active filter, not
-  // from the rows; only the amounts have to be re-derived.
-  const syncingTotals = useMemo(
-    () => calculateLedgerTotals(syncingTransactions, listProps.pageTotals.bucket),
-    [syncingTransactions, listProps.pageTotals.bucket])
-
   return (
     <div className="space-y-3">
       {error && (
@@ -55,17 +47,14 @@ export function LedgerServerStatus({
             <UploadCloud className="mt-0.5 size-4 shrink-0 text-accent-ink" />
             <div>
               <h3 id="ledger-syncing-heading" className="text-subsection text-foreground">Syncing changes</h3>
-              <p className="text-xs text-muted-foreground">These matching entries appear once here until the server confirms them. Saved result totals and pages stay authoritative.</p>
+              <p className="text-xs text-muted-foreground">These matching entries appear once here until the server confirms them. The saved result count updates after syncing.</p>
             </div>
           </div>
-          {/* Locally queued rows are already in hand, so a server page fetch must not replace them
-              with placeholders. The totals are recomputed over these rows: the list footer labels
-              itself "Page Total (N items)", and inheriting the server page's figures put that
-              count and those amounts on two different sets of rows. */}
+          {/* The page footer underneath the saved rows includes these local rows. */}
           <LedgerTransactionList
             {...listProps}
             transactions={syncingTransactions}
-            pageTotals={syncingTotals}
+            pageTotalCount={0}
             serverIsLoadingRows={false}
             listKey={`${listProps.listKey}-syncing`}
           />

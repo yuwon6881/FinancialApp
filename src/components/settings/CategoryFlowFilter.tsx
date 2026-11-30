@@ -13,7 +13,7 @@ interface CategoryFlowFilterProps {
    * sits. It used to render its own labelled row above the children, which put a third separate
    * control block between the add form and the search box.
    */
-  children: (rows: CategoryFlowRow[], control: ReactNode) => ReactNode
+  children: (rows: CategoryFlowRow[], control: ReactNode, filter: CategoryFlowFilterValue) => ReactNode
 }
 
 export function CategoryFlowFilter({ rows, children }: CategoryFlowFilterProps) {
@@ -39,5 +39,5 @@ export function CategoryFlowFilter({ rows, children }: CategoryFlowFilterProps) 
     />
   )
 
-  return <>{children(visibleRows, control)}</>
+  return <>{children(visibleRows, control, filter)}</>
 }

@@ -53,6 +53,7 @@ interface LedgerViewProps {
     id: string,
     transaction: Omit<Transaction, 'id'>,
     documentChanges?: TransactionDocumentChanges,
+    original?: Transaction,
   ) => Promise<void> | void
   hideSensitive?: boolean
   maskFinancialFigures?: boolean
@@ -84,6 +85,7 @@ interface LedgerViewProps {
   onRouteStateChange?: (state: Omit<LedgerRouteState, 'highlightedTxId'>) => void
   ledgerSummaries?: CategorySummary[]
   transactionFormLedgerSummaries?: CategorySummary[]
+  transactionFormLedgerSummariesLoading?: boolean
   savingsGoals?: SavingsGoal[]
   activeRecurringPayments?: ActiveRecurringPayment[]
   currency?: string
@@ -229,8 +231,8 @@ export const LedgerView: React.FC<LedgerViewProps> = (props) => {
     return buckets.length === 1 ? buckets[0] : null
   }, [props.showAllCycles, ledger.appliedFilters, ledger.selectedFilters])
   const pageTotals = React.useMemo(
-    () => calculateLedgerTotals(ledger.displayTransactions, activeBucketFilter),
-    [ledger.displayTransactions, activeBucketFilter])
+    () => calculateLedgerTotals(ledger.pageTransactions, activeBucketFilter),
+    [ledger.pageTransactions, activeBucketFilter])
   const isServerMode = props.showAllCycles
   const serverTotal = ledger.serverResult?.total ?? 0
   const exportPageUnavailable = isServerMode && (
@@ -275,6 +277,7 @@ export const LedgerView: React.FC<LedgerViewProps> = (props) => {
     serverIsLoadingRows: isServerMode && ledger.serverIsReplacingRows,
     loadingRowCount: Math.min(ledger.pageSize, isMobile ? 5 : 8),
     pageTotals,
+    pageTotalCount: ledger.pageTransactions.length,
     isTxDeleting: ledger.isTxDeleting,
     isTxSyncing: ledger.isTxSyncing,
     onStartEdit: ledger.onStartEditStable,
@@ -374,7 +377,8 @@ export const LedgerView: React.FC<LedgerViewProps> = (props) => {
         stabilityTopUpContext={props.stabilityTopUpContext}
         savingsGoals={props.savingsGoals}
         activeRecurringPayments={props.activeRecurringPayments}
-        ledgerSummaries={props.transactionFormLedgerSummaries ?? props.ledgerSummaries}
+        ledgerSummaries={props.transactionFormLedgerSummaries ?? (props.isCurrentCycle ? props.ledgerSummaries : undefined)}
+        ledgerSummariesLoading={props.transactionFormLedgerSummariesLoading}
         onAddTransaction={props.onAddTransaction}
         onUpdateTransaction={props.onUpdateTransaction}
         onStartEditPending={props.onStartEditPending}
@@ -501,7 +505,7 @@ export const LedgerView: React.FC<LedgerViewProps> = (props) => {
             fullExportDisabled={props.showAllCycles && ledger.hasMatchingPendingTransactions}
             pageExportUnavailable={exportPageUnavailable}
             scopeLabel={describeLedgerScope(props)}
-            pageCount={ledger.displayTransactions.length}
+            pageCount={ledger.pageTransactions.length}
             totalCount={isServerMode ? (exportPageUnavailable ? null : serverTotal) : ledger.filteredTransactions.length}
             filtered={hasAnyFilter}
           />

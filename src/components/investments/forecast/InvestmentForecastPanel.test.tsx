@@ -87,6 +87,20 @@ describe('InvestmentForecastPanel', () => {
     expect(contribution.value).toBe('100')
   })
 
+  it('keeps an open forecast and its edited contribution when the portfolio refreshes', () => {
+    const { rerender } = render(<InvestmentForecastPanel portfolio={portfolio()} masked={false} />)
+    fireEvent.click(screen.getByRole('button', { name: /Investment forecast/ }))
+    fireEvent.change(screen.getByLabelText('Hypothetical monthly contribution'), { target: { value: '400' } })
+
+    const refreshed = portfolio(true)
+    refreshed.summary.totalValue = 11_000
+    rerender(<InvestmentForecastPanel portfolio={refreshed} masked={false} />)
+
+    expect(screen.getByRole('dialog', { name: 'Investment forecast' })).toBeTruthy()
+    expect((screen.getByLabelText('Hypothetical monthly contribution') as HTMLInputElement).value).toBe('400')
+    expect(screen.getByText(/11,000/)).toBeTruthy()
+  })
+
   it('does not copy a required contribution above the ten-thousand slider limit', () => {
     vi.mocked(useInvestmentForecast).mockReturnValue({
       error: '',

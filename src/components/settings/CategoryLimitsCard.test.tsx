@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { CategoryLimitsCard } from './CategoryLimitsCard'
 
@@ -9,6 +9,30 @@ describe('CategoryLimitsCard', () => {
       unobserve() {}
       disconnect() {}
     } as unknown as typeof ResizeObserver
+  })
+
+  it('pages both limit groups independently and brings an off-page invalid draft into view', async () => {
+    const onUpdate = vi.fn()
+    const categories = Array.from({ length: 24 }, (_, index) => ({
+      id: `cat-${index}`, name: `Category ${index}`, cycleLimit: index < 12 ? 100 : null,
+    }))
+    render(<CategoryLimitsCard categories={categories} currency="MYR" hideSensitive={false} onUpdate={onUpdate} />)
+    const tracked = within(screen.getByRole('navigation', { name: 'Tracked limits pagination' }))
+    fireEvent.click(tracked.getByRole('button', { name: '2' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'Track Category 11 cycle spending' }))
+    fireEvent.click(screen.getByRole('button', { name: /Without a limit/ }))
+    const untracked = within(screen.getByRole('navigation', { name: 'Categories without limits pagination' }))
+    fireEvent.click(untracked.getByRole('button', { name: '2' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'Track Category 23 cycle spending' }))
+    fireEvent.click(untracked.getByRole('button', { name: '1' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save limits' }))
+    const invalid = await screen.findByRole('textbox', { name: /^Category 23 limit per cycle/i })
+    await waitFor(() => expect(document.activeElement).toBe(invalid))
+    expect(onUpdate).not.toHaveBeenCalled()
+    fireEvent.change(invalid, { target: { value: '275' } })
+    fireEvent.click(tracked.getByRole('button', { name: '1' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save limits' }))
+    expect(onUpdate.mock.calls).toEqual([['cat-11', null], ['cat-23', 275]])
   })
 
   it('enables an optional guide and saves the entered cycle amount', () => {

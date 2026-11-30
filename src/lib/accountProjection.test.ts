@@ -23,6 +23,21 @@ const op = (overrides: Partial<QueuedOp>): QueuedOp => ({
 })
 
 describe('projectAccountBalances', () => {
+  it('updates the statement immediately when a ledger move crosses the close, including undo', () => {
+    const card: LedgerAccount = {
+      ...accounts[0], id: 'visa', kind: 'CreditCard', remaining: -500,
+      statementDay: 15, statementDate: '2026-11-15', chargedSinceStatement: 80,
+    }
+    const purchase = baseTransaction({ accountId: 'visa', date: '2026-11-20', amount: -60 })
+    const move = (transaction: Transaction, targetDate: string) => op({
+      type: 'bulkMove', targetId: 'move-1', payload: { transactions: [transaction], moves: [{ id: transaction.id, targetDate }] },
+    })
+    const [projected] = projectAccountBalances([card], [move(purchase, '2026-11-14')], [purchase])
+    expect(projected).toMatchObject({ remaining: -500, chargedSinceStatement: 20 })
+    const [restored] = projectAccountBalances([projected], [move({ ...purchase, date: '2026-11-14' }, purchase.date)])
+    expect(restored).toMatchObject({ remaining: -500, chargedSinceStatement: 80 })
+  })
+
   it('does not count a confirmed payment again when retrying a partially completed settlement', () => {
     const payment = baseTransaction({ id: 'payment', category: 'Transfer', ledgerCategory: 'AccountMove', amount: 70, counterAccountId: 'visa' })
     const rebate = baseTransaction({ id: 'rebate', category: 'Cashback', amount: 10, accountId: 'visa' })

@@ -170,8 +170,11 @@ export function fetchInstrumentHistory(
   instrumentId: string,
   range: InvestmentRange,
   signal?: AbortSignal,
+  accountId?: string,
 ): Promise<InstrumentHistory> {
-  return request(`/investments/instruments/${instrumentId}/history?range=${range}`, {
+  const query = new URLSearchParams({ range })
+  if (accountId) query.set('accountId', accountId)
+  return request(`/investments/instruments/${instrumentId}/history?${query}`, {
     signal,
     errorMessage: 'Could not load this fund’s history',
   })

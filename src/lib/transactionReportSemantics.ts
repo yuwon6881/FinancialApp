@@ -2,19 +2,21 @@ import type { Transaction } from '../types'
 
 const normalized = (value: string | null | undefined) => value?.toLowerCase()
 
-export function isReportTransfer(transaction: Pick<Transaction, 'category' | 'ledgerCategory'>): boolean {
+type ReportCategory = { category?: string | null; ledgerCategory?: string | null }
+
+export function isReportTransfer(transaction: ReportCategory): boolean {
   const ledgerCategory = normalized(transaction.ledgerCategory)
   return normalized(transaction.category) === 'transfer' ||
     ledgerCategory === 'accountmove' ||
     ledgerCategory?.startsWith('transfer:') === true
 }
 
-export function isBalanceAdjustment(transaction: Pick<Transaction, 'category'>): boolean {
+export function isBalanceAdjustment(transaction: Pick<ReportCategory, 'category'>): boolean {
   return normalized(transaction.category) === 'adjustment'
 }
 
 export function isReportableCashMovement(
-  transaction: Pick<Transaction, 'amount' | 'category' | 'ledgerCategory'>,
+  transaction: Pick<Transaction, 'amount'> & ReportCategory,
 ): boolean {
   return transaction.amount !== 0 &&
     !isReportTransfer(transaction) &&

@@ -5,6 +5,7 @@ import * as api from '../lib/api'
 import * as cache from '../lib/cache'
 import { getCurrentCycleYearAndMonth, MONTH_NAMES } from '../lib/cycle'
 import type { DashboardData } from '../types'
+import type { QueuedOp } from '../lib/outbox'
 
 const CYCLE_DAY = 28
 const current = getCurrentCycleYearAndMonth(CYCLE_DAY)
@@ -37,6 +38,7 @@ beforeEach(() => {
   fetchDashboardInsights = vi.spyOn(api, 'fetchDashboardInsights')
     .mockResolvedValue(insightsResponse as never)
   vi.spyOn(cache, 'getCachedCycleSnapshot').mockReturnValue(null)
+  vi.spyOn(api, 'fetchTransactions').mockResolvedValue([])
 })
 
 afterEach(() => {
@@ -106,6 +108,29 @@ describe('useCurrentCycleDashboard', () => {
     rerender({ queued: false })
     await waitFor(() => expect(fetchDashboard).toHaveBeenCalledTimes(2))
     expect(result.current.isCurrentCycleStale).toBe(false)
+  })
+
+  it('projects a queued backdated expense onto the current balance while viewing a past cycle', async () => {
+    await import('../lib/optimisticDashboard')
+    fetchDashboard.mockResolvedValue({
+      ...dashboardFor(currentMonth, current.year),
+      categories: [{ name: 'Essentials', remaining: 500, netChange: 0 }],
+    })
+    const backdatedExpense: QueuedOp[] = [{
+      id: 'op', type: 'add', entity: 'transaction', targetId: 'tx', createdAt: 1, retryCount: 0,
+      payload: { date: '2020-01-01', amount: -50, category: 'Food', ledgerCategory: 'Essentials' },
+    }]
+    const { result, rerender } = renderHook(({ queued }) => useCurrentCycleDashboard({
+      token: 'token',
+      optimisticDashboardData: dashboardFor(pastMonth, pastYear),
+      hasQueuedWrites: queued,
+      activeOperations: queued ? backdatedExpense : undefined,
+    }), { initialProps: { queued: false } })
+
+    await waitFor(() => expect(result.current.todayDashboardData?.categories[0].remaining).toBe(500))
+    rerender({ queued: true })
+    await waitFor(() => expect(result.current.todayDashboardData?.categories[0]).toMatchObject({ remaining: 450, netChange: 0 }), { timeout: 5000 })
+    expect(fetchDashboard).toHaveBeenCalledTimes(1)
   })
 
   it('still fetches with writes queued when there is nothing to show yet', async () => {

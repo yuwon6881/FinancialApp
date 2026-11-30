@@ -47,6 +47,37 @@ const transaction = (id: string, amount = -10): Transaction => ({
 
 const share = { description: 'Shared receipt', amount: 42.5, date: '2026-08-21', txType: 'outflow' } as const
 
+describe('transfer form changes', () => {
+  it('keeps a custom description when the transfer route changes', () => {
+    const { result } = renderHook(() => useTransactionForm(createOptions()))
+    act(() => result.current.openFresh('transfer'))
+    act(() => result.current.dispatch({ type: 'SET_FIELD', field: 'transferTarget', value: 'Essentials' }))
+    expect(result.current.state.description).toBe('Transfer within Essentials')
+    act(() => result.current.dispatch({ type: 'SET_FIELD', field: 'description', value: 'Move money before payday' }))
+    act(() => result.current.dispatch({ type: 'SET_FIELD', field: 'transferTarget', value: 'Growth' }))
+    expect(result.current.state.description).toBe('Move money before payday')
+  })
+
+  it('clears the account-move route when a transfer draft is changed to an outflow', async () => {
+    const { result } = renderHook(() => useTransactionForm(createOptions()))
+    await act(() => result.current.handleStartDraft({
+      ...transaction('move-draft', 50), category: 'Transfer', ledgerCategory: 'AccountMove',
+      accountId: 'bank', counterAccountId: 'card',
+    }))
+    act(() => result.current.changeTransactionType('outflow'))
+    expect(result.current.state.transactionType).toBe('outflow')
+    expect(result.current.state.ledgerCategory).toBe('')
+    expect(result.current.state.counterAccountId).toBeNull()
+  })
+})
+
+it('keeps the next-statement choice when reopening a card purchase draft', async () => {
+  const card = { id: 'card', name: 'Visa', bucket: 'Essentials', kind: 'CreditCard', statementDay: 23, isArchived: false } as const
+  const { result } = renderHook(() => useTransactionForm(createOptions({ accounts: [card as NonNullable<UseTransactionFormOptions['accounts']>[number]] })))
+  await act(() => result.current.handleStartDraft({ ...transaction('card-draft'), accountId: card.id, postsNextStatement: true }))
+  expect(result.current.state.postsNextStatement).toBe(true)
+})
+
 describe('applying a computed share to the transaction sheet', () => {
   it('opens a captured purchase without inventing missing date, amount, category, bucket or account', async () => {
     const { result } = renderHook(() => useTransactionForm(createOptions({

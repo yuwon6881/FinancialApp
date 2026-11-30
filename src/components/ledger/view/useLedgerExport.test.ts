@@ -37,8 +37,7 @@ const baseOptions = (overrides: Partial<UseLedgerExportOptions> = {}): UseLedger
   allCyclesRange: null,
   serverResult: { items: [], total: 0, page: 1, pageSize: 10 },
   serverIsReplacingRows: false,
-  displayTransactions: [],
-  paginatedTransactions: [],
+  pageTransactions: [],
   filteredTransactions: [],
   filteredPendingTransactions: [],
   onExportTransactions: vi.fn().mockResolvedValue({ blob: new Blob(['a']), filename: 'server.csv' }),
@@ -69,6 +68,23 @@ describe('useLedgerExport filenames', () => {
   it('names both selected transaction types', async () => {
     expect(await exportedFilename({ appliedTxTypeFilter: ['inflow', 'transfer'] }))
       .toBe('All_Inflows_+_Transfers_Records.csv')
+  })
+
+  it('names the active reload filter for either export scope', async () => {
+    expect(await exportedFilename({ appliedReloadFilter: 'needs-put-back' })).toBe('All_Stability_Needs_Put_Back_Records.csv')
+    const { result } = renderHook(() => useLedgerExport(baseOptions({ showAllCycles: false, appliedReloadFilter: 'complete' })))
+    await act(() => result.current.handleExportAll())
+    expect(downloadCsvRows.mock.calls.at(-1)?.[1]).toContain('Stability_Complete.csv')
+  })
+
+  it('exports the same saved and syncing rows shown on page one', async () => {
+    const visible = [
+      { id: 'queued', description: 'Local change', date: '2026-08-29', amount: -25, category: 'Food', ledgerCategory: 'Essentials' },
+      { id: 'saved', description: 'Saved row', date: '2026-08-28', amount: -10, category: 'Food', ledgerCategory: 'Essentials' },
+    ]
+    const { result } = renderHook(() => useLedgerExport(baseOptions({ pageTransactions: visible, filteredPendingTransactions: [visible[0]] })))
+    await act(() => result.current.handleExportPage())
+    expect(downloadCsvRows.mock.calls.at(-1)?.[0]).toEqual(visible)
   })
 
   it('keeps the scoped range in the name alongside other filters', async () => {

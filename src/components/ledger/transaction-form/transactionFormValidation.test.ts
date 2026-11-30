@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { validateTransactionForm } from './transactionFormValidation'
+import type { LedgerAccount } from '../../../types'
 
 const validForm = {
   description: 'Move funds',
@@ -32,6 +33,17 @@ describe('validateTransactionForm', () => {
     })
   })
 
+  it('does not ask for income receiving accounts after changing a draft to a transfer', () => {
+    expect(validateTransactionForm({ ...validForm, ledgerCategory: 'Income' })).toEqual({})
+  })
+
+  it('asks about Stability repayment only after a transfer has an outgoing route', () => {
+    const fromStability = { ...validForm, transferSource: 'Stability', transferTarget: '' }
+    expect(validateTransactionForm(fromStability)).not.toHaveProperty('stabilityReloadIntent')
+    expect(validateTransactionForm({ ...fromStability, ledgerCategory: 'AccountMove', transferTarget: 'Growth' }))
+      .not.toHaveProperty('stabilityReloadIntent')
+  })
+
   it('requires distinct accounts for a same-bucket transfer', () => {
     expect(validateTransactionForm({ ...validForm, transferTarget: 'Rewards', counterAccountId: 'acc-rewards-1' })).toMatchObject({
       counterAccountId: 'Choose two different accounts.',
@@ -45,6 +57,20 @@ describe('validateTransactionForm', () => {
       accountId: 'acc-rewards-1',
       counterAccountId: 'acc-rewards-2',
     })).toEqual({})
+  })
+
+  it.each(['Rewards', 'Growth'] as const)('rejects an AccountMove with an unavailable or mismatched %s target', targetBucket => {
+    const accounts = [
+      { id: 'acc-rewards-1', bucket: 'Rewards', isArchived: false },
+      { id: 'acc-other', bucket: targetBucket, isArchived: targetBucket === 'Rewards' },
+    ] as LedgerAccount[]
+    expect(validateTransactionForm({
+      ...validForm,
+      ledgerCategory: 'AccountMove',
+      transferTarget: 'Rewards',
+      counterAccountId: 'acc-other',
+      accounts,
+    })).toHaveProperty('counterAccountId')
   })
 
   it('rejects a transfer in the same bucket when the same account is selected for both legs', () => {

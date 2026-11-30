@@ -3,7 +3,7 @@ import { ChevronRight, X } from 'lucide-react'
 import type { InvestmentPortfolio } from '../../types'
 import { cn, formatCurrencyVal } from '../../lib/utils'
 import { buildSleeveIndex, sleeveLabelFor } from '../../lib/investmentAllocation'
-import { filterHoldings, matchesCashFilter, type AllocationFilter } from '../../lib/investmentHoldingFilter'
+import { CASH_SLICE_KEY, filterHoldings, matchesCashFilter, type AllocationFilter } from '../../lib/investmentHoldingFilter'
 import { useIsExpanded } from '../../lib/breakpoints'
 import { AmountText } from '../ui/AmountText'
 import { Button } from '../ui/Button'
@@ -62,7 +62,8 @@ export const HoldingsTable = ({ portfolio, masked, filter, onSelectHolding, onCl
   const [pageSize, setPageSize] = useState<(typeof PAGE_SIZES)[number]>(10)
   const sleeveIndex = useMemo(() => buildSleeveIndex(portfolio.instruments, portfolio.allocation.plan.groups),
     [portfolio.instruments, portfolio.allocation.plan.groups])
-  const filterLabel = filter?.mode === 'sleeve' ? sleeveLabelFor(filter.key, sleeveIndex) : filter?.key
+  const filterLabel = filter?.key === CASH_SLICE_KEY ? 'Cash'
+    : filter?.mode === 'sleeve' ? sleeveLabelFor(filter.key, sleeveIndex) : filter?.key
   const currency = portfolio.appCurrency
 
   const holdings = filterHoldings(portfolio.holdings, filter, sleeveIndex)
@@ -89,6 +90,9 @@ export const HoldingsTable = ({ portfolio, masked, filter, onSelectHolding, onCl
       return { account, holdings: accountHoldings, page: paginatedHoldings.filter(holding => holding.accountId === account.id), cash, total: accountTotal, missingLabel }
     })
     .filter(group => group.holdings.length > 0 || group.cash.length > 0)
+
+  const visibleAccountGroups = accountGroups.filter(group =>
+    group.page.length > 0 || (page === 1 && group.holdings.length === 0))
 
   const accountTotal = (value: number | undefined, missingLabel: string) => masked
     ? <AmountText value={0} isMasked />
@@ -118,7 +122,7 @@ export const HoldingsTable = ({ portfolio, masked, filter, onSelectHolding, onCl
 
       {!expanded ? (
         <div className="mt-2">
-          {accountGroups.map(({ account, holdings: accountHoldings, page: rows, cash, total: groupTotal, missingLabel }) => (
+          {visibleAccountGroups.map(({ account, holdings: accountHoldings, page: rows, cash, total: groupTotal, missingLabel }) => (
             <section key={account.id} aria-label={account.name} className="border-t border-border/60 first:border-t-0">
               <div className="flex items-center justify-between gap-3 px-5 py-2.5 sm:px-6">
                 <div className="min-w-0">

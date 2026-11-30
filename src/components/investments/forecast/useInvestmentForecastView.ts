@@ -29,9 +29,8 @@ export function useInvestmentForecastView(portfolio: InvestmentPortfolio, model:
     portfolio.allocation.contributionPlan?.routineContribution ?? 0,
   )
   const [years, setYears] = useState(FORECAST_DEFAULT_YEARS)
-  const [monthlyContribution, setMonthlyContributionState] = useState(
-    Math.min(observedContribution, FORECAST_MAX_MONTHLY_CONTRIBUTION),
-  )
+  const [monthlyContributionOverride, setMonthlyContributionState] = useState<number | null>(null)
+  const monthlyContribution = monthlyContributionOverride ?? Math.min(observedContribution, FORECAST_MAX_MONTHLY_CONTRIBUTION)
   const [inflationPercent, setInflationPercent] = useState(FORECAST_DEFAULT_INFLATION * 100)
   const [todayMoney, setTodayMoney] = useState(false)
   const [targetToday, setTargetToday] = useState<number | null>(null)

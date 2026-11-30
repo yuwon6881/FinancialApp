@@ -12,6 +12,7 @@ import type {
   VaultDocument,
 } from '../../../types'
 import { useStabilityTopUpOffer } from './useStabilityTopUpOffer'
+import { useDatedIncomeSplit } from './useDatedIncomeSplit'
 import type { TransactionDocumentsFieldRef } from './TransactionDocumentsField'
 import type { ReceiptScanResult } from '../../../lib/api'
 import type { UseTransactionFormOptions } from './useTransactionFormOptions'
@@ -74,11 +75,13 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
     if (transaction.ledgerCategory !== 'Income') return transaction.splitAccountIds
     const derived: Partial<Record<TransferBucket, string>> = {}
     for (const bucket of ['Essentials', 'Growth', 'Stability', 'Rewards'] as const) {
-      const split = transactions.find(candidate => candidate.id === `${transaction.id}-split-${bucket}`)
+      const splitId = `${transaction.id}-split-${bucket}`
+      const split = transactions.find(candidate => candidate.id === splitId) ??
+        stabilityTopUpContext?.transactions?.find(candidate => candidate.id === splitId)
       if (split?.accountId) derived[bucket] = split.accountId
     }
     return derived
-  }, [transactions])
+  }, [transactions, stabilityTopUpContext?.transactions])
 
   const defaultCategory = categories.find(category => isSelectableTransactionCategory(category))?.name ?? ''
   const todayDate = getTodayDateString()
@@ -118,6 +121,7 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
     resolveAcceptedTopUp,
     topUpOffer,
     isRecoveryCycleDate,
+    incomeStabilityBalance,
     savedTopUpMovedAcrossCycles,
   } = useStabilityTopUpOffer({
     state,
@@ -153,6 +157,7 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
       stabilityTopUpAmount: state.stabilityTopUpAmount,
       stabilityReloadIntent: state.stabilityReloadIntent,
       stabilityRepaymentCycles: state.stabilityRepaymentCycles,
+      postsNextStatement: state.postsNextStatement,
     },
     (saved) => {
       dispatch({
@@ -172,6 +177,7 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
           splitAccountIds: saved.splitAccountIds,
           stabilityReloadIntent: saved.stabilityReloadIntent,
           stabilityRepaymentCycles: saved.stabilityRepaymentCycles,
+          postsNextStatement: saved.postsNextStatement,
         }
       })
       descriptionRef.current = saved.description
@@ -290,26 +296,24 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
   // dispatch is guarded against a no-op so it cannot loop.
   useEffect(() => {
     const ledgerCategory = defaultsStateRef.current.ledgerCategory
-    if (state.transactionType === 'inflow') {
-      if (state.editingId && ledgerCategory.startsWith('Transfer:')) {
-        dispatch({ type: 'SET_FIELD', field: 'ledgerCategory', value: 'Income' })
-      }
-    } else if (state.transactionType === 'outflow') {
-      if (ledgerCategory === 'Income' || ledgerCategory.startsWith('IncomeSplit:') || ledgerCategory.startsWith('Transfer:')) {
-        dispatch({ type: 'SET_FIELD', field: 'ledgerCategory', value: '' })
-      }
+    if (state.transactionType === 'outflow' && ledgerCategory === 'Income') {
+      dispatch({ type: 'SET_FIELD', field: 'ledgerCategory', value: '' })
     }
   }, [state.transactionType, state.editingId])
 
-  // Transfer text generator side effects
+  const generatedTransferDescription = useRef('')
   useEffect(() => {
-    if (state.transactionType === 'transfer' && !state.editingId && !state.captureId) {
-      if (state.transferSource === state.transferTarget) {
-        dispatch({ type: 'SET_FIELD', field: 'description', value: `Transfer within ${state.transferSource}` })
-      } else {
-        dispatch({ type: 'SET_FIELD', field: 'description', value: `Transfer from ${state.transferSource} to ${state.transferTarget}` })
-      }
+    if (state.transactionType !== 'transfer' || state.editingId || state.captureId) return
+    const { transferSource, transferTarget } = state
+    if (descriptionRef.current && descriptionRef.current !== generatedTransferDescription.current) return
+    let description = ''
+    if (transferSource && transferTarget) {
+      description = transferSource === transferTarget
+        ? `Transfer within ${transferSource}`
+        : `Transfer from ${transferSource} to ${transferTarget}`
     }
+    generatedTransferDescription.current = description
+    dispatch({ type: 'SET_FIELD', field: 'description', value: description })
   }, [state.transactionType, state.transferSource, state.transferTarget, state.editingId, state.captureId])
 
   useTransactionFormAccountEffects(state, accounts, dispatch)
@@ -398,13 +402,14 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
   }
 
   const recoveryContext = isRecoveryCycleDate ? stabilityTopUpContext : undefined
-  const incomeSplitPlan = {
+  const datedSplit = useDatedIncomeSplit(state, cycleDay, hideSensitive, transactions)
+  const incomeSplitPlan = datedSplit.plan ?? {
     essentialsAlloc: recoveryContext?.essentialsAlloc ?? essentialsAlloc,
     growthAlloc: recoveryContext?.growthAlloc ?? growthAlloc,
     stabilityAlloc: recoveryContext?.stabilityAlloc ?? stabilityAlloc,
     rewardsAlloc: recoveryContext?.rewardsAlloc ?? rewardsAlloc,
-    stabilityBalance: recoveryContext?.recovery.currentBalance ?? stabilityBalance,
-    stabilityTarget: recoveryContext?.recovery.target ?? stabilityTarget,
+    stabilityBalance: incomeStabilityBalance ?? (datedSplit.required ? 0 : stabilityBalance),
+    stabilityTarget: datedSplit.required ? 0 : recoveryContext?.recovery.target ?? stabilityTarget,
     stabilityOverflowRedirect: recoveryContext?.stabilityOverflowRedirect ?? stabilityOverflowRedirect,
   }
 
@@ -460,7 +465,7 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
     documentFieldRevision,
     existingDocuments,
     topUpOffer,
-    incomeSplitPlan,
+    incomeSplitPlan: datedSplit.required && !datedSplit.plan ? undefined : incomeSplitPlan,
     bucketOutflowWarning,
     bucketImpact,
     stabilityTopUpError: savedTopUpMovedAcrossCycles

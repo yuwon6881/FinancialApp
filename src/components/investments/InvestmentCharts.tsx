@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { m, useReducedMotion } from 'framer-motion'
 import { Loader2 } from 'lucide-react'
 import type { InvestmentPortfolio, InvestmentRange } from '../../types'
-import { nearestChartIndex, polylinePoints, seriesBounds, xAt, yAt } from '../../lib/chartSeries'
+import { datedChartX, nearestDatedChartIndex, seriesBounds, seriesPaths, yAt } from '../../lib/chartSeries'
 import { chartRanges } from '../../lib/investmentChartRanges'
 import { cn, formatCurrencyVal } from '../../lib/utils'
 import { Button } from '../ui/Button'
@@ -29,10 +29,10 @@ export function ValueChart({ portfolio, masked, range, isFetching, onRangeChange
   const height = 240
   const bounds = seriesBounds(portfolio.chart.flatMap(point => [point.totalValue, point.netDeposits]))
   const geometry = { width, height, min: bounds.min, max: bounds.max }
-  const x = (index: number) => xAt(index, portfolio.chart.length, width)
+  const positions = datedChartX(portfolio.chart.map(point => point.date), width)
   const y = (value: number) => yAt(value, geometry)
-  const line = (key: 'totalValue' | 'netDeposits') =>
-    polylinePoints(portfolio.chart.map(point => point[key]), geometry)
+  const total = seriesPaths(portfolio.chart.map(point => point.totalValue), positions, geometry)
+  const deposits = seriesPaths(portfolio.chart.map(point => point.netDeposits), positions, geometry)
   const latest = portfolio.chart.at(-1)
   // Any currency ever held, not just today's: a closed foreign position still shapes past points.
   const home = portfolio.appCurrency.toUpperCase()
@@ -44,7 +44,7 @@ export function ValueChart({ portfolio, masked, range, isFetching, onRangeChange
   const hasAnyMarketValue = portfolio.chart.some(point => point.totalValue !== undefined)
   const selectNearest = (clientX: number) => {
     if (!svgRef.current || portfolio.chart.length === 0 || masked) return
-    setHoveredIndex(nearestChartIndex(svgRef.current, clientX, portfolio.chart.length, 0, width))
+    setHoveredIndex(nearestDatedChartIndex(svgRef.current, clientX, positions))
   }
   const summary = latest
     ? `Latest total portfolio value: ${masked || latest.totalValue === undefined ? 'hidden or incomplete' : money(latest.totalValue, portfolio.appCurrency)}; money put in ${masked || latest.netDeposits === undefined ? 'hidden or incomplete' : money(latest.netDeposits, portfolio.appCurrency)}.`
@@ -97,21 +97,21 @@ export function ValueChart({ portfolio, masked, range, isFetching, onRangeChange
             onTouchMove={event => selectNearest(event.touches[0].clientX)}
           >
             <svg ref={svgRef} viewBox={`0 0 ${width} ${height}`} className="h-full w-full overflow-visible" role="img" aria-label={summary}>
-              <m.polygon
+              <m.path
                 key={`investment-area-${range}`}
-                points={`0,${height} ${line('totalValue')} ${width},${height}`}
+                d={total.area}
                 fill="var(--ledger-purple-500)"
                 fillOpacity={0.1}
                 initial={reduceMotion ? false : { opacity: 0 }}
                 animate={{ opacity: 1 }}
                 transition={{ duration: 0.45 }}
               />
-              <m.polyline key={`investment-total-${range}`} points={line('totalValue')} fill="none" stroke="var(--ledger-purple-500)" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" initial={reduceMotion ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.45 }} />
-              <m.polyline key={`investment-deposits-${range}`} points={line('netDeposits')} fill="none" stroke="var(--ledger-pending-500)" strokeWidth="2" strokeDasharray="7 6" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" initial={reduceMotion ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.45, delay: 0.08 }} />
+              <m.path key={`investment-total-${range}`} d={total.stroke} fill="none" stroke="var(--ledger-purple-500)" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" initial={reduceMotion ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.45 }} />
+              <m.path key={`investment-deposits-${range}`} d={deposits.stroke} fill="none" stroke="var(--ledger-pending-500)" strokeWidth="2" strokeDasharray="7 6" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" initial={reduceMotion ? false : { opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.45, delay: 0.08 }} />
               {hoveredIndex !== null && portfolio.chart[hoveredIndex]?.totalValue !== undefined && (
                 <>
-                  <line x1={x(hoveredIndex)} x2={x(hoveredIndex)} y1="0" y2={height} stroke="var(--border)" strokeWidth="1" strokeDasharray="3 4" vectorEffect="non-scaling-stroke" />
-                  <circle cx={x(hoveredIndex)} cy={y(portfolio.chart[hoveredIndex].totalValue!)} r="5" fill="var(--ledger-purple-500)" stroke="var(--card)" strokeWidth="3" vectorEffect="non-scaling-stroke" />
+                  <line x1={positions[hoveredIndex]} x2={positions[hoveredIndex]} y1="0" y2={height} stroke="var(--border)" strokeWidth="1" strokeDasharray="3 4" vectorEffect="non-scaling-stroke" />
+                  <circle cx={positions[hoveredIndex]} cy={y(portfolio.chart[hoveredIndex].totalValue!)} r="5" fill="var(--ledger-purple-500)" stroke="var(--card)" strokeWidth="3" vectorEffect="non-scaling-stroke" />
                 </>
               )}
             </svg>

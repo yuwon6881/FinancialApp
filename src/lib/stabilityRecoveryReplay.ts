@@ -71,9 +71,11 @@ export function isStabilityReloadFormDrawdown(input: {
   transferSource: string
   transferTarget?: string
 }) {
-  return (input.transactionType === 'outflow' && input.ledgerCategory.toLowerCase() === 'stability') ||
-    (input.transactionType === 'transfer' && input.transferSource.toLowerCase() === 'stability'
-      && input.transferTarget?.toLowerCase() !== 'stability')
+  const ledgerCategory = input.ledgerCategory.toLowerCase()
+  const target = input.transferTarget?.toLowerCase()
+  return (input.transactionType === 'outflow' && ledgerCategory === 'stability') ||
+    (input.transactionType === 'transfer' && ledgerCategory !== 'accountmove'
+      && input.transferSource.toLowerCase() === 'stability' && Boolean(target) && target !== 'stability')
 }
 
 function stabilityReloadIntentLabel(intent: string | null | undefined) {

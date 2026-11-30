@@ -1,0 +1,68 @@
+import { useEffect, useState } from 'react'
+import type { DashboardData, Transaction } from '../../../types'
+import { getCachedCycleSnapshot } from '../../../lib/cache'
+import { getCurrentCycleYearAndMonth, getCycleYearAndMonthForDate, MONTH_NAMES } from '../../../lib/cycle'
+import { bucketAmount } from '../../../lib/bucketAttribution'
+import type { IncomeSplitPlan } from '../../../lib/incomeSplit'
+import type { TransactionFormState } from './transactionFormReducer'
+
+export function useDatedIncomeSplit(
+  state: TransactionFormState,
+  cycleDay: number,
+  masked: boolean,
+  projectedTransactions: Transaction[],
+): { required: boolean; plan?: IncomeSplitPlan } {
+  const current = getCurrentCycleYearAndMonth(cycleDay)
+  const date = new Date(`${state.date}T12:00:00`)
+  const posting = getCycleYearAndMonthForDate(date, cycleDay)
+  const required = state.showAddForm && state.transactionType === 'inflow' && state.ledgerCategory === 'Income' &&
+    Number.isFinite(date.getTime()) && (posting.year !== current.year || posting.monthIndex !== current.monthIndex)
+  const month = MONTH_NAMES[posting.monthIndex - 1]
+  const year = posting.year
+  const [loaded, setLoaded] = useState<{ dashboardData: Pick<DashboardData, 'setting' | 'categories' | 'stabilityRecovery'>; transactions: Transaction[] } | null>(null)
+
+  useEffect(() => {
+    if (!required || masked) return
+    const controller = new AbortController()
+    void import('../../../lib/api').then(async ({ fetchDashboard, fetchTransactions }) => {
+      const [dashboardData, transactions] = await Promise.all([
+        fetchDashboard(month, year, controller.signal, false),
+        fetchTransactions(month, year, undefined, controller.signal),
+      ])
+      if (!controller.signal.aborted) setLoaded({ dashboardData, transactions })
+    }).catch(() => {
+      // A cycle cached during an earlier visit can still be used offline.
+    })
+    return () => controller.abort()
+  }, [required, masked, month, year])
+
+  if (!required || masked) return { required }
+  const snapshot = loaded?.dashboardData.setting.selectedYear === year &&
+    loaded.dashboardData.setting.selectedMonth === month ? loaded : getCachedCycleSnapshot(month, year)
+  const balance = snapshot?.dashboardData.categories.find(category => category.name === 'Stability')?.remaining
+  if (!snapshot || balance === undefined) return { required }
+  const { setting, stabilityRecovery } = snapshot.dashboardData
+  const original = state.originalTransaction
+  const originalSplit = original && original.ledgerCategory.startsWith('IncomeSplit:')
+  const childId = original && `${original.id}-split-Stability`
+  const child = snapshot.transactions.find(transaction => transaction.id === childId)
+    ?? projectedTransactions.find(transaction => transaction.id === childId)
+  const originalDate = original && getCycleYearAndMonthForDate(new Date(`${original.date.slice(0, 10)}T12:00:00`), cycleDay)
+  const originalInCycle = originalDate && originalDate.year === year && originalDate.monthIndex === posting.monthIndex
+  const originalContribution = originalInCycle && original
+    ? child?.amount ?? (originalSplit ? bucketAmount(original, 'Stability') : 0)
+    : 0
+
+  return {
+    required,
+    plan: {
+      essentialsAlloc: setting.essentialsAlloc,
+      growthAlloc: setting.growthAlloc,
+      stabilityAlloc: setting.stabilityAlloc,
+      rewardsAlloc: setting.rewardsAlloc,
+      stabilityBalance: balance - originalContribution,
+      stabilityTarget: stabilityRecovery?.target ?? setting.targetStabilityFund,
+      stabilityOverflowRedirect: setting.stabilityOverflowRedirect ?? '',
+    },
+  }
+}

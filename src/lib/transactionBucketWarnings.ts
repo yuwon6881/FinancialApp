@@ -14,8 +14,8 @@ export interface BucketOutflowWarningOptions {
   bucket: OutflowBucket
   amount: number
   context: BucketWarningContext
-  /** If editing, the original amount previously deducted from this bucket in the current cycle */
-  existingAmountInBucket?: number
+  /** Signed contribution of the original transaction to the displayed balance. */
+  previousBucketDelta?: number
 }
 
 export interface BucketOutflowWarning {
@@ -30,7 +30,7 @@ function toCents(value: number): number {
 
 export interface BucketImpact {
   bucket: OutflowBucket
-  /** What the bucket has left this cycle before this transaction (an edit adds its own amount back). */
+  /** What the bucket has left this cycle before saving. */
   before: number
   after: number
 }
@@ -43,13 +43,13 @@ export function getBucketImpact({
   bucket,
   amount,
   context,
-  existingAmountInBucket = 0,
+  previousBucketDelta = 0,
 }: BucketOutflowWarningOptions): BucketImpact | null {
-  if (!Number.isFinite(amount) || amount <= 0) return null
+  if (!Number.isFinite(amount) || amount < 0 || (amount === 0 && previousBucketDelta === 0)) return null
   const category = context.categories?.find(c => c.name.toLowerCase() === bucket.toLowerCase())
   if (!category) return null
-  const before = toCents((category.remaining ?? 0) + Math.max(0, existingAmountInBucket))
-  return { bucket, before, after: toCents(before - amount) }
+  const before = toCents(category.remaining)
+  return { bucket, before, after: toCents(before - previousBucketDelta - amount) }
 }
 
 /**
@@ -61,7 +61,7 @@ export function getBucketOutflowWarning({
   bucket,
   amount,
   context,
-  existingAmountInBucket = 0,
+  previousBucketDelta = 0,
 }: BucketOutflowWarningOptions): BucketOutflowWarning | null {
   if (!Number.isFinite(amount) || amount <= 0) return null
 
@@ -70,7 +70,7 @@ export function getBucketOutflowWarning({
   )
   if (!category) return null
 
-  const baselineRemaining = toCents((category.remaining ?? 0) + Math.max(0, existingAmountInBucket))
+  const baselineRemaining = toCents(category.remaining - previousBucketDelta)
   const pendingRecurring = toCents(pendingRecurringAmount(context.activeRecurringPayments, bucket))
 
   const earmarkedGoals = toCents(

@@ -3,9 +3,11 @@ import { Button } from '../ui/Button'
 import { CollapsibleBody } from '../ui/CollapsibleBody'
 import { MutationStatusAnnouncement } from '../ui/MutationButtonContent'
 import { Loader2, Lock, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
-import { useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { cn } from '../../lib/utils'
 import type { ReactNode } from 'react'
+import { useClientPagination } from '../ui/useClientPagination'
+import { SETTINGS_LIST_PAGE_SIZE, SettingsListPagination } from './SettingsListPagination'
 
 export interface ManageableNameItem {
   id: string
@@ -27,6 +29,8 @@ interface ManageableNameListProps<T extends ManageableNameItem> {
    * above the list, which is what made three unrelated control clusters out of one toolbar.
    */
   filterSlot?: ReactNode
+  /** Reset the page when an external filter changes, even if the number of matches stays the same. */
+  filterKey?: string
   /** Optional feature-specific empty state shown when there is no active search. */
   emptyState?: ReactNode
   /** Allows a feature to give its rows a little more room without replacing the list primitive. */
@@ -56,6 +60,7 @@ export function ManageableNameList<T extends ManageableNameItem>({
   addFormDescription,
   addFormFields,
   filterSlot,
+  filterKey,
   emptyState,
   itemClassName,
   listClassName,
@@ -92,6 +97,14 @@ export function ManageableNameList<T extends ManageableNameItem>({
     const query = search.trim().toLowerCase()
     return query ? items.filter(item => item.name.toLowerCase().includes(query)) : items
   }, [items, search])
+  const pagination = useClientPagination(filtered.length, SETTINGS_LIST_PAGE_SIZE)
+  const { setPage } = pagination
+  useEffect(() => { setPage(1) }, [filterKey, setPage])
+
+  const changeSearch = (value: string) => {
+    setSearch(value)
+    setPage(1)
+  }
 
   const add = async () => {
     if (!trimmedName || duplicate || validationError || disabled || busyId) return
@@ -125,7 +138,7 @@ export function ManageableNameList<T extends ManageableNameItem>({
             type="text"
             role="searchbox"
             value={search}
-            onChange={event => setSearch(event.target.value)}
+            onChange={event => changeSearch(event.target.value)}
             placeholder={`Search ${pluralItemLabel}`}
             aria-label={`Search ${pluralItemLabel}`}
             controlSize="sm"
@@ -134,7 +147,7 @@ export function ManageableNameList<T extends ManageableNameItem>({
           {search && (
             <Button size="icon" variant="tertiary"
               type="button"
-              onClick={() => setSearch('')}
+              onClick={() => changeSearch('')}
               aria-label={`Clear ${lowerItemLabel} search`}
               className="absolute right-0 top-1/2 -translate-y-1/2 rounded-full text-muted-foreground hover:text-foreground lg:size-9"
             >
@@ -209,9 +222,6 @@ export function ManageableNameList<T extends ManageableNameItem>({
         </CollapsibleBody>
       </div>}
 
-      {/* The list grows with the page rather than scrolling inside a box: a nested scroller on a
-          phone traps the thumb, and search already narrows a long list. A consumer that needs a
-          cap passes one through `listClassName`. */}
       <div
         className={cn('divide-y divide-border/60 border-t border-border/60', listClassName)}
         aria-busy={isLoading}
@@ -227,7 +237,7 @@ export function ManageableNameList<T extends ManageableNameItem>({
               {search ? `No ${pluralItemLabel} match your search.` : `No ${pluralItemLabel} yet.`}
             </p>
           ) : emptyState
-        ) : filtered.map(item => {
+        ) : filtered.slice(pagination.start, pagination.end).map(item => {
           const itemReadOnly = isItemReadOnly?.(item) ?? false
           return (
             <div
@@ -288,6 +298,7 @@ export function ManageableNameList<T extends ManageableNameItem>({
           )
         })}
       </div>
+      {!isLoading && <SettingsListPagination label={`${pluralItemLabel[0].toUpperCase()}${pluralItemLabel.slice(1)} pagination`} totalItems={filtered.length} pagination={pagination} />}
     </div>
   )
 }

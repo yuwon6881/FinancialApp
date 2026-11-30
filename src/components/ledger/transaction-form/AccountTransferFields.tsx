@@ -57,7 +57,7 @@ export const AccountTransferFields: React.FC<AccountTransferFieldsProps> = ({
           <CustomSelect
             value={state.accountId ?? ''}
             onChange={value => onSetField('accountId', value || null)}
-            options={accountMoveOptions.map(option => ({
+            options={[{ value: '', label: 'Choose an account' }, ...accountMoveOptions].map(option => ({
               ...option,
               disabled: option.disabled || option.value === state.counterAccountId,
             }))}
@@ -73,7 +73,7 @@ export const AccountTransferFields: React.FC<AccountTransferFieldsProps> = ({
           <CustomSelect
             value={state.counterAccountId ?? ''}
             onChange={value => onSetField('counterAccountId', value || null)}
-            options={accountMoveOptions.map(option => ({
+            options={[{ value: '', label: 'Choose an account' }, ...accountMoveOptions].map(option => ({
               ...option,
               disabled: option.disabled || option.value === state.accountId,
             }))}

@@ -1,6 +1,6 @@
 import { m, useReducedMotion } from 'framer-motion'
 import type { InstrumentHistory } from '../../types'
-import { polylinePoints, seriesBounds, yAt } from '../../lib/chartSeries'
+import { datedChartX, seriesBounds, seriesPaths, yAt } from '../../lib/chartSeries'
 import { formatCurrencyVal } from '../../lib/utils'
 import { ResponsiveChartFrame } from '../ui/ResponsiveChartFrame'
 
@@ -28,6 +28,7 @@ export function FundPriceChart({ history, masked }: { history: InstrumentHistory
   // 420 would otherwise draw as a flat line pinned to the top of the box.
   const bounds = seriesBounds([...prices, history.averageCostNative], false)
   const geometry = { width: WIDTH, height: HEIGHT, min: bounds.min, max: bounds.max }
+  const paths = seriesPaths(prices, datedChartX(history.points.map(point => point.date), WIDTH), geometry)
   const first = prices[0]
   const last = prices[prices.length - 1]
   const change = last - first
@@ -79,16 +80,16 @@ export function FundPriceChart({ history, masked }: { history: InstrumentHistory
           role="img"
           aria-label={masked ? 'Fund price history values hidden' : summary}
         >
-          <m.polygon
-            points={`0,${HEIGHT} ${polylinePoints(prices, geometry)} ${WIDTH},${HEIGHT}`}
+          <m.path
+            d={paths.area}
             fill="var(--ledger-purple-500)"
             fillOpacity={0.1}
             initial={reduceMotion ? false : { opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ duration: 0.4 }}
           />
-          <m.polyline
-            points={polylinePoints(prices, geometry)}
+          <m.path
+            d={paths.stroke}
             fill="none"
             stroke="var(--ledger-purple-500)"
             strokeWidth="3"

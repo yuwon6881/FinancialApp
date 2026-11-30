@@ -92,11 +92,12 @@ export function useTransactionFormLifecycle(options: UseTransactionFormLifecycle
       type: 'OPEN_EDIT',
       payload: {
         id: t.id,
+        originalTransaction: t,
         description: t.description,
         amount: Math.abs(t.amount).toFixed(2),
         date: t.date,
         category: t.category,
-        ledgerCategory: isTransfer ? 'Essentials' : t.ledgerCategory,
+        ledgerCategory: isTransfer || isAccountMove ? '' : t.ledgerCategory,
         txType: isTransfer || isAccountMove ? 'transfer' : (t.amount < 0 ? 'outflow' : 'inflow'),
         transferSource: isTransfer
           ? (t.ledgerCategory.substring(9).split('->')[0].trim() as TransferBucket)
@@ -158,7 +159,7 @@ export function useTransactionFormLifecycle(options: UseTransactionFormLifecycle
         amount: Math.abs(draft.amount).toFixed(2),
         date: draft.date,
         category: draft.category,
-        ledgerCategory: draft.ledgerCategory.startsWith('Transfer:') ? 'Essentials' : draft.ledgerCategory,
+        ledgerCategory: isTransfer ? '' : draft.ledgerCategory,
         txType: isTransfer || isAccountMove ? 'transfer' : (draft.amount < 0 ? 'outflow' : 'inflow'),
         transferSource: isTransfer
           ? (draft.ledgerCategory.substring(9).split('->')[0].trim() as TransferBucket)
@@ -171,6 +172,7 @@ export function useTransactionFormLifecycle(options: UseTransactionFormLifecycle
         splitAccountIds: deriveIncomeSplitAccountIds(draft),
         stabilityRecoveryTopUpAmount: draft.stabilityRecoveryTopUpAmount,
         stabilityReloadIntent: draft.stabilityReloadIntent,
+        postsNextStatement: draft.postsNextStatement === true,
         stabilityRepaymentCycles: draft.stabilityRepaymentCycles,
       },
     })

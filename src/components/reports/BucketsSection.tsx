@@ -41,6 +41,9 @@ export interface BucketsSectionProps {
 }
 
 const PENDING_COLOR = 'var(--color-amber-500)'
+const POSITIVE_AMOUNT = 'text-emerald-600 dark:text-emerald-400'
+const NEGATIVE_BALANCE = 'text-red-600 dark:text-red-400'
+const PENDING_AMOUNT = 'text-amber-700 dark:text-amber-300'
 const pct = (value: number) => `${(value * 100).toFixed(1)}%`
 
 interface PlanMeter {
@@ -81,6 +84,7 @@ export function BucketsSection({
   const [openBuckets, setOpenBuckets] = useState<ReadonlySet<string>>(() => new Set())
   const [accountsBucket, setAccountsBucket] = useState<CategorySummary | null>(null)
   const amount = (value: number) => amountsMasked ? SENSITIVE_AMOUNT_MASK : formatCurrency(value)
+  const balanceTone = (value: number) => !amountsMasked && value < 0 ? NEGATIVE_BALANCE : undefined
   const signed = (value: number) => amountsMasked
     ? SENSITIVE_AMOUNT_MASK
     : Math.abs(value) < 0.005
@@ -158,7 +162,7 @@ export function BucketsSection({
                         value={bucket.remaining}
                         currency={currency}
                         isMasked={amountsMasked}
-                        className={cn('text-subsection @xl:text-title', bucket.remaining < 0 ? 'text-red-600 dark:text-red-400' : 'text-foreground')}
+                        className={cn('text-subsection @xl:text-title text-foreground', balanceTone(bucket.remaining))}
                       />
                     </div>
                     <ChevronDown
@@ -210,27 +214,27 @@ export function BucketsSection({
               <div id={detailsId} className={cn('min-w-0 flex-1 flex-col px-4 pb-4 @xl:flex @xl:px-5 @xl:pb-5', open ? 'flex' : 'hidden')}>
                 <dl className="space-y-2 rounded-control inset-group p-3 @xl:rounded-none @xl:shadow-none @xl:border-t @xl:border-border/60 @xl:bg-transparent @xl:px-0 @xl:pb-0 @xl:pt-3">
                   {/* A sum the reader can check: carried over + income - spent + moves = balance now. */}
-                  <DetailRow label="Carried over" value={amount(bucket.budget)} />
-                  <DetailRow label="Income added" value={signed(income)} />
+                  <DetailRow label="Carried over" value={amount(bucket.budget)} className={balanceTone(bucket.budget)} />
+                  <DetailRow label="Income added" value={signed(income)} className={!amountsMasked && income >= 0.005 ? POSITIVE_AMOUNT : undefined} />
                   {bucket.spent !== undefined && <DetailRow label="Spent" value={signed(-bucket.spent)} />}
-                  {Math.abs(moves) >= 0.005 && <DetailRow label="Moves and adjustments" value={signed(moves)} />}
+                  {Math.abs(moves) >= 0.005 && <DetailRow label="Moves and adjustments" value={signed(moves)} className="text-muted-foreground" />}
                   <DetailRow
                     label="Balance now"
                     value={amount(bucket.remaining)}
-                    className={bucket.remaining < 0 && !amountsMasked ? 'text-red-600 dark:text-red-400' : undefined}
+                    className={cn('font-semibold', balanceTone(bucket.remaining))}
                   />
                   {rewards ? (
                     <>
                       <DetailRow label="Committed" value={amount(rewards.committed)} />
-                      <DetailRow label="Free to spend" value={amount(rewards.freeToSpend)} />
+                      <DetailRow label="Free to spend" value={amount(rewards.freeToSpend)} className={cn('font-semibold', !amountsMasked && rewards.freeToSpend > 0 && POSITIVE_AMOUNT)} />
                     </>
                   ) : pending > 0 && (
                     <>
-                      <DetailRow label="Pending" value={`-${amount(pending)}`} className="text-amber-700 dark:text-amber-300" />
+                      <DetailRow label="Pending" value={signed(-pending)} className={!amountsMasked ? PENDING_AMOUNT : undefined} />
                       <DetailRow
                         label="Projected"
                         value={amount(projected)}
-                        className={projected < 0 ? 'text-red-600 dark:text-red-400' : undefined}
+                        className={cn('font-semibold', balanceTone(projected))}
                       />
                     </>
                   )}

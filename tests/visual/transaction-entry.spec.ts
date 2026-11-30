@@ -3,6 +3,40 @@ import { establishSession, mockApi, openTransactionForm, stabilityRecoveryFixtur
 
 const isCompact = () => (test.info().project.use.viewport?.width ?? 0) < 640
 
+test('a transfer within Essentials keeps the bucket balance unchanged', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-08-10T04:00:00Z'))
+  await establishSession(page)
+  await mockApi(page, {
+    dashboard: {
+      categories: [{ id: 'essentials', name: 'Essentials', allocation: 0.5, target: 0,
+        incomeAllocated: 0, budget: 0, netChange: -657.25, spent: 657.25, remaining: -657.25 }],
+    },
+    accounts: ['Essentials', 'Essentials', 'Growth', 'Stability', 'Rewards'].map((bucket, index) => ({
+      id: `transfer-account-${index}`, name: ['Everyday bank', 'Cash wallet', 'Growth', 'Emergency fund', 'Rewards'][index],
+      bucket, kind: 'Bank', interestEnabled: false, interestRatePercent: 0, interestFrequency: 'Monthly',
+      isArchived: false, remaining: 0, createdAt: '2026-01-01', updatedAt: '2026-01-01',
+    })),
+  })
+  await page.goto('/ledger')
+  await openTransactionForm(page)
+  const dialog = page.getByRole('dialog', { name: 'Add Transaction' })
+  await dialog.getByRole('radio', { name: 'Transfer' }).click()
+  await dialog.getByPlaceholder('0.00', { exact: true }).fill('50.00')
+  await expect(dialog.getByText(/after this/)).toBeVisible()
+  await dialog.getByRole('combobox', { name: 'Transfer target category' }).click()
+  await page.getByRole('option', { name: 'Essentials', exact: true }).click()
+  await expect(dialog.getByText(/after this/)).toHaveCount(0)
+  await expect(dialog.getByText(/exceeds your remaining Essentials balance/)).toHaveCount(0)
+  await dialog.getByRole('combobox', { name: 'Source account' }).click()
+  await page.getByRole('option', { name: 'Everyday bank', exact: true }).click()
+  await expect(dialog.getByRole('combobox', { name: 'Destination account' })).toHaveText(/Cash wallet/)
+  await dialog.getByRole('button', { name: 'Add Transaction', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Review drafts', level: 1 })).toBeVisible()
+  const draft = page.getByRole('listitem').filter({ hasText: 'Transfer within Essentials' })
+  await expect(draft.getByText('Between accounts', { exact: true })).toBeVisible()
+  await expect(draft.getByText('Ready', { exact: true })).toBeVisible()
+})
+
 test('the transaction sheet keeps its save actions pinned inside a short viewport', async ({ page }) => {
   const width = test.info().project.use.viewport?.width ?? 390
   await page.setViewportSize({ width, height: 560 })

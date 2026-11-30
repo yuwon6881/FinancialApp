@@ -14,7 +14,7 @@ import type { CategoryCleanupSuggestion } from '../../lib/api'
 import { panelClass } from '../ui/panelStyles'
 import { cn } from '../../lib/utils'
 import type { useSettingsView } from './view/useSettingsView'
-import { CategoryLimitsCard } from './CategoryLimitsCard'
+import { BudgetLimitsSkeleton } from '../ui/skeletons/SettingsPageSkeletons'
 import { ManageableNameList } from './ManageableNameList'
 import { CategoryFlowFilter } from './CategoryFlowFilter'
 import { isSystemCategoryName } from '../../lib/categoryFlow'
@@ -22,6 +22,9 @@ import { Button } from '../ui/Button'
 import { MutationButtonContent } from '../ui/MutationButtonContent'
 import { CategoryCleanupReviewPanel } from './CategoryCleanupReviewPanel'
 import { Badge } from '../ui/Badge'
+import { SETTINGS_LIST_PAGE_SIZE } from './SettingsListPagination'
+
+const CategoryLimitsCard = React.lazy(() => import('./CategoryLimitsCard').then(module => ({ default: module.CategoryLimitsCard })))
 
 /**
  * One segment per flow type, so a specific type is a single click. The control used to be one pill
@@ -116,18 +119,20 @@ export const CategoriesPreferencesTab: React.FC<CategoriesPreferencesTabProps> =
   return (
     <div id="settings-panel-categories-preferences" role="tabpanel" aria-labelledby="settings-tab-categories-preferences" className="@container min-w-0">
       <div className="grid min-w-0 grid-cols-1 items-start gap-6 @5xl:grid-cols-2">
-      <CategoryLimitsCard
-        categories={view.editableCategories}
-        currency={view.activeSettings.currency || 'USD'}
-        hideSensitive={hideSensitive}
-        activeSyncId={activeSyncId}
-        activeSyncIds={activeSyncIds}
-        last3CategoryBreakdown={dashboardData?.last3CategoryBreakdown}
-        last6CategoryBreakdown={dashboardData?.last6CategoryBreakdown}
-        cycleSpend={dashboardData?.monthlyCategoryBreakdown}
-        limitProgress={dashboardData?.categoryLimitProgress}
-        onUpdate={onUpdateCategoryCycleLimit}
-      />
+      <React.Suspense fallback={<BudgetLimitsSkeleton categories />}>
+        <CategoryLimitsCard
+          categories={view.editableCategories}
+          currency={view.activeSettings.currency || 'USD'}
+          hideSensitive={hideSensitive}
+          activeSyncId={activeSyncId}
+          activeSyncIds={activeSyncIds}
+          last3CategoryBreakdown={dashboardData?.last3CategoryBreakdown}
+          last6CategoryBreakdown={dashboardData?.last6CategoryBreakdown}
+          cycleSpend={dashboardData?.monthlyCategoryBreakdown}
+          limitProgress={dashboardData?.categoryLimitProgress}
+          onUpdate={onUpdateCategoryCycleLimit}
+        />
+      </React.Suspense>
 
       <section aria-labelledby="transaction-categories-heading" className={cn(panelClass, 'min-w-0 overflow-hidden')}>
         <div className="flex items-start justify-between gap-3 px-4 pb-3 pt-4 sm:px-5 sm:pt-5">
@@ -189,7 +194,7 @@ export const CategoriesPreferencesTab: React.FC<CategoriesPreferencesTabProps> =
           )}
 
           <CategoryFlowFilter rows={categoryRows}>
-            {(filteredCategoryRows, flowControl) => <ManageableNameList
+            {(filteredCategoryRows, flowControl, flowFilter) => <ManageableNameList
             items={filteredCategoryRows.map(({ category, count }) => ({ ...category, count }))}
             duplicateItems={categoryRows.map(({ category, count }) => ({ ...category, count }))}
             itemLabel="Category"
@@ -197,6 +202,7 @@ export const CategoriesPreferencesTab: React.FC<CategoriesPreferencesTabProps> =
             addFormTitle="Add a category"
             addFormDescription="Defaults to both money in and money out."
             filterSlot={flowControl}
+            filterKey={flowFilter}
             disabled={hideSensitive}
             isLoading={isCategoryListLoading}
             isItemReadOnly={item => isSystemCategoryName(item.name)}
@@ -286,11 +292,13 @@ export const CategoriesPreferencesTab: React.FC<CategoriesPreferencesTabProps> =
             />}
           </CategoryFlowFilter>
 
-          {/* Below the list, not above it: appearing on the first edit used to push every row
-              down by its own height, so the flow control moved out from under the pointer on the
-              very click that summoned it. Sticky keeps Save reachable without displacing rows. */}
+          {/* Keep the save action below the rows so edits do not move the control being clicked.
+              A floating action would cover the pager on longer lists. */}
           {changedFlowTypeCategories.length > 0 && (
-            <div className="glass-surface sticky bottom-[calc(88px+env(safe-area-inset-bottom,0px))] z-20 mx-3 flex items-center gap-2 rounded-full p-2 pl-5 shadow-(--app-shadow-overlay) animate-in fade-in duration-150 sm:bottom-4">
+            <div className={cn(
+              'glass-surface mx-3 flex items-center gap-2 rounded-full p-2 pl-5 shadow-(--app-shadow-overlay) animate-in fade-in duration-150',
+              categoryRows.length <= SETTINGS_LIST_PAGE_SIZE && 'sticky bottom-[calc(88px+env(safe-area-inset-bottom,0px))] z-20 sm:bottom-4',
+            )}>
               <span className="min-w-0 flex-1 truncate text-label font-medium text-foreground">
                 {changedFlowTypeCategories.length} category flow type{changedFlowTypeCategories.length > 1 ? 's' : ''} modified
               </span>

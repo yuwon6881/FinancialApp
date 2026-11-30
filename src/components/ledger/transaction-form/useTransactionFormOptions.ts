@@ -29,6 +29,7 @@ export interface StabilityTopUpContext {
   stabilityOverflowRedirect: string
   planPoints?: StabilityReloadPlanPoint[]
   currentCycleKey?: string
+  transactions?: Transaction[]
 }
 
 export interface UseTransactionFormOptions {
@@ -59,7 +60,7 @@ export interface UseTransactionFormOptions {
     documentChanges?: TransactionDocumentChanges,
     options?: { addAnother: boolean },
   ) => Promise<string | void> | string | void
-  onUpdateTransaction?: (id: string, transaction: Omit<Transaction, 'id'>, documentChanges?: TransactionDocumentChanges) => Promise<void> | void
+  onUpdateTransaction?: (id: string, transaction: Omit<Transaction, 'id'>, documentChanges?: TransactionDocumentChanges, original?: Transaction) => Promise<void> | void
   onUpdateDraftTransaction?: (id: string, transaction: Omit<Transaction, 'id'>, documentChanges: TransactionDocumentChanges) => Promise<void> | void
   onLoadDraftDocumentChanges?: (id: string) => Promise<TransactionDocumentChanges>
   onStartEditPending?: (id: string | null) => void

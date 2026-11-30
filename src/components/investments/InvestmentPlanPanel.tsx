@@ -71,11 +71,14 @@ export function InvestmentPlanPanel({
   const hiddenSteps = allocation.incompleteReasons.length - steps.length
   const actualKnown = allocation.sleeves.some(sleeve => sleeve.currentPercentage !== undefined)
   // Without a current mix, say what is actually missing: money, sorting, or prices.
-  const mixUnavailable = holdings.length === 0 && allocation.sleeves.every(sleeve => sleeve.value === 0)
-    ? 'Nothing invested yet'
-    : holdings.every(holding => holding.valueApp != null) && allocation.sleeves.every(sleeve => sleeve.value != null)
-      ? 'Sort every holding into a group to see your mix'
-      : 'Waiting on prices'
+  const valuesKnown = holdings.every(holding => holding.valueApp != null) &&
+    allocation.sleeves.every(sleeve => sleeve.value != null)
+  let mixUnavailable = 'Waiting on prices'
+  if (valuesKnown) {
+    if (holdings.length === 0) mixUnavailable = 'Nothing invested yet'
+    else if (unassigned.length > 0) mixUnavailable = 'Sort every holding into a group to see your mix'
+    else mixUnavailable = 'No positive value to show in the mix'
+  }
   const allCurrentPercentagesKnown =allocation.sleeves.every(sleeve => sleeve.currentPercentage !== undefined)
   const shown = allCurrentPercentagesKnown && unassigned.length === 0
     ? roundSharesToTenth(allocation.sleeves.map(s => s.currentPercentage!))

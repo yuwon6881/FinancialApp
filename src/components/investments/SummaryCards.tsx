@@ -95,7 +95,7 @@ export const SummaryCards = ({ portfolio, masked, actions }: {
         {
           label: 'Yearly return',
           value: annualReturn === undefined ? 'Not available yet' : masked ? '••••' : `${annualReturn > 0 ? '+' : ''}${(annualReturn * 100).toFixed(1)}% a year`,
-          hint: 'Annualised return based on when money went in or out and the latest saved value of your investments and broker cash. It uses the amounts you actually exchanged and the same current exchange rates for every date.',
+          hint: 'Available after a year of funding history. Annualised return based on when money went in or out and the latest saved value of your investments and broker cash. It uses the amounts you actually exchanged and the same current exchange rates for every date.',
           color: tone(annualReturn),
         },
       ],

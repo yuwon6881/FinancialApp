@@ -9,6 +9,7 @@ export function ForecastSummary({
   startValue,
   futureContributions,
   growth,
+  todayMoney,
   money,
 }: {
   years: number
@@ -30,7 +31,9 @@ export function ForecastSummary({
     {
       label: 'Future deposits — what-if',
       value: money(futureContributions),
-      hint: `The monthly amount you picked, added up over ${years} years. Nothing is actually deposited.`,
+      hint: todayMoney
+        ? `The projected deposits over ${years} years, adjusted for inflation and shown in today’s money.`
+        : `The monthly amount you picked, added up over ${years} years.`,
     },
     {
       label: 'Estimated market growth',

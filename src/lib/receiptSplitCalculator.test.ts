@@ -49,6 +49,24 @@ describe('calculateReceiptShare', () => {
     expect(calculateReceiptShare(input, [1, 1]).total).toBe(23.32)
   })
 
+  it('prorates printed running-total tax after an item-specific discount', () => {
+    const result = calculateReceiptShare(receipt({
+      items: [
+        { name: 'First', quantity: 1, unitPrice: 100, lineTotal: 100, confidence: 1 },
+        { name: 'Second', quantity: 1, unitPrice: 100, lineTotal: 100, confidence: 1 },
+      ],
+      charges: [
+        { label: 'Discount', kind: 'discount', operation: 'subtract', basis: 'subtotal', amount: 50, ratePercent: null, sequence: 0, eligibleItemIndexes: [0], confidence: 1 },
+        { label: 'Tax', kind: 'tax', operation: 'add', basis: 'runningTotal', amount: 15, ratePercent: 10, sequence: 1, eligibleItemIndexes: [], confidence: 1 },
+      ],
+      subtotal: 200,
+      total: 165,
+    }), [1, 0])
+    expect(result.chargeLines.map(line => line.amount)).toEqual([50, 5])
+    expect(result.total).toBe(55)
+    expect(result.reconciliationDifference).toBe(0)
+  })
+
   it('prefers a printed charge and allocates it proportionally', () => {
     const input = receipt({
       subtotal: 100,

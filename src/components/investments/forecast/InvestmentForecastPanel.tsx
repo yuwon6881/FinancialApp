@@ -67,7 +67,7 @@ function AvailableInvestmentForecast({ portfolio, masked }: InvestmentForecastPa
   const money = (value: number) => masked ? mask : formatCurrencyVal(value, portfolio.appCurrency)
   const calculatedMoney = (value: number | undefined) => value === undefined ? 'Calculating…' : money(value)
 
-  if (view.startValue <= 0) {
+  if (view.startValue <= 0 && !isOpen) {
     return (
       <InvestmentToolRow
         icon={<LineChart className="size-4" />}
@@ -109,7 +109,10 @@ function AvailableInvestmentForecast({ portfolio, masked }: InvestmentForecastPa
               <ForecastGroupAssumptions groups={getInvestmentGroups(plan)} overrides={overrides} onApply={setOverrides} />
             </details>
           )}
-          {model && <>
+          {isOpen && view.startValue <= 0 && (
+            <p role="status" className="mt-3 text-caption text-muted-foreground">Waiting for a complete current portfolio value.</p>
+          )}
+          {model && view.startValue > 0 && <>
             <ForecastSummary
               years={view.years}
               ending={view.displayedEnding}

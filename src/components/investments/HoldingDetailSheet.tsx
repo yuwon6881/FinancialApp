@@ -32,17 +32,18 @@ export function HoldingDetailSheet({ holding, appCurrency, masked, portfolioUpda
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const instrumentId = holding?.instrumentId
+  const accountId = holding?.accountId
   // Focus lands on the sheet itself, not on the first explanation button, whose tooltip would
   // otherwise open over the figures the moment the sheet appears.
   const initialFocusRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    if (!instrumentId) return
+    if (!instrumentId || !accountId) return
     const controller = new AbortController()
     setLoading(true)
     setError(null)
-    fetchInstrumentHistory(instrumentId, range, controller.signal)
-      .then(value => setHistory(value))
+    fetchInstrumentHistory(instrumentId, range, controller.signal, accountId)
+      .then(value => { if (!controller.signal.aborted) setHistory(value) })
       .catch((cause: unknown) => {
         if (controller.signal.aborted) return
         setError(cause instanceof Error ? cause.message : 'Could not load this fund’s history')
@@ -51,10 +52,10 @@ export function HoldingDetailSheet({ holding, appCurrency, masked, portfolioUpda
         if (!controller.signal.aborted) setLoading(false)
       })
     return () => controller.abort()
-  }, [instrumentId, portfolioUpdatedAt, range])
+  }, [instrumentId, accountId, portfolioUpdatedAt, range])
 
   // Keep the previous fund's chart from flashing into the next one's sheet.
-  useEffect(() => { setHistory(null) }, [instrumentId])
+  useEffect(() => { setHistory(null) }, [instrumentId, accountId])
 
   // Every figure is in the fund's own currency, so a move in the exchange rate can never make the
   // fund look better or worse than its price did. Only the headline also reads in your currency,
@@ -104,7 +105,7 @@ export function HoldingDetailSheet({ holding, appCurrency, masked, portfolioUpda
             {!masked && holding.unrealisedProfitLossNative !== undefined && (
               <p className="mt-1 text-label text-muted-foreground">
                 <span className={`font-semibold tabular-nums ${toneClass(holding.unrealisedProfitLossNative)}`}>
-                  {holding.unrealisedProfitLossNative > 0 ? '+' : ''}{formatCurrencyVal(holding.unrealisedProfitLossNative, holding.currency)} · {(holding.unrealisedPercent ?? 0).toFixed(1)}%
+                  {holding.unrealisedProfitLossNative > 0 ? '+' : ''}{formatCurrencyVal(holding.unrealisedProfitLossNative, holding.currency)}{holding.unrealisedPercent !== undefined && ` · ${holding.unrealisedPercent.toFixed(1)}%`}
                 </span> on paper
               </p>
             )}
@@ -186,10 +187,15 @@ export function HoldingDetailSheet({ holding, appCurrency, masked, portfolioUpda
                   ? 'Hidden while balances are hidden'
                   : holding.latestPriceNative === undefined
                     ? 'Closing price unavailable'
-                    : `${units} × ${exact(holding.latestPriceNative)} ${holding.currency}${foreign
-                      ? ` × ${holding.fxRate === undefined ? 'no rate today' : exact(holding.fxRate)} = ${holding.valueApp === undefined ? 'incomplete' : formatCurrencyVal(holding.valueApp, appCurrency)}`
-                      : ''}`}
+                    : `${units} × ${exact(holding.latestPriceNative)} ${holding.currency} = ${figure(holding.valueNative, holding.currency, false)}`}
               </p>
+              {!masked && foreign && holding.valueNative !== undefined && (
+                <p className="break-words font-medium tabular-nums text-foreground">
+                  {holding.fxRate === undefined
+                    ? 'Exchange rate unavailable'
+                    : `${figure(holding.valueNative, holding.currency, false)} × ${exact(holding.fxRate)} = ${figure(holding.valueApp, appCurrency, false)}`}
+                </p>
+              )}
               <p>Price from {holding.priceSource ?? 'no source on record'} · {holding.priceDate ?? 'no date'}</p>
               {holding.fxSource && <p>Exchange rate from {holding.fxSource} · {holding.fxDate ?? 'no date'}</p>}
             </div>

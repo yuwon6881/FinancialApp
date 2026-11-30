@@ -391,6 +391,7 @@ export function AuthenticatedTabContent({
           onRouteStateChange={nav.syncLedgerRouteState}
           ledgerSummaries={financial.optimisticDashboardData?.categories}
           transactionFormLedgerSummaries={todayDashboardData?.categories}
+          transactionFormLedgerSummariesLoading={isCurrentCycleLoading}
           savingsGoals={financial.allSavingsGoals}
           activeRecurringPayments={todayDashboardData?.activeRecurringPayments}
           autoOpenAddForm={nav.autoOpenLedgerAdd}
@@ -401,7 +402,7 @@ export function AuthenticatedTabContent({
             nav.setAutoOpenLedgerTxType(null)
             nav.setAutoOpenLedgerPrefill(null)
           }}
-          stabilityBalance={financial.optimisticDashboardData?.categories?.find(c => c.name === 'Stability')?.remaining ?? 0}
+          stabilityBalance={todayDashboardData?.categories?.find(c => c.name === 'Stability')?.remaining ?? 0}
           isSwitchingCycle={nav.isSwitchingCycle}
           stabilityTarget={financial.optimisticDashboardData?.setting?.targetStabilityFund ?? 10000}
           essentialsAlloc={financial.optimisticDashboardData?.setting?.essentialsAlloc ?? 0.5}

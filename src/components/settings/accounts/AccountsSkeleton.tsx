@@ -23,7 +23,7 @@ export function AccountsSkeleton() {
       {/* Four bucket cards */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {[1, 2, 3, 4].map(index => (
-          <div key={index} className="space-y-4 rounded-2xl border border-border/60 bg-background/40 p-4 sm:p-5">
+          <div key={index} className={cn(panelClass, 'space-y-4 p-4 sm:p-5')}>
             <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
               <div className="flex items-center gap-2">
                 <Skeleton className="h-5 w-20 rounded-md" />
@@ -37,9 +37,9 @@ export function AccountsSkeleton() {
               <Skeleton className="h-6 w-32" />
             </div>
 
-            <div className="space-y-2">
+            <div className="divide-y divide-border/60 border-t border-border/60">
               {[1, 2].map(rowIdx => (
-                <div key={rowIdx} className="space-y-2.5 rounded-control bg-inset p-3">
+                <div key={rowIdx} data-testid="account-skeleton-row" className="space-y-2.5 py-3">
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3">
                       <Skeleton className="size-9 rounded-xl" />

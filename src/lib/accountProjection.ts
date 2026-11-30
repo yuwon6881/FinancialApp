@@ -69,7 +69,7 @@ function addDelta(
 
 function snapshotTransactions(op: QueuedOp, base: ReadonlyArray<Transaction>): Transaction[] {
   if (op.entity !== 'transaction') return []
-  if (op.type === 'bulkDelete' || op.type === 'bulkRestore') {
+  if (op.type === 'bulkDelete' || op.type === 'bulkRestore' || op.type === 'bulkMove') {
     return (Array.isArray(op.payload?.transactions) ? op.payload.transactions : [])
       .map(value => asTransaction(value))
       .filter((value): value is Transaction => value !== null)
@@ -139,6 +139,19 @@ export function projectAccountBalances(
         addDelta(balances, previous, projectedAccounts, accountsById, incomeAllocations, -1, statementCharges)
       const next = currentTransaction(operation)
       if (next) addDelta(balances, next, projectedAccounts, accountsById, incomeAllocations, 1, statementCharges)
+      continue
+    }
+    if (operation.type === 'bulkMove' && statementCharges.size > 0) {
+      const moves = new Map((Array.isArray(operation.payload?.moves) ? operation.payload.moves : [])
+        .flatMap(move => move && typeof move === 'object' && 'id' in move && typeof move.targetDate === 'string'
+          ? [[String(move.id), move.targetDate] as const] : []))
+      for (const previous of snapshotTransactions(operation, baseTransactions)) {
+        const date = moves.get(previous.id)
+        if (!date || date === previous.date) continue
+        // Changing the date leaves account balances intact but can move a charge across the close.
+        addDelta(balances, previous, projectedAccounts, accountsById, incomeAllocations, -1, statementCharges)
+        addDelta(balances, { ...previous, date }, projectedAccounts, accountsById, incomeAllocations, 1, statementCharges)
+      }
       continue
     }
     if (operation.type === 'delete' || operation.type === 'bulkDelete') {

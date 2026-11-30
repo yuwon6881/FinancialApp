@@ -1,81 +1,72 @@
 import { useMemo } from 'react'
 import type { Transaction } from '../../../types'
+import { bucketAmount } from '../../../lib/bucketAttribution'
+import { formatDateForApi, getCurrentCycleYearAndMonth, getCycleRangeDates } from '../../../lib/cycle'
+import { getBucketImpact, getBucketOutflowWarning, type OutflowBucket } from '../../../lib/transactionBucketWarnings'
 import type { TransactionFormState } from './transactionFormReducer'
-import { getBucketImpact, getBucketOutflowWarning, type BucketImpact, type BucketOutflowWarning, type OutflowBucket } from '../../../lib/transactionBucketWarnings'
 import type { UseTransactionFormOptions } from './useTransactionFormOptions'
+
+function getOutflowBucket(state: TransactionFormState): OutflowBucket | null {
+  if (state.ledgerCategory === 'AccountMove') return null
+  if (state.transactionType === 'transfer') {
+    const { transferSource, transferTarget } = state
+    return transferSource && transferTarget && transferSource !== transferTarget ? transferSource : null
+  }
+  return state.transactionType === 'outflow' && state.ledgerCategory && state.ledgerCategory !== 'Income'
+    ? state.ledgerCategory
+    : null
+}
 
 export function useTransactionOutflowWarning(
   state: TransactionFormState,
   transactions: Transaction[],
-  options: Pick<UseTransactionFormOptions, 'ledgerSummaries' | 'savingsGoals' | 'activeRecurringPayments' | 'stabilityTarget' | 'hideSensitive'>,
+  options: Pick<UseTransactionFormOptions, 'cycleDay' | 'ledgerSummaries' | 'savingsGoals' | 'activeRecurringPayments' | 'stabilityTarget' | 'hideSensitive'>,
 ) {
-  const outflowBucket: OutflowBucket | null = useMemo(() => {
-    if (state.transactionType === 'transfer') {
-      return (state.transferSource as OutflowBucket) ?? 'Essentials'
-    }
-    if (
-      state.transactionType === 'outflow' &&
-      state.ledgerCategory !== 'AccountMove' &&
-      state.ledgerCategory !== 'Income'
-    ) {
-      return (state.ledgerCategory as OutflowBucket) ?? 'Essentials'
-    }
-    return null
-  }, [state.transactionType, state.transferSource, state.ledgerCategory])
+  const nextBucket = getOutflowBucket(state)
+  const { originalTransaction, editingId, mode, date, transactionType, transferSource, transferTarget } = state
+  const { cycleDay, ledgerSummaries, savingsGoals, activeRecurringPayments, stabilityTarget, hideSensitive } = options
+  const currentCycle = getCurrentCycleYearAndMonth(cycleDay)
+  const amount = parseFloat(state.amount)
+  return useMemo(() => {
+    const noPreview = { bucketOutflowWarning: null, bucketImpact: null }
+    if (!ledgerSummaries?.length || !date || !Number.isFinite(amount) || amount <= 0) return noPreview
+    if (transactionType === 'transfer' && (!transferSource || !transferTarget)) return noPreview
 
-  const existingAmountInBucket = useMemo(() => {
-    if (state.mode !== 'edit' || !state.editingId) return 0
-    const original = transactions.find(t => t.id === state.editingId)
-    if (!original || !outflowBucket) return 0
+    const { end } = getCycleRangeDates(currentCycle.year, currentCycle.monthIndex, cycleDay)
+    const cycleEnd = formatDateForApi(end)
+    const postedBucket = date <= cycleEnd ? nextBucket : null
+    const original = mode === 'edit'
+      ? originalTransaction ?? transactions.find(transaction => transaction.id === editingId)
+      : undefined
+    if (mode === 'edit' && !original) return noPreview
 
-    const isTransfer = original.ledgerCategory.startsWith('Transfer:')
-    if (isTransfer) {
-      const originalSource = original.ledgerCategory.substring(9).split('->')[0].trim()
-      return originalSource.toLowerCase() === outflowBucket.toLowerCase()
-        ? Math.abs(original.amount)
-        : 0
-    }
-    if (original.ledgerCategory.toLowerCase() === outflowBucket.toLowerCase()) {
-      return Math.abs(original.amount)
-    }
-    return 0
-  }, [state.mode, state.editingId, transactions, outflowBucket])
-
-  const bucketOutflowWarning = useMemo<BucketOutflowWarning | null>(() => {
-    if (options.hideSensitive || !outflowBucket) return null
-    const parsedAmount = parseFloat(state.amount)
-    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) return null
-
-    return getBucketOutflowWarning({
-      bucket: outflowBucket,
-      amount: parsedAmount,
-      existingAmountInBucket,
+    // The current balance includes carry-forward and both legs of posted transfers.
+    const postedOriginal = original && original.date.slice(0, 10) <= cycleEnd ? original : undefined
+    const buckets = ['Essentials', 'Growth', 'Stability', 'Rewards'] as const
+    const restoredBucket = postedOriginal
+      ? buckets.find(bucket => bucketAmount(postedOriginal, bucket) < 0)
+      : undefined
+    const bucket = postedBucket ?? restoredBucket
+    if (!bucket) return noPreview
+    const previousBucketDelta = postedOriginal ? bucketAmount(postedOriginal, bucket) : 0
+    const preview = {
+      bucket,
+      amount: postedBucket ? amount : 0,
+      previousBucketDelta,
       context: {
-        categories: options.ledgerSummaries,
-        savingsGoals: options.savingsGoals,
-        activeRecurringPayments: options.activeRecurringPayments,
-        targetStabilityFund: options.stabilityTarget,
+        categories: ledgerSummaries,
+        savingsGoals,
+        activeRecurringPayments,
+        targetStabilityFund: stabilityTarget,
       },
-    })
+    }
+    return {
+      bucketOutflowWarning: hideSensitive ? null : getBucketOutflowWarning(preview),
+      bucketImpact: getBucketImpact(preview),
+    }
   }, [
-    outflowBucket,
-    state.amount,
-    existingAmountInBucket,
-    options.ledgerSummaries,
-    options.savingsGoals,
-    options.activeRecurringPayments,
-    options.stabilityTarget, options.hideSensitive,
+    nextBucket, amount, date, mode, editingId, originalTransaction, transactions, transactionType, transferSource, transferTarget,
+    currentCycle.year, currentCycle.monthIndex, cycleDay, ledgerSummaries,
+    savingsGoals, activeRecurringPayments, stabilityTarget, hideSensitive,
   ])
-
-  const bucketImpact = useMemo<BucketImpact | null>(() => {
-    if (!outflowBucket) return null
-    return getBucketImpact({
-      bucket: outflowBucket,
-      amount: parseFloat(state.amount),
-      existingAmountInBucket,
-      context: { categories: options.ledgerSummaries },
-    })
-  }, [outflowBucket, state.amount, existingAmountInBucket, options.ledgerSummaries])
-
-  return { bucketOutflowWarning, bucketImpact }
 }

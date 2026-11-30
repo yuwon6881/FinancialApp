@@ -1,3 +1,4 @@
+import { calculateLedgerTotals } from '../../lib/ledgerTotals'
 import type { Transaction } from '../../types'
 import { AmountText } from '../ui/AmountText'
 import { Skeleton } from '../ui/Skeleton'
@@ -39,9 +40,6 @@ function dayLabel(date: string, today = new Date()): string {
   })
 }
 
-const isTransfer = (transaction: Transaction) =>
-  transaction.ledgerCategory.startsWith('Transfer:') || transaction.ledgerCategory.toLowerCase() === 'accountmove'
-
 // The compact and medium ledger: one grouped card per day, each row swipeable on touch to reveal
 // Edit / Move / Delete. Mounted below the dense tier only, so the desktop table's row tree is never
 // built alongside it.
@@ -55,6 +53,7 @@ export function MobileLedgerList({
   serverIsLoadingRows = false,
   loadingRowCount = 5,
   pageTotals,
+  pageTotalCount = transactions.length,
   isTxDeleting,
   isTxSyncing,
   onStartEdit,
@@ -102,7 +101,8 @@ export function MobileLedgerList({
   return (
     <div key={listKey} className="w-full space-y-5">
       {hasRows && groups.map(group => {
-        const dayNet = group.rows.reduce((sum, { transaction }) => (isTransfer(transaction) ? sum : sum + transaction.amount), 0)
+        const totals = calculateLedgerTotals(group.rows.map(row => row.transaction), pageTotals.bucket)
+        const dayNet = totals.bucket ? totals.bucketNet : totals.inflow - totals.outflow
         return (
           <section key={group.date || 'all'} aria-label={group.date ? dayLabel(group.date) : 'Transactions'}>
             {group.date && (
@@ -118,7 +118,7 @@ export function MobileLedgerList({
         )
       })}
 
-      {hasRows && <LedgerPageTotals count={transactions.length} totals={pageTotals} currency={currency} masked={masked} />}
+      {pageTotalCount > 0 && !serverIsLoadingRows && <LedgerPageTotals count={pageTotalCount} totals={pageTotals} currency={currency} masked={masked} />}
 
       {serverIsLoadingRows && (
         <div aria-hidden="true" className="divide-y divide-border/60 overflow-hidden rounded-panel border border-border/70 bg-card">
@@ -132,7 +132,7 @@ export function MobileLedgerList({
         </div>
       )}
 
-      {!hasRows && !serverIsLoadingRows && (
+      {!hasRows && pageTotalCount === 0 && !serverIsLoadingRows && (
         <div className="rounded-panel border border-border/70 bg-card">
           {serverIsFetching
             ? <p className="p-8 text-center text-body text-muted-foreground">Loading…</p>

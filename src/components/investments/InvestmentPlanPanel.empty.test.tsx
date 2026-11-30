@@ -74,6 +74,12 @@ describe('InvestmentPlanPanel with a known empty basket', () => {
     expect(screen.getByText('Sort every holding into a group to see your mix')).toBeTruthy()
   })
 
+  it('shows that assigned zero-value holdings have no mix yet', () => {
+    render(<InvestmentPlanPanel allocation={base} holdings={[holding('vt', 'VT', 0)]}
+      instruments={instruments} masked={false} onNavigate={vi.fn()} />)
+    expect(screen.getByText('No positive value to show in the mix')).toBeTruthy()
+  })
+
   it('still waits on prices when a basket value is unknown', () => {
     const unpriced: InvestmentAllocationOverview = {
       ...base,

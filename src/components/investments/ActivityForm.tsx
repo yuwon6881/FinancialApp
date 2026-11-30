@@ -266,10 +266,10 @@ export const ActivityForm = ({ portfolio, initial, pendingActivities, busy, scan
       else if (p) setCashAmount(fmtMoney(u * p))
     } else if (workedOutField === 'price') {
       if (!u) { setUnitPrice(''); setWorkedOutField(null) }
-      else if (c) setUnitPrice(fmtMoney(c / u))
+      else if (c) setUnitPrice(fmtUnitPrice(c / u))
     } else {
       if (u && p && !c) { setCashAmount(fmtMoney(u * p)); setWorkedOutField('gross') }
-      else if (u && c && !p) { setUnitPrice(fmtMoney(c / u)); setWorkedOutField('price') }
+      else if (u && c && !p) { setUnitPrice(fmtUnitPrice(c / u)); setWorkedOutField('price') }
       else if (u && p && c) { setCashAmount(fmtMoney(u * p)); setWorkedOutField('gross') }
     }
   }
@@ -307,14 +307,14 @@ export const ActivityForm = ({ portfolio, initial, pendingActivities, busy, scan
 
     if (workedOutField === 'price') {
       if (!c) { setUnitPrice(''); setWorkedOutField(null) }
-      else if (u) setUnitPrice(fmtMoney(c / u))
+      else if (u) setUnitPrice(fmtUnitPrice(c / u))
     } else if (workedOutField === 'units') {
       if (!c) { setUnits(''); setWorkedOutField(null) }
       else if (p) setUnits(fmtUnits(c / p))
     } else {
-      if (c && u && !p) { setUnitPrice(fmtMoney(c / u)); setWorkedOutField('price') }
+      if (c && u && !p) { setUnitPrice(fmtUnitPrice(c / u)); setWorkedOutField('price') }
       else if (c && p && !u) { setUnits(fmtUnits(c / p)); setWorkedOutField('units') }
-      else if (c && u && p) { setUnitPrice(fmtMoney(c / u)); setWorkedOutField('price') }
+      else if (c && u && p) { setUnitPrice(fmtUnitPrice(c / u)); setWorkedOutField('price') }
     }
   }
 

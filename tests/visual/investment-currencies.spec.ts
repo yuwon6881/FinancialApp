@@ -80,11 +80,21 @@ test('foreign holdings read in their own currency, converted only at today’s r
   await expect(page.getByRole('tooltip')).toContainText('the same current exchange rates for every date')
   await page.keyboard.press('Escape')
 
-  // The fund's sheet leads with its own currency and says the exchange rate never moves it.
+  const allocation = page.getByRole('region', { name: 'Where your money sits' })
+  await allocation.getByRole('button', { name: /^Cash:/ }).click()
+  await expect(allocation.getByRole('heading', { name: 'Inside Cash' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'What you hold' })).toContainText('Showing only Cash')
+  await allocation.getByRole('button', { name: 'Show everything' }).click()
+
+  const holdingHistoryRequest = page.waitForRequest(request => request.url().includes('/instruments/voo/history'))
   await page.getByRole('button', { name: /VOO/ }).first().click()
+  expect(new URL((await holdingHistoryRequest).url()).searchParams.get('accountId')).toBe('broker')
   const sheet = page.getByRole('dialog', { name: 'Details for VOO' })
   await expect(sheet).toBeVisible()
   await expect(sheet).toContainText(/About RM\s?990\.00 at today’s rate/)
   await expect(sheet).toContainText('the exchange rate never moves it')
   await expect(sheet.getByText(/\+\$\s?20\.00 · 10\.0%/)).toBeVisible()
+  await sheet.getByText('How this was worked out', { exact: true }).click()
+  await expect(sheet.getByText(/2 × 110 USD = \$\s?220\.00/)).toBeVisible()
+  await expect(sheet.getByText(/\$\s?220\.00 × 4\.5 = RM\s?990\.00/)).toBeVisible()
 })

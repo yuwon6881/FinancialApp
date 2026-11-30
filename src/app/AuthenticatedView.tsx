@@ -1,5 +1,5 @@
 import { lazy, Suspense, type Dispatch, type SetStateAction } from 'react'
-import type { DashboardData } from '../types'
+import type { DashboardData, Transaction } from '../types'
 import { ErrorBoundary } from '../components/ErrorBoundary'
 import { PullToRefresh } from '../components/ui/PullToRefresh'
 import { PageContainer } from '../components/ui/PageContainer'
@@ -42,6 +42,7 @@ interface AuthenticatedViewProps {
   investmentScan: ReturnType<typeof useInvestmentScanPolling>
   apiClient: typeof import('../lib/api')
   todayDashboardData: DashboardData | null
+  currentCycleTransactions?: Transaction[]
   wishlistDashboardData: DashboardData | null
   wishlistRewardsBalance: number
   wishlistPendingRewardsDeduction: number
@@ -79,6 +80,7 @@ export function AuthenticatedView({
   investmentScan,
   apiClient,
   todayDashboardData,
+  currentCycleTransactions,
   wishlistDashboardData,
   wishlistRewardsBalance,
   wishlistPendingRewardsDeduction,
@@ -158,6 +160,7 @@ export function AuthenticatedView({
         stabilityOverflowRedirect: todayPlanSetting.stabilityOverflowRedirect || '',
         planPoints: stabilityPlanPoints,
         currentCycleKey,
+        transactions: currentCycleTransactions,
       }
     : undefined
 

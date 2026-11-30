@@ -4,6 +4,8 @@ import { getInvestmentGroups, hasActiveGroups } from './investmentGroups'
 
 type Holding = InvestmentPortfolio['holdings'][number]
 
+export const CASH_SLICE_KEY = 'cash:uninvested'
+
 export type AllocationMode = 'sleeve' | 'asset' | 'account' | 'instrument' | 'currency'
 /** A chosen slice of the allocation chart. `key` is always a stable key, never a label. */
 export type AllocationFilter = { mode: AllocationMode; key: string } | null
@@ -48,7 +50,7 @@ export function matchesCashFilter(balance: CashBalance, filter: AllocationFilter
   switch (filter.mode) {
     case 'account': return balance.accountName === filter.key
     case 'currency': return balance.currency === filter.key
-    default: return filter.key === 'Cash'
+    default: return filter.key === CASH_SLICE_KEY || filter.key === 'Cash'
   }
 }
 
@@ -58,6 +60,7 @@ export function matchesCashFilter(balance: CashBalance, filter: AllocationFilter
  * on a group nothing can belong to and showing no holdings.
  */
 export function liveAllocationFilter(filter: AllocationFilter, plan: InvestmentPlan): AllocationFilter {
+  if (filter?.key === CASH_SLICE_KEY) return filter
   if (filter?.mode !== 'sleeve') return filter
   if (!hasActiveGroups(plan)) return null
   return filter.key === UNASSIGNED_SLEEVE_KEY || getInvestmentGroups(plan).some(group => group.key === filter.key)

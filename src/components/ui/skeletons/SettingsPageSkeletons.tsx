@@ -4,6 +4,29 @@ import { PageHeader } from '../PageHeader'
 import { panelClass } from '../panelStyles'
 import { Skeleton } from '../Skeleton'
 
+export function BudgetLimitsSkeleton({ categories = false }: { categories?: boolean }) {
+  return (
+    <div className={panelClass}>
+      <div className="space-y-4 p-4 sm:p-5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="space-y-1"><Skeleton className="h-6 w-24" /><Skeleton className="h-4 w-40 max-w-full" /></div>
+          <Skeleton className="h-11 w-24 shrink-0 rounded-full lg:h-9" />
+        </div>
+        <Skeleton className={categories ? 'h-11 w-full rounded-control' : 'h-3 w-full rounded-full'} />
+      </div>
+      <div className="divide-y divide-border/60 border-t border-border/60">
+        {[1, 2, 3, 4].map(row => (
+          <div key={row} className="flex min-h-[68px] items-center gap-3 px-4 sm:px-5">
+            <Skeleton className="size-8 shrink-0 rounded-control" />
+            <div className="min-w-0 flex-1 space-y-1.5"><Skeleton className="h-4 w-24 max-w-full" /><Skeleton className="h-3 w-36 max-w-full" /></div>
+            <Skeleton className="h-5 w-10 shrink-0" />
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 export function BudgetSkeleton({ categories = false }: { categories?: boolean }) {
   return (
     <div data-testid={categories ? 'budget-categories-skeleton' : 'budget-skeleton'} className="space-y-6">
@@ -19,24 +42,7 @@ export function BudgetSkeleton({ categories = false }: { categories?: boolean })
       </div>
       <div className="@container">
         <div className={cn('grid items-start gap-6', categories ? '@5xl:grid-cols-2' : '@4xl:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]')}>
-          <div className={panelClass}>
-            <div className="space-y-4 p-4 sm:p-5">
-              <div className="flex items-start justify-between gap-3">
-                <div className="space-y-1"><Skeleton className="h-6 w-24" /><Skeleton className="h-4 w-40 max-w-full" /></div>
-                <Skeleton className="h-11 w-24 shrink-0 rounded-full lg:h-9" />
-              </div>
-              <Skeleton className={categories ? 'h-11 w-full rounded-control' : 'h-3 w-full rounded-full'} />
-            </div>
-            <div className="divide-y divide-border/60 border-t border-border/60">
-              {[1, 2, 3, 4].map(row => (
-                <div key={row} className="flex min-h-[68px] items-center gap-3 px-4 sm:px-5">
-                  <Skeleton className="size-8 shrink-0 rounded-control" />
-                  <div className="min-w-0 flex-1 space-y-1.5"><Skeleton className="h-4 w-24 max-w-full" /><Skeleton className="h-3 w-36 max-w-full" /></div>
-                  <Skeleton className="h-5 w-10 shrink-0" />
-                </div>
-              ))}
-            </div>
-          </div>
+          <BudgetLimitsSkeleton categories={categories} />
           <div className={panelClass}>
             <div className="space-y-1 px-4 pb-2 pt-4 sm:px-5 sm:pt-5">
               <Skeleton className="h-6 w-24" />

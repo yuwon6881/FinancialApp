@@ -221,7 +221,11 @@ test('accounts bucket groups use the complete card shell', async ({ page }) => {
   })
   try {
     await page.goto('/wealth/accounts', { waitUntil: 'domcontentloaded' })
-    const creditDetails = page.getByTestId('accounts-skeleton').locator('.flex.justify-between.gap-3.px-3.py-2')
+    const skeleton = page.getByTestId('accounts-skeleton')
+    const rows = skeleton.getByTestId('account-skeleton-row')
+    await expect(rows).toHaveCount(8)
+    for (const row of await rows.all()) await expect(row).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    const creditDetails = skeleton.locator('.flex.justify-between.gap-3.px-3.py-2')
     await expect(creditDetails).toBeVisible()
     await expect(creditDetails).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   } finally {

@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { useTransactionForm, type UseTransactionFormOptions } from './useTransactionForm'
 import type { ActiveRecurringPayment, CategorySummary, SavingsGoal } from '../../../types'
+import { financialDate } from '../../../lib/financialDate'
 
 vi.mock('../../../lib/api', () => ({
   startReceiptScan: vi.fn(),
@@ -119,20 +120,75 @@ describe('useTransactionForm bucket outflow warnings', () => {
     expect(result.current.bucketOutflowWarning?.message).toContain('dips into your commitment earmarks')
   })
 
-  it('does not warn for intra-bucket AccountMove transactions', () => {
+  it.each(['', 'AccountMove'] as const)('omits bucket impact and warnings for a same-bucket move (%s)', ledgerCategory => {
     const options = createOptions({
-      ledgerSummaries: [cat('Rewards', 800)],
-      savingsGoals: [goal({ fundingBucket: 'Rewards', earmarkedAmount: 500 })],
+      ledgerSummaries: [cat('Essentials', -657.25)],
     })
 
     const { result } = renderHook(() => useTransactionForm(options))
 
     act(() => {
       result.current.openFresh('transfer')
-      result.current.dispatch({ type: 'SET_FIELD', field: 'amount', value: '600' })
-      result.current.dispatch({ type: 'SET_FIELD', field: 'ledgerCategory', value: 'AccountMove' })
+      result.current.dispatch({ type: 'SET_FIELD', field: 'amount', value: '50' })
+      result.current.dispatch({ type: 'SET_FIELD', field: 'ledgerCategory', value: ledgerCategory })
+      result.current.dispatch({ type: 'SET_FIELD', field: 'transferTarget', value: 'Essentials' })
     })
 
+    expect(result.current.bucketOutflowWarning).toBeNull()
+    expect(result.current.bucketImpact).toBeNull()
+  })
+
+  it('accounts for the original incoming leg when reversing a posted transfer', () => {
+    const transaction = {
+      id: 'move', description: 'Move funds', amount: 50, category: 'Transfer',
+      ledgerCategory: 'Transfer:Essentials->Rewards', date: financialDate(),
+    }
+    const { result } = renderHook(() => useTransactionForm(createOptions({
+      transactions: [transaction], ledgerSummaries: [cat('Rewards', 70)],
+    })))
+    act(() => result.current.handleStartEdit(transaction))
+    act(() => result.current.dispatch({ type: 'SWAP_TRANSFER' }))
+
+    expect(result.current.bucketImpact).toEqual({ bucket: 'Rewards', before: 70, after: -30 })
+    expect(result.current.bucketOutflowWarning?.shortfall).toBe(30)
+  })
+
+  it('includes backdated transfers but omits an incomplete route', () => {
+    const options = createOptions({ ledgerSummaries: [cat('Essentials', 40)] })
+    const { result } = renderHook(() => useTransactionForm(options))
+    act(() => {
+      result.current.openFresh('transfer')
+      result.current.dispatch({ type: 'SET_FIELD', field: 'amount', value: '50' })
+    })
+    expect(result.current.bucketImpact?.after).toBe(-10)
+    act(() => result.current.dispatch({ type: 'SET_FIELD', field: 'transferTarget', value: '' }))
+    expect(result.current.bucketImpact).toBeNull()
+    expect(result.current.bucketOutflowWarning).toBeNull()
+    act(() => {
+      result.current.dispatch({ type: 'SET_FIELD', field: 'transferTarget', value: 'Rewards' })
+      result.current.dispatch({ type: 'SET_FIELD', field: 'date', value: '2020-01-01' })
+    })
+    expect(result.current.bucketImpact?.after).toBe(-10)
+    expect(result.current.bucketOutflowWarning?.shortfall).toBe(10)
+  })
+
+  it('restores the original source when an all-cycles edit becomes a same-bucket move or a future transfer', () => {
+    const transaction = {
+      id: 'move', description: 'Move funds', amount: 50, category: 'Transfer',
+      ledgerCategory: 'Transfer:Essentials->Rewards', date: financialDate(),
+    }
+    const { result } = renderHook(() => useTransactionForm(createOptions({
+      ledgerSummaries: [cat('Essentials', 40)],
+    })))
+    act(() => result.current.handleStartEdit(transaction))
+    act(() => result.current.dispatch({ type: 'SET_FIELD', field: 'transferTarget', value: 'Essentials' }))
+    expect(result.current.bucketImpact?.after).toBe(90)
+    expect(result.current.bucketOutflowWarning).toBeNull()
+    act(() => {
+      result.current.dispatch({ type: 'SET_FIELD', field: 'transferTarget', value: 'Rewards' })
+      result.current.dispatch({ type: 'SET_FIELD', field: 'date', value: '2099-01-01' })
+    })
+    expect(result.current.bucketImpact?.after).toBe(90)
     expect(result.current.bucketOutflowWarning).toBeNull()
   })
 

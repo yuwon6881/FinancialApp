@@ -168,7 +168,7 @@ export function useTransactionFormSubmit(options: UseTransactionFormSubmitOption
     setIsSubmitting(true)
     try {
       if (state.mode === 'edit' && state.editingId) {
-        await onUpdateTransaction?.(state.editingId, mapped, documentChanges)
+        await onUpdateTransaction?.(state.editingId, mapped, documentChanges, state.originalTransaction)
       } else if (state.mode === 'draft' && state.editingId) {
         await onUpdateDraftTransaction?.(state.editingId, mapped, documentChanges)
       } else if (state.captureId) {

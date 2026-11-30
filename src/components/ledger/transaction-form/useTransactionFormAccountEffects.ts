@@ -27,7 +27,7 @@ export function useTransactionFormAccountEffects(
       const selectedTarget = state.counterAccountId ? accounts.find(account => account.id === state.counterAccountId) : undefined
       if (isSameBucket) {
         const otherAccounts = accounts.filter(account => account.bucket === state.transferTarget && !account.isArchived && account.id !== state.accountId)
-        if (!selectedTarget || selectedTarget.bucket !== state.transferTarget || selectedTarget.id === state.accountId) {
+        if (!selectedTarget || selectedTarget.isArchived || selectedTarget.bucket !== state.transferTarget || selectedTarget.id === state.accountId) {
           const nextTargetId = state.captureId ? null : otherAccounts.length === 1 ? otherAccounts[0].id : null
           if (state.counterAccountId !== nextTargetId) {
             dispatch({ type: 'SET_FIELD', field: 'counterAccountId', value: nextTargetId })

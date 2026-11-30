@@ -3,8 +3,7 @@
  * and the per-fund chart cannot drift into two slightly different ways of drawing
  * the same shape.
  *
- * Gaps are real: a missing price is `undefined` and is skipped rather than drawn
- * as zero, which would render a cliff down to the axis that never happened.
+ * A missing price starts a new path when values resume, so the chart leaves a gap.
  */
 export interface SeriesGeometry {
   width: number
@@ -43,14 +42,45 @@ export function bandPolygon(upper: number[], lower: number[], geometry: SeriesGe
   return [...top, ...bottom].join(' ')
 }
 
-/** SVG `points` for a polyline, skipping entries with no value. */
-export function polylinePoints(values: Array<number | undefined>, geometry: SeriesGeometry) {
-  return values
-    .map((value, index) => value === undefined
-      ? null
-      : `${xAt(index, values.length, geometry.width)},${yAt(value, geometry)}`)
-    .filter(Boolean)
-    .join(' ')
+export function datedChartX(dates: string[], width: number): number[] {
+  const times = dates.map(date => Date.parse(date))
+  const start = times[0]
+  const duration = times[times.length - 1] - start
+  return times.map(time => duration > 0 ? (time - start) / duration * width : width / 2)
+}
+
+export function seriesPaths(values: Array<number | undefined>, positions: number[], geometry: SeriesGeometry) {
+  const strokes: string[] = []
+  const areas: string[] = []
+  let run: string[] = []
+  let startX = 0
+  const finishRun = () => {
+    if (run.length === 0) return
+    const [first, ...rest] = run
+    const tail = rest.map(point => `L${point}`).join(' ')
+    strokes.push(`M${first} ${tail || 'h0'}`)
+    if (tail) areas.push(`M${startX},${geometry.height} L${first} ${tail} V${geometry.height} Z`)
+    run = []
+  }
+  values.forEach((value, index) => {
+    if (value === undefined) {
+      finishRun()
+      return
+    }
+    const x = positions[index]
+    if (run.length === 0) startX = x
+    run.push(`${x},${yAt(value, geometry)}`)
+  })
+  finishRun()
+  return { stroke: strokes.join(' '), area: areas.join(' ') }
+}
+
+export function nearestDatedChartIndex(svg: SVGSVGElement, clientX: number, positions: number[]) {
+  const transform = svg.getScreenCTM()
+  if (!transform || transform.a === 0) return 0
+  const plotX = (clientX - transform.e) / transform.a
+  return positions.reduce((nearest, x, index) =>
+    Math.abs(x - plotX) < Math.abs(positions[nearest] - plotX) ? index : nearest, 0)
 }
 
 /** SVG view boxes can be letterboxed inside the responsive frame. Use plot coordinates. */

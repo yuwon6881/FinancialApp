@@ -31,35 +31,26 @@ export function validateTransactionForm(state: {
   }
   // A new entry opens with neither picked, so both must be chosen before it saves. `category` is
   // only checked when the caller passes it; a transfer carries neither.
-  if (state.transactionType !== 'transfer') {
+  const explicitAccountMove = state.ledgerCategory === 'AccountMove'
+  if (state.transactionType !== 'transfer' && !explicitAccountMove) {
     if (state.category !== undefined && !state.category.trim()) errors.category = 'Choose a category.'
     if (!state.ledgerCategory) {
       errors.ledgerCategory = state.transactionType === 'inflow' ? 'Choose where this money goes.' : 'Choose the bucket this comes from.'
     }
   }
-  if (state.transactionType === 'transfer') {
+  if (state.transactionType === 'transfer' && !explicitAccountMove) {
     if (!state.transferSource) errors.transferSource = 'Choose the source category.'
     if (!state.transferTarget) errors.transferTarget = 'Choose the target category.'
-    if (state.transferSource && state.transferTarget && state.transferSource === state.transferTarget) {
-      if (!state.accountId) errors.accountId = 'Choose the account sending the money.'
-      if (!state.counterAccountId) errors.counterAccountId = 'Choose the account receiving the money.'
-      if (state.accountId && state.counterAccountId && state.accountId === state.counterAccountId) {
-        errors.counterAccountId = 'Choose two different accounts.'
-      }
-    } else if (state.transferSource && state.transferTarget) {
-      if (!state.accountId) errors.accountId = 'Choose the account sending the money.'
-      if (!state.counterAccountId) errors.counterAccountId = 'Choose the account receiving the money.'
-    }
-    if (!state.transferSource || !state.transferTarget) {
-      if (!state.accountId) errors.accountId = 'Choose the account sending the money.'
-      if (!state.counterAccountId) errors.counterAccountId = 'Choose the account receiving the money.'
-    }
+  }
+  if (state.transactionType === 'transfer' || explicitAccountMove) {
+    if (!state.accountId) errors.accountId = 'Choose the account sending the money.'
+    if (!state.counterAccountId) errors.counterAccountId = 'Choose the account receiving the money.'
   }
   if (state.ledgerCategory && ['Essentials', 'Growth', 'Stability', 'Rewards'].includes(state.ledgerCategory)
-    && !state.accountId) {
+    && !state.accountId && state.transactionType !== 'transfer') {
     errors.accountId = 'Choose the account that holds this bucket money.'
   }
-  if (state.ledgerCategory === 'Income') {
+  if (state.ledgerCategory === 'Income' && state.transactionType !== 'transfer') {
     for (const bucket of ['Essentials', 'Growth', 'Stability', 'Rewards'] as const) {
       const accountId = state.splitAccountIds?.[bucket]
       const account = accountId ? state.accounts?.find(candidate => candidate.id === accountId) : undefined
@@ -69,11 +60,16 @@ export function validateTransactionForm(state: {
       }
     }
   }
-  if (state.ledgerCategory === 'AccountMove') {
-    if (!state.accountId) errors.accountId = 'Choose the account money is leaving.'
-    if (!state.counterAccountId) errors.counterAccountId = 'Choose the account receiving the money.'
+  if (explicitAccountMove || (state.transactionType === 'transfer' && state.transferSource && state.transferSource === state.transferTarget)) {
     if (state.accountId && state.accountId === state.counterAccountId) {
       errors.counterAccountId = 'Choose two different accounts.'
+    }
+    if (state.accounts) {
+      const source = state.accounts.find(account => account.id === state.accountId)
+      const target = state.accounts.find(account => account.id === state.counterAccountId)
+      if (!source || source.isArchived) errors.accountId ??= 'Choose an open source account.'
+      if (!target || target.isArchived) errors.counterAccountId ??= 'Choose an open destination account.'
+      else if (source && target.bucket !== source.bucket) errors.counterAccountId ??= 'Choose a destination account in the same bucket.'
     }
   }
   if (isStabilityReloadFormDrawdown({

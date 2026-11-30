@@ -341,7 +341,6 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
               {/* Each fund's gain already sits in What you hold, so the tools close the view. */}
               <section aria-label="Portfolio tools" className={cn(panelClass, 'divide-y divide-border/60 overflow-hidden')}>
                 <InvestmentForecastPanel
-                  key={`${portfolio.summary.totalValue ?? 'incomplete'}-${portfolio.allocation.plan.updatedAt ?? 'default'}-${portfolio.allocation.contributionPlan?.amount ?? 0}-${portfolio.allocation.contributionPlan?.routineContribution ?? 'unknown'}-${portfolio.allocation.contributionPlan?.isEstimated ?? false}`}
                   portfolio={portfolio}
                   masked={passiveMask}
                 />

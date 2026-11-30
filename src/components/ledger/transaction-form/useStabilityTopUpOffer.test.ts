@@ -73,6 +73,18 @@ describe('hasSavedTopUpCycleMismatch', () => {
 })
 
 describe('useStabilityTopUpOffer', () => {
+  it('uses the balance before the original salary for the cap preview', () => {
+    const salary = { id: 'salary', date: '2026-08-30', description: 'Salary', category: 'Salary', ledgerCategory: 'Income', amount: 1000 }
+    const child = { ...salary, id: 'salary-split-Stability', ledgerCategory: 'Transfer:Income->Stability', category: 'Transfer', amount: 500 }
+    const { result } = renderHook(() => useStabilityTopUpOffer({
+      state: { ...getInitialState(salary.date, 'Salary'), mode: 'edit', originalTransaction: salary, transactionType: 'inflow', ledgerCategory: 'Income', amount: '1000' },
+      transactions: [],
+      cycleDay: 28,
+      stabilityTopUpContext: { ...context, transactions: [salary, child], recovery: { ...recovery, currentBalance: 10000 } },
+    }))
+    expect(result.current.incomeStabilityBalance).toBe(9500)
+  })
+
   it('updates edit-mode offer when queued target changes arrive via planPoints and currentCycleKey', () => {
     const originalSalary = {
       id: 'salary-1',

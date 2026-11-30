@@ -1,4 +1,4 @@
-import type { StabilityReloadIntent } from '../../../types'
+import type { StabilityReloadIntent, Transaction } from '../../../types'
 
 export type TransactionType = 'inflow' | 'outflow' | 'transfer'
 export type TransferBucket = 'Essentials' | 'Growth' | 'Stability' | 'Rewards'
@@ -15,6 +15,7 @@ export interface TransactionFormState {
   editingId: string | null
   /** Original posting date for edit/draft cycle-change validation. */
   originalDate: string | null
+  originalTransaction?: Transaction
   description: string
   amount: string
   transactionType: TransactionType
@@ -55,7 +56,7 @@ export interface TransactionFormState {
 
 export type TransactionFormAction =
   | { type: 'OPEN_CREATE'; payload?: { defaultCategory: string; todayDate: string } }
-  | { type: 'OPEN_EDIT'; payload: { id: string; description: string; amount: string; date: string; category: string; ledgerCategory: string; txType: TransactionType; transferSource?: TransferBucket | ''; transferTarget?: TransferBucket | ''; accountId?: string | null; counterAccountId?: string | null; splitAccountIds?: Record<string, string> | null; stabilityRecoveryTopUpAmount?: number | null; stabilityRepaymentCycles?: number | null; stabilityReloadIntent?: StabilityReloadIntent; postsNextStatement?: boolean } }
+  | { type: 'OPEN_EDIT'; payload: { originalTransaction?: Transaction; id: string; description: string; amount: string; date: string; category: string; ledgerCategory: string; txType: TransactionType; transferSource?: TransferBucket | ''; transferTarget?: TransferBucket | ''; accountId?: string | null; counterAccountId?: string | null; splitAccountIds?: Record<string, string> | null; stabilityRecoveryTopUpAmount?: number | null; stabilityRepaymentCycles?: number | null; stabilityReloadIntent?: StabilityReloadIntent; postsNextStatement?: boolean } }
   | { type: 'OPEN_DRAFT'; payload: { id: string; description: string; amount: string; date: string; category: string; ledgerCategory: string; txType: TransactionType; transferSource?: TransferBucket | ''; transferTarget?: TransferBucket | ''; accountId?: string | null; counterAccountId?: string | null; splitAccountIds?: Record<string, string> | null; stabilityRecoveryTopUpAmount?: number | null; stabilityRepaymentCycles?: number | null; stabilityReloadIntent?: StabilityReloadIntent; postsNextStatement?: boolean } }
   | { type: 'SET_FIELD'; field: keyof TransactionFormState; value: any }
   | { type: 'SET_SPLIT_ACCOUNT'; bucket: TransferBucket; accountId: string }
@@ -114,6 +115,7 @@ export function transactionFormReducer(state: TransactionFormState, action: Tran
         captureNotices: undefined,
         captureExcerpt: undefined,
         originalDate: null,
+        originalTransaction: undefined,
         description: '',
         amount: '',
         transactionType: 'outflow',
@@ -152,6 +154,7 @@ export function transactionFormReducer(state: TransactionFormState, action: Tran
         captureNotices: undefined,
         captureExcerpt: undefined,
         originalDate: action.payload.date,
+        originalTransaction: action.type === 'OPEN_EDIT' ? action.payload.originalTransaction : undefined,
         description: action.payload.description,
         amount: action.payload.amount,
         date: action.payload.date,
@@ -178,13 +181,21 @@ export function transactionFormReducer(state: TransactionFormState, action: Tran
         postsNextStatement: action.payload.postsNextStatement === true,
         errors: {},
       }
-    case 'SET_FIELD':
+    case 'SET_FIELD': {
+      const leavingTransfer = action.field === 'transactionType' && state.transactionType === 'transfer' &&
+        action.value !== 'transfer' && state.mode !== 'create'
       return {
         ...state,
+        ...(leavingTransfer ? {
+          ledgerCategory: action.value === 'inflow' ? 'Income' : '',
+          accountId: null,
+          counterAccountId: null,
+        } : {}),
         [action.field]: action.value,
         categoryFromReceipt: action.field === 'category' || action.field === 'transactionType' ? false : state.categoryFromReceipt,
         errors: { ...state.errors, [action.field]: '' }, // clear error when typing
       }
+    }
     case 'SET_SPLIT_ACCOUNT':
       return {
         ...state,

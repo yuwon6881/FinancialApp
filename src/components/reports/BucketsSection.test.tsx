@@ -104,10 +104,10 @@ describe('BucketsSection', () => {
     expect(essentials.getByText('Carried over')).toBeTruthy()
     expect(essentials.getByText('RM 7.93')).toBeTruthy()
     // The rows read as a sum: carried over + income - spent + moves = the balance now.
-    expect(essentials.getByText('+RM 1896.00')).toBeTruthy()
-    expect(essentials.getByText('-RM 1539.51')).toBeTruthy()
+    expect(essentials.getByText('+RM 1896.00').className).toContain('text-emerald-600')
+    expect(essentials.getByText('-RM 1539.51').className).toContain('text-foreground')
     expect(essentials.getByText('Moves and adjustments')).toBeTruthy()
-    expect(essentials.getByText('+RM 7.93')).toBeTruthy()
+    expect(essentials.getByText('+RM 7.93').className).toContain('text-muted-foreground')
     expect(essentials.getByText('Balance now')).toBeTruthy()
     expect(essentials.getAllByText('RM 372.35').length).toBeGreaterThan(0)
     expect(essentials.queryByText('Net change')).toBeNull()

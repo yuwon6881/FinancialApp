@@ -13,6 +13,33 @@ export interface OptimisticDashboardInputs {
   transactions: Transaction[]
 }
 
+export function projectAlternateCycle(
+  dashboard: DashboardData,
+  activeOps: QueuedOp[],
+  selectedTransactions: Transaction[],
+  currentTransactions: Transaction[],
+) {
+  const { setting } = dashboard
+  const cycle = getCycleRangeDates(setting.selectedYear, MONTH_NAMES.indexOf(setting.selectedMonth) + 1, setting.cycleDay)
+  const start = dateKey(cycle.start)
+  const end = dateKey(cycle.end)
+  const rows = new Map(selectedTransactions.map(transaction => [transaction.id, transaction]))
+  for (const transaction of currentTransactions) rows.set(transaction.id, transaction)
+  for (const operation of activeOps) {
+    if (operation.entity !== 'transaction' || rows.has(operation.targetId)) continue
+    const original = operation.payload?.undoSnapshot as Transaction | undefined
+    if (original?.id === operation.targetId && typeof original.date === 'string' &&
+        original.date < start && typeof original.amount === 'number' && typeof original.ledgerCategory === 'string') {
+      rows.set(original.id, original)
+    }
+  }
+  const transactions = [...rows.values()]
+  const dashboardData = computeOptimisticDashboard(dashboard, { activeOps, transactions })
+  const currentRows = applyOpsToList(transactions, activeOps, 'transaction', { incomeAllocations: dashboardData?.setting ?? setting })
+    .filter(transaction => !transaction.isPendingDelete && transaction.date >= start && transaction.date <= end)
+  return { dashboardData, transactions: currentRows }
+}
+
 const dateKey = (date: Date) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 
@@ -134,17 +161,20 @@ export function computeOptimisticDashboard(
   }
   const baseBucketTransactions = bucketTransactions(baseCycleTransactions)
   const projectedBucketTransactions = bucketTransactions(projectedCycleTransactions)
+  const baseCarryTransactions = bucketTransactions(transactions.filter(transaction => transaction.date < selectedStart))
+  const projectedCarryTransactions = bucketTransactions(projectedTransactions.filter(transaction => transaction.date < selectedStart))
   const buckets = ['Essentials', 'Growth', 'Stability', 'Rewards'] as const
   const bucketDeltas = new Map<string, number>()
 
   for (const bucket of buckets) {
     const delta = netBucketAmount(projectedBucketTransactions, bucket) -
       netBucketAmount(baseBucketTransactions, bucket)
-    bucketDeltas.set(bucket, delta)
+    const carryDelta = netBucketAmount(projectedCarryTransactions, bucket) - netBucketAmount(baseCarryTransactions, bucket)
+    bucketDeltas.set(bucket, delta + carryDelta)
     const category = data.categories.find(item => item.name.toLowerCase() === bucket.toLowerCase())
     if (!category) continue
     category.netChange += delta
-    category.remaining += delta
+    category.remaining += delta + carryDelta
     category.spent = projectedCycleTransactions
       .filter(transaction =>
         isReportableOutflow(transaction) &&

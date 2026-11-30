@@ -355,10 +355,11 @@ export function useTransactionActions(deps: TransactionActionDependencies) {
     id: string,
     updatedTx: Omit<Transaction, 'id'>,
     documentChanges?: TransactionDocumentChanges,
+    original?: Transaction,
   ) => {
     if (!guardSensitive()) return
     void triggerHaptic(15)
-    const previousTransaction = allTransactions.find(t => String(t.id) === String(id))
+    const previousTransaction = allTransactions.find(t => String(t.id) === String(id)) ?? original
     snapshotForUndo('transaction', String(id), previousTransaction)
     if (documentChanges) stageTransactionDocumentChanges(id, documentChanges)
     mutateQueue(prev => enqueue(prev, 'transaction', 'update', id, {

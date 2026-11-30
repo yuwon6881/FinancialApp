@@ -23,6 +23,11 @@ const categories: TransactionCategory[] = [
   { id: 'cashback', name: 'Cashback', type: 'inflow' },
 ]
 
+function selectSource(name = /Main bank/) {
+  fireEvent.click(screen.getByRole('combobox', { name: 'Account the payment comes from' }))
+  fireEvent.click(screen.getByRole('option', { name }))
+}
+
 const renderSheet = (overrides: Partial<React.ComponentProps<typeof ClearCardBalanceSheet>> = {}) => {
   const onConfirm = vi.fn()
   const onClose = vi.fn()
@@ -44,6 +49,7 @@ describe('ClearCardBalanceSheet', () => {
   it('asks again before treating newly arrived card debt as a bank rebate', () => {
     const props = { card: visa, accounts: [bank, visa], categories, currency: 'MYR', onClose: vi.fn(), onConfirm: vi.fn() }
     const { rerender } = render(<ClearCardBalanceSheet {...props} />)
+    selectSource()
     fireEvent.change(screen.getByLabelText(/Amount paid \(MYR\)/i), { target: { value: '25000' } })
     fireEvent.click(screen.getByRole('radio', { name: /The bank took it off/ }))
     const updatedCard = { ...visa, remaining: -330 }
@@ -55,6 +61,7 @@ describe('ClearCardBalanceSheet', () => {
   it('does not queue a rebate into a category that was deleted while the sheet was open', () => {
     const props = { card: visa, accounts: [bank, visa], categories, currency: 'MYR', onClose: vi.fn(), onConfirm: vi.fn() }
     const { rerender } = render(<ClearCardBalanceSheet {...props} />)
+    selectSource()
     fireEvent.change(screen.getByLabelText(/Amount paid \(MYR\)/i), { target: { value: '25000' } })
     fireEvent.click(screen.getByRole('radio', { name: /The bank took it off/ }))
     rerender(<ClearCardBalanceSheet {...props} categories={categories.filter(category => category.name !== 'Cashback')} />)
@@ -62,11 +69,22 @@ describe('ClearCardBalanceSheet', () => {
     expect(props.onConfirm).not.toHaveBeenCalled()
     expect(screen.getByText('Choose a category for the rebate.')).toBeTruthy()
   })
-  it('prefills the full amount owed and pays it from the fullest account in one move', () => {
+  it('opens without a funding account or an amount error, even with an underfunded account', () => {
+    const { onConfirm } = renderSheet({ accounts: [visa, { ...bank, remaining: 20 }] })
+    expect(screen.getByRole('combobox', { name: 'Account the payment comes from' }).textContent).toContain('Choose an account')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Clear balance' }).disabled).toBe(true)
+    selectSource()
+    expect(screen.getByText('Main bank does not hold that much.')).toBeTruthy()
+    expect(onConfirm).not.toHaveBeenCalled()
+  })
+
+  it('prefills the full amount owed and pays it in one move after the user chooses a source', () => {
     const { onConfirm, onClose } = renderSheet()
 
     expect((screen.getByLabelText(/Amount paid \(MYR\)/i) as HTMLInputElement).value).toBe('280.00')
     expect(screen.queryByRole('radiogroup')).toBeNull()
+    selectSource()
     fireEvent.click(screen.getByRole('button', { name: 'Clear balance' }))
 
     expect(onConfirm).toHaveBeenCalledWith([
@@ -78,6 +96,7 @@ describe('ClearCardBalanceSheet', () => {
   // Paying 250 against 280 is either a rebate or a part payment, and only the user knows which.
   it('asks what happened to the rest, then records a rebate in a cashback category', () => {
     const { onConfirm } = renderSheet()
+    selectSource()
 
     fireEvent.change(screen.getByLabelText(/Amount paid \(MYR\)/i), { target: { value: '25000' } })
     expect(screen.getByText(/What about the other/)).toBeDefined()
@@ -98,6 +117,7 @@ describe('ClearCardBalanceSheet', () => {
 
   it('records a part payment without a rebate when the rest is still owed', () => {
     const { onConfirm } = renderSheet()
+    selectSource()
 
     fireEvent.change(screen.getByLabelText(/Amount paid \(MYR\)/i), { target: { value: '10000' } })
     fireEvent.click(screen.getByRole('radio', { name: /I still owe it/ }))
@@ -108,6 +128,7 @@ describe('ClearCardBalanceSheet', () => {
 
   it('refuses more than the card owes', () => {
     const { onConfirm } = renderSheet()
+    selectSource()
 
     fireEvent.change(screen.getByLabelText(/Amount paid \(MYR\)/i), { target: { value: '30000' } })
     fireEvent.click(screen.getByRole('button', { name: 'Clear balance' }))
@@ -126,6 +147,7 @@ describe('ClearCardBalanceSheet', () => {
 
     it('starts at the statement balance and pays it without asking about the newer purchases', () => {
       const { onConfirm } = renderStatementSheet()
+      selectSource()
 
       expect((screen.getByLabelText(/Amount paid \(MYR\)/i) as HTMLInputElement).value).toBe('370.00')
       expect(screen.getByRole('radio', { name: /Statement balance/ }).getAttribute('aria-checked')).toBe('true')
@@ -140,6 +162,7 @@ describe('ClearCardBalanceSheet', () => {
 
     it('switches to the full balance in one tap', () => {
       const { onConfirm } = renderStatementSheet()
+      selectSource()
 
       fireEvent.click(screen.getByRole('radio', { name: /Full balance/ }))
       expect((screen.getByLabelText(/Amount paid \(MYR\)/i) as HTMLInputElement).value).toBe('450.00')
@@ -154,7 +177,20 @@ describe('ClearCardBalanceSheet', () => {
       fireEvent.change(screen.getByLabelText(/Amount paid \(MYR\)/i), { target: { value: '30000' } })
 
       expect(screen.getByText(/What about the other/)).toBeTruthy()
-      expect(screen.getByRole('radio', { name: /Statement balance/ }).getAttribute('aria-checked')).toBe('false')
+      expect(screen.getByRole('radio', { name: /Statement balance/ }).getAttribute('aria-checked')).toBe('true')
+    })
+
+    it('limits a statement rebate to the unpaid statement and leaves newer purchases owed', () => {
+      const { onConfirm } = renderStatementSheet()
+      selectSource()
+      fireEvent.change(screen.getByLabelText(/Amount paid \(MYR\)/i), { target: { value: '35000' } })
+      expect(screen.getByText(/What about the other RM 20.00/)).toBeTruthy()
+      fireEvent.click(screen.getByRole('radio', { name: /The bank took it off/ }))
+      fireEvent.click(screen.getByRole('button', { name: 'Record payment' }))
+      expect(onConfirm).toHaveBeenCalledWith([
+        expect.objectContaining({ amount: 350, counterAccountId: 'visa' }),
+        expect.objectContaining({ amount: 20, category: 'Cashback', accountId: 'visa' }),
+      ])
     })
 
     it('offers no statement choice once the statement is paid', () => {
@@ -182,6 +218,7 @@ describe('ClearCardBalanceSheet', () => {
   it('pays from Stability only after the put-back question is answered', () => {
     const { onConfirm } = renderSheet({ accounts: [visa, account({ id: 'reserve', name: 'Reserve', bucket: 'Stability', remaining: 5000 })] })
 
+    selectSource(/Reserve/)
     fireEvent.click(screen.getByRole('button', { name: 'Clear balance' }))
     expect(onConfirm).not.toHaveBeenCalled()
     expect(screen.getByText('Choose whether you will put this money back.')).toBeTruthy()

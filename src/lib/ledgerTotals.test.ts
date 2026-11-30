@@ -11,6 +11,15 @@ describe('calculateLedgerTotals', () => {
     ])).toEqual({ inflow: 500, outflow: 80, transfer: 200, bucket: null, bucketNet: 0 })
   })
 
+  it('excludes balance adjustments and discarded rows from cash and bucket movement', () => {
+    const totals = calculateLedgerTotals([
+      { id: 'adjustment', amount: 500, category: 'Adjustment', ledgerCategory: 'Essentials' },
+      { id: 'discarded', amount: -100, category: 'Food', ledgerCategory: 'Discarded' },
+      { id: 'expense', amount: -30, category: 'Food', ledgerCategory: 'Essentials' },
+    ], 'Essentials')
+    expect(totals).toEqual({ inflow: 0, outflow: 30, transfer: 0, bucket: 'Essentials', bucketNet: -30 })
+  })
+
   it('reports zero transfer volume when there are no transfers', () => {
     expect(calculateLedgerTotals([
       { id: 'income', amount: 500, category: 'Salary', ledgerCategory: 'Income' },

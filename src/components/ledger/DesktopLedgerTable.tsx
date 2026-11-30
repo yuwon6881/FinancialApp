@@ -18,6 +18,7 @@ export function DesktopLedgerTable({
   serverIsLoadingRows = false,
   loadingRowCount = 6,
   pageTotals,
+  pageTotalCount = transactions.length,
   isTxDeleting,
   isTxSyncing,
   onStartEdit,
@@ -81,7 +82,7 @@ export function DesktopLedgerTable({
             </tr>
           ))}
 
-          {!hasRows && !serverIsLoadingRows && (
+          {!hasRows && pageTotalCount === 0 && !serverIsLoadingRows && (
             <tr>
               <td colSpan={columnCount} className="text-center text-body text-muted-foreground">
                 {serverIsFetching ? <p className="p-8">Loading…</p> : <LedgerEmptyState isFiltered={hasAnyFilter} onResetFilters={onResetFilters} onAddTransaction={onAddTransaction} />}
@@ -90,9 +91,9 @@ export function DesktopLedgerTable({
           )}
         </DataTableBody>
       </DataTable>
-      {hasRows && (
+      {pageTotalCount > 0 && !serverIsLoadingRows && (
         <LedgerPageTotals
-          count={transactions.length}
+          count={pageTotalCount}
           totals={pageTotals}
           currency={currency}
           masked={maskFinancialFigures ?? hideSensitive}

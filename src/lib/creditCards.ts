@@ -84,6 +84,7 @@ export function cardPaymentSources(
     .filter(account =>
       account.id !== card.id
       && !account.isArchived
+      && !account.isPendingDelete
       && !isCreditCard(account))
     .sort((left, right) =>
       Number(right.bucket === card.bucket) - Number(left.bucket === card.bucket)
@@ -114,7 +115,9 @@ export interface CardSettlementInput {
   card: LedgerAccount
   source: LedgerAccount | undefined
   amountPaid: number
-  /** Required only when the payment is below what is owed. */
+  /** Settle the last statement while leaving newer purchases on the card. */
+  payStatement?: boolean
+  /** Required only when the payment is below the balance being settled. */
   remainder: CardRemainder | null
   rebateCategory: string
   /** yyyy-MM-dd */
@@ -154,7 +157,9 @@ export function planCardSettlement(input: CardSettlementInput): CardSettlementPl
     return { ok: false, field: 'amount', message: `${source.name} does not hold that much.` }
   }
 
-  const rest = roundMoney(owed - amountPaid)
+  const statementDue = input.payStatement ? cardStatementDue(card) : null
+  const target = statementDue !== null && statementDue > 0 && amountPaid <= statementDue ? statementDue : owed
+  const rest = roundMoney(target - amountPaid)
   if (rest > 0 && input.remainder === null) {
     return { ok: false, field: 'remainder', message: 'Choose what happened to the rest.' }
   }
@@ -189,5 +194,5 @@ export function planCardSettlement(input: CardSettlementInput): CardSettlementPl
       accountId: card.id,
     })
   }
-  return { ok: true, transactions, rebate, stillOwed: roundMoney(rest - rebate) }
+  return { ok: true, transactions, rebate, stillOwed: roundMoney(owed - amountPaid - rebate) }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bandPolygon, polylinePoints, seriesBounds, xAt, yAt } from './chartSeries'
+import { bandPolygon, datedChartX, seriesPaths, seriesBounds, xAt, yAt } from './chartSeries'
 
 describe('seriesBounds', () => {
   it('ignores gaps and anchors to zero so gains read against a stable floor', () => {
@@ -19,19 +19,20 @@ describe('seriesBounds', () => {
   })
 })
 
-describe('polylinePoints', () => {
+describe('seriesPaths', () => {
   const geometry = { width: 100, height: 100, padding: 10, min: 0, max: 100 }
 
   it('spreads points across the width and inverts the y axis', () => {
-    expect(polylinePoints([0, 100], geometry)).toBe('0,90 100,10')
+    expect(seriesPaths([0, 100], [0, 100], geometry)).toEqual({ stroke: 'M0,90 L100,10', area: 'M0,100 L0,90 L100,10 V100 Z' })
   })
 
   it('skips gaps rather than drawing them as zero', () => {
-    expect(polylinePoints([0, undefined, 100], geometry)).toBe('0,90 100,10')
+    expect(seriesPaths([0, undefined, 100], [0, 50, 100], geometry)).toEqual({ stroke: 'M0,90 h0 M100,10 h0', area: '' })
   })
 
   it('centres a lone point', () => {
     expect(xAt(0, 1, 100)).toBe(50)
+    expect(datedChartX(['2026-01-01', '2026-01-02', '2026-01-11'], 100)).toEqual([0, 10, 100])
   })
 
   it('keeps a flat line off the edges', () => {

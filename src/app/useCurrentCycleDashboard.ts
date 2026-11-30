@@ -1,16 +1,24 @@
-import { useEffect, useRef, useState } from 'react'
-import type { DashboardData } from '../types'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { DashboardData, Transaction } from '../types'
 import * as api from '../lib/api'
 import { getCachedCycleSnapshot } from '../lib/cache'
 import { getCurrentCycleYearAndMonth, MONTH_NAMES } from '../lib/cycle'
 import { getErrorName } from '../lib/errors'
+import type { QueuedOp } from '../lib/outbox'
+import { useDashboardProjection } from './useOptimisticDashboard'
+
+const NO_OPERATIONS: QueuedOp[] = []
+const NO_TRANSACTIONS: Transaction[] = []
 
 interface UseCurrentCycleDashboardOptions {
   token: string | null
   optimisticDashboardData: DashboardData | null
+  selectedDashboard?: DashboardData | null
+  selectedTransactions?: Transaction[]
+  activeOperations?: QueuedOp[]
   /**
    * True while the outbox holds a write the server has not acknowledged. Only the fetching branch
-   * below consults it: that copy of the dashboard carries no optimistic projection, so a request
+   * below consults it: the base dashboard is projected locally, so a request
    * started while a write is still queued is guaranteed to commit pre-write figures and then be
    * corrected once the drain refreshes. Failed ops move to their own list, so a rejected write
    * cannot hold this true forever.
@@ -21,10 +29,15 @@ interface UseCurrentCycleDashboardOptions {
 export function useCurrentCycleDashboard({
   token,
   optimisticDashboardData,
+  selectedDashboard,
+  selectedTransactions = NO_TRANSACTIONS,
+  activeOperations = NO_OPERATIONS,
   hasQueuedWrites,
 }: UseCurrentCycleDashboardOptions) {
-  const [currentCycleDashboardData, setCurrentCycleDashboardData] = useState<DashboardData | null>(null)
-  const currentCycleDashboardRef = useRef<DashboardData | null>(null)
+  const [currentCycle, setCurrentCycle] = useState<{ dashboard: DashboardData; transactions: Transaction[] | null; acknowledged: Set<string> } | null>(null)
+  const currentCycleRef = useRef<typeof currentCycle>(null)
+  const activeOperationsRef = useRef(activeOperations)
+  useEffect(() => { activeOperationsRef.current = activeOperations }, [activeOperations])
   const [isCurrentCycleLoading, setIsCurrentCycleLoading] = useState(false)
   const hasDashboard = optimisticDashboardData != null
   const currentCycleDay = optimisticDashboardData?.setting.cycleDay || 28
@@ -47,9 +60,13 @@ export function useCurrentCycleDashboard({
   // branch below publishes the seeded value to state the moment it is actually needed.
   useEffect(() => {
     if (!optimisticDashboardData || !selectedCycleIsCurrent) return
-    currentCycleDashboardRef.current = optimisticDashboardData
+    currentCycleRef.current = {
+      dashboard: selectedDashboard ?? optimisticDashboardData,
+      transactions: selectedTransactions,
+      acknowledged: new Set(activeOperationsRef.current.filter(operation => operation.isCompleted).map(operation => operation.id)),
+    }
     setIsCurrentCycleLoading(false)
-  }, [optimisticDashboardData, selectedCycleIsCurrent])
+  }, [optimisticDashboardData, selectedDashboard, selectedTransactions, selectedCycleIsCurrent])
 
   // Viewing another cycle: Today cannot use the selected-cycle data, so fetch the current cycle on
   // its own. Keyed on primitives rather than on optimisticDashboardData, which is re-derived on
@@ -59,18 +76,18 @@ export function useCurrentCycleDashboard({
   useEffect(() => {
     if (!token || !hasDashboard || selectedCycleIsCurrent) return
 
-    if (!matchesCurrentCycle(currentCycleDashboardRef.current)) {
-      const cached = getCachedCycleSnapshot(currentCycleMonth, currentCycleYear)?.dashboardData || null
-      currentCycleDashboardRef.current = matchesCurrentCycle(cached) ? cached : null
+    if (!matchesCurrentCycle(currentCycleRef.current?.dashboard ?? null)) {
+      const cached = getCachedCycleSnapshot(currentCycleMonth, currentCycleYear)
+      currentCycleRef.current = cached && matchesCurrentCycle(cached.dashboardData)
+        ? { dashboard: cached.dashboardData, transactions: cached.transactions, acknowledged: new Set() }
+        : null
     }
-    if (currentCycleDashboardRef.current) {
-      setCurrentCycleDashboardData(currentCycleDashboardRef.current)
-    }
+    if (currentCycleRef.current) setCurrentCycle(currentCycleRef.current)
 
     // A queued write has not reached the server yet, and the drain refreshes once it lands, so
     // fetching now buys pre-write figures plus a visible jump moments later. Wait for the queue to
     // settle instead — unless there is nothing on screen at all, where stale beats a skeleton.
-    const hasSomethingToShow = currentCycleDashboardRef.current !== null
+    const hasSomethingToShow = currentCycleRef.current !== null
     if (hasQueuedWrites && hasSomethingToShow) {
       setIsCurrentCycleLoading(false)
       return
@@ -78,10 +95,13 @@ export function useCurrentCycleDashboard({
 
     setIsCurrentCycleLoading(!hasSomethingToShow)
     const abortController = new AbortController()
+    const acknowledged = new Set(activeOperationsRef.current.filter(operation => operation.isCompleted).map(operation => operation.id))
     Promise.all([
       api.fetchDashboard(currentCycleMonth, currentCycleYear, abortController.signal, false),
       api.fetchDashboardInsights(currentCycleMonth, currentCycleYear, abortController.signal),
-    ]).then(([core, insights]) => {
+      api.fetchTransactions(currentCycleMonth, currentCycleYear, undefined, abortController.signal).catch(() => null),
+    ]).then(([core, insights, transactions]) => {
+      if (abortController.signal.aborted) return
       const merged: DashboardData = {
         ...core,
         setting: {
@@ -99,8 +119,9 @@ export function useCurrentCycleDashboard({
           hasRewardsHistory: insights.hasRewardsHistory,
         },
       }
-      currentCycleDashboardRef.current = merged
-      setCurrentCycleDashboardData(merged)
+      const snapshot = { dashboard: merged, transactions, acknowledged }
+      currentCycleRef.current = snapshot
+      setCurrentCycle(snapshot)
     }).catch(error => {
       if (getErrorName(error) !== 'AbortError') {
         console.warn('Could not load the current-cycle Today view', error)
@@ -112,15 +133,17 @@ export function useCurrentCycleDashboard({
     return () => abortController.abort()
   }, [token, hasDashboard, selectedCycleIsCurrent, currentCycleMonth, currentCycleYear, hasQueuedWrites])
 
-  const todayDashboardData = selectedCycleIsCurrent
-    ? optimisticDashboardData
-    : matchesCurrentCycle(currentCycleDashboardData)
-      ? currentCycleDashboardData
-      : null
+  const currentSnapshot = currentCycle && matchesCurrentCycle(currentCycle.dashboard) ? currentCycle : null
+  const operations = useMemo(() => {
+    if (selectedCycleIsCurrent || !currentSnapshot?.transactions) return NO_OPERATIONS
+    return activeOperations.filter(operation => !currentSnapshot.acknowledged.has(operation.id))
+  }, [selectedCycleIsCurrent, currentSnapshot, activeOperations])
+  const projection = useDashboardProjection(
+    currentSnapshot?.dashboard ?? null, operations, selectedTransactions, currentSnapshot?.transactions ?? undefined,
+  )
+  const todayDashboardData = selectedCycleIsCurrent ? optimisticDashboardData : projection.dashboardData
 
-  // A historical-cycle screen has no optimistic projection for its separately fetched Today
-  // snapshot. Keep consumers in their existing loading/disabled state while any queued write can
-  // still change the server-side current pool, even if an older snapshot is available to display.
+  // Authoritative money actions still wait for the shared pool to settle on the server.
   const isCurrentCycleStale = !selectedCycleIsCurrent && hasQueuedWrites
 
   return {
@@ -130,5 +153,6 @@ export function useCurrentCycleDashboard({
     isCurrentCycleLoading,
     isCurrentCycleStale,
     todayDashboardData,
+    currentCycleTransactions: selectedCycleIsCurrent ? undefined : projection.transactions,
   }
 }

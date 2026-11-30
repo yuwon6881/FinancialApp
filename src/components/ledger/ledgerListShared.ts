@@ -20,6 +20,7 @@ export interface LedgerListProps {
   serverIsLoadingRows?: boolean
   /** Placeholder count while loading, so the list keeps roughly the height it is heading for. */
   loadingRowCount?: number
+  pageTotalCount?: number
   pageTotals: { inflow: number; outflow: number; transfer: number; bucket: string | null; bucketNet: number }
   isTxDeleting: (id: string) => boolean
   isTxSyncing: (id: string) => boolean

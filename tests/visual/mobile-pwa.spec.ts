@@ -644,6 +644,45 @@ test('mobile category toolbar keeps the filter and Add action on one row', async
   expect(addBounds.bottom).toBeLessThanOrEqual(toolbarBounds.bottom)
 })
 
+test('long category and spending-limit lists page independently', async ({ page }) => {
+  const categories = Array.from({ length: 24 }, (_, index) => ({
+    id: `budget-category-${index + 1}`,
+    name: `Budget category ${String(index + 1).padStart(2, '0')}`,
+    type: 'outflow',
+    cycleLimit: index < 12 ? 100 : null,
+  }))
+  await establishSession(page)
+  await mockApi(page, { categories })
+  await page.goto('/plan/budget')
+  await page.getByRole('tab', { name: 'Categories & limits' }).click()
+
+  const limits = page.getByRole('region', { name: 'Spending limits' })
+  const tracked = limits.getByRole('navigation', { name: 'Tracked limits pagination' })
+  await tracked.getByRole('button', { name: 'Next' }).click()
+  await expect(limits.getByRole('switch', { name: 'Track Budget category 12 cycle spending' })).toBeVisible()
+  await limits.getByRole('button', { name: /Without a limit/ }).click()
+  const untracked = limits.getByRole('navigation', { name: 'Categories without limits pagination' })
+  await untracked.getByRole('button', { name: 'Next' }).click()
+  const lastLimit = limits.getByRole('switch', { name: 'Track Budget category 24 cycle spending' })
+  await expect(lastLimit).toBeVisible()
+  await expect(limits.getByRole('switch', { name: 'Track Budget category 12 cycle spending' })).toBeVisible()
+  await expect.poll(() => limits.evaluate(panel => panel.scrollWidth - panel.clientWidth)).toBeLessThanOrEqual(1)
+  await lastLimit.click()
+  await untracked.getByRole('button', { name: /^Prev(ious)?$/ }).click()
+  await limits.getByRole('button', { name: 'Save limits' }).click()
+  await expect(limits.getByRole('textbox', { name: /^Budget category 24 limit per cycle/i })).toBeFocused()
+  await limits.getByRole('button', { name: 'Discard' }).click()
+
+  const names = page.getByRole('region', { name: 'Categories', exact: true })
+  const categoryPages = names.getByRole('navigation', { name: 'Categories pagination' })
+  await categoryPages.getByRole('button', { name: 'Next' }).click()
+  await expect(categoryPages.getByText(/Showing 11 to 20 of 24 entries/)).toBeVisible()
+  await names.getByRole('searchbox', { name: 'Search categories' }).fill('Budget category 24')
+  await expect(names.getByText('Budget category 24', { exact: true })).toBeVisible()
+  await expect(categoryPages).toHaveCount(0)
+  await expect.poll(() => names.evaluate(panel => panel.scrollWidth - panel.clientWidth)).toBeLessThanOrEqual(1)
+})
+
 // The primary action stays in the header across both sections. Only Bills has a cycle picker.
 test('recurring summary header keeps its shape and top action across both sections', async ({ page }) => {
   test.skip(!test.info().project.name.startsWith('mobile'), 'The section header is measured on mobile.')

@@ -137,7 +137,7 @@ describe('getBucketOutflowWarning', () => {
       bucket: 'Essentials',
       amount: 180,
       context,
-      existingAmountInBucket: 100,
+      previousBucketDelta: -100,
     })).toBeNull()
 
     // Changing the amount from 100 to 250 -> 250 - 200 = 50 shortfall.
@@ -145,7 +145,7 @@ describe('getBucketOutflowWarning', () => {
       bucket: 'Essentials',
       amount: 250,
       context,
-      existingAmountInBucket: 100,
+      previousBucketDelta: -100,
     })
     expect(warning?.shortfall).toBe(50)
   })
@@ -170,8 +170,8 @@ describe('getBucketImpact', () => {
   })
 
   it('adds an edited transaction back before taking the new amount', () => {
-    expect(getBucketImpact({ bucket: 'Rewards', amount: 80, existingAmountInBucket: 50, context: { categories: [cat('Rewards', 100)] } }))
-      .toEqual({ bucket: 'Rewards', before: 150, after: 70 })
+    expect(getBucketImpact({ bucket: 'Rewards', amount: 80, previousBucketDelta: -50, context: { categories: [cat('Rewards', 100)] } }))
+      .toEqual({ bucket: 'Rewards', before: 100, after: 70 })
   })
 
   it('goes below zero rather than clamping, and stays quiet without an amount or a bucket summary', () => {

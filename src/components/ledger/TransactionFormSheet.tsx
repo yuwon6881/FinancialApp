@@ -59,11 +59,13 @@ export interface TransactionFormSheetProps {
   savingsGoals?: SavingsGoal[]
   activeRecurringPayments?: ActiveRecurringPayment[]
   ledgerSummaries?: CategorySummary[]
+  ledgerSummariesLoading?: boolean
   onAddTransaction: UseTransactionFormOptions['onAddTransaction']
   onUpdateTransaction?: (
     id: string,
     transaction: Omit<Transaction, 'id'>,
     documentChanges?: TransactionDocumentChanges,
+    original?: Transaction,
   ) => Promise<void> | void
   onUpdateDraftTransaction?: (
     id: string,
@@ -293,6 +295,10 @@ export const TransactionFormSheet = forwardRef<TransactionFormSheetRef, Transact
         {form.bucketImpact && (
           <BucketImpactLine impact={form.bucketImpact} currency={props.currency} masked={Boolean(props.hideSensitive)} />
         )}
+        {!props.ledgerSummaries && props.ledgerSummariesLoading && !props.hideSensitive &&
+          form.state.transactionType !== 'inflow' && Number(form.state.amount) > 0 && (
+            <p role="status" className="text-caption text-muted-foreground">Loading current-cycle balances…</p>
+          )}
 
         {/* Pinned to the sheet's visible bottom edge so Save stays reachable while attachments,
             Stability options or bucket warnings grow the form past the viewport. */}

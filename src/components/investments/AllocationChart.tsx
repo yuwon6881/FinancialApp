@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import type { InvestmentPortfolio } from '../../types'
 import { buildSleeveIndex, sleeveOf } from '../../lib/investmentAllocation'
 import { hasActiveGroups } from '../../lib/investmentGroups'
-import { filterHoldings, type AllocationFilter, type AllocationMode } from '../../lib/investmentHoldingFilter'
+import { CASH_SLICE_KEY, filterHoldings, type AllocationFilter, type AllocationMode } from '../../lib/investmentHoldingFilter'
 import { cn, formatCurrencyVal } from '../../lib/utils'
 import { Button } from '../ui/Button'
 import { CustomSelect } from '../ui/CustomSelect'
@@ -44,11 +44,13 @@ export function AllocationChart({ portfolio, masked, selected, onSelect }: {
     portfolio.cashBalances.forEach(balance => {
       if (balance.amountApp === undefined || balance.amountApp <= 0) return
       const label = mode === 'account' ? balance.accountName : mode === 'currency' ? balance.currency : 'Cash'
-      add(label, mode === 'account' || mode === 'currency' ? label : '', balance.amountApp)
+      add(label, mode === 'account' || mode === 'currency' ? label : CASH_SLICE_KEY, balance.amountApp)
     })
-    return [...map.values()].sort((a, b) => b.value - a.value)
+    return [...map.values()].filter(group => group.value > 0).sort((a, b) => b.value - a.value)
   }, [portfolio.holdings, portfolio.cashBalances, mode, sleeveIndex])
-  const total = groups.reduce((sum, group) => sum + group.value, 0)
+  const positiveTotal = groups.reduce((sum, group) => sum + group.value, 0)
+  const overdrawnCash = portfolio.cashBalances.reduce((sum, balance) => sum + Math.min(0, balance.amountApp ?? 0), 0)
+  const netTotal = positiveTotal + overdrawnCash
   // A holding without a price, or cash without today's rate, cannot be placed. The chart still
   // shows what can be, but never calls that the total: it says how much is left out.
   const leftOut = portfolio.holdings.filter(holding => holding.valueApp === undefined).length
@@ -84,10 +86,6 @@ export function AllocationChart({ portfolio, masked, selected, onSelect }: {
     : filterHoldings(portfolio.holdings, selected, sleeveIndex)
         .sort((left, right) => (right.valueApp ?? 0) - (left.valueApp ?? 0))
   const selectSlice = (filterKey: string) => {
-    if (filterKey === '') {
-      onSelect(null)
-      return
-    }
     onSelect(selected?.mode === mode && selected.key === filterKey ? null : { mode, key: filterKey })
   }
 
@@ -107,13 +105,13 @@ export function AllocationChart({ portfolio, masked, selected, onSelect }: {
         </div>
       </div>
       <div className="mt-4 flex w-full min-w-0 flex-1 flex-col items-center justify-center gap-6 overflow-hidden @xl:flex-row">
-        {groups.length > 0 && total > 0 ? (
+        {positiveTotal > 0 ? (
           <InteractiveDoughnutChart
             key={mode}
             slices={slices}
-            ariaLabel={groups.map(group => `${group.label} ${total ? (group.value / total * 100).toFixed(1) : 0}%`).join(', ')}
+            ariaLabel={groups.map(group => `${group.label} ${(group.value / positiveTotal * 100).toFixed(1)}%`).join(', ')}
             centerLabel={leftOut > 0 ? 'Known so far' : 'Total'}
-            centerValue={money(total, portfolio.appCurrency)}
+            centerValue={money(netTotal, portfolio.appCurrency)}
             formatValue={value => money(value, portfolio.appCurrency)}
             masked={masked}
             selectedKey={selected?.mode === mode ? selected.key : undefined}
@@ -125,11 +123,22 @@ export function AllocationChart({ portfolio, masked, selected, onSelect }: {
             // bounded, scrollbar-less box.
             legendClassName="w-full min-w-0 flex-1 max-h-56 space-y-1 overflow-y-auto no-scrollbar"
           />
-        ) : <p className="w-full rounded-control inset-group px-4 py-6 text-center text-label text-muted-foreground">Add prices to see what you hold.</p>}
+        ) : (
+          <p className="w-full rounded-control inset-group px-4 py-6 text-center text-label text-muted-foreground">
+            {masked ? 'Balances hidden' : overdrawnCash < 0
+              ? <>Overdrawn cash {money(Math.abs(overdrawnCash), portfolio.appCurrency)}</>
+              : 'Add prices to see what you hold.'}
+          </p>
+        )}
       </div>
-      {leftOut > 0 && groups.length > 0 && total > 0 && (
+      {leftOut > 0 && positiveTotal > 0 && (
         <p className="mt-3 text-caption text-muted-foreground">
           {leftOut === 1 ? 'One holding or cash balance is' : `${leftOut} holdings or cash balances are`} left out until a price or today’s exchange rate arrives, so these shares are of what is known so far.
+        </p>
+      )}
+      {!masked && overdrawnCash < 0 && positiveTotal > 0 && (
+        <p className="mt-3 text-caption text-muted-foreground">
+          The total includes overdrawn cash. Slices show the share of positive assets.
         </p>
       )}
       {/* The slice's contents are listed here rather than only filtering the table
@@ -150,7 +159,7 @@ export function AllocationChart({ portfolio, masked, selected, onSelect }: {
           </div>
           {selectedHoldings.length === 0 ? (
             <p className="mt-2 text-caption text-muted-foreground">
-              This slice is cash rather than funds, so there is nothing to list.
+              This slice shows uninvested broker cash.
             </p>
           ) : (
             <>

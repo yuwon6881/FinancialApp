@@ -263,10 +263,14 @@ function App() {
     isCurrentCycleLoading,
     isCurrentCycleStale,
     todayDashboardData,
+    currentCycleTransactions,
   } = useCurrentCycleDashboard({
     token: session.token,
     optimisticDashboardData: financial.optimisticDashboardData,
     hasQueuedWrites: financial.pendingOps.length > 0,
+    selectedDashboard: financial.dashboardData,
+    selectedTransactions: financial.transactions,
+    activeOperations: financial.activeOps,
   })
   const currentPendingNotifications = todayDashboardData?.pendingNotifications || []
 
@@ -495,6 +499,7 @@ function App() {
           investmentScan={investmentScan}
           apiClient={api}
           todayDashboardData={todayDashboardData}
+          currentCycleTransactions={currentCycleTransactions}
           wishlistDashboardData={wishlistDashboardData}
           wishlistRewardsBalance={wishlistRewardsBalance}
           wishlistPendingRewardsDeduction={wishlistPendingRewardsDeduction}

@@ -79,7 +79,7 @@ export function InvestmentHistoryPanel({ instruments, groups, showGroups = true,
       {history && years.length > 0 && headline && (
         <>
           <dl className="mt-5 grid grid-cols-2 gap-3 @3xl:grid-cols-4">
-            <Stat label="Put in" value={money(history.lifetime.netContributions)} />
+            <Stat label={(history.lifetime.netContributions ?? 0) < 0 ? 'Net taken out' : 'Put in'} value={money(absoluteFlow(history.lifetime.netContributions))} />
             <Stat label="Worth" value={money(history.lifetime.value)} />
             <Stat label="Growth" value={signedMoney(history.lifetime.growth)} valueClassName={masked ? undefined : tone(history.lifetime.growth, MONEY_DIGITS)} />
             <Stat label={headline.label} value={percent(headline.value)} valueClassName={masked ? undefined : tone(headline.value, PERCENT_DIGITS)} />
@@ -141,6 +141,8 @@ type Formatters = {
   percent: (value: number | undefined) => string
   marketName: (segment: InvestmentHistorySegment) => string
 }
+
+const absoluteFlow = (amount?: number) => amount === undefined ? undefined : Math.abs(amount)
 
 function YearRow({ year, showGroups, firstMonth, scale, masked, money, signedMoney, percent, marketName }: Formatters & {
   year: InvestmentHistoryYear
@@ -218,7 +220,7 @@ function SegmentList({ segments, money, signedMoney, percent, marketName }: Form
         <li key={segment.segment} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 rounded-control inset-group px-3 py-2">
           <span className="min-w-0">
             <span className="block truncate text-label font-medium text-foreground">{marketName(segment)}</span>
-            <span className="block truncate text-caption text-muted-foreground">Put in {money(segment.netContributions)} · worth {money(segment.closingValue)}</span>
+            <span className="block truncate text-caption text-muted-foreground">{(segment.netContributions ?? 0) < 0 ? 'Net taken out' : 'Put in'} {money(absoluteFlow(segment.netContributions))} · worth {money(segment.closingValue)}</span>
           </span>
           <span className="text-right">
             <span className="block text-label font-semibold tabular-nums text-foreground">{percent(segment.returnPercent)}</span>

@@ -45,8 +45,7 @@ export interface UseLedgerExportOptions {
   allCyclesRange: { startDate: string; endDate: string } | null
   serverResult: PagedTransactionResult | null
   serverIsReplacingRows: boolean
-  displayTransactions: Transaction[]
-  paginatedTransactions: Transaction[]
+  pageTransactions: Transaction[]
   filteredTransactions: Transaction[]
   filteredPendingTransactions: Transaction[]
   onExportTransactions?: (params: any) => Promise<{ blob: Blob; filename: string }>
@@ -80,8 +79,7 @@ export function useLedgerExport(options: UseLedgerExportOptions) {
     allCyclesRange,
     serverResult,
     serverIsReplacingRows,
-    displayTransactions,
-    paginatedTransactions,
+    pageTransactions,
     filteredTransactions,
     filteredPendingTransactions,
     onExportTransactions,
@@ -133,6 +131,14 @@ export function useLedgerExport(options: UseLedgerExportOptions) {
     else if (appliedRecurringFilter === 'exclude') parts.push('Without Recurring')
     if (appliedWishlistFilter === 'only') parts.push('Reward Purchases')
     else if (appliedWishlistFilter === 'exclude') parts.push('Without Reward Purchases')
+    const reload = options.appliedReloadFilter
+    if (reload && reload !== 'all') {
+      const labels = {
+        'put-back': 'Put Back', 'needs-put-back': 'Needs Put Back', outstanding: 'Outstanding',
+        'partly-repaid': 'Partly Repaid', complete: 'Complete', 'not-required': 'No Put Back Required',
+      }
+      parts.push(`Stability ${labels[reload]}`)
+    }
     if (appliedAccountIds.length > 0) parts.push(`${appliedAccountIds.length} Account${appliedAccountIds.length === 1 ? '' : 's'}`)
     if (appliedSearch) {
       parts.push(`Search ${appliedSearch}`)
@@ -141,13 +147,13 @@ export function useLedgerExport(options: UseLedgerExportOptions) {
   }
 
   const getExportAllFilename = () => {
+    const filterLabel = buildFilterLabel()
     if (!showAllCycles) {
       const cycleLabel = getCycleLabelForDropdown(selectedMonth, selectedYear, cycleDay)
-      return `${toFilename(cycleLabel)}.csv`
+      return `${toFilename([cycleLabel, filterLabel].filter(Boolean).join(' '))}.csv`
     }
 
     const rangeLabel = getCycleRangeLabel()
-    const filterLabel = buildFilterLabel()
     const title = rangeLabel
       ? (filterLabel ? `${rangeLabel} ${filterLabel} Records` : `${rangeLabel} Records`)
       : (filterLabel ? `All ${filterLabel} Records` : 'All Records')
@@ -166,7 +172,7 @@ export function useLedgerExport(options: UseLedgerExportOptions) {
       if (d > maxDate) maxDate = d
     }
     const label = minDate === maxDate ? minDate : `${minDate}_to_${maxDate}`
-    return `${toFilename(label)}.csv`
+    return `${toFilename([label, buildFilterLabel()].filter(Boolean).join(' '))}.csv`
   }
 
   const handleExportPage = async () => {
@@ -175,7 +181,7 @@ export function useLedgerExport(options: UseLedgerExportOptions) {
       onShowAlert?.('Load the saved transactions before exporting this page.', 'Export Not Ready')
       return
     }
-    const rows = showAllCycles && serverResult ? displayTransactions : paginatedTransactions
+    const rows = pageTransactions
     try {
       await downloadCsvRows(rows, getPageExportFilename(rows), accounts)
       setShowExportModal(false)

@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { TransactionCategory } from '../../types'
 import { CategoriesPreferencesTab } from './CategoriesPreferencesTab'
@@ -58,6 +58,30 @@ const renderedOrder = () => screen.getAllByRole('group', { name: /^Flow restrict
   .map(group => group.getAttribute('aria-label'))
 
 describe('CategoriesPreferencesTab flow type editing', () => {
+  it('paginates the filtered results, resets paging on search or flow change, and keeps flow edits', () => {
+    const onUpdate = vi.fn()
+    const list = Array.from({ length: 24 }, (_, index) =>
+      category(`category-${index}`, `Category ${index}`, index < 12 ? 'both' : 'outflow'),
+    )
+    renderTab(list, onUpdate)
+    const panel = within(screen.getByRole('region', { name: 'Categories' }))
+    const pages = within(panel.getByRole('navigation', { name: 'Categories pagination' }))
+    expect(panel.getAllByRole('group', { name: /^Flow restriction for / })).toHaveLength(10)
+    fireEvent.click(panel.getByRole('button', { name: 'Restrict to money in for Category 0' }))
+    fireEvent.click(pages.getByRole('button', { name: '2' }))
+    fireEvent.change(panel.getByRole('searchbox', { name: 'Search categories' }), { target: { value: 'Category 2' } })
+    expect(panel.getByRole('group', { name: 'Flow restriction for Category 23' })).toBeTruthy()
+    expect(panel.queryByRole('navigation')).toBeNull()
+    fireEvent.click(panel.getByRole('button', { name: 'Clear category search' }))
+    expect(panel.getByRole('group', { name: 'Flow restriction for Category 0' })).toBeTruthy()
+    fireEvent.click(pages.getByRole('button', { name: '2' }))
+    fireEvent.click(panel.getByRole('combobox', { name: 'Filter transaction categories by flow' }))
+    fireEvent.click(screen.getByRole('option', { name: 'Outflow only' }))
+    expect(panel.getByRole('group', { name: 'Flow restriction for Category 12' })).toBeTruthy()
+    fireEvent.click(panel.getByRole('button', { name: 'Save' }))
+    expect(onUpdate).toHaveBeenCalledWith('category-0', 'inflow')
+  })
+
   it('groups rows by saved flow type', () => {
     renderTab(categories)
     expect(renderedOrder()).toEqual([

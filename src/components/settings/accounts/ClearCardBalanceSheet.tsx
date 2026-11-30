@@ -22,6 +22,7 @@ import { formatCurrencyVal, maskCurrencyInput } from '../../../lib/utils'
 import { getCategoryBadgeClass } from '../../../lib/categoryColors'
 import { getTodayDateString } from '../../ledger/transaction-form/transactionFormMapping'
 import { StabilityReloadIntentCard } from '../../ledger/transaction-form/StabilityReloadIntentCard'
+import { CardPaymentRemainder } from './CardPaymentRemainder'
 
 interface ClearCardBalanceSheetProps {
   card: LedgerAccount | null
@@ -34,11 +35,6 @@ interface ClearCardBalanceSheetProps {
   onConfirm: (transactions: Array<Omit<Transaction, 'id'>>) => void
 }
 
-const REMAINDER_OPTIONS: ReadonlyArray<{ value: CardRemainder; label: string; detail: string }> = [
-  { value: 'rebate', label: 'The bank took it off', detail: 'A rebate or cashback. The card is cleared.' },
-  { value: 'owed', label: 'I still owe it', detail: 'A part payment. The rest stays on the card.' },
-]
-
 export function ClearCardBalanceSheet({
   card,
   accounts,
@@ -50,6 +46,7 @@ export function ClearCardBalanceSheet({
 }: ClearCardBalanceSheetProps) {
   const [sourceId, setSourceId] = useState('')
   const [amount, setAmount] = useState('')
+  const [paymentScope, setPaymentScope] = useState<'statement' | 'full'>('full')
   const [remainder, setRemainder] = useState<CardRemainder | null>(null)
   const [rebateCategory, setRebateCategory] = useState('')
   const [showErrors, setShowErrors] = useState(false)
@@ -71,9 +68,10 @@ export function ClearCardBalanceSheet({
 
   useEffect(() => {
     if (!card) return
-    setSourceId(sources[0]?.id ?? '')
+    setSourceId('')
     // A card with a statement is usually paid by its statement, so that is the starting amount.
     setAmount(canPayStatement ? statementDue.toFixed(2) : owed > 0 ? owed.toFixed(2) : '')
+    setPaymentScope(canPayStatement ? 'statement' : 'full')
     setRemainder(null)
     setRebateCategory(defaultRebateCategory(categories))
     setShowErrors(false)
@@ -85,22 +83,23 @@ export function ClearCardBalanceSheet({
   // A live purchase must not inherit an earlier decision to write the remainder off as a rebate.
   useEffect(() => {
     setRemainder(null)
-  }, [owed])
+  }, [owed, statementDue])
 
   if (!card) return null
 
   const source = sources.find(candidate => candidate.id === sourceId)
   const parsedAmount = amount.trim() ? Number(amount) : Number.NaN
-  const rest = Number.isFinite(parsedAmount) ? roundMoney(owed - parsedAmount) : 0
-  // Paying the statement leaves the newer purchases on the card for the next one; that rest is
-  // still owed by definition, so there is nothing to ask about it.
-  const paysStatement = canPayStatement && Number.isFinite(parsedAmount) && roundMoney(parsedAmount) === statementDue
+  const payStatement = canPayStatement && paymentScope === 'statement'
+    && (!Number.isFinite(parsedAmount) || roundMoney(parsedAmount) <= statementDue)
+  const target = payStatement ? statementDue : owed
+  const rest = Number.isFinite(parsedAmount) ? roundMoney(target - parsedAmount) : 0
   const today = getTodayDateString()
   const plan = planCardSettlement({
     card,
     source,
     amountPaid: parsedAmount,
-    remainder: paysStatement ? 'owed' : remainder,
+    payStatement,
+    remainder,
     rebateCategory: rebateCategories.some(category => category.name === rebateCategory) ? rebateCategory : '',
     date: today,
     stabilityReloadIntent: reloadIntent,
@@ -112,13 +111,13 @@ export function ClearCardBalanceSheet({
       : undefined
   const money = (value: number) => formatCurrencyVal(value, currency)
   const willClear = plan.ok && plan.stillOwed === 0
-  const submitLabel = paysStatement
-    ? 'Pay statement'
-    : remainder === 'owed' && rest > 0 ? 'Record payment' : 'Clear balance'
+  const submitLabel = rest > 0 && (remainder === 'owed' || payStatement)
+    ? 'Record payment'
+    : payStatement ? 'Pay statement' : 'Clear balance'
   const amountChoices = canPayStatement
     ? [
-        { label: 'Statement balance', value: statementDue, detail: `Closed ${formatBillDueDate(card.statementDate) ?? 'last month'}` },
-        { label: 'Full balance', value: owed, detail: 'Includes newer purchases' },
+        { scope: 'statement' as const, label: 'Statement balance', value: statementDue, detail: `Closed ${formatBillDueDate(card.statementDate) ?? 'last month'}` },
+        { scope: 'full' as const, label: 'Full balance', value: owed, detail: 'Includes newer purchases' },
       ]
     : []
 
@@ -141,7 +140,7 @@ export function ClearCardBalanceSheet({
       footer={(
         <ModalActions>
           <Button variant="secondary" type="button" onClick={onClose} className="rounded-xl">Cancel</Button>
-          <Button variant="primary" type="submit" form="clear-card-balance-form" disabled={sources.length === 0} className="rounded-xl shadow-md">
+          <Button variant="primary" type="submit" form="clear-card-balance-form" disabled={!source} className="rounded-xl shadow-md">
             {submitLabel}
           </Button>
         </ModalActions>
@@ -180,6 +179,7 @@ export function ClearCardBalanceSheet({
               <CustomSelect
                 value={sourceId}
                 onChange={setSourceId}
+                placeholder="Choose an account"
                 options={sources.map(option => ({
                   value: option.id,
                   label: option.bucket === card.bucket ? option.name : `${option.name} (${option.bucket})`,
@@ -193,14 +193,18 @@ export function ClearCardBalanceSheet({
             {amountChoices.length > 0 && (
               <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="What to pay">
                 {amountChoices.map(choice => {
-                  const selected = Number.isFinite(parsedAmount) && roundMoney(parsedAmount) === choice.value
+                  const selected = choice.scope === (payStatement ? 'statement' : 'full')
                   return (
                     <Button
                       key={choice.label}
                       variant="tertiary"
                       role="radio"
                       aria-checked={selected}
-                      onClick={() => setAmount(choice.value.toFixed(2))}
+                      onClick={() => {
+                        setPaymentScope(choice.scope)
+                        setAmount(choice.value.toFixed(2))
+                        setRemainder(null)
+                      }}
                       className={`flex h-auto w-full flex-col items-start justify-start gap-0.5 rounded-lg border px-3 py-2.5 text-left transition ${
                         selected
                           ? 'border-primary/60 bg-primary/10 hover:bg-primary/10'
@@ -224,7 +228,12 @@ export function ClearCardBalanceSheet({
             >
               <SmartAmountInput
                 value={amount}
-                onChange={event => setAmount(maskCurrencyInput(event.target.value, amount))}
+                onChange={event => {
+                  const next = maskCurrencyInput(event.target.value, amount)
+                  if (canPayStatement && paymentScope === 'statement'
+                    && (parsedAmount > statementDue) !== (Number(next) > statementDue)) setRemainder(null)
+                  setAmount(next)
+                }}
                 placeholder={owed.toFixed(2)}
               />
             </FormField>
@@ -244,63 +253,18 @@ export function ClearCardBalanceSheet({
               />
             )}
 
-            {rest > 0 && !paysStatement && Number.isFinite(parsedAmount) && parsedAmount > 0 && (
-              <div className="space-y-2 rounded-control inset-group p-3">
-                <p id="card-remainder-label" className="text-sm font-semibold text-foreground">
-                  What about the other {money(rest)}?
-                </p>
-                <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-labelledby="card-remainder-label">
-                  {REMAINDER_OPTIONS.map(option => {
-                    const selected = remainder === option.value
-                    return (
-                      <Button
-                        key={option.value}
-                        variant="tertiary"
-                        role="radio"
-                        aria-checked={selected}
-                        onClick={() => setRemainder(option.value)}
-                        className={`flex h-auto w-full items-start justify-start gap-2 rounded-lg border px-3 py-2.5 text-left transition ${
-                          selected
-                            ? 'border-primary/60 bg-primary/10 hover:bg-primary/10'
-                            : 'border-border/60 bg-card/60 hover:bg-muted/40'
-                        }`}
-                      >
-                        <span
-                          aria-hidden="true"
-                          className={`mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border ${selected ? 'border-primary' : 'border-border'}`}
-                        >
-                          {selected && <span className="size-2 rounded-full bg-primary" />}
-                        </span>
-                        <span className="min-w-0 space-y-0.5">
-                          <span className="block text-xs font-semibold text-foreground">{option.label}</span>
-                          <span className="block whitespace-normal text-xs font-normal text-muted-foreground">{option.detail}</span>
-                        </span>
-                      </Button>
-                    )
-                  })}
-                </div>
-                {errorFor('remainder') && <p role="alert" className="text-xs text-destructive">{errorFor('remainder')}</p>}
-
-                {remainder === 'rebate' && (
-                  <FormField
-                    label="Record the rebate as"
-                    required
-                    error={errorFor('category')}
-                    hint={rebateCategories.length === 0
-                      ? 'Add an inflow category in Categories & Limits first.'
-                      : `Adds ${money(rest)} back to ${card.bucket} and shows in your reports.`}
-                  >
-                    <CustomSelect
-                      value={rebateCategory}
-                      onChange={setRebateCategory}
-                      options={rebateCategories.map(category => ({ value: category.name, label: category.name }))}
-                      placeholder="Choose a category"
-                      ariaLabel="Rebate category"
-                      className="w-full"
-                    />
-                  </FormField>
-                )}
-              </div>
+            {rest > 0 && Number.isFinite(parsedAmount) && parsedAmount > 0 && (
+              <CardPaymentRemainder
+                amount={money(rest)}
+                bucket={card.bucket}
+                remainder={remainder}
+                rebateCategory={rebateCategory}
+                rebateCategories={rebateCategories}
+                remainderError={errorFor('remainder')}
+                categoryError={errorFor('category')}
+                onRemainderChange={setRemainder}
+                onRebateCategoryChange={setRebateCategory}
+              />
             )}
 
             {plan.ok && source && (

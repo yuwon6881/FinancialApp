@@ -99,6 +99,9 @@ test('a card with a statement offers the statement balance and keeps both choice
   await card.getByRole('button', { name: 'Pay CIMB Credit Card', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Pay card' })
   await expect(dialog.getByRole('textbox', { name: /Amount paid/ })).toHaveValue('1268.63')
+  const source = dialog.getByRole('combobox', { name: 'Account the payment comes from' })
+  await expect(source).toHaveText('Choose an account')
+  await expect(dialog.getByRole('textbox', { name: /Amount paid/ })).not.toHaveAttribute('aria-invalid', 'true')
   for (const name of [/Statement balance/, /Full balance/]) {
     const choice = dialog.getByRole('radio', { name })
     await choice.scrollIntoViewIfNeeded()
@@ -107,8 +110,12 @@ test('a card with a statement offers the statement balance and keeps both choice
       return rect.height >= 44 && element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
     })).toBe(true)
   }
-  await expect(dialog.getByRole('button', { name: 'Pay statement' })).toBeVisible()
+  const submit = dialog.getByRole('button', { name: 'Pay statement' })
+  await expect(submit).toBeDisabled()
   expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
   await waitForStableLayout(page)
   await expect(dialog).toHaveScreenshot('credit-card-pay-statement.png')
+  await source.click()
+  await page.getByRole('option', { name: /^CIMB,/ }).click()
+  await expect(submit).toBeEnabled()
 })
