@@ -172,13 +172,14 @@ describe('BottomSheet HCI contract', () => {
     }
   })
 
-  it('pushes history state on open when user has interacted with the page', () => {
+  it('restores the previous history state when an activated sheet closes', async () => {
     const originalDescriptor = Object.getOwnPropertyDescriptor(navigator, 'userActivation')
     Object.defineProperty(navigator, 'userActivation', {
       configurable: true,
       value: { hasBeenActive: true },
     })
     const pushSpy = vi.spyOn(window.history, 'pushState')
+    const previousState = window.history.state
 
     try {
       const { unmount } = render(
@@ -192,6 +193,7 @@ describe('BottomSheet HCI contract', () => {
         '',
       )
       unmount()
+      await waitFor(() => expect(window.history.state).toEqual(previousState))
     } finally {
       pushSpy.mockRestore()
       if (originalDescriptor) {

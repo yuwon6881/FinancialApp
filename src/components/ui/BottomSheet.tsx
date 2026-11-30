@@ -150,11 +150,11 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
       // resolves asynchronously, so its popstate event could otherwise end
       // up delivered to the new instance's freshly-attached listener,
       // immediately closing a modal that just opened.
-      setTimeout(() => {
+      window.setTimeout(() => {
         if (window.history.state?.modalId === modalId) {
           suppressModalPopState = true
           window.addEventListener('popstate', () => {
-            setTimeout(() => { suppressModalPopState = false }, 0)
+            window.setTimeout(() => { suppressModalPopState = false }, 0)
           }, { once: true, capture: true })
           window.history.back()
         }
