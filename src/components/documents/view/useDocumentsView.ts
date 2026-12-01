@@ -85,6 +85,11 @@ export function useDocumentsView(showToast?: (message: string, title?: string, t
       setDocuments(res.items)
       setTotalCount(res.totalCount)
       if (isRefresh) setPage(1)
+      // A reload that keeps the page can find it emptied by deletions elsewhere; land on the last
+      // page that still has documents (the page effect reloads it).
+      else if (currentPage > 1 && res.items.length === 0 && res.totalCount > 0) {
+        setPage(Math.ceil(res.totalCount / pageSize))
+      }
     } catch (err) {
       console.error('Failed to load documents:', err)
       if (requestId === requestIdRef.current) {
@@ -170,7 +175,9 @@ export function useDocumentsView(showToast?: (message: string, title?: string, t
         }
         // The partial contract intentionally carries overview data, not a paged list. Refresh the
         // mounted page separately so document add/delete/category changes are visible immediately.
-        await loadDocuments(true, true)
+        // Keep the page the user is reading: with live cross-device refresh this runs on any change
+        // to the account, and jumping back to page one would lose their place.
+        await loadDocuments(false, true)
       })()
       if (detail?.acknowledge) detail.acknowledge(work)
       else void work.catch(() => undefined)

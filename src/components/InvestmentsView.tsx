@@ -332,6 +332,7 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
                 appCurrency={portfolio.appCurrency}
                 masked={passiveMask}
                 portfolioUpdatedAt={portfolio.pricesUpdatedAt}
+                refreshToken={activityRevision}
                 onClose={() => setDetailHoldingKey(null)}
               />
               <div className="grid grid-cols-1 gap-6 @5xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">

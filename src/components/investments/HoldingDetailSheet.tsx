@@ -20,11 +20,13 @@ const figure = (value: number | undefined, currency: string, masked: boolean) =>
  * Everything about one fund in one place: what it has done, what it cost, and what
  * it has paid out. Opened from a holding row on the investments page.
  */
-export function HoldingDetailSheet({ holding, appCurrency, masked, portfolioUpdatedAt, onClose }: {
+export function HoldingDetailSheet({ holding, appCurrency, masked, portfolioUpdatedAt, refreshToken, onClose }: {
   holding: Holding | null
   appCurrency: string
   masked: boolean
   portfolioUpdatedAt?: string
+  /** Changes when the portfolio reloads, so trades recorded on another device reach an open sheet. */
+  refreshToken?: number
   onClose: () => void
 }) {
   const [range, setRange] = useState<InvestmentRange>('1y')
@@ -52,7 +54,7 @@ export function HoldingDetailSheet({ holding, appCurrency, masked, portfolioUpda
         if (!controller.signal.aborted) setLoading(false)
       })
     return () => controller.abort()
-  }, [instrumentId, accountId, portfolioUpdatedAt, range])
+  }, [instrumentId, accountId, portfolioUpdatedAt, refreshToken, range])
 
   // Keep the previous fund's chart from flashing into the next one's sheet.
   useEffect(() => { setHistory(null) }, [instrumentId, accountId])

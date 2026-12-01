@@ -14,6 +14,17 @@ afterEach(() => {
 
 const forecastWith = (marker: number) => ({ marker } as unknown as CashFlowForecast)
 
+it('clears a failed first load once a background recalculation succeeds', async () => {
+  const fetchForecast = vi.mocked(fetchCashFlowForecast).mockRejectedValue(new Error('offline'))
+  const { result } = renderHook(() => useForecastView('account', 'MYR'))
+  await waitFor(() => expect(result.current.error).not.toBeNull())
+
+  fetchForecast.mockResolvedValue(forecastWith(3))
+  act(() => { window.dispatchEvent(new Event(FINANCIAL_CATCH_UP_EVENT)) })
+  await waitFor(() => expect(result.current.forecast).toEqual(forecastWith(3)))
+  expect(result.current.error).toBeNull()
+})
+
 it('recalculates the open forecast quietly when another device changes the account', async () => {
   const fetchForecast = vi.mocked(fetchCashFlowForecast).mockResolvedValue(forecastWith(1))
   const { result } = renderHook(() => useForecastView('account', 'MYR'))

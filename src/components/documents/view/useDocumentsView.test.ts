@@ -177,6 +177,35 @@ describe('useDocumentsView', () => {
     expect(api.listDocuments).toHaveBeenLastCalledWith(2026, undefined, 0, 10, [], 'uploaded-desc')
   })
 
+  it('keeps the reader on their page when a sync refreshes the list, and clamps an emptied page', async () => {
+    api.listDocuments.mockResolvedValue({ items: [document], totalCount: 25 })
+    const { result } = renderHook(() => useDocumentsView())
+    await waitFor(() => expect(result.current.totalCount).toBe(25))
+    act(() => result.current.setPage(3))
+    await waitFor(() => expect(api.listDocuments).toHaveBeenLastCalledWith(2026, undefined, 20, 10, [], 'uploaded-desc'))
+
+    const sync = async () => {
+      let acknowledged: Promise<void> | undefined
+      act(() => {
+        window.dispatchEvent(new CustomEvent('documents-sync', {
+          detail: { overview: documentOverview, acknowledge: (work: Promise<void>) => { acknowledged = work } },
+        }))
+      })
+      await act(async () => { await acknowledged })
+    }
+    await sync()
+    expect(api.listDocuments).toHaveBeenLastCalledWith(2026, undefined, 20, 10, [], 'uploaded-desc')
+    expect(result.current.page).toBe(3)
+
+    // Another device deleted enough documents that page 3 no longer exists.
+    api.listDocuments.mockImplementation(async (_year: number, _q: unknown, skip: number) => (
+      skip >= 20 ? { items: [], totalCount: 15 } : { items: [document], totalCount: 15 }
+    ))
+    await sync()
+    await waitFor(() => expect(result.current.page).toBe(2))
+    await waitFor(() => expect(api.listDocuments).toHaveBeenLastCalledWith(2026, undefined, 10, 10, [], 'uploaded-desc'))
+  })
+
   it('clamps the page and reloads after bulk deletion removes the current page', async () => {
     const { result } = renderHook(() => useDocumentsView())
     await waitFor(() => expect(api.listDocuments).toHaveBeenCalledWith(2026, undefined, 0, 10, [], 'uploaded-desc'))

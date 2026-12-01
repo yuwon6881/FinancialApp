@@ -59,7 +59,12 @@ export function useForecastView(account: string, currency: string) {
     const controller = new AbortController()
     backgroundRefreshRef.current = controller
     fetchCashFlowForecast(scenario, controller.signal)
-      .then(result => { if (!controller.signal.aborted) setForecast(result) })
+      .then(result => {
+        if (controller.signal.aborted) return
+        setForecast(result)
+        // A forecast that failed to load earlier is now current; drop its error.
+        setSettled(previous => previous?.error && previous.scenario === scenario ? { ...previous, error: null } : previous)
+      })
       .catch(() => undefined)
   })
 
