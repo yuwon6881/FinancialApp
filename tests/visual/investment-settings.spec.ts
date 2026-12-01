@@ -42,7 +42,7 @@ test('portfolio groups can be added, assigned, and removed from Settings', async
   await expect.poll(() => instrument.sleeve).toBe(overview.plan.groups!.find(group => group.label === 'Real estate')!.key)
   // Removing a group that still holds an investment says what the save will do, then allows it.
   await page.getByRole('button', { name: 'Remove Real estate group' }).click()
-  await expect(page.getByText(/Saving moves VNQ to Not sorted/)).toBeVisible()
+  await expect(page.getByText(/Saving moves VNQ to “Not sorted yet”/)).toBeVisible()
   await page.getByRole('button', { name: 'Discard changes' }).click()
   await expect(page.getByRole('button', { name: 'Remove Real estate group' })).toBeVisible()
   await page.getByRole('button', { name: 'Remove Bonds group' }).click()
