@@ -1,9 +1,15 @@
 import { Capacitor } from '@capacitor/core'
+import { clearCachedReads } from './api/client'
 import { FINANCIAL_CATCH_UP_EVENT } from './refreshSlices'
 
+// A revision is only "seen" once its data is on screen. Retries stop after the last delay; from
+// then on the next return, reconnect, or revision tries again.
+const FAILED_CATCH_UP_RETRY_MS = [2_000, 5_000, 15_000, 30_000, 60_000] as const
+
 export function installFinancialCatchUp(
-  getActiveLoad: () => Promise<void> | null,
-  catchUp: (shouldCommit: () => boolean) => Promise<void>,
+  getActiveLoad: () => Promise<unknown> | null,
+  /** Resolves true once the refreshed data is committed; anything else counts as a failure. */
+  catchUp: (shouldCommit: () => boolean) => Promise<unknown>,
 ) {
   let active = true
   let running = false
@@ -13,6 +19,8 @@ export function installFinancialCatchUp(
   // True only while the current connection has delivered an authoritative revision. A live
   // revision stream already reports every committed change, so focus needs no extra fetch.
   let receivingRevisions = false
+  let failedAttempts = 0
+  let retryTimer: number | undefined
   const native = Capacitor.isNativePlatform()
   const realtimeUrl = native ? undefined : import.meta.env.VITE_NEON_REALTIME_URL
   const canRefresh = () => active && navigator.onLine && document.visibilityState === 'visible'
@@ -25,6 +33,8 @@ export function installFinancialCatchUp(
     }
 
     running = true
+    window.clearTimeout(retryTimer)
+    retryTimer = undefined
     try {
       do {
         pending = false
@@ -35,14 +45,34 @@ export function installFinancialCatchUp(
           await load.catch(() => undefined)
           load = getActiveLoad()
         }
-        if (canRefresh()) {
-          window.dispatchEvent(new Event(FINANCIAL_CATCH_UP_EVENT))
-          await catchUp(() => active)
+        if (!canRefresh()) break
+        // Views that load outside the shared refresh reload on this event, so their reused GET
+        // answers must be gone before it fires.
+        clearCachedReads()
+        window.dispatchEvent(new Event(FINANCIAL_CATCH_UP_EVENT))
+        const committed = await catchUp(() => active).then(result => result === true, () => false)
+        if (committed) {
+          failedAttempts = 0
+        } else if (canRefresh() && !pending) {
+          scheduleRetry()
         }
       } while (pending && canRefresh())
     } finally {
       running = false
     }
+  }
+
+  const scheduleRetry = () => {
+    // A failed refresh leaves this device behind the revision it was told about. Focus should
+    // try again even while the stream stays live, and a timer covers a device left untouched.
+    receivingRevisions = false
+    const delay = FAILED_CATCH_UP_RETRY_MS[failedAttempts]
+    if (delay === undefined) return
+    failedAttempts += 1
+    retryTimer = window.setTimeout(() => {
+      retryTimer = undefined
+      void requestRefresh(true)
+    }, delay)
   }
 
   const stopLive = () => {
@@ -65,6 +95,7 @@ export function installFinancialCatchUp(
         receivingRevisions = true
         if (revision === lastRevision) return
         lastRevision = revision
+        failedAttempts = 0
         void requestRefresh(true)
       }, unavailable, () => {
         if (liveConnection === connection) receivingRevisions = false
@@ -73,6 +104,7 @@ export function installFinancialCatchUp(
   }
 
   const resume = () => {
+    failedAttempts = 0
     if (!receivingRevisions) void requestRefresh()
     connect()
   }
@@ -99,6 +131,7 @@ export function installFinancialCatchUp(
 
   return () => {
     active = false
+    window.clearTimeout(retryTimer)
     stopLive()
     window.removeEventListener('focus', resume)
     window.removeEventListener('online', resume)

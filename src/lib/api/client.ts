@@ -79,6 +79,15 @@ export function invalidateCache(): void {
   revalidationStore.clear()
 }
 
+/**
+ * Forgets every reused GET answer after the account changed elsewhere, so the next read asks the
+ * server. Revalidation entries stay: the server compares their ETags with its current data and
+ * answers 304 only when nothing changed.
+ */
+export function clearCachedReads(): void {
+  cacheStore.clear()
+}
+
 // The cached promise is shared between callers, so `load` must NOT be tied to any
 // caller's AbortSignal: one subscriber aborting would poison the entry for the rest.
 // Instead the caller's signal only detaches that caller (their promise rejects with

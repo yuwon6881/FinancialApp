@@ -3,6 +3,7 @@ import * as api from '../lib/api'
 import type { DashboardCore, DashboardData, Transaction } from '../types'
 import { MONTH_NAMES, getCurrentCycleYearAndMonth } from '../lib/cycle'
 import { getErrorName } from '../lib/errors'
+import { useFinancialCatchUpTick } from '../lib/financialCatchUpEvents'
 
 // Stable identity for a budget cycle, e.g. { year: 2026, monthIndex: 8 } -> "2026-08".
 // This is what the backend persists in FinancialSetting.lastSummaryCycleSeen.
@@ -144,6 +145,9 @@ export function useCycleSummary(options: UseCycleSummaryOptions) {
   const [fetchedTransactions, setFetchedTransactions] = useState<{ key: string; items: Transaction[] } | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
+  // The cycle whose fetched figures are on screen, so a catch-up reload keeps them visible.
+  const fetchedKeyRef = useRef<string | null>(null)
+  const catchUpTick = useFinancialCatchUpTick(target != null)
   const fetchedKey = target ? cycleKeyOf(target.year, target.monthIndex) : null
   const previousTarget = target ? prevCycle(target.year, target.monthIndex) : null
   const previousKey = previousTarget ? cycleKeyOf(previousTarget.year, previousTarget.monthIndex) : null
@@ -152,6 +156,7 @@ export function useCycleSummary(options: UseCycleSummaryOptions) {
   // optimistic data directly, while a different cycle gets one stable request per target.
   useEffect(() => {
     if (!token || !target) {
+      fetchedKeyRef.current = null
       setFetched(null)
       setPrevious(null)
       setFetchedTransactions(null)
@@ -167,8 +172,10 @@ export function useCycleSummary(options: UseCycleSummaryOptions) {
     const ac = new AbortController()
     // A selected-cycle summary already has its authoritative optimistic data. Loading only the
     // optional previous-cycle comparison must not replace that visible summary with a spinner.
-    // For a different target cycle, keep the loading state until its own data arrives.
-    setIsLoading(!targetIsSelected)
+    // For a different target cycle, keep the loading state until its own data arrives; a
+    // catch-up reload of the cycle already on screen refreshes it in place.
+    const refreshingShownCycle = fetchedKeyRef.current === key
+    setIsLoading(!targetIsSelected && !refreshingShownCycle)
     setLoadError(null)
     if (!targetIsSelected) {
       void Promise.all([
@@ -176,10 +183,17 @@ export function useCycleSummary(options: UseCycleSummaryOptions) {
         api.fetchTransactions(month, target.year, undefined, ac.signal),
       ]).then(([core, items]) => {
         if (ac.signal.aborted) return
+        fetchedKeyRef.current = key
         setFetched({ key, data: completeDashboard(core) })
         setFetchedTransactions({ key, items })
       }).catch(error => {
         if (ac.signal.aborted) return
+        if (refreshingShownCycle) {
+          // The figures on screen are still that cycle's last good answer.
+          console.warn('Could not refresh end-of-cycle summary', error)
+          return
+        }
+        fetchedKeyRef.current = null
         setFetched(null)
         setFetchedTransactions(null)
         setLoadError('Could not load this cycle. Please close the summary and try again.')
@@ -195,7 +209,8 @@ export function useCycleSummary(options: UseCycleSummaryOptions) {
       })
       .catch(error => {
         if (ac.signal.aborted) return
-        setPrevious(null)
+        // A failed catch-up reload keeps the comparison already shown for this cycle.
+        setPrevious(current => current?.key === priorKey ? current : null)
         if (getErrorName(error) !== 'AbortError') {
           console.warn('Could not load previous-cycle comparison data', error)
         }
@@ -204,7 +219,7 @@ export function useCycleSummary(options: UseCycleSummaryOptions) {
     // The selected cycle reads optimisticDashboardData directly below. Depending on that object's
     // identity here restarted all three requests after every outbox tick and background refresh,
     // which repeatedly hid an already-open summary behind its loading state.
-  }, [token, target?.monthIndex, target?.year, targetIsSelected])
+  }, [token, target?.monthIndex, target?.year, targetIsSelected, catchUpTick])
 
   const data: DashboardData | null = targetIsSelected
     ? optimisticDashboardData

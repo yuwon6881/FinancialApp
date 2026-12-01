@@ -276,7 +276,7 @@ export function useLoadAll(deps: LoadAllDependencies) {
         await Promise.all(coordinatorWork)
         setError(null)
         isServerAwakeRef.current = true
-        return
+        return true
       }
 
       // One request for the whole payload (see api/bootstrap.ts). The fan-out below is the
@@ -412,7 +412,7 @@ export function useLoadAll(deps: LoadAllDependencies) {
       }
 
       resolveHideSensitive(effectiveHideSensitive)
-
+      return true
     } catch (err: unknown) {
       if (getErrorName(err) === 'AbortError' || isStale() || shouldCommit?.() === false) {
         if (rethrowOnError) throw err
@@ -456,10 +456,12 @@ export function useLoadAll(deps: LoadAllDependencies) {
    * and `rethrowOnError`/`shouldCommit` callers have per-call semantics that a shared promise
    * cannot honour, so those always get their own request.
    */
-  const activeLoadRef = useRef<{ key: string | null; promise: Promise<void> } | null>(null)
+  // Resolves true only when the request committed its data; the catch-up retries otherwise.
+  const activeLoadRef = useRef<{ key: string | null; promise: Promise<true | undefined> } | null>(null)
   const getActiveLoad = useCallback(() => activeLoadRef.current?.promise ?? null, [])
 
-  const loadAll = useCallback(async (
+  /** Like `loadAll`, but resolves true only when the request committed its data. */
+  const loadAllReportingCommit = useCallback(async (
     month?: string,
     year?: number,
     isBackground = false,
@@ -479,5 +481,16 @@ export function useLoadAll(deps: LoadAllDependencies) {
     return promise
   }, [loadAllInner])
 
-  return { loadAll, getActiveLoad }
+  const loadAll = useCallback(async (
+    month?: string,
+    year?: number,
+    isBackground = false,
+    rethrowOnError = false,
+    shouldCommit?: () => boolean,
+    refreshSlices?: readonly RefreshSlice[],
+  ): Promise<void> => {
+    await loadAllReportingCommit(month, year, isBackground, rethrowOnError, shouldCommit, refreshSlices)
+  }, [loadAllReportingCommit])
+
+  return { loadAll, loadAllReportingCommit, getActiveLoad }
 }

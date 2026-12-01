@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
+import { useFinancialCatchUpListener } from '../../../lib/financialCatchUpEvents'
 import type { VaultDocument, DocumentVaultUsage, TaxYearReliefSummary, DocumentRetentionReview, TaxReliefCategoryDefinition } from '../../../types'
 import * as api from '../../../lib/api/documents'
 import { EMPTY_RETENTION_REVIEW } from '../../../lib/documentRetention'
@@ -198,6 +199,10 @@ export function useDocumentsView(showToast?: (message: string, title?: string, t
         })
     }
   }, [documents])
+
+  // Another device can edit any year's relief categories. Forget which years were asked for, so the
+  // list reload that the same catch-up's document sync triggers fetches each visible year again.
+  useFinancialCatchUpListener(() => requestedCategoryYearsRef.current.clear())
 
   // A year change starts the relief filter afresh, except when the change was made *by* a request
   // to show one category's documents for that year (see showReliefCategory below).

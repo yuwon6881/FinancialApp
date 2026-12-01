@@ -4,6 +4,7 @@ import * as api from '../lib/api'
 import { getCachedCycleSnapshot } from '../lib/cache'
 import { getCurrentCycleYearAndMonth, MONTH_NAMES } from '../lib/cycle'
 import { getErrorName } from '../lib/errors'
+import { useFinancialCatchUpTick } from '../lib/financialCatchUpEvents'
 import type { QueuedOp } from '../lib/outbox'
 import { useDashboardProjection } from './useOptimisticDashboard'
 
@@ -39,6 +40,8 @@ export function useCurrentCycleDashboard({
   const activeOperationsRef = useRef(activeOperations)
   useEffect(() => { activeOperationsRef.current = activeOperations }, [activeOperations])
   const [isCurrentCycleLoading, setIsCurrentCycleLoading] = useState(false)
+  // Only the separate snapshot needs it; the selected current cycle is the shared data itself.
+  const catchUpTick = useFinancialCatchUpTick(Boolean(token))
   const hasDashboard = optimisticDashboardData != null
   const currentCycleDay = optimisticDashboardData?.setting.cycleDay || 28
   const currentCyclePeriod = getCurrentCycleYearAndMonth(currentCycleDay)
@@ -131,7 +134,9 @@ export function useCurrentCycleDashboard({
     })
 
     return () => abortController.abort()
-  }, [token, hasDashboard, selectedCycleIsCurrent, currentCycleMonth, currentCycleYear, hasQueuedWrites])
+    // catchUpTick reloads the snapshot when another device changes this account; the current
+    // snapshot stays on screen meanwhile, so the reload never shows a skeleton.
+  }, [token, hasDashboard, selectedCycleIsCurrent, currentCycleMonth, currentCycleYear, hasQueuedWrites, catchUpTick])
 
   const currentSnapshot = currentCycle && matchesCurrentCycle(currentCycle.dashboard) ? currentCycle : null
   const operations = useMemo(() => {

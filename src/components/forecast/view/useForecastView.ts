@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useFinancialCatchUpListener } from '../../../lib/financialCatchUpEvents'
 import type { CashFlowForecast, ForecastScenario, ForecastScenarioItem } from '../../../types'
 import { fetchCashFlowForecast } from '../../../lib/api/forecast'
 import { getErrorMessage } from '../../../lib/errors'
@@ -47,6 +48,20 @@ export function useForecastView(account: string, currency: string) {
       controller.abort()
     }
   }, [scenario, debounce, reloadKey])
+
+  // Balances, bills, and settings can change on another device while the forecast is open.
+  // Recalculate the same scenario quietly: the visible forecast stays until the new one lands,
+  // and a failed refresh leaves it in place rather than replacing it with an error.
+  const backgroundRefreshRef = useRef<AbortController | null>(null)
+  useEffect(() => () => backgroundRefreshRef.current?.abort(), [scenario])
+  useFinancialCatchUpListener(() => {
+    backgroundRefreshRef.current?.abort()
+    const controller = new AbortController()
+    backgroundRefreshRef.current = controller
+    fetchCashFlowForecast(scenario, controller.signal)
+      .then(result => { if (!controller.signal.aborted) setForecast(result) })
+      .catch(() => undefined)
+  })
 
   const changeScenario = useCallback((update: (previous: ForecastScenario) => ForecastScenario, debounce = false) => {
     setDraft(draft => {

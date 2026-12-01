@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { DashboardData } from '../types'
 import { useCycleSummary } from './useCycleSummary'
+import { FINANCIAL_CATCH_UP_EVENT } from '../lib/refreshSlices'
 
 const { fetchDashboard, fetchTransactions } = vi.hoisted(() => ({
   fetchDashboard: vi.fn((_month?: string) => new Promise<DashboardData>(() => {})),
@@ -85,6 +86,39 @@ describe('useCycleSummary', () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false))
     expect(result.current.data?.cycleLabel).toBe(target.cycleLabel)
     expect(result.current.previousData).toBeNull()
+  })
+
+  it('refreshes an open fetched recap in place when another device changes the account', async () => {
+    fetchDashboard.mockClear()
+    const initial = dashboard()
+    const june = { ...initial, cycleLabel: 'Jun 01 ~ Jun 30, 2026' }
+    fetchDashboard.mockImplementation((month?: string) => Promise.resolve(month === 'Jun' ? june : initial))
+    fetchTransactions.mockResolvedValue([])
+    const { result } = renderHook(() => useCycleSummary({
+      token: 'token', dashboardData: initial, optimisticDashboardData: initial,
+      selectedTransactions: [], onMarkSummarySeen: vi.fn(),
+    }))
+    act(() => result.current.openManual(6, 2026))
+    await waitFor(() => expect(result.current.data?.cycleLabel).toBe(june.cycleLabel))
+
+    const updated = { ...june, stats: { ...june.stats, monthlyExpenses: 42 } }
+    fetchDashboard.mockImplementation((month?: string) => Promise.resolve(month === 'Jun' ? updated : initial))
+    act(() => { window.dispatchEvent(new Event(FINANCIAL_CATCH_UP_EVENT)) })
+
+    // The recap stays visible while it reloads.
+    expect(result.current.isLoading).toBe(false)
+    expect(result.current.data?.cycleLabel).toBe(june.cycleLabel)
+    await waitFor(() => expect(result.current.data?.stats.monthlyExpenses).toBe(42))
+
+    // A failed reload keeps the last good figures instead of an error.
+    fetchDashboard.mockImplementation(() => Promise.reject(new Error('offline')))
+    act(() => { window.dispatchEvent(new Event(FINANCIAL_CATCH_UP_EVENT)) })
+    // Each load asks for the recap's cycle and the one before it: open, refresh, failed refresh.
+    await waitFor(() => expect(fetchDashboard).toHaveBeenCalledTimes(6))
+    await act(async () => { await Promise.resolve() })
+    expect(result.current.loadError).toBeNull()
+    expect(result.current.data?.stats.monthlyExpenses).toBe(42)
+    fetchDashboard.mockImplementation(() => new Promise<DashboardData>(() => {}))
   })
 
   it('does not restart requests or hide selected-cycle data when optimistic state changes identity', async () => {

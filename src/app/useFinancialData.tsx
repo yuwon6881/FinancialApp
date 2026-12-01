@@ -243,7 +243,7 @@ export function useFinancialData(options: Omit<UseFinancialDataOptions, 'usernam
   )
 
   // Fetch initial ledger and dashboard statistics
-  const { loadAll, getActiveLoad } = useLoadAll({
+  const { loadAll, loadAllReportingCommit, getActiveLoad } = useLoadAll({
     token,
     getActiveOps,
     getFailedOps,
@@ -316,7 +316,7 @@ export function useFinancialData(options: Omit<UseFinancialDataOptions, 'usernam
     processQueue,
     setIsOffline,
   })
-  useFinancialCatchUp({ token, isLocked, getActiveLoad, selectedMonth, selectedYear, loadAll })
+  useFinancialCatchUp({ token, isLocked, getActiveLoad, selectedMonth, selectedYear, loadAll: loadAllReportingCommit })
 
   const {
     optimisticDashboardData,

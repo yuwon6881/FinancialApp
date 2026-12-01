@@ -8,7 +8,7 @@ const CATCH_UP_SLICES: readonly RefreshSlice[] = REFRESH_SLICES
 interface FinancialCatchUpOptions {
   token: string | null
   isLocked: boolean
-  getActiveLoad: () => Promise<void> | null
+  getActiveLoad: () => Promise<unknown> | null
   selectedMonth: string
   selectedYear: number
   loadAll: (
@@ -18,7 +18,7 @@ interface FinancialCatchUpOptions {
     rethrowOnError: boolean,
     shouldCommit: () => boolean,
     refreshSlices: readonly RefreshSlice[],
-  ) => Promise<void>
+  ) => Promise<true | undefined>
 }
 
 export function useFinancialCatchUp({

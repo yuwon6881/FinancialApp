@@ -18,6 +18,7 @@ import { TodayHero } from './dashboard/TodayHero'
 import { RewardGoalCard } from './dashboard/RewardGoalCard'
 import { UpcomingBills } from './dashboard/UpcomingBills'
 import { getDocumentRetentionReview } from '../lib/api/documents'
+import { useFinancialCatchUpTick } from '../lib/financialCatchUpEvents'
 import { EMPTY_RETENTION_REVIEW } from '../lib/documentRetention'
 import { VaultRetentionNotice } from './documents/VaultRetentionNotice'
 import type { DocumentRetentionReview } from '../types'
@@ -69,9 +70,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onNavigateToRecurring,
 }) => {
   const [retentionReview, setRetentionReview] = React.useState<DocumentRetentionReview>(EMPTY_RETENTION_REVIEW)
+  // Documents filed or deleted on another device change what the retention notice asks for.
+  const retentionCatchUpTick = useFinancialCatchUpTick()
   React.useEffect(() => {
     void getDocumentRetentionReview().then(setRetentionReview).catch(() => setRetentionReview(EMPTY_RETENTION_REVIEW))
-  }, [])
+  }, [retentionCatchUpTick])
   const { hideSensitive: contextHideSensitive } = useAppPrefs()
   const hideSensitive = hideSensitiveProp ?? contextHideSensitive
 

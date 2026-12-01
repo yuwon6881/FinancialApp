@@ -1,4 +1,5 @@
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo, useEffect, useRef } from 'react'
+import { useFinancialCatchUpTick } from '../../../lib/financialCatchUpEvents'
 import type { DashboardData, TransactionCategory } from '../../../types'
 import { rebalanceAllocations, type AllocationKey } from '../../../lib/allocations'
 import { getStartOfNCyclesAgo, getCycleRangeDates, formatDateForApi, getCurrentCycleYearAndMonth } from '../../../lib/cycle'
@@ -109,10 +110,14 @@ export function useSettingsView(options: UseSettingsViewOptions) {
   const [applyingCleanupId, setApplyingCleanupId] = useState<string | null>(null)
   const [cleanupReviewError, setCleanupReviewError] = useState<string | null>(null)
   const [consolidateTargets, setConsolidateTargets] = useState<Record<string, string>>({})
+  const catchUpTick = useFinancialCatchUpTick()
+  const usageCycleDayRef = useRef<number | null>(null)
 
   useEffect(() => {
     let cancelled = false
-    setUsageCounts(null)
+    // A catch-up reload keeps the counts on screen until the new ones arrive.
+    if (usageCycleDayRef.current !== activeSettings.cycleDay) setUsageCounts(null)
+    usageCycleDayRef.current = activeSettings.cycleDay
     setUsageError(null)
     const { year: activeYear, monthIndex: activeMonthIdx } = getCurrentCycleYearAndMonth(activeSettings.cycleDay)
 
@@ -127,7 +132,8 @@ export function useSettingsView(options: UseSettingsViewOptions) {
         if (!cancelled) setUsageError('Could not load category usage.')
       })
     return () => { cancelled = true }
-  }, [activeSettings.cycleDay])
+    // Transactions added or recategorised on another device change these counts.
+  }, [activeSettings.cycleDay, catchUpTick])
 
   useEffect(() => {
     setTargetInput(activeSettings.targetStabilityFund.toString())

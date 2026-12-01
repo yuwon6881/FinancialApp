@@ -1,4 +1,5 @@
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
+import { FINANCIAL_CATCH_UP_EVENT } from '../lib/refreshSlices'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useCurrentCycleDashboard } from './useCurrentCycleDashboard'
 import * as api from '../lib/api'
@@ -144,6 +145,23 @@ describe('useCurrentCycleDashboard', () => {
     expect(fetchDashboard).toHaveBeenCalledTimes(1)
     await waitFor(() => expect(result.current.isCurrentCycleLoading).toBe(false))
     expect(result.current.todayDashboardData).not.toBeNull()
+  })
+
+  it('reloads the separate current-cycle snapshot when another device changes the account', async () => {
+    const { result } = renderHook(() => useCurrentCycleDashboard({
+      token: 'token',
+      optimisticDashboardData: dashboardFor(pastMonth, pastYear),
+      hasQueuedWrites: false,
+    }))
+    await waitFor(() => expect(result.current.todayDashboardData).toMatchObject({ stats: { rewardsBalance: 500 } }))
+
+    fetchDashboard.mockResolvedValue(dashboardFor(currentMonth, current.year, 650) as never)
+    act(() => { window.dispatchEvent(new Event(FINANCIAL_CATCH_UP_EVENT)) })
+
+    // The snapshot on screen stays while the reload runs; no skeleton.
+    expect(result.current.isCurrentCycleLoading).toBe(false)
+    await waitFor(() => expect(result.current.todayDashboardData).toMatchObject({ stats: { rewardsBalance: 650 } }))
+    expect(fetchDashboard).toHaveBeenCalledTimes(2)
   })
 
   it('makes no request without a token', () => {
