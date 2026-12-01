@@ -251,7 +251,7 @@ export const TransactionFormSheet = forwardRef<TransactionFormSheetRef, Transact
             cycleDay={props.cycleDay}
             amountAccessory={(
               <>
-                {!form.state.captureId && <ReceiptScanPicker
+                {!form.state.captureId && !(form.state.mode === 'edit' && form.state.transactionType === 'transfer') && <ReceiptScanPicker
               isScanning={form.scanner.isScanning}
               showScanPicker={form.scanner.showScanPicker}
               setShowScanPicker={form.scanner.setShowScanPicker}

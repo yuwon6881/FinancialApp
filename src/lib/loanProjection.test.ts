@@ -83,6 +83,23 @@ describe('loan repayment projection', () => {
     expect(projected.isPendingSync).toBe(true)
   })
 
+  it('uses every confirmed advance instalment even when the list only carries six', () => {
+    const previewOccurrences = Array.from({ length: 8 }, (_, index) => ({
+      occurrenceDate: `2026-0${index + 1}-01`,
+      payment: 100,
+    }))
+    const base = loan()
+    const [projected] = projectLoanStates(
+      [{ ...base, snapshot: { ...base.snapshot, futureSchedule: previewOccurrences.slice(0, 6).map((entry, index) => ({
+        ...entry, interest: 0, principal: 100, balanceAfter: 900 - 100 * index,
+      })) } }],
+      [op({ entity: 'loan', type: 'advanceRepayment', targetId: base.id, payload: { cycles: 8, previewOccurrences } })],
+    )
+
+    expect(projected.snapshot.outstandingBalance).toBe(200)
+    expect(projected.snapshot.futureSchedule[0]?.occurrenceDate).toBe('2026-09-01')
+  })
+
   it('shows a queued full settlement as paid off with no instalments left', () => {
     const [projected] = projectLoanStates(
       [withSchedule()],

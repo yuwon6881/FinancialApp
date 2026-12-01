@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { Capacitor } from '@capacitor/core'
+import { SecureStorage } from '@aparajita/capacitor-secure-storage'
 import {
   DEVICE_UNLOCK_REGISTRATION_EVENT,
   forgetDeviceUnlockCredential,
@@ -6,6 +8,7 @@ import {
   getRegisteredDeviceCredentialId,
   rememberDeviceUnlockCredential,
   rememberLocalDeviceUnlockCredential,
+  syncDeviceUnlockFromSecureStorage,
 } from './deviceUnlockRegistration'
 
 describe('device unlock registration', () => {
@@ -16,6 +19,7 @@ describe('device unlock registration', () => {
 
     expect(getRegisteredDeviceCredentialId('alice')).toBe('010203')
     expect(getRegisteredDeviceCredentialId('bob')).toBeNull()
+    expect(getDeviceUnlockRegistrationMarker('bob')).toBeNull()
 
     // Once Bob has an account-specific registration, it cannot replace Alice's mapping.
     rememberDeviceUnlockCredential('bob', 'BAUG')
@@ -36,6 +40,27 @@ describe('device unlock registration', () => {
 
     expect(getDeviceUnlockRegistrationMarker('alice')).toBeNull()
     expect(getDeviceUnlockRegistrationMarker('bob')).toBeNull()
+  })
+
+  it('does not restore a removed native enrollment from Secure Storage', async () => {
+    // Use the plugin's web backing store while enabling the native registration path.
+    const platform = vi.spyOn(Capacitor, 'isNativePlatform').mockReturnValue(true)
+    const credentialKey = 'fingerprint_credential_id_on_this_device:ALICE'
+    try {
+      await SecureStorage.set(credentialKey, '010203')
+      await SecureStorage.set('last_enrolled_username', 'alice')
+      await syncDeviceUnlockFromSecureStorage()
+      expect(getRegisteredDeviceCredentialId('alice')).toBe('010203')
+
+      await forgetDeviceUnlockCredential('alice', '010203')
+      await syncDeviceUnlockFromSecureStorage()
+
+      expect(await SecureStorage.get(credentialKey)).toBeNull()
+      expect(await SecureStorage.get('last_enrolled_username')).toBeNull()
+      expect(getRegisteredDeviceCredentialId('alice')).toBeNull()
+    } finally {
+      platform.mockRestore()
+    }
   })
 
   it('announces every marker change so a live session can re-ask for its device status', () => {

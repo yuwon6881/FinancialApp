@@ -14,6 +14,7 @@ export type SleeveIndexEntry = {
 }
 
 export const UNASSIGNED_SLEEVE_KEY = 'Unassigned'
+export const UNASSIGNED_SLEEVE_LABEL = 'Not sorted yet'
 
 const sleeveLabels = new Map([
   ['USEquity', 'US shares'],
@@ -21,7 +22,7 @@ const sleeveLabels = new Map([
   ['Bonds', 'Bonds'],
 ])
 
-const unassignedSleeve: SleeveIndexEntry = { key: UNASSIGNED_SLEEVE_KEY, label: 'Not sorted yet' }
+const unassignedSleeve: SleeveIndexEntry = { key: UNASSIGNED_SLEEVE_KEY, label: UNASSIGNED_SLEEVE_LABEL }
 
 export function buildSleeveIndex(instruments: InvestmentInstrument[], groups?: readonly InvestmentGroup[]) {
   const names = new Map(groups?.map(group => [group.key, group.label]))

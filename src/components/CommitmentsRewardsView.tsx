@@ -1,3 +1,4 @@
+import { financialDate } from '../lib/financialDate'
 import React from 'react'
 import type { LedgerAccount, WishlistItem, SavingsGoal, SavingsGoalFundingBucket } from '../types'
 import { CycleSkeleton } from './ui/CycleSkeleton'
@@ -163,7 +164,7 @@ export const CommitmentsRewardsView: React.FC<CommitmentsRewardsViewProps> = ({
   const { isSyncing: isItemSyncing, isDeleting: isItemDeleting } = useSyncStatus(wishlist, activeSyncIds, deletingId)
 
   const [purchasingItem, setPurchasingItem] = React.useState<WishlistItem | null>(null)
-  const [purchaseDateInput, setPurchaseDateInput] = React.useState<string>(new Date().toLocaleDateString('en-CA'))
+  const [purchaseDateInput, setPurchaseDateInput] = React.useState<string>(financialDate())
   const [purchaseAccountId, setPurchaseAccountId] = React.useState('')
   const [purchaseError, setPurchaseError] = React.useState('')
   const [completingGoal, setCompletingGoal] = React.useState<SavingsGoal | null>(null)
@@ -218,7 +219,7 @@ export const CommitmentsRewardsView: React.FC<CommitmentsRewardsViewProps> = ({
 
   const handleOpenClaimModal = (item: WishlistItem) => {
     if (hideSensitive) return
-    setPurchaseDateInput(new Date().toLocaleDateString('en-CA'))
+    setPurchaseDateInput(financialDate())
     const rewardAccounts = accounts.filter(account => account.bucket === 'Rewards' && !account.isArchived)
     setPurchaseAccountId(rewardAccounts.length === 1 ? rewardAccounts[0].id : '')
     setPurchaseError('')

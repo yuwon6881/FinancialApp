@@ -64,6 +64,17 @@ describe('AccountCoverageGateway', () => {
     expect(await screen.findByRole('dialog', { name: 'Failed changes' })).toBeTruthy()
   })
 
+  it('removes failed-change details when Sensitive Mode turns on', async () => {
+    const gateway = props({ showFailedOpsModal: true })
+    const { rerender } = render(<AccountCoverageGateway {...gateway} />)
+    expect(await screen.findByRole('dialog', { name: 'Failed changes' })).toBeTruthy()
+
+    rerender(<AccountCoverageGateway {...gateway} prefs={{ hideSensitive: true }} />)
+
+    expect(screen.queryByRole('dialog', { name: 'Failed changes' })).toBeNull()
+    expect(gateway.dialogs.setShowFailedOpsModal).toHaveBeenCalledWith(false)
+  })
+
   it('shows that a queued change is waiting to sync', async () => {
     render(<AccountCoverageGateway {...props({ activeOps: [{ id: 'op' }] })} />)
 

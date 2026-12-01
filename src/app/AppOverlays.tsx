@@ -181,7 +181,7 @@ export function AppOverlays({
         />
       )}
 
-      <FailedSyncOverlays dialogs={dialogs} financial={financial} />
+      <FailedSyncOverlays hideSensitive={prefs.hideSensitive} dialogs={dialogs} financial={financial} />
 
       <PasswordPromptModal
         isOpen={session.showPasswordPrompt}
@@ -191,8 +191,8 @@ export function AppOverlays({
           session.setShowPasswordPrompt(false)
           financial.handleUpdateHideSensitivePreference(false)
         }}
-        onTryFingerprint={session.hasFingerprintSetup ? async () => {
-          const verified = await session.revealSensitiveWithFingerprint()
+        onTryFingerprint={session.hasFingerprintSetup ? async signal => {
+          const verified = await session.revealSensitiveWithFingerprint(signal)
           if (verified) financial.handleUpdateHideSensitivePreference(false)
           return verified
         } : undefined}

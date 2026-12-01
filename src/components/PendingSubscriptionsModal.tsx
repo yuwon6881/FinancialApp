@@ -1,3 +1,4 @@
+import { Z_LAYERS } from '../lib/zLayers'
 import { useEffect, useRef, useState } from 'react'
 import type { PendingNotification } from '../types'
 import { cn, formatCurrencyVal } from '../lib/utils'
@@ -183,7 +184,7 @@ export function PendingSubscriptionsModal({
       onClose={onClose}
       maxWidthClassName={isEmpty ? 'max-w-md' : 'max-w-2xl'}
       initialFocusRef={headingRef}
-      layerClassName="z-[300]"
+      layerClassName={Z_LAYERS.billReviewSheet}
       backdropClassName="max-sm:p-2"
       panelClassName="max-sm:gap-3 max-sm:p-4"
       title={
@@ -270,6 +271,7 @@ export function PendingSubscriptionsModal({
               <div className="space-y-1.5">
                 <span className="block text-label text-muted-foreground">Paid on</span>
                 <DatePicker
+                  popoverLayer="billReview"
                   value={paidDates[noti.id] ?? noti.billingDate}
                   onChange={value => setPaidDates(prev => ({ ...prev, [noti.id]: value }))}
                   max={today}

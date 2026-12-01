@@ -41,7 +41,7 @@ function toMoney(value: bigint): number {
 }
 
 function selectedBaseForCharge(
-  charge: ReceiptSplitCharge,
+  eligible: ReadonlySet<number> | null,
   itemShares: bigint[],
   /** Lines with no readable amount that the user did not take, per index. */
   unpricedOtherLines: boolean[],
@@ -49,9 +49,6 @@ function selectedBaseForCharge(
   // Note: an empty eligibleItemIndexes array is the scan's encoding for "applies to all items".
   // Sentinel collision with an item-exclusive charge whose target items were deleted is prevented
   // by dropping the charge in removeItem.
-  const eligible = charge.eligibleItemIndexes.length > 0
-    ? new Set(charge.eligibleItemIndexes)
-    : null
   let selected = 0n
   let missingFromBase = false
   itemShares.forEach((share, index) => {
@@ -112,30 +109,47 @@ export function calculateReceiptShare(
   const fullRunningBases: bigint[] = []
   const calculateCharges = (shares: bigint[], useFullReceipt: boolean) => {
     let runningImpact = 0n
+    const itemImpacts = shares.map(() => 0n)
     let prorationBaseIncomplete = false
     const lines: Array<{ charge: ReceiptSplitCharge; allocation: bigint }> = []
     const ordered = [...receipt.charges].sort((a, b) => a.sequence - b.sequence)
     for (const [index, charge] of ordered.entries()) {
-      const bases = selectedBaseForCharge(charge, shares, unpricedOtherLines)
-      const selectedBase = bases.selected + (charge.basis === 'runningTotal' ? runningImpact : 0n)
+      const eligible = charge.eligibleItemIndexes.length ? new Set(charge.eligibleItemIndexes) : null
+      const weights = charge.basis === 'runningTotal'
+        ? shares.map((share, itemIndex) => share + itemImpacts[itemIndex])
+        : shares
+      const { selected: selectedBase, missingFromBase } = selectedBaseForCharge(eligible, weights, unpricedOtherLines)
       if (useFullReceipt) fullRunningBases[index] = selectedBase
       const fullBase = fullRunningBases[index]
       let allocation = 0n
       const hasPrintedAmount = charge.amount != null && Number.isFinite(charge.amount)
       const hasRatePercent = charge.ratePercent != null && Number.isFinite(charge.ratePercent)
 
-      if (hasPrintedAmount && (useFullReceipt || !bases.missingFromBase || !hasRatePercent)) {
+      if (hasPrintedAmount && (useFullReceipt || !missingFromBase || !hasRatePercent)) {
         const printed = scaled(Math.abs(charge.amount!))
         allocation = useFullReceipt
           ? printed
           : fullBase <= 0n || selectedBase <= 0n ? 0n : roundedDivide(printed * selectedBase, fullBase)
-        if (!useFullReceipt && bases.missingFromBase && selectedBase > 0n) prorationBaseIncomplete = true
+        if (!useFullReceipt && missingFromBase && selectedBase > 0n) prorationBaseIncomplete = true
       } else if (hasRatePercent) {
         const clampedBase = selectedBase < 0n ? 0n : selectedBase
         allocation = roundedDivide(clampedBase * scaled(Math.abs(charge.ratePercent!)), SCALE * 100n)
       }
-      if (charge.operation === 'add') runningImpact += allocation
-      if (charge.operation === 'subtract') runningImpact -= allocation
+      const impact = charge.operation === 'add' ? allocation
+        : charge.operation === 'subtract' ? -allocation : 0n
+      runningImpact += impact
+      if (impact && selectedBase > 0n) {
+        // Cumulative rounding keeps the attributed shares equal to the exact charge.
+        let cumulativeWeight = 0n
+        let attributed = 0n
+        weights.forEach((weight, itemIndex) => {
+          if (eligible && !eligible.has(itemIndex)) return
+          cumulativeWeight += weight
+          const nextAttributed = roundedDivide(impact * cumulativeWeight, selectedBase)
+          itemImpacts[itemIndex] += nextAttributed - attributed
+          attributed = nextAttributed
+        })
+      }
       lines.push({ charge, allocation })
     }
     return { impact: runningImpact, lines, prorationBaseIncomplete }

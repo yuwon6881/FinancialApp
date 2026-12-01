@@ -2,8 +2,13 @@ import type { ReactNode } from 'react'
 import { TrendingDown, TrendingUp } from 'lucide-react'
 import type { InsightTone } from '../../lib/cycleSummaryTone'
 
-export function StatTile({ icon, label, value }: { icon: ReactNode; label: string; value: ReactNode }) {
-  return <div className="flex min-w-0 flex-col items-center justify-center rounded-control inset-group px-2 py-2.5 sm:flex-row sm:justify-between sm:px-3"><div className="flex items-center gap-1 text-label font-medium text-muted-foreground sm:text-xs">{icon}{label}</div><div className="mt-1 max-w-full truncate text-caption font-semibold text-foreground sm:mt-0 sm:text-sm">{value}</div></div>
+export function StatTile({ icon, label, value, className }: { icon: ReactNode; label: string; value: ReactNode; className?: string }) {
+  return (
+    <div className={`flex min-w-0 flex-col items-center justify-center rounded-control inset-group px-2 py-2.5 sm:flex-row sm:justify-between sm:px-3 ${className ?? ''}`}>
+      <div className="flex items-center gap-1 text-label font-medium text-muted-foreground sm:text-xs">{icon}{label}</div>
+      <div className="mt-1 max-w-full truncate text-caption font-semibold text-foreground sm:mt-0 sm:text-sm">{value}</div>
+    </div>
+  )
 }
 
 const INSIGHT_TONE_TEXT: Record<InsightTone, string> = {

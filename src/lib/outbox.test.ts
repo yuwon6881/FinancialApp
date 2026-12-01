@@ -81,6 +81,14 @@ function makeOp(overrides: Partial<QueuedOp>): QueuedOp {
   }
 }
 
+it('moves offline focus to a newly added reward', () => {
+  const existing = [{ id: 1, name: 'Older reward', isActive: true }]
+  const add = makeOp({ entity: 'wishlistItem', type: 'add', targetId: '-2', payload: { name: 'New reward', isActive: true } })
+
+  expect(applyOpsToList(existing, [add], 'wishlistItem').filter(item => item.isActive).map(item => item.id))
+    .toEqual([-2])
+})
+
 describe('DISPATCH idempotency wiring', () => {
   it('keeps every entity registered for labels, persisted-op validation, and dispatch', () => {
     for (const entity of Object.keys(ENTITY_LABELS)) {

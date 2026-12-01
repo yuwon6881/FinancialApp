@@ -111,6 +111,10 @@ describe('ReceiptSplitSheet', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Unlock price for item 1' }))
     expect(price.disabled).toBe(false)
+    fireEvent.change(price, { target: { value: '1.' } })
+    expect(price.value).toBe('1.')
+    fireEvent.change(price, { target: { value: '1.0' } })
+    expect(price.value).toBe('1.0')
     fireEvent.change(price, { target: { value: '20' } })
 
     expect(screen.getByRole('button', { name: 'Lock price for item 1' })).toBeTruthy()
@@ -223,12 +227,15 @@ describe('ReceiptSplitSheet', () => {
     ]
     const { onUseResult } = renderSheet(scanResult)
 
+    fireEvent.click(screen.getAllByRole('button', { name: 'Price details' })[1])
+
     // Delete Water (index 1)
     fireEvent.click(screen.getByRole('button', { name: 'Delete Water' }))
 
     expect(screen.queryByRole('heading', { name: 'Water' })).toBeNull()
     expect(screen.getByRole('heading', { name: 'Food' })).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Coffee' })).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: 'Price details' })[1].getAttribute('aria-expanded')).toBe('false')
 
     // Food (16) + Coffee (5) + Coffee Fee (20% of 5 = 1) = 22.00.
     // Water Tax was exclusive to Water, so it was dropped and NOT applied globally.

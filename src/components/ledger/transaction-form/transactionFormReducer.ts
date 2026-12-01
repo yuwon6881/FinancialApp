@@ -219,6 +219,7 @@ export function transactionFormReducer(state: TransactionFormState, action: Tran
         },
       }
     case 'APPLY_RECEIPT': {
+      if (state.mode === 'edit' && state.transactionType === 'transfer') return state
       const { description, amount, date, txType, ledgerCategory, category } = action.payload
       const normalizedAmount = typeof amount === 'number'
         ? Number.isFinite(amount) ? Math.abs(amount).toFixed(2) : state.amount

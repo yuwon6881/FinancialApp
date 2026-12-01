@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { LedgerAccount, Loan, LoanRepaymentPreviewResult, RecurringPayment } from '../../types'
+import type { LedgerAccount, Loan, LoanRepaymentPreviewCycle, LoanRepaymentPreviewResult, RecurringPayment } from '../../types'
 import { previewAdvanceRepayment } from '../../lib/api/loans'
+import { evaluateMathString } from '../../lib/math'
 import { formatCurrencyVal } from '../../lib/utils'
 import { BottomSheet } from '../ui/BottomSheet'
 import { Button } from '../ui/Button'
@@ -20,7 +21,7 @@ interface LoanRepaymentSheetProps {
   accounts: LedgerAccount[]
   currency: string
   onClose: () => void
-  onAdvanceRepayment: (loanId: string, cycles: number, accountId?: string, previewFingerprint?: string) => Promise<void>
+  onAdvanceRepayment: (loanId: string, cycles: number, accountId?: string, previewFingerprint?: string, previewOccurrences?: LoanRepaymentPreviewCycle[]) => Promise<void>
   onFullSettlement: (loanId: string, quoteAmount: number, accountId?: string) => Promise<void>
 }
 
@@ -156,7 +157,7 @@ export function LoanRepaymentSheet({
         setActionError('Wait for the repayment preview before confirming.')
         return
       }
-      await onAdvanceRepayment(loan.id, preview.cyclesCount, selectedAccountId || undefined, preview.previewFingerprint)
+      await onAdvanceRepayment(loan.id, preview.cyclesCount, selectedAccountId || undefined, preview.previewFingerprint, preview.occurrences)
       onClose()
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Failed to record advance repayment')
@@ -165,16 +166,18 @@ export function LoanRepaymentSheet({
     }
   }
 
+  const settlementAmount = evaluateMathString(quoteAmount)
+  const canSettle = settlementAmount !== null && settlementAmount > 0
+
   const handleSettlementSubmit = async () => {
     setActionError(null)
-    const amountNum = Number(quoteAmount)
-    if (!Number.isFinite(amountNum) || amountNum <= 0) {
+    if (settlementAmount === null || settlementAmount <= 0) {
       setActionError('Enter a valid settlement amount.')
       return
     }
     setSubmitting(true)
     try {
-      await onFullSettlement(loan.id, amountNum, selectedAccountId || undefined)
+      await onFullSettlement(loan.id, settlementAmount, selectedAccountId || undefined)
       onClose()
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Failed to record full settlement')
@@ -400,13 +403,13 @@ export function LoanRepaymentSheet({
                 variant="primary"
                 type="button"
                 onClick={handleSettlementSubmit}
-                disabled={submitting || !quoteAmount || Number(quoteAmount) <= 0}
+                disabled={submitting || !canSettle}
                 className="rounded-xl shadow-md"
               >
                 {submitting ? (
                   <span className="flex items-center gap-1.5"><Loader2 className="size-3.5 animate-spin" /> Settling…</span>
                 ) : (
-                  <span>Record full settlement ({formatCurrencyVal(Number(quoteAmount) || 0, currency)})</span>
+                  <span>Record full settlement{canSettle ? ` (${formatCurrencyVal(settlementAmount, currency)})` : ''}</span>
                 )}
               </Button>
             </ModalActions>

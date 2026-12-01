@@ -10,6 +10,7 @@ interface SmartAmountInputProps extends InputHTMLAttributes<HTMLInputElement> {
    * where the amount is the hero.
    */
   calculator?: 'inline' | 'tray'
+  leadingAdornment?: React.ReactNode
 }
 
 const OPERATOR_KEYS = [
@@ -20,7 +21,7 @@ const OPERATOR_KEYS = [
 ] as const
 
 export const SmartAmountInput = React.forwardRef<HTMLInputElement, SmartAmountInputProps>((props, forwardedRef) => {
-  const { className, onChange, onKeyDown, onFocus, onBlur, value, calculator = 'inline', ...inputProps } = props
+  const { className, onChange, onKeyDown, onFocus, onBlur, value, calculator = 'inline', leadingAdornment, ...inputProps } = props
   const inputRef = useRef<HTMLInputElement | null>(null)
   const [focused, setFocused] = useState(false)
   const [inputWidth, setInputWidth] = useState(0)
@@ -101,6 +102,7 @@ export const SmartAmountInput = React.forwardRef<HTMLInputElement, SmartAmountIn
     <div className="w-full">
       {/* The inline keys centre on this box alone; the live-result line below must not shift them. */}
       <div className="relative">
+        {leadingAdornment}
         <Input
           {...inputProps}
           ref={setRef}

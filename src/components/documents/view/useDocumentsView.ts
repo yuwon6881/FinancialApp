@@ -29,6 +29,7 @@ export function useDocumentsView(showToast?: (message: string, title?: string, t
   
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const [overviewError, setOverviewError] = useState<string | null>(null)
   const [isTaxInsightsLoading, setIsTaxInsightsLoading] = useState(true)
   const [hasLoadedYears, setHasLoadedYears] = useState(false)
   const [hasLoadedDocuments, setHasLoadedDocuments] = useState(false)
@@ -106,6 +107,7 @@ export function useDocumentsView(showToast?: (message: string, title?: string, t
 
   const loadOverview = useCallback(async (requestedTaxYear?: number, initialize = false, rethrowOnError = false) => {
     const requestId = ++taxInsightsRequestIdRef.current
+    setOverviewError(null)
     setIsTaxInsightsLoading(true)
     try {
       const overview = await api.getDocumentOverview(requestedTaxYear)
@@ -116,6 +118,8 @@ export function useDocumentsView(showToast?: (message: string, title?: string, t
       // tax year — so discarding the years the overview is not about left those rows with an empty
       // picker and no way to see or change a category the document already had.
     } catch (err) {
+      if (requestId !== taxInsightsRequestIdRef.current) return
+      setOverviewError('Tax relief totals, storage usage, and downloads may be unavailable.')
       console.error('Failed to load document overview:', err)
       if (rethrowOnError) throw err
     } finally {
@@ -319,6 +323,7 @@ export function useDocumentsView(showToast?: (message: string, title?: string, t
     reliefTaxYear,
     isLoading,
     loadError,
+    overviewError,
     isTaxInsightsLoading,
     hasLoadedYears,
     isInitialLoading: !hasLoadedYears || !hasLoadedDocuments,

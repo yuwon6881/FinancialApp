@@ -219,6 +219,23 @@ describe('api client transport contracts', () => {
     expect(parseRetryAfter('not-a-date')).toBeUndefined()
   })
 
+  it('recovers a cookie session after offline sign-out clears the local marker', async () => {
+    const { apiFetch } = await loadClient()
+    localStorage.removeItem('auth_session')
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(Response.json({ code: 'CSRF_VALIDATION_FAILED' }, { status: 403 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204, headers: { 'X-CSRF-Token': 'rotated' } }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const result = await apiFetch('/auth/login', { method: 'POST', body: '{}' }, false)
+
+    expect(result.status).toBe(204)
+    expect(fetchMock.mock.calls[1][0]).toContain('/auth/csrf')
+    expect(new Headers(fetchMock.mock.calls[2][1].headers).get('X-CSRF-Token')).toBe('rotated')
+    expect(fetchMock.mock.calls[2][1].body).toBe('{}')
+  })
+
   it('reuses the decoded ETag payload after a conditional 304', async () => {
     const { request } = await loadClient()
     sessionStorage.setItem('csrf_token', 'csrf-for-test')

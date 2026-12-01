@@ -1,4 +1,4 @@
-import type { Loan, RecurringPayment } from '../types'
+import type { Loan, LoanRepaymentPreviewCycle, RecurringPayment } from '../types'
 import { expandBulkTransactionProjection, type QueuedOp } from './outbox'
 import { replayLoan, type LoanPaymentInput } from './loanMath'
 import { countLoanPaymentsThrough } from './loanTermSchedule'
@@ -125,7 +125,12 @@ function projectLoan(
         // instalment's occurrence date. Adding those as replay inputs means the shared engine works
         // out the split and the resulting balance exactly as the server's replay will.
         const cycles = typeof op.payload?.cycles === 'number' ? op.payload.cycles : 0
-        for (const entry of loan.snapshot.futureSchedule.slice(0, Math.max(0, cycles))) {
+        const confirmed = op.payload?.previewOccurrences
+        const schedule = Array.isArray(confirmed)
+          ? confirmed as Pick<LoanRepaymentPreviewCycle, 'occurrenceDate' | 'payment'>[]
+          : loan.snapshot.futureSchedule
+        for (const entry of schedule.slice(0, Math.max(0, cycles))) {
+          if (!entry || typeof entry.occurrenceDate !== 'string' || !Number.isFinite(entry.payment)) continue
           const transactionId = `${op.id}-advance-${entry.occurrenceDate}`
           if (inputs.some(input => input.transactionId === transactionId)) continue
           inputs.push({

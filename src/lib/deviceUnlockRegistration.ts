@@ -1,6 +1,6 @@
+import { Capacitor } from '@capacitor/core'
 import { base64UrlToHex } from './webauthn'
 
-const LEGACY_DEVICE_CREDENTIAL_ID_KEY = 'fingerprint_credential_id_on_this_device'
 const DEVICE_CREDENTIAL_ID_KEY_PREFIX = 'fingerprint_credential_id_on_this_device:'
 const LAST_ENROLLED_USERNAME_KEY = 'fingerprint_last_enrolled_username'
 
@@ -14,32 +14,42 @@ function rememberEnrolledUsername(username: string): void {
   localStorage.setItem(LAST_ENROLLED_USERNAME_KEY, username.trim())
 }
 
-function persistToNativeSecureStorage(username: string, normalizedCred: string): void {
-  if (typeof window === 'undefined') return
-  void import('@capacitor/core').then(({ Capacitor }) => {
-    if (!Capacitor.isNativePlatform()) return
-    return import('@aparajita/capacitor-secure-storage').then(({ SecureStorage }) => {
-      return Promise.all([
-        SecureStorage.set(storageKey(username), normalizedCred),
-        SecureStorage.set('last_enrolled_username', username.trim()),
-      ])
-    })
-  }).catch(() => undefined)
+let nativeStorageWrite: Promise<void> = Promise.resolve()
+let registrationRevision = 0
+
+function changeNativeStorage(username: string, credential: string, remove = false): Promise<void> {
+  if (!Capacitor.isNativePlatform()) return Promise.resolve()
+  registrationRevision += 1
+  nativeStorageWrite = nativeStorageWrite.then(async () => {
+    const { SecureStorage } = await import('@aparajita/capacitor-secure-storage')
+    const key = storageKey(username)
+    if (remove) {
+      if (normalizeCredentialId(await SecureStorage.get(key) as string | null) !== credential) return
+      await SecureStorage.remove(key)
+      const lastUser = await SecureStorage.get('last_enrolled_username')
+      if (typeof lastUser === 'string' && storageKey(lastUser) === key) {
+        await SecureStorage.remove('last_enrolled_username')
+      }
+      return
+    }
+    await SecureStorage.set(key, credential)
+    await SecureStorage.set('last_enrolled_username', username.trim())
+  }).catch(err => { console.warn('Could not update device unlock in SecureStorage', err) })
+  return nativeStorageWrite
 }
 
 export async function syncDeviceUnlockFromSecureStorage(): Promise<void> {
-  if (typeof window === 'undefined') return
+  if (typeof window === 'undefined' || !Capacitor.isNativePlatform()) return
   try {
-    const { Capacitor } = await import('@capacitor/core')
-    if (!Capacitor.isNativePlatform()) return
     const { SecureStorage } = await import('@aparajita/capacitor-secure-storage')
+    const revision = registrationRevision
+    await nativeStorageWrite
     const lastUser = (await SecureStorage.get('last_enrolled_username')) as string | null
     if (lastUser && !localStorage.getItem(LAST_ENROLLED_USERNAME_KEY)) {
-      rememberEnrolledUsername(lastUser)
       const cred = (await SecureStorage.get(storageKey(lastUser))) as string | null
-      if (cred && !localStorage.getItem(storageKey(lastUser))) {
+      if (revision === registrationRevision && cred && !localStorage.getItem(storageKey(lastUser))) {
+        rememberEnrolledUsername(lastUser)
         localStorage.setItem(storageKey(lastUser), cred)
-        localStorage.setItem(LEGACY_DEVICE_CREDENTIAL_ID_KEY, cred)
         announceRegistrationChange()
       }
     }
@@ -77,14 +87,7 @@ function normalizeCredentialId(value: string | null): string | null {
 }
 
 export function getDeviceUnlockRegistrationMarker(username: string): string | null {
-  if (!username.trim()) return null
-  const accountValue = localStorage.getItem(storageKey(username))
-  const normalized = normalizeCredentialId(accountValue)
-  if (normalized) return normalized
-
-  // Old installations may retain a marker without an exact credential id.
-  // That marker cannot prove this device holds an account credential.
-  return normalizeCredentialId(localStorage.getItem(LEGACY_DEVICE_CREDENTIAL_ID_KEY))
+  return getRegisteredDeviceCredentialId(username)
 }
 
 /** Returns the credential this browser recorded for this account at enrollment time. */
@@ -103,14 +106,12 @@ export function rememberDeviceUnlockCredential(username: string, credentialId: s
   }
   if (!normalized) return
   localStorage.setItem(storageKey(username), normalized)
-  // Keep the old key during the compatibility window for existing installations.
-  localStorage.setItem(LEGACY_DEVICE_CREDENTIAL_ID_KEY, normalized)
   rememberEnrolledUsername(username)
-  persistToNativeSecureStorage(username, normalized)
+  void changeNativeStorage(username, normalized)
   announceRegistrationChange()
 }
 
-export function forgetDeviceUnlockCredential(username: string, credentialId: string): void {
+export async function forgetDeviceUnlockCredential(username: string, credentialId: string): Promise<void> {
   const normalized = normalizeCredentialId(credentialId)
   if (!normalized || !username.trim()) return
 
@@ -120,13 +121,13 @@ export function forgetDeviceUnlockCredential(username: string, credentialId: str
   // Only clear a marker when it names the credential being removed.
   if (normalizeCredentialId(accountValue) === normalized) {
     localStorage.removeItem(accountKey)
+    const lastUser = getLastEnrolledUsername()
+    if (lastUser && storageKey(lastUser) === accountKey) localStorage.removeItem(LAST_ENROLLED_USERNAME_KEY)
     changed = true
   }
-  if (normalizeCredentialId(localStorage.getItem(LEGACY_DEVICE_CREDENTIAL_ID_KEY)) === normalized) {
-    localStorage.removeItem(LEGACY_DEVICE_CREDENTIAL_ID_KEY)
-    changed = true
-  }
+  const nativeRemoval = changeNativeStorage(username, normalized, true)
   if (changed) announceRegistrationChange()
+  await nativeRemoval
 }
 
 /**

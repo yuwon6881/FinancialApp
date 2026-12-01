@@ -56,7 +56,18 @@ export function ForecastTargetSection({
       <FormField
         label={<span className="flex justify-between gap-3"><span>Target amount</span><strong className="text-foreground">{money(target)}</strong></span>}
       >
-        <RangeInput aria-label="Forecast target amount" min={0} max={targetMax} step={targetStep} value={masked ? 0 : Math.min(target, targetMax)} disabled={masked} onChange={event => onChange(Number(event.target.value))} />
+        <RangeInput
+          aria-label="Forecast target amount"
+          min={0}
+          max={targetMax}
+          step={targetMax % targetStep === 0 && target % targetStep === 0 ? targetStep : 'any'}
+          value={masked ? 0 : Math.min(target, targetMax)}
+          disabled={masked}
+          onChange={event => {
+            const value = Number(event.target.value)
+            onChange(value === targetMax ? targetMax : Math.round(value / targetStep) * targetStep)
+          }}
+        />
       </FormField>
 
       <div className="grid gap-3 sm:grid-cols-2">

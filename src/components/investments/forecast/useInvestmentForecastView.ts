@@ -84,7 +84,7 @@ export function useInvestmentForecastView(portfolio: InvestmentPortfolio, model:
     return nominal / targetFactor
   }
   const targetMax = todayMoney ? targetMaxToday : FORECAST_MAX_TARGET
-  const targetStep = 50_000
+  const targetStep = Math.min(50_000, 10 ** Math.floor(Math.log10(targetMax / 20)))
   const requiredContribution = forecast.result?.requiredMonthlyContribution ?? 0
   const contributionMax = FORECAST_MAX_MONTHLY_CONTRIBUTION
 

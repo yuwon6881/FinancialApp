@@ -58,7 +58,7 @@ export function AccountCoverageGateway({ session, prefs, dialogs, financial, nav
         />
       </Suspense>
       <Suspense fallback={null}>
-        <FailedSyncOverlays dialogs={dialogs} financial={financial} />
+        <FailedSyncOverlays hideSensitive={prefs.hideSensitive} dialogs={dialogs} financial={financial} />
       </Suspense>
     </LaunchReady>
   )

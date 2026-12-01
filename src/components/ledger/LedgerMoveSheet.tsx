@@ -1,3 +1,4 @@
+import { financialDate } from '../../lib/financialDate'
 import { useEffect, useMemo, useState } from 'react'
 import type { Transaction } from '../../types'
 import { buildParentTransactionSnapshots } from '../../app/financialData/transactionBulkActions'
@@ -22,7 +23,7 @@ export function LedgerMoveSheet({ transactions, cycleDay, isOpen, onClose, onMov
   const selectionKey = transactions.map(transaction => String(transaction.id)).join(',')
   const sourceDate = transactions[0]?.date?.slice(0, 10)
   useEffect(() => {
-    if (isOpen) setTargetDate(sourceDate || new Date().toLocaleDateString('en-CA'))
+    if (isOpen) setTargetDate(sourceDate || financialDate())
     // Keyed on the selected ids, not the array identity: bulk selections rebuild that array on
     // every render, which reset the destination date the user had just chosen and made Confirm
     // silently move everything back to where it already was.

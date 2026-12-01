@@ -1,3 +1,4 @@
+import { UNASSIGNED_SLEEVE_LABEL } from '../../lib/investmentAllocation'
 import { useState } from 'react'
 import { Info, Plus, Trash2 } from 'lucide-react'
 import type { InvestmentAllocationOverview, InvestmentGroup } from '../../types'
@@ -92,7 +93,7 @@ export function InvestmentGroupsPanel({ enabled, onEnabledChange, groups, assign
             <p role="status" className="mt-2 flex gap-2 rounded-control inset-group p-3 text-caption text-muted-foreground">
               <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
               <span>
-                Saving moves {released.map(item => item.symbol).join(', ')} to Not sorted. You can undo straight after saving.
+                Saving moves {released.map(item => item.symbol).join(', ')} to “{UNASSIGNED_SLEEVE_LABEL}”. You can undo straight after saving.
               </span>
             </p>
           )}

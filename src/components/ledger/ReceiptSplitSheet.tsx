@@ -57,6 +57,7 @@ export function ReceiptSplitSheet({
   onUseResult,
 }: Props) {
   const [receipt, setReceipt] = useState<ReceiptSplitScanResult | null>(null)
+  const [itemKeys, setItemKeys] = useState<string[]>([])
   const [selectedQuantities, setSelectedQuantities] = useState<number[]>([])
   const [unlockedPriceIndexes, setUnlockedPriceIndexes] = useState<Set<number>>(new Set())
   const [activeJobId, setActiveJobId] = useState<string | null>(null)
@@ -70,6 +71,7 @@ export function ReceiptSplitSheet({
       ...draft.result,
       items: draft.result.items.map(item => ({ ...item, quantity: receiptQuantity(item) })),
     })
+    setItemKeys(draft.result.items.map((_, index) => `${draft.jobId}:${index}`))
     setSelectedQuantities(draft.result.items.map(receiptQuantity))
     setUnlockedPriceIndexes(new Set())
   }, [draft])
@@ -163,6 +165,7 @@ export function ReceiptSplitSheet({
         charges: nextCharges,
       }
     })
+    setItemKeys(current => current.filter((_, itemIndex) => itemIndex !== index))
     setSelectedQuantities(current => current.filter((_, itemIndex) => itemIndex !== index))
     setUnlockedPriceIndexes(current => new Set(
       [...current]
@@ -320,7 +323,7 @@ export function ReceiptSplitSheet({
               <div className="divide-y divide-border/60 overflow-hidden rounded-panel border border-border/70 bg-card">
                 {receipt.items.map((item, index) => (
                   <ReceiptSplitItemRow
-                    key={index}
+                    key={itemKeys[index]}
                     item={item}
                     index={index}
                     currency={currency}

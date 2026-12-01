@@ -1,3 +1,4 @@
+import { Z_LAYERS } from '../../lib/zLayers'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Button } from './Button'
 import { Calendar, ChevronLeft, ChevronRight, X } from 'lucide-react'
@@ -19,6 +20,7 @@ export interface DatePickerProps {
   min?: string
   max?: string
   popoverClassName?: string
+  popoverLayer?: 'default' | 'billReview'
   clearable?: boolean
   clearAriaLabel?: string
   disabled?: boolean
@@ -90,6 +92,7 @@ export function DatePicker({
   min,
   max,
   popoverClassName,
+  popoverLayer = 'default',
   clearable = false,
   clearAriaLabel = 'Clear date',
   disabled = false,
@@ -271,7 +274,8 @@ export function DatePicker({
         aria-label={ariaLabel}
         style={{ width: PANEL_WIDTH }}
         className={cn(
-          'z-[210] overflow-y-auto overscroll-contain rounded-overlay border border-border/70',
+          'overflow-y-auto overscroll-contain rounded-overlay border border-border/70',
+          popoverLayer === 'billReview' ? Z_LAYERS.billReviewPopover : 'z-[210]',
           'bg-popover p-3 text-popover-foreground shadow-(--app-shadow-overlay) animate-in fade-in zoom-in-[0.98] duration-150',
           popoverClassName,
         )}
@@ -308,7 +312,7 @@ export function DatePicker({
                 }) : []}
                 variant="ghost"
                 popoverRef={yearMenuRef}
-                popoverClassName="z-[220]"
+                popoverClassName={popoverLayer === 'billReview' ? Z_LAYERS.billReviewNestedPopover : 'z-[220]'}
               />
             </FormFieldContext.Provider>
           </div>

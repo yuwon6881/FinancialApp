@@ -49,6 +49,19 @@ describe('calculateReceiptShare', () => {
     expect(calculateReceiptShare(input, [1, 1]).total).toBe(23.32)
   })
 
+  it('compounds only the prior charges attributable to eligible lines', () => {
+    const input = receipt({
+      charges: [
+        { ...receipt().charges[0], ratePercent: 10, eligibleItemIndexes: [0] },
+        { ...receipt().charges[1], ratePercent: 10, basis: 'runningTotal', eligibleItemIndexes: [1] },
+      ],
+    })
+
+    expect(calculateReceiptShare(input, [1, 1]).total).toBe(22)
+    expect(calculateReceiptShare(input, [1, 0]).total).toBe(17.6)
+    expect(calculateReceiptShare(input, [0, 1]).total).toBe(4.4)
+  })
+
   it('prorates printed running-total tax after an item-specific discount', () => {
     const result = calculateReceiptShare(receipt({
       items: [

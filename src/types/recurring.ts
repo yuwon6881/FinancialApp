@@ -99,6 +99,7 @@ export interface Loan {
   scheduleStatus?: LoanScheduleStatus
   /** Present only while a full settlement stands; it is the handle needed to undo that payoff. */
   settlementActionId?: string
+  settlementTransactionId?: string | null
   snapshot: LoanSnapshot
   isPendingSync?: boolean
   pendingSyncOperationId?: string

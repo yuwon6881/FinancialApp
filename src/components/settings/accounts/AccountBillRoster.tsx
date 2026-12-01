@@ -96,7 +96,7 @@ function BillItemRow({
           phone they used to take a third row of their own. */}
       <div className="flex shrink-0 flex-col items-end gap-0.5 sm:flex-row sm:items-center sm:gap-3">
         <SensitiveAmount
-          value={payment.amount}
+          value={Math.abs(payment.amount)}
           isMasked={hideSensitive}
           formatFn={val => formatCurrencyVal(val, currency)}
           className="text-caption font-semibold text-foreground"

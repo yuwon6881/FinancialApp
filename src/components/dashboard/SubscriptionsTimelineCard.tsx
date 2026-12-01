@@ -35,7 +35,8 @@ export const SubscriptionsTimelineCard: React.FC<SubscriptionsTimelineCardProps>
   onNavigate,
   onNavigateToRecurring,
 }) => {
-  const paidCount = activeRecurring.filter(rp => rp.isPaid && !rp.isDiscarded).length
+  const payable = activeRecurring.filter(rp => !rp.isDiscarded)
+  const paidCount = payable.filter(rp => rp.isPaid).length
 
   return (
     <section
@@ -47,7 +48,7 @@ export const SubscriptionsTimelineCard: React.FC<SubscriptionsTimelineCardProps>
       <SectionHeader
         titleId="report-subscriptions-heading"
         title="Subscriptions"
-        description={activeRecurring.length > 0 ? `${paidCount} of ${activeRecurring.length} paid this cycle` : 'Bills due in this cycle'}
+        description={payable.length > 0 ? `${paidCount} of ${payable.length} paid this cycle` : 'Bills due in this cycle'}
         actions={(
           <Button variant="tertiary" size="sm" onClick={() => onNavigate('recurring')} aria-label="Manage subscriptions" className="-mr-2 text-accent-ink">
             Manage
@@ -61,7 +62,7 @@ export const SubscriptionsTimelineCard: React.FC<SubscriptionsTimelineCardProps>
         ) : (
           <ul>
             {activeRecurring.map(rp => {
-              const status = rp.isDiscarded ? 'Discarded' : rp.isPaid ? 'Paid' : 'Pending'
+              const status = rp.isDiscarded ? 'Discarded' : rp.isPaid ? 'Paid' : rp.status === 'PartiallyPaid' ? 'Partially paid' : 'Pending'
               return (
                 <li key={rp.id}>
                   <InteractiveCard
@@ -81,7 +82,7 @@ export const SubscriptionsTimelineCard: React.FC<SubscriptionsTimelineCardProps>
                           <span
                             className={cn(
                               'shrink-0 font-medium',
-                              status === 'Pending' ? 'text-amber-700 dark:text-amber-300' : status === 'Paid' ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground',
+                              status === 'Pending' || status === 'Partially paid' ? 'text-amber-700 dark:text-amber-300' : status === 'Paid' ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground',
                             )}
                           >
                             {status}

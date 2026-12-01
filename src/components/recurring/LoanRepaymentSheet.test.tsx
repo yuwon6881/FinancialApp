@@ -74,7 +74,9 @@ describe('LoanRepaymentSheet', () => {
     const payButton = await screen.findByRole('button', { name: /Pay 10 cycles/ }) as HTMLButtonElement
     await waitFor(() => expect(payButton.disabled).toBe(false))
     fireEvent.click(payButton)
-    await waitFor(() => expect(onAdvanceRepayment).toHaveBeenCalledWith('loan-1', 10, 'account-1', 'fingerprint-10'))
+    await waitFor(() => expect(onAdvanceRepayment).toHaveBeenCalledWith('loan-1', 10, 'account-1', 'fingerprint-10', expect.arrayContaining([
+      expect.objectContaining({ occurrenceDate: '2026-10-01', payment: 100 }),
+    ])))
   })
 
   it('offers every open account and keeps the server preview while switching repayment tabs', async () => {

@@ -51,8 +51,8 @@ describe('buildAccountBillRosters', () => {
 
   it('normalizes annual bills into monthly equivalent (amount / 12)', () => {
     const payments: RecurringPayment[] = [
-      makePayment({ id: 'sub-1', name: 'Domain Name', amount: 120, frequency: 'Annually', accountId: 'acc-1' }),
-      makePayment({ id: 'sub-2', name: 'Internet', amount: 90, frequency: 'Monthly', accountId: 'acc-1' }),
+      makePayment({ id: 'sub-1', name: 'Domain Name', amount: -120, frequency: 'Annually', accountId: 'acc-1' }),
+      makePayment({ id: 'sub-2', name: 'Internet', amount: -90, frequency: 'Monthly', accountId: 'acc-1' }),
     ]
 
     const rosters = buildAccountBillRosters(payments, fixedToday)

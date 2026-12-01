@@ -1,4 +1,4 @@
-import { lazy, useState } from 'react'
+import { lazy, useEffect, useState } from 'react'
 import type { useAppDialogs } from './useAppDialogs'
 import type { useFinancialData } from './useFinancialData'
 
@@ -6,6 +6,7 @@ const FailedSyncModal = lazy(() => import('../components/FailedSyncModal').then(
 const AccountPlacementReviewSheet = lazy(() => import('../components/AccountPlacementReviewSheet').then(module => ({ default: module.AccountPlacementReviewSheet })))
 
 export interface FailedSyncOverlaysProps {
+  hideSensitive: boolean
   dialogs: Pick<ReturnType<typeof useAppDialogs>, 'showFailedOpsModal' | 'setShowFailedOpsModal'>
   financial: Pick<ReturnType<typeof useFinancialData>,
     | 'failedOps' | 'discardFailedOp' | 'discardAllFailedOps' | 'retryFailedOp'
@@ -17,8 +18,16 @@ export interface FailedSyncOverlaysProps {
  * review it can open. Mounted by the app shell and by the first-run account gate alike, because a
  * rejected write can surface on either.
  */
-export function FailedSyncOverlays({ dialogs, financial }: FailedSyncOverlaysProps) {
+export function FailedSyncOverlays({ dialogs, financial, hideSensitive }: FailedSyncOverlaysProps) {
   const [isAccountReviewOpen, setIsAccountReviewOpen] = useState(false)
+  useEffect(() => {
+    if (!hideSensitive) return
+    dialogs.setShowFailedOpsModal(false)
+    setIsAccountReviewOpen(false)
+  }, [hideSensitive, dialogs.setShowFailedOpsModal])
+
+  if (hideSensitive) return null
+
   return (
     <>
       <FailedSyncModal

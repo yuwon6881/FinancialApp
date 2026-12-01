@@ -28,6 +28,9 @@ export function applyEntityOp<T extends ProjectionRow>(
       pendingSyncOperationId: op.isCompleted ? undefined : op.id,
     } as unknown as T
 
+    if (entity === 'wishlistItem' && op.payload?.isActive === true) {
+      rows.rows = rows.rows.map(item => ({ ...item, isActive: false }))
+    }
     const existingIndex = rows.findIndex(targetStr)
     if (existingIndex >= 0) {
       rows.rows[existingIndex] = newItem

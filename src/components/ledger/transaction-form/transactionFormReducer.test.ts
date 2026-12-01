@@ -80,6 +80,22 @@ describe('transactionFormReducer stabilityTopUpAccepted', () => {
     expect(next.stabilityReloadIntent).toBe('NotRequired')
   })
 
+  it('keeps a saved transfer intact if a receipt prefill reaches its editor', () => {
+    const transfer = transactionFormReducer(getInitialState('2026-07-09', 'Other'), {
+      type: 'OPEN_EDIT',
+      payload: {
+        id: 'transfer', description: 'Move savings', amount: '125.00', date: '2026-07-09',
+        category: 'Other', ledgerCategory: 'Transfer', txType: 'transfer',
+      },
+    })
+
+    expect(transactionFormReducer(transfer, {
+      type: 'APPLY_RECEIPT',
+      payload: { amount: 30, description: 'Lunch', ledgerCategory: 'Essentials' },
+      todayDate: '2026-07-09',
+    })).toBe(transfer)
+  })
+
   it('opens a local draft without treating it as a persisted edit', () => {
     const next = transactionFormReducer(getInitialState('2026-07-09', 'Other'), {
       type: 'OPEN_DRAFT',

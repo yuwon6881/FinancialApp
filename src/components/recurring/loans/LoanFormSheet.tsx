@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Loan, LoanInterestMethod, LoanRateBasis, RecurringPayment } from '../../../types'
+import { formatCurrencyVal } from '../../../lib/utils'
 import { financialDate } from '../../../lib/financialDate'
 import { scheduledPayment } from '../../../lib/loanAmortization'
 import {
@@ -29,12 +30,13 @@ interface LoanFormSheetProps {
   isOpen: boolean
   editingLoan: Loan | null
   payments: RecurringPayment[]
+  currency?: string
   linkedPaymentIds: Set<string>
   onClose: () => void
   onSave: (loan: Partial<Loan>) => void
 }
 
-export function LoanFormSheet({ isOpen, editingLoan, payments, linkedPaymentIds, onClose, onSave }: LoanFormSheetProps) {
+export function LoanFormSheet({ isOpen, editingLoan, payments, currency = 'MYR', linkedPaymentIds, onClose, onSave }: LoanFormSheetProps) {
   const [name, setName] = useState('')
   const [recurringPaymentId, setRecurringPaymentId] = useState('')
   const [openingPrincipal, setOpeningPrincipal] = useState('')
@@ -224,7 +226,7 @@ export function LoanFormSheet({ isOpen, editingLoan, payments, linkedPaymentIds,
               <Input
                 id="loan-term-length"
                 type="number"
-                inputMode="numeric"
+                inputMode={termUnit === 'Years' && previewFrequency !== 'Annually' ? 'decimal' : 'numeric'}
                 min={termUnit === 'Years' ? 1 / 12 : 1}
                 max={termUnit === 'Years' ? (previewFrequency === 'Annually' ? 360 : 30) : (previewFrequency === 'Annually' ? 4320 : 360)}
                 step={termUnit === 'Years' && previewFrequency === 'Monthly' ? 1 / 12 : 1}
@@ -250,7 +252,7 @@ export function LoanFormSheet({ isOpen, editingLoan, payments, linkedPaymentIds,
         {preview !== null && (
           <div className="flex items-center justify-between rounded-xl border border-accent-ink/20 bg-accent/15 px-3.5 py-2.5 text-xs text-foreground">
             <span className="font-semibold text-muted-foreground">Estimated payment:</span>
-            <span className="font-semibold text-accent-ink">{preview.toFixed(2)}</span>
+            <span className="font-semibold text-accent-ink">{formatCurrencyVal(preview, currency)}</span>
           </div>
         )}
       </form>

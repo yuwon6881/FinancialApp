@@ -3,14 +3,15 @@ import { AlertBanner } from '../../ui/AlertBanner'
 import { Button } from '../../ui/Button'
 
 interface DocumentsLoadErrorProps {
+  title?: string
   message: string
   isLoading: boolean
   onRetry: () => void
 }
 
-export function DocumentsLoadError({ message, isLoading, onRetry }: DocumentsLoadErrorProps) {
+export function DocumentsLoadError({ title = 'Documents unavailable', message, isLoading, onRetry }: DocumentsLoadErrorProps) {
   return (
-    <AlertBanner variant="error" title="Documents unavailable" className="mb-3">
+    <AlertBanner variant="error" title={title} className="mb-3">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <p className="min-w-0 break-words">{message}</p>
         <Button

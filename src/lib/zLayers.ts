@@ -24,6 +24,9 @@ export const Z_LAYERS = {
   nestedSheetPopover: 'z-[230]',
   /** Tooltips/hints, which must clear every popover they can be opened over. */
   hint: 'z-[240]',
+  billReviewSheet: 'z-[300]',
+  billReviewPopover: 'z-[310]',
+  billReviewNestedPopover: 'z-[320]',
   /**
    * Notifications. Above every sheet and popover: a failed save must be
    * readable without dismissing the form that caused it, including on mobile
@@ -44,6 +47,9 @@ export const Z_LAYER_ORDER: ZLayerName[] = [
   'sheetPopover',
   'nestedSheetPopover',
   'hint',
+  'billReviewSheet',
+  'billReviewPopover',
+  'billReviewNestedPopover',
   'toast',
   'lockScreen',
 ]

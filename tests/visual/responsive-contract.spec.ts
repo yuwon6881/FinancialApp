@@ -792,6 +792,14 @@ test('bill review centers text-only actions and defaults to full payment', async
     expect(discardFit, 'Discard should use its natural idle width rather than reserving the longer busy label').toBeLessThanOrEqual(2)
   }
 
+  const dateTrigger = dialog.getByRole('button', { name: /^Choose date/ })
+  await dateTrigger.click()
+  const calendar = page.getByRole('dialog', { name: 'Choose date' })
+  await calendar.getByRole('button', { name: 'Previous month' }).click()
+  await calendar.getByRole('gridcell').filter({ hasText: /^12$/ }).click()
+  await expect(calendar).toHaveCount(0)
+  await expect(dateTrigger).toHaveAccessibleName(/^Choose date: [A-Z][a-z]{2} 12, \d{4}$/)
+
   await expect(dialog.getByRole('status')).toHaveCount(0)
   // Outflow is ink and unsigned on the bill itself; the sheet's summary line repeats the total.
   await expect(dialog.getByRole('article', { name: 'Gym' }).getByText(/172\.80/)).toBeVisible()

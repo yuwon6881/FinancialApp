@@ -596,17 +596,11 @@ describe('Adversarial Stress Test: Pre-Wake Outbox & Gating Engine', () => {
         isServerAwakeRef,
       })
 
-      await loanActions.handleAdvanceRepayment('loan-1', 1)
+      await expect(loanActions.handleAdvanceRepayment('loan-1', 1)).rejects.toThrow('live connection')
       expect(queue).toHaveLength(0)
 
-      await loanActions.handleFullSettlement('loan-1', 5000)
+      await expect(loanActions.handleFullSettlement('loan-1', 5000)).rejects.toThrow('live connection')
       expect(queue).toHaveLength(0)
-
-      expect(showToast).toHaveBeenCalledWith(
-        'Loan repayment actions require a live connection to verify current amortization.',
-        'Live connection required',
-        'warning',
-      )
     })
 
     it('enforces sensitive mode shielding on transaction edit while allowing create pre-wake', async () => {

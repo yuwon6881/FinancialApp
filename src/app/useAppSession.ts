@@ -75,6 +75,7 @@ export function useAppSession(options: UseAppSessionOptions): AppSession {
   const [isPwaLaunchGateLocked, setIsPwaLaunchGateLocked] = useState(false)
   const [isNativeAppGateLocked, setIsNativeAppGateLocked] = useState(false)
 
+  const [showPasswordPrompt, setShowPasswordPrompt] = useState(false)
   const lastUnlockedTimeRef = useRef<number>(0)
   const usernameRef = useRef(username)
   const sensitiveAssertionAbortRef = useRef<AbortController | null>(null)
@@ -150,6 +151,9 @@ export function useAppSession(options: UseAppSessionOptions): AppSession {
   }, [])
 
   const markSessionLocked = useCallback(() => {
+    sensitiveAssertionAbortRef.current?.abort()
+    cancelActiveWebAuthnRequest()
+    setShowPasswordPrompt(false)
     clearSessionSafeDrafts()
     loadAllAbortRef.current?.abort()
     api.invalidateCache()
@@ -212,7 +216,6 @@ export function useAppSession(options: UseAppSessionOptions): AppSession {
     return () => window.removeEventListener('storage', onStorage)
   }, [markSessionLocked])
 
-  const [showPasswordPrompt, setShowPasswordPrompt] = useState<boolean>(false)
   const [hasFingerprintSetup, setHasFingerprintSetup] = useState<boolean>(false)
 
   // Settings can enroll or remove this device's unlock credential while the session is

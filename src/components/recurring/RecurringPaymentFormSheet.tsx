@@ -116,20 +116,20 @@ export const RecurringPaymentFormSheet: React.FC<RecurringPaymentFormSheetProps>
         </FormField>
 
         <FormField label={`Billing amount (${getCurrencySymbol(currency)})`} required error={errors.amount}>
-          <div className="relative flex items-center">
-            <span className="absolute left-3.5 z-10 text-xs font-semibold text-muted-foreground pointer-events-none select-none">
-              {getCurrencySymbol(currency)}
-            </span>
-            <SmartAmountInput
-              type="text"
-              placeholder="0.00"
-              value={amount}
-              onChange={onAmountChange}
-              className={`w-full pr-3.5 ${
-                getCurrencySymbol(currency).length > 2 ? 'pl-12' : getCurrencySymbol(currency).length > 1 ? 'pl-10' : 'pl-8'
-              }`}
-            />
-          </div>
+          <SmartAmountInput
+            leadingAdornment={(
+              <span aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 z-10 -translate-y-1/2 select-none text-xs font-semibold text-muted-foreground">
+                {getCurrencySymbol(currency)}
+              </span>
+            )}
+            type="text"
+            placeholder="0.00"
+            value={amount}
+            onChange={onAmountChange}
+            className={`w-full pr-3.5 ${
+              getCurrencySymbol(currency).length > 2 ? 'pl-12' : getCurrencySymbol(currency).length > 1 ? 'pl-10' : 'pl-8'
+            }`}
+          />
         </FormField>
 
         <FormField label="Budget category">

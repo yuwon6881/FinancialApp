@@ -11,6 +11,7 @@ import {
   buildSleeveIndex,
   roundSharesToTenth,
   UNASSIGNED_SLEEVE_KEY,
+  UNASSIGNED_SLEEVE_LABEL,
 } from '../../lib/investmentAllocation'
 import { breakdownBySleeve } from '../../lib/investmentSleeveBreakdown'
 import { getInvestmentGroups, groupingEnabled, hasActiveGroups, hasActiveTargets, investmentGroupColor } from '../../lib/investmentGroups'
@@ -67,6 +68,9 @@ export function InvestmentPlanPanel({
     [holdings, instruments, allocation.plan],
   )
   const unassigned = constituentsBySleeve.get(UNASSIGNED_SLEEVE_KEY) ?? []
+  const unassignedValue = unassigned.every(holding => holding.valueApp != null)
+    ? unassigned.reduce((sum, holding) => sum + holding.valueApp!, 0)
+    : undefined
   const steps = showAllSteps ? allocation.incompleteReasons : allocation.incompleteReasons.slice(0, CHECKLIST_PREVIEW)
   const hiddenSteps = allocation.incompleteReasons.length - steps.length
   const actualKnown = allocation.sleeves.some(sleeve => sleeve.currentPercentage !== undefined)
@@ -136,7 +140,7 @@ export function InvestmentPlanPanel({
           ))}
           {unassigned.length > 0 && (
             <SleeveCard
-              sleeve={{ label: 'Not sorted yet', status: 'Incomplete' }}
+              sleeve={{ label: UNASSIGNED_SLEEVE_LABEL, status: 'Incomplete', value: unassignedValue }}
               constituents={unassigned}
               masked={masked}
               money={money}

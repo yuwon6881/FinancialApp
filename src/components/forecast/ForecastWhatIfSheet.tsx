@@ -34,10 +34,11 @@ export interface ForecastWindow {
   max: string | undefined
 }
 
-export function ForecastWhatIfSheet({ range, initialKind = 'spend', currency, onClose, onAddItems }: {
+export function ForecastWhatIfSheet({ range, initialKind = 'spend', currency, remainingSlots, onClose, onAddItems }: {
   range: ForecastWindow
   initialKind?: ScenarioChangeKind
   currency: string
+  remainingSlots: number
   onClose: () => void
   onAddItems: (items: ForecastScenarioItem[]) => void
 }) {
@@ -57,6 +58,10 @@ export function ForecastWhatIfSheet({ range, initialKind = 'spend', currency, on
     }
     if (draft.date < range.min || (range.max && draft.date > range.max)) {
       setError(range.description ? 'Pick a date within this cycle.' : 'Pick a date within the forecast.')
+      return
+    }
+    if (result.length > remainingSlots) {
+      setError(isMove ? 'A move needs two free slots. Remove a what-if or choose another change.' : 'The forecast is full. Remove a what-if to add this change.')
       return
     }
     onAddItems(result)

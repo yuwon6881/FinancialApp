@@ -87,6 +87,7 @@ export function DocumentUploadSheet({ isOpen, onClose, onSuccess, initialTaxYear
   }, [isOpen, safeInitialTaxYear])
 
   useEffect(() => {
+    if (!isOpen) return
     const year = Number(taxYear)
     if (!Number.isFinite(year)) return
     let active = true
@@ -94,7 +95,7 @@ export function DocumentUploadSheet({ isOpen, onClose, onSuccess, initialTaxYear
     setReliefCategories([])
     setCategoriesLoading(true)
     setCategoryLoadFailed(false)
-    void api.getTaxReliefCategories(year)
+    void api.getTaxReliefCategories(year, true)
       .then(categories => {
         if (!active) return
         setReliefCategories(categories)
@@ -111,7 +112,7 @@ export function DocumentUploadSheet({ isOpen, onClose, onSuccess, initialTaxYear
         if (active) setCategoriesLoading(false)
       })
     return () => { active = false }
-  }, [taxYear])
+  }, [isOpen, taxYear])
 
   const chooseFiles = async (selected: File[]) => {
     setResults(null)
@@ -261,7 +262,7 @@ export function DocumentUploadSheet({ isOpen, onClose, onSuccess, initialTaxYear
             <div className={`rounded-control p-3 ${failedCount ? 'bg-amber-500/10' : 'bg-emerald-500/10'}`}>
               <p className="text-body font-semibold text-foreground">{results.filter(result => result.uploaded).length} saved · {failedCount} failed</p>
             </div>
-            {results.map(result => <div key={result.fileName} className="flex items-start gap-2 rounded-control inset-group p-3">
+            {results.map((result, index) => <div key={`${index}:${result.fileName}`} className="flex items-start gap-2 rounded-control inset-group p-3">
               {result.uploaded ? <CheckCircle2 className="mt-0.5 size-4 text-emerald-500" /> : <XCircle className="mt-0.5 size-4 text-destructive" />}
               <div className="min-w-0"><p className="truncate text-body font-semibold">{result.fileName}</p>
                 <p className="text-caption text-muted-foreground">{result.uploaded ? 'Saved. Amount extraction is ready for review.' : result.message || 'Upload failed.'}</p></div>

@@ -43,6 +43,22 @@ describe('PasswordPromptModal device verification', () => {
     expect(screen.queryByText('Prompt dismissed.')).toBeNull()
   })
 
+  it('aborts device verification when the dialog is canceled', () => {
+    const onClose = vi.fn()
+    let signal: AbortSignal | undefined
+    const onTryFingerprint = vi.fn((receivedSignal: AbortSignal) => {
+      signal = receivedSignal
+      return new Promise<boolean>(() => undefined)
+    })
+    render(<PasswordPromptModal isOpen onClose={onClose} onVerified={vi.fn()} onTryFingerprint={onTryFingerprint} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Unlock with device' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+
+    expect(signal?.aborted).toBe(true)
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+
   it('shows genuine device verification errors without revealing sensitive values', async () => {
     const onTryFingerprint = vi.fn().mockRejectedValue(new Error('The verification server is unavailable.'))
 

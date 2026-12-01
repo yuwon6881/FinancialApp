@@ -46,7 +46,9 @@ export function termPeriodsFromDuration(value: number, unit: LoanDurationUnit, f
   const periods = frequency === 'Annually'
     ? (unit === 'Years' ? value : value / 12)
     : (unit === 'Years' ? value * 12 : value)
-  return Number.isInteger(periods) && periods >= 1 && periods <= 360 ? periods : null
+  const rounded = Math.round(periods)
+  return Math.abs(periods - rounded) <= Number.EPSILON * Math.max(1, periods)
+    && rounded >= 1 && rounded <= 360 ? rounded : null
 }
 
 function firstLoanOccurrence(cadence: LoanCadence) {

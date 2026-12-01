@@ -182,7 +182,7 @@ export function useFinancialData(options: Omit<UseFinancialDataOptions, 'usernam
     token: isLocked ? null : token,
     lastUnlockedTimeRef,
     showToast,
-    onViewFailedOps: () => setShowFailedOpsModal(true),
+    onViewFailedOps: () => { if (guardSensitive()) setShowFailedOpsModal(true) },
     onAuthError: handleLogout,
     onLockError: markSessionLocked,
     onRequestSensitiveReveal,

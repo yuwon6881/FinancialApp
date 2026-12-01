@@ -394,17 +394,12 @@ describe('Empirical Adversarial Challenge: Pre-Wake Sensitive Mode & Action Gati
       )
 
       // 2. Test advance repayment pre-wake
-      await loanActions.handleAdvanceRepayment('adversarial-loan-1', 3)
+      await expect(loanActions.handleAdvanceRepayment('adversarial-loan-1', 3)).rejects.toThrow('live connection')
       expect(queue).toHaveLength(0)
       expect(mutateQueue).not.toHaveBeenCalled()
-      expect(showToast).toHaveBeenCalledWith(
-        'Loan repayment actions require a live connection to verify current amortization.',
-        'Live connection required',
-        'warning',
-      )
 
       // 3. Test full settlement pre-wake
-      await loanActions.handleFullSettlement('adversarial-loan-1', 480000)
+      await expect(loanActions.handleFullSettlement('adversarial-loan-1', 480000)).rejects.toThrow('live connection')
       expect(queue).toHaveLength(0)
       expect(mutateQueue).not.toHaveBeenCalled()
 
@@ -420,7 +415,8 @@ describe('Empirical Adversarial Challenge: Pre-Wake Sensitive Mode & Action Gati
         floodPromises.push(loanActions.handleAdvanceRepayment('adversarial-loan-1', 1))
         floodPromises.push(loanActions.handleFullSettlement('adversarial-loan-1', 480000))
       }
-      await Promise.all(floodPromises)
+      const floodResults = await Promise.allSettled(floodPromises)
+      expect(floodResults.filter(result => result.status === 'rejected')).toHaveLength(40)
 
       // Verify zero operations slipped through into outbox
       expect(queue).toHaveLength(0)

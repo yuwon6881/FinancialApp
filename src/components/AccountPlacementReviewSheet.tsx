@@ -179,6 +179,7 @@ export function AccountPlacementReviewSheet({
                   variant="primary"
                   size="sm"
                   disabled={!complete}
+                  className="ml-auto flex"
                   onClick={() => onResolve(operation, operationSelections)}
                 >
                   Requeue this change

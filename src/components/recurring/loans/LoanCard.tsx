@@ -156,9 +156,9 @@ export function LoanCard({
         <div className="-mr-2 -mt-1 flex shrink-0 items-center">
           <IconButton
             label={`Edit ${loan.name}`}
-            tooltip={hideSensitive ? 'Unhide balances to edit' : 'Edit loan'}
+            tooltip={hideSensitive ? 'Unhide balances to edit' : loan.settlementActionId ? 'Undo settlement to edit' : 'Edit loan'}
             onClick={onEdit}
-            disabled={hideSensitive}
+            disabled={hideSensitive || Boolean(loan.settlementActionId)}
             className="text-muted-foreground hover:text-foreground"
           >
             <Pencil className="size-4" aria-hidden="true" />

@@ -9,7 +9,7 @@ import { cn } from '../../lib/utils'
 /** A basket that is part of the plan, or the catch-all for funds not sorted into one. */
 type SleeveSummary =
   | InvestmentAllocationOverview['sleeves'][number]
-  | { label: string; status: InvestmentAllocationStatus }
+  | { label: string; status: InvestmentAllocationStatus; value?: number }
 
 const STATUS_TONES: Partial<Record<InvestmentAllocationStatus, BadgeTone>> = {
   Watch: 'warning',
@@ -80,7 +80,7 @@ export function SleeveCard({
           </div>
         </>
       ) : (
-        <p className="mt-1 text-caption text-muted-foreground">Not in a basket yet.</p>
+        <p className="mt-1 text-caption text-muted-foreground">{sleeve.value === undefined ? 'Waiting on prices' : money(sleeve.value)}</p>
       )}
 
       {constituents.length > 0 && (

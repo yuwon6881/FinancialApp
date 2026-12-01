@@ -112,7 +112,7 @@ export function ReceiptSplitItemRow({
             onClick={() => onRemove(index)}
             label={`Delete ${itemLabel}`}
             tooltip="Delete this line"
-            className="-mr-2 hidden shrink-0 text-muted-foreground opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 group-hover/line:opacity-100 sm:inline-flex"
+            className="-mr-2 hidden shrink-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive sm:inline-flex"
           >
             <Trash2 className="size-4" />
           </IconButton>
@@ -205,6 +205,8 @@ function BreakdownPanel({
   onTogglePriceLock: (index: number) => void
   onUpdatePrice: (index: number, value: string) => void
 }) {
+  const [priceEntry, setPriceEntry] = useState<string | null>(null)
+
   return (
     <dl id={id} className="mt-2 space-y-2 rounded-control inset-group p-3 text-caption">
       <div className="flex items-center justify-between gap-3">
@@ -212,12 +214,16 @@ function BreakdownPanel({
         <dd className="flex min-w-0 items-center gap-1">
           <Input
             aria-label={`Item ${index + 1} price`}
-            type="number"
+            type="text"
             inputMode="decimal"
-            min="0"
-            step="0.01"
-            value={inputNumber(unitPrice)}
-            onChange={event => onUpdatePrice(index, event.target.value)}
+            value={priceEntry ?? inputNumber(unitPrice)}
+            onChange={event => {
+              const value = event.target.value
+              if (!/^\d{0,15}(?:\.\d{0,6})?$/.test(value)) return
+              setPriceEntry(value)
+              onUpdatePrice(index, value)
+            }}
+            onBlur={() => setPriceEntry(null)}
             disabled={!priceUnlocked}
             controlSize="sm"
             className="w-28 text-right font-semibold"

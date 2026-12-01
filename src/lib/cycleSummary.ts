@@ -139,7 +139,8 @@ export function buildCycleSummary(
       current.paidAheadCount += 1
       current.paidAheadTotal += amount
     }
-    current.paidOffThisCycle ||= matchingReplay != null && matchingReplay.balanceAfter <= EPSILON
+    current.paidOffThisCycle ||= loan.settlementTransactionId === String(transaction.id)
+      || (matchingReplay != null && matchingReplay.balanceAfter <= EPSILON)
     loanActivityById.set(loan.id, current)
   }
   const loanActivity = [...loanActivityById.values()]

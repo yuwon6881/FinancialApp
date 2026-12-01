@@ -1,5 +1,5 @@
 import { Input } from './ui/Input'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ShieldCheck } from 'lucide-react'
 import * as api from '../lib/api'
 import { BottomSheet } from './ui/BottomSheet'
@@ -19,7 +19,7 @@ interface PasswordPromptModalProps {
   onClose: () => void
   onVerified: () => void
   /** When provided, offers device unlock as an alternative. Should return true on success. */
-  onTryFingerprint?: () => Promise<boolean>
+  onTryFingerprint?: (signal: AbortSignal) => Promise<boolean>
 }
 
 export function PasswordPromptModal({ isOpen, onClose, onVerified, onTryFingerprint }: PasswordPromptModalProps) {
@@ -29,7 +29,14 @@ export function PasswordPromptModal({ isOpen, onClose, onVerified, onTryFingerpr
   const [promptVerifying, setPromptVerifying] = useState(false)
   const [fingerprintBusy, setFingerprintBusy] = useState(false)
 
+  const verification = useRef<AbortController | null>(null)
+  useEffect(() => {
+    if (!isOpen) return
+    return () => verification.current?.abort()
+  }, [isOpen])
+
   const handleClose = () => {
+    verification.current?.abort()
     onClose()
     setConfirmPassword('')
     setPasswordError(null)
@@ -39,9 +46,12 @@ export function PasswordPromptModal({ isOpen, onClose, onVerified, onTryFingerpr
   const handleTryFingerprint = async () => {
     if (!onTryFingerprint) return
     setDeviceError(null)
+    const controller = new AbortController()
+    verification.current = controller
     setFingerprintBusy(true)
     try {
-      const success = await onTryFingerprint()
+      const success = await onTryFingerprint(controller.signal)
+      if (controller.signal.aborted) return
       if (success) {
         setConfirmPassword('')
         onClose()
@@ -49,7 +59,7 @@ export function PasswordPromptModal({ isOpen, onClose, onVerified, onTryFingerpr
         setDeviceError('Device verification failed. Try again or use your password.')
       }
     } catch (error) {
-      if (!isDevicePromptCancellation(error)) {
+      if (!controller.signal.aborted && !isDevicePromptCancellation(error)) {
         console.error(error)
         setDeviceError(getErrorMessage(error, 'Device verification failed. Try again or use your password.'))
       }
@@ -75,10 +85,13 @@ export function PasswordPromptModal({ isOpen, onClose, onVerified, onTryFingerpr
             focusFirstInvalidField(e.currentTarget)
             return
           }
+          const controller = new AbortController()
+          verification.current = controller
           setPromptVerifying(true)
           setPasswordError(null)
           try {
             const res = await api.verifyPassword(confirmPassword)
+            if (controller.signal.aborted) return
             if (res.verified) {
               setConfirmPassword('')
               onVerified()
@@ -87,7 +100,7 @@ export function PasswordPromptModal({ isOpen, onClose, onVerified, onTryFingerpr
             }
           } catch (err) {
             console.error(err)
-            setPasswordError('Failed to contact verification server.')
+            if (!controller.signal.aborted) setPasswordError(getErrorMessage(err, 'Failed to contact verification server.'))
           } finally {
             setPromptVerifying(false)
           }

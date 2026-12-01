@@ -185,7 +185,7 @@ describe('InvestmentPlanSection sliders', () => {
     render(<AppProvider value={{ ...context, queueMutation }}><InvestmentPlanSection initialOverview={assigned} /></AppProvider>)
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove Bonds group' }))
-    expect(screen.getByText(/Saving moves BND to Not sorted/)).toBeTruthy()
+    expect(screen.getByText(/Saving moves BND to “Not sorted yet”/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Save investment plan' }))
     expect(queueMutation).toHaveBeenCalledWith('investmentPlan', 'update', 'three-fund', expect.objectContaining({
       groups: [expect.objectContaining({ key: 'USEquity' }), expect.objectContaining({ key: 'InternationalExUS' })],
@@ -204,8 +204,8 @@ describe('InvestmentPlanSection sliders', () => {
         payload: { sleeve: 'Bonds' } },
     ]
     render(<AppProvider value={{ ...context, isOffline: true, operations }}><InvestmentPlanSection initialOverview={initialOverview} /></AppProvider>)
-    expect(screen.getByRole('combobox', { name: 'Classify BND' }).textContent).toContain('Unassigned')
-    expect(screen.queryByText(/Saving moves BND to Not sorted/)).toBeNull()
+    expect(screen.getByRole('combobox', { name: 'Classify BND' }).textContent).toContain('Not sorted yet')
+    expect(screen.queryByText(/Saving moves BND to “Not sorted yet”/)).toBeNull()
   })
 
   it('locks both drift sliders by default and unlocks individually', async () => {

@@ -1,4 +1,4 @@
-import type { Loan, RecurringPayment } from '../../types'
+import type { Loan, LoanRepaymentPreviewCycle, RecurringPayment } from '../../types'
 import { createFinalId, type OutboxPayload } from '../../lib/outbox'
 import { triggerHaptic } from '../../lib/haptics'
 import type { UseOutboxResult } from '../../lib/useOutbox'
@@ -121,30 +121,29 @@ export function createLoanActions(deps: LoanActionDependencies) {
     })
   }
 
-  const handleAdvanceRepayment = async (id: string, cycles: number, accountId?: string, previewFingerprint?: string) => {
+  const handleAdvanceRepayment = async (id: string, cycles: number, accountId?: string, previewFingerprint?: string, previewOccurrences?: LoanRepaymentPreviewCycle[]) => {
     if (isServerAwakeRef && !isServerAwakeRef.current) {
-      showToast('Loan repayment actions require a live connection to verify current amortization.', 'Live connection required', 'warning')
-      return
+      throw new Error('Loan repayments require a live connection. Try again when the server is available.')
     }
-    if (!guardSensitive()) return
+    if (!guardSensitive()) throw new Error('Unlock sensitive figures to record this repayment.')
     const loan = loans.find(item => item.id === id)
-    if (!loan) return
+    if (!loan) throw new Error('This loan is no longer available.')
     mutateQueue(queue => enqueue(queue, 'loan', 'advanceRepayment', id, {
       cycles,
       accountId,
       previewFingerprint,
+      previewOccurrences: previewOccurrences?.map(({ occurrenceDate, payment }) => ({ occurrenceDate, payment })),
       name: loan.name,
     }))
   }
 
   const handleFullSettlement = async (id: string, lenderQuoteAmount: number, accountId?: string) => {
     if (isServerAwakeRef && !isServerAwakeRef.current) {
-      showToast('Loan repayment actions require a live connection to verify current amortization.', 'Live connection required', 'warning')
-      return
+      throw new Error('Loan repayments require a live connection. Try again when the server is available.')
     }
-    if (!guardSensitive()) return
+    if (!guardSensitive()) throw new Error('Unlock sensitive figures to record this repayment.')
     const loan = loans.find(item => item.id === id)
-    if (!loan) return
+    if (!loan) throw new Error('This loan is no longer available.')
     mutateQueue(queue => enqueue(queue, 'loan', 'fullSettlement', id, {
       amount: lenderQuoteAmount,
       accountId,

@@ -82,6 +82,19 @@ describe('useDocumentsView', () => {
     await waitFor(() => expect(result.current.usage).toEqual({ totalBytes: 0, documentCount: 0 }))
   })
 
+  it('recovers an initially unavailable overview independently of the document list', async () => {
+    api.getDocumentOverview.mockRejectedValueOnce(new Error('Overview unavailable'))
+    const { result } = renderHook(() => useDocumentsView())
+    await waitFor(() => expect(result.current.overviewError).toBeTruthy())
+    await waitFor(() => expect(result.current.documents).toEqual([document]))
+
+    await act(async () => { await result.current.loadOverview(undefined, true) })
+
+    expect(result.current.overviewError).toBeNull()
+    expect(result.current.usage).toEqual(documentOverview.usage)
+    expect(result.current.summary).toEqual(documentOverview.summary)
+  })
+
   it('keeps a relief category list for every tax year on screen, not just the overview year', async () => {
     // The all-years list mixes tax years, and each row's category picker reads this map by the
     // document's own year. The overview only ever describes one year, so the other years' rows

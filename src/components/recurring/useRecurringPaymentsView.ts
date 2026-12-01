@@ -78,6 +78,7 @@ export function useRecurringPaymentsView(options: UseRecurringPaymentsViewOption
   const [name, setName] = useState('')
   const [amount, setAmount] = useState('')
   const [category, setCategory] = useState('')
+  const defaultBillCategory = categories.find(c => isSelectableTransactionCategory(c, 'outflow'))?.name ?? ''
 
   const handleAmountChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setAmount(maskCurrencyInput(e.target.value, amount));
@@ -135,7 +136,7 @@ export function useRecurringPaymentsView(options: UseRecurringPaymentsViewOption
     setEditingPayment(null)
     setName('')
     setAmount('')
-    setCategory(categories.length > 0 ? categories[0].name : '')
+    setCategory(defaultBillCategory)
     setLedgerCategory('Essentials')
     setFrequency('Monthly')
     setStartDateInput('')
@@ -153,7 +154,7 @@ export function useRecurringPaymentsView(options: UseRecurringPaymentsViewOption
     setEditingPayment(null)
     setName('')
     setAmount('')
-    setCategory(categories.length > 0 ? categories[0].name : '')
+    setCategory(defaultBillCategory)
     setLedgerCategory('Essentials')
     setFrequency('Monthly')
     setStartDateInput('')
@@ -161,7 +162,7 @@ export function useRecurringPaymentsView(options: UseRecurringPaymentsViewOption
     setPaymentMode('')
     setAccountId('')
     setErrors({})
-  }, [hideSensitive, sensitivePreferenceStatus, categories])
+  }, [hideSensitive, sensitivePreferenceStatus, defaultBillCategory])
 
   React.useEffect(() => {
     if (!aiEditDraft) return
@@ -238,11 +239,8 @@ export function useRecurringPaymentsView(options: UseRecurringPaymentsViewOption
 
   React.useEffect(() => {
     // A bill is an outflow, so its default must be a category the form's own list offers.
-    const firstBillCategory = categories.find(c => isSelectableTransactionCategory(c, 'outflow'))
-    if (firstBillCategory && !category) {
-      setCategory(firstBillCategory.name)
-    }
-  }, [categories, category])
+    if (defaultBillCategory && !category) setCategory(defaultBillCategory)
+  }, [defaultBillCategory, category])
 
   const today = financialDate()
   const recurringYear = React.useMemo(() => buildRecurringYearProjection(payments, today), [payments, today])
@@ -331,7 +329,7 @@ export function useRecurringPaymentsView(options: UseRecurringPaymentsViewOption
     setEndDateInput('')
     setLedgerCategory('Essentials')
     setFrequency('Monthly')
-    setCategory(categories.length > 0 ? categories[0].name : '')
+    setCategory(defaultBillCategory)
     setPaymentMode('')
     setAccountId('')
     setEditingPayment(null)
@@ -346,7 +344,7 @@ export function useRecurringPaymentsView(options: UseRecurringPaymentsViewOption
     setEndDateInput('')
     setLedgerCategory('Essentials')
     setFrequency('Monthly')
-    setCategory(categories.length > 0 ? categories[0].name : '')
+    setCategory(defaultBillCategory)
     setPaymentMode('')
     setAccountId('')
     setEditingPayment(null)

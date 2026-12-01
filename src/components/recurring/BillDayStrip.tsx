@@ -1,3 +1,4 @@
+import { financialDate } from '../../lib/financialDate'
 import React from 'react'
 import type { ActiveRecurringPayment } from '../../types'
 import { getBillTimelineAmount, type BillTimelineModel } from '../../lib/billTimeline'
@@ -51,7 +52,7 @@ function dayTone(bills: readonly ActiveRecurringPayment[], iso: string, todayIso
  */
 export const BillDayStrip: React.FC<BillDayStripProps> = ({ model, formatSensitive, selectedDay, onSelectDay }) => {
   const scrollRef = React.useRef<HTMLOListElement>(null)
-  const todayIso = isoOf(new Date())
+  const todayIso = financialDate()
   const nodesByDay = React.useMemo(() => new Map(model.timelineNodes.map(node => [node.dueDate, node])), [model.timelineNodes])
   const days = React.useMemo(() => {
     const list: Date[] = []

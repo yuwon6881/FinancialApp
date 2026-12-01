@@ -167,7 +167,7 @@ export function CycleSummaryModal({
                   by everything that came in, and with refunds or transfers in the mix the two
                   figures disagree. Showing just "In" left that rate impossible to reconcile. */}
               {Math.abs(summary.income - summary.inflow) > 0.005 && (
-                <StatTile icon={<Wallet className="size-3.5 text-muted-foreground" />} label="Income" value={formatSensitive(summary.income)} />
+                <StatTile className="col-span-2 sm:col-span-1" icon={<Wallet className="size-3.5 text-muted-foreground" />} label="Income" value={formatSensitive(summary.income)} />
               )}
             </div>
           </div>
@@ -178,25 +178,25 @@ export function CycleSummaryModal({
               {summary.envelopes.map(envelope => (
                 <div key={envelope.name} className="rounded-control inset-group p-3.5">
                   <div className="mb-2.5 flex items-center justify-between gap-2">
-                    <span className="text-caption font-semibold text-foreground">{envelope.name}</span>
+                    <span className="min-w-0 truncate text-caption font-semibold text-foreground">{envelope.name}</span>
                     {envelope.overspent && (
                       <Badge tone="urgent">
                         Overspent
                       </Badge>
                     )}
                   </div>
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                     <div className="flex flex-col gap-0.5 rounded-lg bg-muted dark:bg-card px-2.5 py-2">
                       <span className="text-label font-medium text-muted-foreground">Allocated</span>
                       <span className="truncate text-caption font-semibold text-foreground">{formatSensitive(envelope.allocated)}</span>
                     </div>
                     <div className="flex flex-col gap-0.5 rounded-lg bg-muted dark:bg-card px-2.5 py-2">
                       <span className="text-label font-medium text-muted-foreground">Spent</span>
-                      <span className={`text-caption font-semibold ${envelope.overspent ? 'text-red-600 dark:text-red-400' : 'text-foreground'}`}>
+                      <span className={`min-w-0 truncate text-caption font-semibold ${envelope.overspent ? 'text-red-600 dark:text-red-400' : 'text-foreground'}`}>
                         {formatSensitive(envelope.spent)}
                       </span>
                     </div>
-                    <div className={`flex flex-col gap-0.5 rounded-lg px-2.5 py-2 ${
+                    <div className={`col-span-2 flex min-w-0 flex-col gap-0.5 rounded-lg px-2.5 py-2 sm:col-span-1 ${
                       envelope.overspent
                         ? 'bg-orange-500/10'
                         : envelope.remaining > 0
@@ -204,7 +204,7 @@ export function CycleSummaryModal({
                           : 'bg-muted dark:bg-card'
                     }`}>
                       <span className="text-label font-medium text-muted-foreground">Carry forward</span>
-                      <span className={`text-caption font-semibold ${
+                      <span className={`min-w-0 truncate text-caption font-semibold ${
                         envelope.overspent
                           ? 'text-red-600 dark:text-red-400'
                           : envelope.remaining > 0

@@ -156,7 +156,7 @@ describe('pre-wake outbox queueing and synchronization', () => {
 })
 
 describe('strict gating of unsafe actions pre-wake', () => {
-  it('blocks account reconciliation when server is not awake and shows toast', () => {
+  it('blocks account reconciliation when server is not awake and returns a form error', () => {
     let queue: QueuedOp[] = []
     const showToast = vi.fn()
     const isServerAwakeRef = { current: false }
@@ -242,17 +242,11 @@ describe('strict gating of unsafe actions pre-wake', () => {
       isServerAwakeRef,
     })
 
-    await actions.handleAdvanceRepayment('loan-1', 2)
+    await expect(actions.handleAdvanceRepayment('loan-1', 2)).rejects.toThrow('live connection')
     expect(queue).toHaveLength(0)
-    expect(showToast).toHaveBeenCalledWith(
-      'Loan repayment actions require a live connection to verify current amortization.',
-      'Live connection required',
-      'warning',
-    )
 
-    await actions.handleFullSettlement('loan-1', 8500)
+    await expect(actions.handleFullSettlement('loan-1', 8500)).rejects.toThrow('live connection')
     expect(queue).toHaveLength(0)
-    expect(showToast).toHaveBeenCalledTimes(2)
 
     // When server wakes up, repayments are permitted:
     isServerAwakeRef.current = true

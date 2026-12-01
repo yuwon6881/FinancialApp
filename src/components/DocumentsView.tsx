@@ -47,6 +47,7 @@ export function DocumentsView({ onNavigateToTransaction }: DocumentsViewProps) {
     reliefTaxYear,
     isLoading,
     loadError,
+    overviewError,
     isTaxInsightsLoading,
     hasLoadedYears,
     isInitialLoading,
@@ -366,6 +367,7 @@ export function DocumentsView({ onNavigateToTransaction }: DocumentsViewProps) {
           />
         )}
 
+        {overviewError && <DocumentsLoadError title="Document overview unavailable" message={overviewError} isLoading={isTaxInsightsLoading} onRetry={() => void loadOverview(taxYear, usage === null && taxYear === undefined)} />}
         {loadError && <DocumentsLoadError message={loadError} isLoading={isLoading} onRetry={() => void loadDocuments()} />}
 
         <div className="relative" aria-busy={isLoading}>

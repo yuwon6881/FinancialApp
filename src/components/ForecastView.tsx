@@ -114,7 +114,7 @@ function ForecastWorkspace({ account, currency, masked }: { account: string; cur
       </section>
       {adjusting && !masked && (
         // A cycle's change may only fall inside that cycle, and never before today.
-        <ForecastWhatIfSheet key={adjusting.start} initialKind="move" currency={currency}
+        <ForecastWhatIfSheet remainingSlots={FORECAST_MAX_ITEMS - scenario.items.length} key={adjusting.start} initialKind="move" currency={currency}
           range={{
             title: `Adjust ${adjusting.label}`,
             description: formatForecastRange(adjusting.start, adjusting.end),

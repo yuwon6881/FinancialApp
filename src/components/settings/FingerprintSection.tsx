@@ -156,7 +156,7 @@ export function FingerprintSection() {
     setRemovingCredentialId(id)
     try {
       await api.deleteFingerprintCredential(id)
-      forgetDeviceUnlockCredential(username, id)
+      await forgetDeviceUnlockCredential(username, id)
       await load()
       const copy = buildMutationSuccessToast({
         entity: 'Device Unlock Credential',

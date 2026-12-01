@@ -114,7 +114,7 @@ export function AccountCoverageGate({
                 </div>
 
                 {pending && <p className="mt-2 text-xs font-semibold text-amber-700 dark:text-amber-300">Saving this account… waiting for server confirmation.</p>}
-                {!complete && rows.some(account => account.isArchived) && (
+                {!complete && !pending && rows.some(account => account.isArchived) && (
                   <Button type="button" variant="secondary" size="sm" className="mt-3 min-h-11 w-full justify-center" onClick={() => openForm(bucket.name, rows.find(account => account.isArchived) ?? null)}>
                     Reopen an account
                   </Button>
@@ -142,7 +142,7 @@ export function AccountCoverageGate({
           onClose={closeForm}
           onSave={async input => {
             if (editingAccount) await onUpdateAccount(editingAccount.id, { ...input, isArchived: false })
-            else await onAddAccount({ ...input, bucket: formBucket ?? input.bucket, openingAmount: input.openingAmount ?? 0, isArchived: false })
+            else await onAddAccount({ ...input, openingAmount: input.openingAmount ?? 0, isArchived: false })
           }}
         />
       </AuthCard>

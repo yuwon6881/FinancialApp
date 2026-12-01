@@ -74,7 +74,7 @@ export function DraftStagingView({
     : draftTransactions
   const firstInvalidDraft = actionableDrafts.find(draft => (issuesById.get(draft.id)?.length ?? 0) > 0)
   const primaryBlockedByPrivacy = hideSensitive && draftTransactions.length > 0 && actionableDrafts.length === 0
-  const invalidCount = actionableDrafts.filter(draft => (issuesById.get(draft.id)?.length ?? 0) > 0).length
+  const invalidCount = draftTransactions.filter(draft => (issuesById.get(draft.id)?.length ?? 0) > 0).length
   const draftTotal = useMemo(() => draftTransactions.reduce((sum, draft) => sum + Math.abs(draft.amount), 0), [draftTransactions])
   const attachmentCount = useMemo(() => Object.values(documentCounts).reduce((sum, count) => sum + count, 0), [documentCounts])
 

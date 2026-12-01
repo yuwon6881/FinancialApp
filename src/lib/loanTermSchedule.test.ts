@@ -21,6 +21,9 @@ describe('loan term schedule', () => {
   it('converts the friendlier years and months input without changing serialization', () => {
     expect(durationFromTermPeriods(24, 'Monthly')).toEqual({ value: 2, unit: 'Years' })
     expect(durationFromTermPeriods(18, 'Monthly')).toEqual({ value: 18, unit: 'Months' })
+    expect(termPeriodsFromDuration(29 / 12, 'Years', 'Monthly')).toBe(29)
+    expect(termPeriodsFromDuration(7 / 12, 'Years', 'Monthly')).toBe(7)
+    expect(termPeriodsFromDuration(2.42, 'Years', 'Monthly')).toBeNull()
     expect(termPeriodsFromDuration(2, 'Years', 'Monthly')).toBe(24)
     expect(termPeriodsFromDuration(18, 'Months', 'Monthly')).toBe(18)
     expect(termPeriodsFromDuration(24, 'Months', 'Annually')).toBe(2)

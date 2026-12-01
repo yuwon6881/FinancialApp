@@ -129,7 +129,7 @@ export function ForecastScenarioPanel({
         </Button>
       </div>
       {adding && (
-        <ForecastWhatIfSheet range={{ title: 'Add a what-if', min: today, max: horizonEnd }} currency={currency}
+        <ForecastWhatIfSheet remainingSlots={FORECAST_MAX_ITEMS - scenario.items.length} range={{ title: 'Add a what-if', min: today, max: horizonEnd }} currency={currency}
           onClose={() => setAdding(false)} onAddItems={items => { onAddItems(items); setAdding(false) }} />
       )}
     </Panel>

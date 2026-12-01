@@ -199,6 +199,23 @@ describe('buildCycleSummary', () => {
     expect(summary.loanActivity[0]).toMatchObject({ name: 'Car loan', total: 300, paidAheadCount: 1, paidOffThisCycle: true })
   })
 
+  it('recognizes a lender-confirmed payoff even when the payment alone leaves a replay balance', () => {
+    const loan = {
+      id: 'loan-1',
+      name: 'Car loan',
+      recurringPaymentId: 'car-bill',
+      settlementTransactionId: 'payoff',
+      snapshot: { payments: [{ transactionId: 'payoff', balanceAfter: 40 }] },
+    } as Loan
+    const transactions = [
+      { id: 'payoff', date: '2026-07-05', description: 'Car loan settlement', category: 'Loan', ledgerCategory: 'Essentials', amount: -960, recurringPaymentId: 'car-bill', recurringOccurrenceDate: '2026-07-10' },
+    ] as Transaction[]
+
+    const summary = buildCycleSummary(dashboard(), null, [], 2026, 7, 1, transactions, [loan])
+
+    expect(summary.loansPaidOffCount).toBe(1)
+  })
+
   it('shows up to eight categories in Where it went', () => {
     const monthlyCategoryBreakdown = Array.from({ length: 10 }, (_, index) => ({
       category: `Category ${index + 1}`,

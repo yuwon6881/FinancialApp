@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Landmark, Plus } from 'lucide-react'
-import type { LedgerAccount, Loan, RecurringPayment } from '../../../types'
+import type { LedgerAccount, Loan, LoanRepaymentPreviewCycle, RecurringPayment } from '../../../types'
 import { Button } from '../../ui/Button'
 import { LoanCard } from './LoanCard'
 import { LoanFormSheet } from './LoanFormSheet'
@@ -30,7 +30,7 @@ interface LoansSectionProps {
   loadStatus: LoanLoadStatus
   onLoad: () => Promise<Loan[]>
   onExplain: (loan: Loan) => void
-  onAdvanceRepayment?: (id: string, cycles: number, accountId?: string, previewFingerprint?: string) => Promise<void>
+  onAdvanceRepayment?: (id: string, cycles: number, accountId?: string, previewFingerprint?: string, previewOccurrences?: LoanRepaymentPreviewCycle[]) => Promise<void>
   onFullSettlement?: (id: string, quoteAmount: number, accountId?: string) => Promise<void>
   onUndoRepayment?: (actionId: string, loanId?: string) => Promise<void>
   highlightedLoanId?: string | null
@@ -198,6 +198,7 @@ export function LoansSection({
       )}
 
       <LoanFormSheet
+        currency={currency}
         isOpen={isAddFormOpen}
         editingLoan={editingLoan}
         payments={payments}

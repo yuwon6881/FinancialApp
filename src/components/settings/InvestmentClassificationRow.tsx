@@ -1,3 +1,4 @@
+import { UNASSIGNED_SLEEVE_LABEL } from '../../lib/investmentAllocation'
 import { Reorder, useDragControls, useReducedMotion } from 'framer-motion'
 import { GripVertical } from 'lucide-react'
 import type { InvestmentAllocationOverview, InvestmentAllocationSleeve, InvestmentGroup } from '../../types'
@@ -83,7 +84,7 @@ export function InvestmentClassificationRow({
           onChange={next => classify(value.instrumentId, next || undefined)}
           disabled={isBusy}
           options={[
-            { value: '', label: 'Unassigned' },
+            { value: '', label: UNASSIGNED_SLEEVE_LABEL },
             ...groups.map(group => ({ value: group.key, label: group.label })),
           ]}
           className="w-full"

@@ -102,7 +102,7 @@ export function buildAccountBillRosters(
       map.set(accountId, roster)
     }
 
-    const monthlyEquivalent = payment.frequency === 'Annually' ? payment.amount / 12 : payment.amount
+    const monthlyEquivalent = payment.frequency === 'Annually' ? Math.abs(payment.amount) / 12 : Math.abs(payment.amount)
     const isEnded = hasBillingEnded(payment, today)
     const isPaused = !payment.active || isEnded
 

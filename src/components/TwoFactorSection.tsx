@@ -137,7 +137,8 @@ export const TwoFactorSection: React.FC<TwoFactorSectionProps> = ({ hideSensitiv
       })
       onToast?.(copy.message, copy.title, copy.tone)
     } catch (err: unknown) {
-      setDisableErrors({ code: getErrorMessage(err, 'Failed to disable two-factor authentication.') })
+      const message = getErrorMessage(err, 'Failed to disable two-factor authentication.')
+      setDisableErrors({ [/password/i.test(message) ? 'password' : 'code']: message })
     } finally {
       setDisableBusy(false)
     }
@@ -310,9 +311,9 @@ export const TwoFactorSection: React.FC<TwoFactorSectionProps> = ({ hideSensitiv
 
     </DisclosurePanel>
 
-      {!hideSensitive && <RecoveryCodesModal
-        isOpen={recoveryCodes !== null}
-        codes={recoveryCodes || []}
+      {!hideSensitive && recoveryCodes && <RecoveryCodesModal
+        isOpen
+        codes={recoveryCodes}
         onAcknowledge={() => setRecoveryCodes(null)}
       />}
 

@@ -1,5 +1,5 @@
 import React, { Suspense } from 'react'
-import type { LedgerAccount, Loan, RecurringPayment, RecurringReminderSettings, TransactionCategory, ActiveRecurringPayment, Transaction } from '../types'
+import type { LedgerAccount, Loan, LoanRepaymentPreviewCycle, RecurringPayment, RecurringReminderSettings, TransactionCategory, ActiveRecurringPayment, Transaction } from '../types'
 import { CycleSkeleton } from './ui/CycleSkeleton'
 import { LoansSectionSkeleton } from './ui/skeletons/FeatureSkeletons'
 import { useAppContext } from '../contexts/AppContext'
@@ -71,7 +71,7 @@ interface RecurringPaymentsViewProps {
   hasLoadedLoans?: boolean
   onLoadLoans?: () => Promise<Loan[]>
   onExplainLoan?: (loan: Loan) => void
-  onAdvanceRepayment?: (id: string, cycles: number, accountId?: string, previewFingerprint?: string) => Promise<void>
+  onAdvanceRepayment?: (id: string, cycles: number, accountId?: string, previewFingerprint?: string, previewOccurrences?: LoanRepaymentPreviewCycle[]) => Promise<void>
   onFullSettlement?: (id: string, quoteAmount: number, accountId?: string) => Promise<void>
   onUndoRepayment?: (actionId: string, loanId?: string) => Promise<void>
 }

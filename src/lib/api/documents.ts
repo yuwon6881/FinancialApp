@@ -15,6 +15,7 @@ import {
   throwApiError,
   primeCached,
   invalidateRevalidationPrefix,
+  invalidateCacheKey,
 } from './client'
 import {
   DOCUMENT_CACHE_KEYS,
@@ -217,8 +218,10 @@ export function getDocumentConstraints(): Promise<DocumentVaultConstraints> {
   }), { staleTime: DOCUMENT_CACHE_TTL.constraints })
 }
 
-export function getTaxReliefCategories(taxYear: number): Promise<TaxReliefCategoryDefinition[]> {
-  return cachedGet(DOCUMENT_CACHE_KEYS.reliefCategories(taxYear), () => request<TaxReliefCategoryDefinition[]>(`/documents/relief-categories?taxYear=${taxYear}`, {
+export function getTaxReliefCategories(taxYear: number, refresh = false): Promise<TaxReliefCategoryDefinition[]> {
+  const key = DOCUMENT_CACHE_KEYS.reliefCategories(taxYear)
+  if (refresh) invalidateCacheKey(key)
+  return cachedGet(key, () => request<TaxReliefCategoryDefinition[]>(`/documents/relief-categories?taxYear=${taxYear}`, {
     method: 'GET',
     errorMessage: 'Failed to load tax relief categories',
   }), { staleTime: DOCUMENT_CACHE_TTL.reference })

@@ -444,7 +444,7 @@ function App() {
                     : undefined
           }
           failedOpsCount={financial.failedOps.length}
-          onOpenFailedOps={() => dialogs.setShowFailedOpsModal(true)}
+          onOpenFailedOps={() => { if (guardSensitive()) dialogs.setShowFailedOpsModal(true) }}
           draftCount={financial.draftTransactions.length}
           cycleDay={financial.optimisticDashboardData?.setting?.cycleDay}
         />

@@ -218,11 +218,12 @@ function rememberCsrfToken(response: Response): void {
   if (token) sessionStorage.setItem(CSRF_SESSION_KEY, token)
 }
 
-async function ensureCsrfToken(): Promise<string | null> {
+async function ensureCsrfToken(refresh = false): Promise<string | null> {
   const existing = readCsrfToken()
   // Avoid a needless bootstrap request for anonymous calls (login, registration,
-  // and tests). A cookie-authenticated session always has this non-secret marker.
-  if (existing || !usesCookieAuth || !hasWebSessionFlag()) return existing
+  // and tests). After a CSRF rejection, the server may still have a session even if
+  // the browser cleared its local marker during an offline sign-out.
+  if (!usesCookieAuth || (!refresh && (existing || !hasWebSessionFlag()))) return existing
 
   csrfBootstrapPromise ??= fetch(apiUrl('/auth/csrf'), {
     credentials: 'include',
@@ -247,11 +248,22 @@ export async function apiFetch(path: string, init: RequestInit = {}, authenticat
     const csrfToken = await ensureCsrfToken()
     if (csrfToken) headers.set('X-CSRF-Token', csrfToken)
   }
-  const response = await fetch(url, {
+  const send = () => fetch(url, {
     ...init,
     credentials: usesCookieAuth ? 'include' : 'omit',
     headers,
   })
+  let response = await send()
+  if (usesCookieAuth && !authenticated && UNSAFE_METHODS.has(method) && response.status === 403) {
+    const failure = await response.clone().json().catch(() => null)
+    if (failure?.code === 'CSRF_VALIDATION_FAILED') {
+      const refreshedToken = await ensureCsrfToken(true)
+      if (refreshedToken) {
+        headers.set('X-CSRF-Token', refreshedToken)
+        response = await send()
+      }
+    }
+  }
   rememberCsrfToken(response)
   if (UNSAFE_METHODS.has(method) && response.ok) {
     recordRefreshHeader(response.headers.get(REFRESH_HEADER_NAME))
