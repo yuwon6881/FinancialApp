@@ -19,6 +19,14 @@ for (const [name, expected] of required) {
 }
 
 const csp = headers.get('content-security-policy') ?? ''
+const realtimeOrigin = process.env.VITE_NEON_REALTIME_URL
+  ? new URL(process.env.VITE_NEON_REALTIME_URL).origin
+  : null
+const connectSources = policy => policy.split(';').map(value => value.trim())
+  .find(value => value.startsWith('connect-src '))?.split(/\s+/).slice(1) ?? []
+if (realtimeOrigin && !connectSources(csp).includes(realtimeOrigin)) {
+  throw new Error('HTTP CSP must allow the configured Neon Realtime origin.')
+}
 for (const directive of [
   "default-src 'self'",
   "script-src 'self'",
@@ -59,6 +67,9 @@ const metaContent = encodedMetaContent
   .replaceAll('&amp;', '&')
 if (!metaContent.includes("default-src 'self'")) {
   throw new Error('The built Capacitor/web shell must retain its generated meta CSP.')
+}
+if (realtimeOrigin && !connectSources(metaContent).includes(realtimeOrigin)) {
+  throw new Error('The built web shell must allow the configured Neon Realtime origin.')
 }
 const workerSources = policy => policy.split(';').map(value => value.trim())
   .find(value => value.startsWith('worker-src '))
