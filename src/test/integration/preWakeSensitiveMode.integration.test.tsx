@@ -398,7 +398,7 @@ describe('pre-wake sensitive mode compatibility', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Post Transaction' }))
     expect(screen.getByRole('heading', { name: 'Add Transaction' })).toBeTruthy()
 
-    const descInput = screen.getByPlaceholderText(/Grocery Store/i) as HTMLInputElement
+    const descInput = screen.getByLabelText(/Transaction description/i) as HTMLInputElement
     const amountInput = screen.getByLabelText(/Amount/i) as HTMLInputElement
     fireEvent.change(descInput, { target: { value: 'Morning Coffee' } })
     fireEvent.change(amountInput, { target: { value: '12.50' } })
@@ -406,13 +406,13 @@ describe('pre-wake sensitive mode compatibility', () => {
     // 2. Server resolves hideSensitive: true (sensitivePreferenceStatus: 'pending' -> 'resolved')
     rerender(renderLedger(true, 'resolved'))
     expect(screen.getByRole('heading', { name: 'Add Transaction' })).toBeTruthy()
-    expect((screen.getByPlaceholderText(/Grocery Store/i) as HTMLInputElement).value).toBe('Morning Coffee')
+    expect((screen.getByLabelText(/Transaction description/i) as HTMLInputElement).value).toBe('Morning Coffee')
     expect((screen.getByLabelText(/Amount/i) as HTMLInputElement).value).toBe('12.50')
 
     // 3. Preference resolution unavailable also keeps the open create form intact
     rerender(renderLedger(true, 'unavailable'))
     expect(screen.getByRole('heading', { name: 'Add Transaction' })).toBeTruthy()
-    expect((screen.getByPlaceholderText(/Grocery Store/i) as HTMLInputElement).value).toBe('Morning Coffee')
+    expect((screen.getByLabelText(/Transaction description/i) as HTMLInputElement).value).toBe('Morning Coffee')
     unmount()
 
     // 4. Historical transaction edit mode STILL closes immediately when hideSensitive flips false -> true

@@ -52,7 +52,7 @@ export const TwoFactorVerification: React.FC<TwoFactorVerificationProps> = ({
           inputMode="text"
               autoFocus
               disabled={twoFactorLoading}
-              placeholder="123456"
+             
               value={twoFactorCode}
               onChange={e => {
                 setTwoFactorCode(e.target.value)

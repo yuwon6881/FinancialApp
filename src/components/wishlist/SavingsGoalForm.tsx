@@ -58,7 +58,7 @@ export function SavingsGoalForm(props: SavingsGoalFormProps) {
             props.onNameChange(event.target.value)
             props.onClearError('name')
           }}
-          placeholder={isAdd ? 'e.g. Car maintenance, House deposit' : undefined}
+         
           className="font-medium"
         />
       </FormField>
@@ -170,7 +170,7 @@ export function SavingsGoalForm(props: SavingsGoalFormProps) {
                       props.onRecurrenceMonthsChange(event.target.value)
                       props.onClearError('recurrence')
                     }}
-                    placeholder="12"
+                   
                     className="font-medium [appearance:textfield] flex-1"
                   />
                   <span className="text-body font-medium text-muted-foreground shrink-0 pr-1">months</span>

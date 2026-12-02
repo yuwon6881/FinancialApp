@@ -44,7 +44,7 @@ export function WishlistItemForm(props: WishlistItemFormProps) {
             props.onNameChange(event.target.value)
             props.onClearError('name')
           }}
-          placeholder={isAdd ? 'e.g. Mechanical Keyboard, Weekend Trip' : undefined}
+         
           className="font-medium"
         />
       </FormField>

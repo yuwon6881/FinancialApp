@@ -62,10 +62,10 @@ export const ManualInstrumentForm = ({ busy, existingInstruments, onBack, onCanc
     </p>
     <div className="grid items-start gap-4 sm:grid-cols-2">
       <FormField label="Symbol" required error={errors.symbol}>
-        <Input maxLength={32} value={symbol} onChange={event => { setSymbol(event.target.value); setErrors(previous => ({ ...previous, symbol: undefined })) }} placeholder="e.g. ASNB" autoComplete="off" />
+        <Input maxLength={32} value={symbol} onChange={event => { setSymbol(event.target.value); setErrors(previous => ({ ...previous, symbol: undefined })) }} autoComplete="off" />
       </FormField>
       <FormField label="Name" required error={errors.name}>
-        <Input maxLength={200} value={name} onChange={event => { setName(event.target.value); setErrors(previous => ({ ...previous, name: undefined })) }} placeholder="e.g. Amanah Saham Bumiputera" autoComplete="off" />
+        <Input maxLength={200} value={name} onChange={event => { setName(event.target.value); setErrors(previous => ({ ...previous, name: undefined })) }} autoComplete="off" />
       </FormField>
       <FormField label="Type">
         <CustomSelect<InstrumentType> value={type} onChange={setType} options={TYPE_OPTIONS} ariaLabel="Investment type" className="w-full" />

@@ -93,7 +93,7 @@ describe('TaxReliefOverview category validation', () => {
     renderOverview({ onAddCategory })
 
     openAddForm()
-    fireEvent.change(screen.getByPlaceholderText('e.g. Education'), { target: { value: ' education ' } })
+    fireEvent.change(screen.getByLabelText(/^Category/), { target: { value: ' education ' } })
     fireEvent.change(screen.getByLabelText(/Limit \(MYR\)/), { target: { value: '100' } })
     fireEvent.click(screen.getByRole('button', { name: 'Add' }))
 
@@ -118,7 +118,7 @@ describe('TaxReliefOverview category validation', () => {
     renderOverview({ onAddCategory })
 
     openAddForm()
-    fireEvent.change(screen.getByPlaceholderText('e.g. Education'), { target: { value: 'Lifestyle' } })
+    fireEvent.change(screen.getByLabelText(/^Category/), { target: { value: 'Lifestyle' } })
     fireEvent.change(screen.getByLabelText(/Limit \(MYR\)/), { target: { value: '99999999999999999' } })
     fireEvent.click(screen.getByRole('button', { name: 'Add' }))
 
@@ -133,7 +133,7 @@ describe('TaxReliefOverview category validation', () => {
     renderOverview({ onAddCategory })
 
     openAddForm()
-    fireEvent.change(screen.getByPlaceholderText('e.g. Education'), { target: { value: 'Lifestyle' } })
+    fireEvent.change(screen.getByLabelText(/^Category/), { target: { value: 'Lifestyle' } })
     fireEvent.change(screen.getByLabelText(/Limit \(MYR\)/), { target: { value: '500' } })
     fireEvent.click(screen.getByRole('button', { name: 'Add' }))
 

@@ -499,7 +499,7 @@ describe('Empirical Adversarial Challenge: Pre-Wake Sensitive Mode & Action Gati
       expect(screen.getByText(/No Essentials account yet/i)).toBeTruthy()
 
       // Type amount and description
-      const descInput = screen.getByPlaceholderText(/Grocery Store/i)
+      const descInput = screen.getByLabelText(/Transaction description/i)
       fireEvent.change(descInput, { target: { value: 'Cold boot test' } })
 
       const amountInput = screen.getByLabelText(/Amount/i)

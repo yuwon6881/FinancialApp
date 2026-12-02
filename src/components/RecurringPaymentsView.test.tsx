@@ -59,7 +59,7 @@ describe('RecurringPaymentsView form', () => {
     )
 
     fireEvent.click(screen.getByRole('button', { name: 'New bill' }))
-    fireEvent.change(screen.getByPlaceholderText('e.g. Netflix, Spotify'), { target: { value: 'Insurance' } })
+    fireEvent.change(screen.getByLabelText(/Bill name/), { target: { value: 'Insurance' } })
     fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '120.00' } })
     fireEvent.change(screen.getAllByLabelText('billing date')[0], { target: { value: '2026-07-20' } })
     fireEvent.click(screen.getByRole('combobox', { name: 'Payment frequency' }))
@@ -107,7 +107,7 @@ describe('RecurringPaymentsView form', () => {
     )
 
     const { rerender } = render(renderView('pending'))
-    await waitFor(() => expect(screen.getByPlaceholderText('e.g. Netflix, Spotify')).toBeTruthy())
+    await waitFor(() => expect(screen.getByLabelText(/Bill name/)).toBeTruthy())
 
     rerender(renderView('resolved'))
     await waitFor(() => expect(screen.queryByPlaceholderText('e.g. Netflix, Spotify')).toBeNull())

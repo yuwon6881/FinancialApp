@@ -40,7 +40,7 @@ describe('investment forms', () => {
     const onSave = vi.fn().mockResolvedValue(true)
     render(<AccountForm busy={false} onCancel={noop} onSave={onSave} />)
 
-    fireEvent.change(screen.getByPlaceholderText('e.g. Moomoo'), { target: { value: 'Broker' } })
+    fireEvent.change(screen.getByLabelText(/Account name/), { target: { value: 'Broker' } })
     fireEvent.click(screen.getByRole('button', { name: 'Add account' }))
 
     expect(screen.getByText('Choose a base currency.')).toBeTruthy()

@@ -171,7 +171,7 @@ export function LoanFormSheet({ isOpen, editingLoan, payments, currency = 'MYR',
         {error && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-xs font-semibold text-destructive">{error}</p>}
         <div className="grid gap-3.5 sm:grid-cols-2 sm:gap-4">
           <FormField label="Loan name" required>
-            <Input value={name} onChange={event => setName(event.target.value)} placeholder="Car loan" autoComplete="off" className="w-full" />
+            <Input value={name} onChange={event => setName(event.target.value)} autoComplete="off" className="w-full" />
           </FormField>
           <FormField label="Linked recurring bill" required>
             <CustomSelect
@@ -206,7 +206,7 @@ export function LoanFormSheet({ isOpen, editingLoan, payments, currency = 'MYR',
                   step={rateBasis === 'Monthly' ? '0.0001' : '0.01'}
                   value={rateEntry}
                   onChange={event => setRateEntry(event.target.value)}
-                  placeholder={rateBasis === 'Monthly' ? '1.50' : '5.50'}
+                 
                   className="w-full pr-8"
                 />
                 <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-sm font-medium text-muted-foreground/80">%</span>
@@ -232,7 +232,7 @@ export function LoanFormSheet({ isOpen, editingLoan, payments, currency = 'MYR',
                 step={termUnit === 'Years' && previewFrequency === 'Monthly' ? 1 / 12 : 1}
                 value={termLength}
                 onChange={event => setTermLength(event.target.value)}
-                placeholder={termUnit === 'Years' ? '5' : '60'}
+               
                 className="w-full"
               />
               <CustomSelect

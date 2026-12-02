@@ -122,7 +122,7 @@ export function ForecastWhatIfSheet({ range, initialKind = 'spend', currency, re
         <div className="grid gap-3 sm:grid-cols-2">
           <FormField label={isMove ? 'Name (optional)' : 'Name'}>
             <Input value={draft.label} maxLength={FORECAST_LABEL_MAX}
-              placeholder={isMove ? `Move ${draft.bucket} to ${draft.toBucket}` : 'e.g. Car repair'}
+              placeholder={isMove ? `Move ${draft.bucket} to ${draft.toBucket}` : undefined}
               onChange={event => update({ label: event.target.value })} />
           </FormField>
           <FormField label="Date">

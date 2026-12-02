@@ -313,7 +313,7 @@ export function AccountFormSheet({
           {isRewardsEdit && (
             <p className="pt-1 text-label font-medium text-muted-foreground">Account details</p>
           )}
-          <FormField label="Account name" required error={error ?? undefined} hint="e.g. Main bank account or Cash wallet">
+          <FormField label="Account name" required error={error ?? undefined}>
             <Input
               value={name}
               onChange={event => setName(event.target.value)}

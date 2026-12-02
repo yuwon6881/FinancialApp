@@ -109,7 +109,6 @@ export const RecurringPaymentFormSheet: React.FC<RecurringPaymentFormSheetProps>
           <Input
             ref={firstInputRef}
             type="text"
-            placeholder="e.g. Netflix, Spotify"
             value={name}
             onChange={onNameChange}
           />

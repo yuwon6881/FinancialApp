@@ -83,7 +83,7 @@ function NewAccountRow({
         </IconButton>
       </div>
       <FormField label="Account name" required error={error}>
-        <Input value={draft.name} onChange={event => onChange({ name: event.target.value })} maxLength={200} autoComplete="off" placeholder="e.g. Main bank account" />
+        <Input value={draft.name} onChange={event => onChange({ name: event.target.value })} maxLength={200} autoComplete="off" />
       </FormField>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <FormField label="Account type" required>

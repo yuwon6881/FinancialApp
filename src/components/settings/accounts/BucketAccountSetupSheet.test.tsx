@@ -67,7 +67,7 @@ describe('BucketAccountSetupSheet', () => {
     const addAccountBtn = screen.getByRole('button', { name: 'Add account' })
     fireEvent.click(addAccountBtn)
 
-    const nameInput = screen.getByPlaceholderText('e.g. Main bank account')
+    const nameInput = screen.getByLabelText(/Account name/)
     fireEvent.change(nameInput, { target: { value: 'Cash jar' } })
 
     const targetInput = screen.getByLabelText(/Current balance \(MYR\)/i)

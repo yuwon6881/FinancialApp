@@ -230,7 +230,7 @@ export const TransactionDescriptionField: React.FC<TransactionDescriptionFieldPr
               }
             }}
             type="text"
-            placeholder="e.g. Grocery Store, Paycheck"
+           
             value={state.description}
             onBlur={handleDescriptionBlur}
             onChange={e => {

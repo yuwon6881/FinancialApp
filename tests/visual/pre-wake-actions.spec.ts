@@ -244,7 +244,7 @@ test('pre-wake transaction creation stays open across bootstrap hideSensitive re
     await expect(dialog.getByText('Finishing security check', { exact: false })).toHaveCount(0)
 
     const amountInput = dialog.getByPlaceholder('0.00')
-    const descriptionInput = dialog.getByPlaceholder(/Grocery Store/i)
+    const descriptionInput = dialog.getByLabel('Transaction description', { exact: false })
     await amountInput.fill('18.50')
     await descriptionInput.fill('Pre-wake espresso')
     await dialog.getByRole('radio', { name: 'Food' }).click()

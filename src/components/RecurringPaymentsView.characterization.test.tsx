@@ -238,7 +238,7 @@ describe('RecurringPaymentsView characterization', () => {
       fireEvent.click(within(getCard('Netflix')).getByRole('button', { name: /Edit/ }))
       expect(screen.getByText('Edit bill')).toBeTruthy()
 
-      const nameInput = screen.getByPlaceholderText('e.g. Netflix, Spotify') as HTMLInputElement
+      const nameInput = screen.getByLabelText(/Bill name/) as HTMLInputElement
       expect(nameInput.value).toBe('Netflix')
       expect((screen.getByPlaceholderText('0.00') as HTMLInputElement).value).toBe('15.99')
       expect((screen.getAllByLabelText('billing date')[0] as HTMLInputElement).value).toBe('2026-07-15')
@@ -301,7 +301,7 @@ describe('RecurringPaymentsView characterization', () => {
       const onAddPayment = vi.fn()
       render(<RecurringPaymentsView {...makeProps({ onAddPayment })} />)
       fireEvent.click(screen.getByRole('button', { name: 'New bill' }))
-      fireEvent.change(screen.getByPlaceholderText('e.g. Netflix, Spotify'), { target: { value: 'Water Bill' } })
+      fireEvent.change(screen.getByLabelText(/Bill name/), { target: { value: 'Water Bill' } })
       fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '42.50' } })
       fireEvent.change(screen.getAllByLabelText('billing date')[0], { target: { value: '2026-07-31' } })
       fireEvent.click(screen.getByRole('button', { name: 'Add bill' }))
@@ -321,7 +321,7 @@ describe('RecurringPaymentsView characterization', () => {
       const onAddPayment = vi.fn()
       render(<RecurringPaymentsView {...makeProps({ onAddPayment })} />)
       fireEvent.click(screen.getByRole('button', { name: 'New bill' }))
-      fireEvent.change(screen.getByPlaceholderText('e.g. Netflix, Spotify'), { target: { value: 'Rent' } })
+      fireEvent.change(screen.getByLabelText(/Bill name/), { target: { value: 'Rent' } })
       fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '900.00' } })
       fireEvent.change(screen.getAllByLabelText('billing date')[0], { target: { value: '2026-07-05' } })
       choosePaymentMode('Manual payment')
@@ -335,7 +335,7 @@ describe('RecurringPaymentsView characterization', () => {
       const onAddPayment = vi.fn()
       render(<RecurringPaymentsView {...makeProps({ onAddPayment })} />)
       fireEvent.click(screen.getByRole('button', { name: 'New bill' }))
-      fireEvent.change(screen.getByPlaceholderText('e.g. Netflix, Spotify'), { target: { value: 'Test' } })
+      fireEvent.change(screen.getByLabelText(/Bill name/), { target: { value: 'Test' } })
       // The currency mask keeps the leading minus ('-5' -> '-0.05'), which
       // parses negative and must be rejected. (A bare '0' is masked to an empty
       // string and hits the required-field error instead.)
@@ -357,7 +357,7 @@ describe('RecurringPaymentsView characterization', () => {
         const onAddPayment = vi.fn()
         render(<RecurringPaymentsView {...makeProps({ onAddPayment })} />)
         fireEvent.click(screen.getByRole('button', { name: 'New bill' }))
-        fireEvent.change(screen.getByPlaceholderText('e.g. Netflix, Spotify'), { target: { value: 'Water Bill' } })
+        fireEvent.change(screen.getByLabelText(/Bill name/), { target: { value: 'Water Bill' } })
         fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '42.50' } })
         fireEvent.change(screen.getAllByLabelText('billing date')[0], { target: { value: '2026-07-31' } })
         choosePaymentMode('Manual payment')
@@ -381,14 +381,14 @@ describe('RecurringPaymentsView characterization', () => {
     it('cancel resets the form so reopening starts blank', () => {
       render(<RecurringPaymentsView {...makeProps()} />)
       fireEvent.click(screen.getByRole('button', { name: 'New bill' }))
-      fireEvent.change(screen.getByPlaceholderText('e.g. Netflix, Spotify'), { target: { value: 'Draft name' } })
+      fireEvent.change(screen.getByLabelText(/Bill name/), { target: { value: 'Draft name' } })
       // Both the header toggle and the form footer read "Cancel" while the
       // sheet is open; either path runs handleCancelForm.
       fireEvent.click(screen.getAllByRole('button', { name: 'Cancel' })[0])
       expect(screen.queryByPlaceholderText('e.g. Netflix, Spotify')).toBeNull()
 
       fireEvent.click(screen.getByRole('button', { name: 'New bill' }))
-      expect((screen.getByPlaceholderText('e.g. Netflix, Spotify') as HTMLInputElement).value).toBe('')
+      expect((screen.getByLabelText(/Bill name/) as HTMLInputElement).value).toBe('')
     })
   })
 
@@ -467,7 +467,7 @@ describe('RecurringPaymentsView characterization', () => {
       const onAddPayment = vi.fn()
       const { rerender } = render(<RecurringPaymentsView {...makeProps({ onAddPayment })} />)
       fireEvent.click(screen.getByRole('button', { name: 'New bill' }))
-      fireEvent.change(screen.getByPlaceholderText('e.g. Netflix, Spotify'), { target: { value: 'Private draft' } })
+      fireEvent.change(screen.getByLabelText(/Bill name/), { target: { value: 'Private draft' } })
 
       rerender(<RecurringPaymentsView {...makeProps({ hideSensitive: true, onAddPayment })} />)
 
@@ -515,7 +515,7 @@ describe('RecurringPaymentsView characterization', () => {
 
       expect(onAiDraftConsumed).toHaveBeenCalled()
       expect(screen.getByText('Add a bill')).toBeTruthy()
-      expect((screen.getByPlaceholderText('e.g. Netflix, Spotify') as HTMLInputElement).value).toBe('Disney+')
+      expect((screen.getByLabelText(/Bill name/) as HTMLInputElement).value).toBe('Disney+')
       expect((screen.getByPlaceholderText('0.00') as HTMLInputElement).value).toBe('12.50')
 
       // The assistant does not know how a bill leaves the account, so a draft cannot satisfy the
@@ -566,7 +566,7 @@ describe('RecurringPaymentsView characterization', () => {
 
       expect(onAiEditDraftConsumed).toHaveBeenCalled()
       expect(screen.getByText('Edit bill')).toBeTruthy()
-      expect((screen.getByPlaceholderText('e.g. Netflix, Spotify') as HTMLInputElement).value).toBe('Netflix')
+      expect((screen.getByLabelText(/Bill name/) as HTMLInputElement).value).toBe('Netflix')
       expect((screen.getByPlaceholderText('0.00') as HTMLInputElement).value).toBe('18.00')
     })
 

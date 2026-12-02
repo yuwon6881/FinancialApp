@@ -152,7 +152,7 @@ describe('DocumentsView', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Manage limits' }))
     fireEvent.click(screen.getByRole('button', { name: /Add category/i }))
-    fireEvent.change(screen.getByPlaceholderText('e.g. Education'), { target: { value: 'Lifestyle' } })
+    fireEvent.change(screen.getByLabelText(/^Category/), { target: { value: 'Lifestyle' } })
     fireEvent.change(screen.getByLabelText(/Limit \(MYR\)/), { target: { value: '2500' } })
     fireEvent.click(screen.getByRole('button', { name: 'Add' }))
 

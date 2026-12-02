@@ -69,7 +69,7 @@ function CategoryFields({
   return (
     <>
       <FormField label="Category" required error={errors.name}>
-        <Input autoFocus={autoFocus} value={draft.name} onChange={event => onChange('name', event.target.value)} placeholder="e.g. Education" controlSize="sm" />
+        <Input autoFocus={autoFocus} value={draft.name} onChange={event => onChange('name', event.target.value)} controlSize="sm" />
       </FormField>
       <FormField label={`Limit (${currency})`} required error={errors.limit}>
         <Input type="number" min="0" step="0.01" inputMode="decimal" value={draft.limit} onChange={event => onChange('limit', event.target.value)} controlSize="sm" className="tabular-nums" />
