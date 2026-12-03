@@ -301,7 +301,7 @@ export const RecurringPaymentsHeader: React.FC<RecurringPaymentsHeaderProps> = (
                   className="pr-2"
                 />
                 <InteractiveStatTile
-                  label="Yearly total"
+                  label="Annualized payments"
                   value={loanTotalAnnual == null ? 'Unavailable' : formatSensitive(loanTotalAnnual)}
                   mode="loan-annual"
                   loans={loans}

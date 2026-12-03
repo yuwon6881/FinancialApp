@@ -489,3 +489,10 @@ describe('RewardCard management actions', () => {
     expect(screen.getByRole('menuitem', { name: 'Edit' }).getAttribute('title')).toBe('Unhide balances to edit')
   })
 })
+it('reserves 100% for fully covered commitment and cycle targets', () => {
+  renderCard({ remaining: 0.01, outstandingThisCycle: 0.01, fundedThisCycle: 174.99 },
+    {}, { goal: { earmarkedAmount: 349.99 } })
+  openDetails()
+  expect(screen.getByText('99%')).toBeTruthy()
+  expect(screen.getByText(/of RM 175.00 .*99%/)).toBeTruthy()
+})

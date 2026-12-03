@@ -154,8 +154,10 @@ export function previewRequiredPerCycle(
   targetDate: string,
   today: Date,
   cycleDay: number,
+  funding?: Pick<SavingsGoal, 'cycleFundedKey' | 'cycleFundedAmount'> | null,
 ): number {
   if (!(targetAmount > 0) || !targetDate) return 0
+  const released = Math.max(0, earmarkedAmount - targetAmount)
   const draft: SavingsGoal = {
     id: 0,
     name: '',
@@ -166,10 +168,18 @@ export function previewRequiredPerCycle(
     status: 'active',
     isRecurring: false,
     recurrenceMonths: 12,
-    cycleFundedAmount: 0,
+    cycleFundedKey: funding?.cycleFundedKey,
+    cycleFundedAmount: Math.max(0, (funding?.cycleFundedAmount ?? 0) - released),
     createdAt: new Date().toISOString(),
   }
   return computePace(draft, today, cycleDay, cycleKeyFor(today, cycleDay)).requiredPerCycle
+}
+
+/** Reserve 100% for a fully covered target, even when only one cent remains. */
+export function goalProgressPercent(target: number, remaining: number): number {
+  if (target <= 0) return 0
+  if (remaining <= 0) return 100
+  return Math.max(0, Math.min(99, Math.round((target - remaining) / target * 100)))
 }
 
 export interface GoalPoolSummary {
@@ -182,9 +192,7 @@ export interface GoalPoolSummary {
   /** What every active goal needs this cycle to stay on pace. */
   requiredPerCycleTotal: number
   /**
-   * What has actually been credited to goals during this cycle. Paired with
-   * `requiredPerCycleTotal` it is what the cycle progress meter reads from; it can exceed the
-   * requirement when a goal has been topped up beyond its share.
+   * Actual funding can exceed the cycle requirement when one goal receives extra money.
    */
   fundedThisCycleTotal: number
   /**

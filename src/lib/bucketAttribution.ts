@@ -10,6 +10,7 @@
 // `Category` is deliberately never read, exactly as on the server. A downward `Adjustment` counts
 // as a withdrawal because of the shape of its ledger category, not its label.
 
+import { roundMoney } from './money'
 import type { Transaction } from '../types'
 
 /** Order of the four percentages in an `IncomeSplit:` spec. */
@@ -53,5 +54,5 @@ export function bucketAmount(transaction: AttributableTransaction, bucket: strin
  */
 export function netBucketAmount(transactions: AttributableTransaction[], bucket: string): number {
   const total = transactions.reduce((sum, transaction) => sum + bucketAmount(transaction, bucket), 0)
-  return Math.round(total * 100) / 100
+  return roundMoney(total)
 }

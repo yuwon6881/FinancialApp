@@ -43,3 +43,10 @@ describe('bucketAttribution', () => {
     expect(netBucketAmount([tx('IncomeSplit:33.3333,33.3333,33.3334,0', 100)], 'Stability')).toBe(33.33)
   })
 })
+
+it('rounds signed half cents after combining bucket movements', () => {
+  const split = tx('IncomeSplit:50,20,20,10', 2.01)
+  expect(netBucketAmount([split], 'Essentials')).toBe(1.01)
+  expect(netBucketAmount([split, tx('Essentials', -2.01)], 'Essentials')).toBe(-1.01)
+  expect(netBucketAmount([split, split], 'Essentials')).toBe(2.01)
+})

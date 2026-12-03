@@ -1,3 +1,4 @@
+import { roundInvestmentSplit } from './investmentSplitRounding'
 import type { InvestmentAllocationSleeve, InvestmentPortfolio } from '../types'
 
 type Holding = InvestmentPortfolio['holdings'][number]
@@ -20,8 +21,6 @@ export interface EtfSleevePlan {
   choices: Instrument[]
   requiresChoice: boolean
 }
-
-const moneyRound = (value: number) => Math.round(value * 100) / 100
 
 export function buildEtfPlan(
   sleeveAmounts: Array<{ sleeve: string; amount: number }>,
@@ -56,14 +55,13 @@ export function buildEtfPlan(
     }
     const requiresChoice = mode === 'deposit' && weighted.length === 0 && choices.length > 1
     const totalWeight = weighted.reduce((sum, item) => sum + item.value, 0)
-    const rounded = weighted.map(weight => ({
-      instrument: weight.instrument,
-      amountApp: moneyRound(item.amount / totalWeight * weight.value),
-    }))
-    const drift = moneyRound(item.amount) - rounded.reduce((sum, line) => sum + line.amountApp, 0)
-    if (rounded.length > 0 && drift !== 0) rounded[0].amountApp = moneyRound(rounded[0].amountApp + drift)
-
-    const lines = rounded.map<EtfPlanLine>(line => {
+    const amounts = roundInvestmentSplit(
+      weighted.map(weight => item.amount / totalWeight * weight.value),
+      item.amount,
+      mode === 'withdrawal' ? weighted.map(weight => weight.value) : undefined,
+    )
+    const lines = weighted.map<EtfPlanLine>((line, index) => {
+      const amountApp = amounts[index]
       const currency = line.instrument.currency.toUpperCase()
       const fx = currency === appCurrency.toUpperCase()
         ? { currency, rateToAppCurrency: 1, asOf: '', source: 'Same currency' }
@@ -73,8 +71,8 @@ export function buildEtfPlan(
         symbol: line.instrument.symbol,
         name: line.instrument.name,
         currency,
-        amountApp: line.amountApp,
-        amountNative: fx && fx.rateToAppCurrency > 0 ? line.amountApp / fx.rateToAppCurrency : undefined,
+        amountApp,
+        amountNative: fx && fx.rateToAppCurrency > 0 ? amountApp / fx.rateToAppCurrency : undefined,
         fx,
       }
     })

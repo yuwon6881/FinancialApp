@@ -1,3 +1,4 @@
+import { roundMoney } from './money'
 import type { ActiveRecurringPayment, CategorySummary, SavingsGoal } from '../types'
 import { isActiveGoal, pendingRecurringAmount } from './freeRewards'
 
@@ -24,10 +25,6 @@ export interface BucketOutflowWarning {
   message: string
 }
 
-function toCents(value: number): number {
-  return Math.round(value * 100) / 100
-}
-
 export interface BucketImpact {
   bucket: OutflowBucket
   /** What the bucket has left this cycle before saving. */
@@ -48,8 +45,8 @@ export function getBucketImpact({
   if (!Number.isFinite(amount) || amount < 0 || (amount === 0 && previousBucketDelta === 0)) return null
   const category = context.categories?.find(c => c.name.toLowerCase() === bucket.toLowerCase())
   if (!category) return null
-  const before = toCents(category.remaining)
-  return { bucket, before, after: toCents(before - previousBucketDelta - amount) }
+  const before = roundMoney(category.remaining)
+  return { bucket, before, after: roundMoney(before - previousBucketDelta - amount) }
 }
 
 /**
@@ -70,10 +67,10 @@ export function getBucketOutflowWarning({
   )
   if (!category) return null
 
-  const baselineRemaining = toCents(category.remaining - previousBucketDelta)
-  const pendingRecurring = toCents(pendingRecurringAmount(context.activeRecurringPayments, bucket))
+  const baselineRemaining = roundMoney(category.remaining - previousBucketDelta)
+  const pendingRecurring = roundMoney(pendingRecurringAmount(context.activeRecurringPayments, bucket))
 
-  const earmarkedGoals = toCents(
+  const earmarkedGoals = roundMoney(
     (context.savingsGoals ?? []).reduce((sum, goal) => {
       if (!isActiveGoal(goal)) return sum
       const goalBucket = goal.fundingBucket ?? 'Rewards'
@@ -84,9 +81,9 @@ export function getBucketOutflowWarning({
   )
 
   if (bucket === 'Essentials') {
-    const obligations = toCents(pendingRecurring + earmarkedGoals)
-    const safeHeadroom = toCents(Math.max(0, baselineRemaining - obligations))
-    const shortfall = toCents(amount - safeHeadroom)
+    const obligations = roundMoney(pendingRecurring + earmarkedGoals)
+    const headroom = roundMoney(baselineRemaining - obligations)
+    const shortfall = roundMoney(amount - headroom)
     if (shortfall <= 0) return null
 
     let message: string
@@ -104,9 +101,9 @@ export function getBucketOutflowWarning({
   }
 
   if (bucket === 'Rewards') {
-    const obligations = toCents(pendingRecurring + earmarkedGoals)
-    const safeHeadroom = toCents(Math.max(0, baselineRemaining - obligations))
-    const shortfall = toCents(amount - safeHeadroom)
+    const obligations = roundMoney(pendingRecurring + earmarkedGoals)
+    const headroom = roundMoney(baselineRemaining - obligations)
+    const shortfall = roundMoney(amount - headroom)
     if (shortfall <= 0) return null
 
     let message: string
@@ -122,21 +119,21 @@ export function getBucketOutflowWarning({
   }
 
   if (bucket === 'Stability') {
-    const target = toCents(Math.max(0, context.targetStabilityFund ?? 0))
-    const safeHeadroom = toCents(Math.max(0, baselineRemaining - pendingRecurring - target))
-    const shortfall = toCents(amount - safeHeadroom)
+    const target = roundMoney(Math.max(0, context.targetStabilityFund ?? 0))
+    const headroom = roundMoney(baselineRemaining - pendingRecurring - target)
+    const shortfall = roundMoney(amount - headroom)
     if (shortfall <= 0) return null
 
     const message = target > 0
-      ? 'This takes your emergency fund below its target.'
+      ? baselineRemaining < target ? 'Your emergency fund will remain below its target.' : 'This takes your emergency fund below its target.'
       : 'This amount exceeds your remaining Stability balance.'
 
     return { bucket, shortfall, message }
   }
 
   if (bucket === 'Growth') {
-    const safeHeadroom = toCents(Math.max(0, baselineRemaining - pendingRecurring))
-    const shortfall = toCents(amount - safeHeadroom)
+    const headroom = roundMoney(baselineRemaining - pendingRecurring)
+    const shortfall = roundMoney(amount - headroom)
     if (shortfall <= 0) return null
 
     return {

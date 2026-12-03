@@ -1,3 +1,4 @@
+import { roundMoney } from '../../lib/money'
 import type { ReactNode } from 'react'
 import { ArrowDownLeft, ArrowUpRight, ChevronRight } from 'lucide-react'
 import type { DashboardData } from '../../types'
@@ -48,13 +49,13 @@ export function CycleReportHero({
   const inflow = stats.monthlyInflow
   const outflow = stats.monthlyExpenses
   const net = inflow - outflow
-  const spentShare = inflow > 0 ? Math.round(Math.min(outflow / inflow, 1) * 100) : null
+  const spentShare = inflow > 0 ? roundMoney(outflow * 100 / inflow, 0) : null
   const caption = isMasked
     ? null
     : inflow <= 0
       ? outflow > 0 ? 'Nothing has come in yet this cycle.' : 'No money has moved yet this cycle.'
       : net >= 0
-        ? `Kept ${100 - (spentShare ?? 0)}% of what came in.`
+        ? `Kept ${roundMoney(net * 100 / inflow, 0)}% of what came in.`
         : <>Spent {formatSensitive(-net)} more than came in.</>
 
   return (

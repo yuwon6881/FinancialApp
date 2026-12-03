@@ -5,6 +5,7 @@
 // portfolio, so planning a withdrawal costs no request and no market-data quota,
 // and the answer can update while the user is still typing an amount.
 
+import { roundMoney as round } from './money'
 import { roundInvestmentSplit } from './investmentSplitRounding'
 
 /** Values are all in the app currency. */
@@ -52,8 +53,6 @@ export interface WithdrawalPlan {
   worstProjectedDrift: number
   estimatedRealisedProfitLoss?: number
 }
-
-const round = (value: number) => Math.round(value * 100) / 100
 
 /**
  * Works out where a withdrawal should come from.
@@ -115,13 +114,12 @@ export function planWithdrawal(
       projectedValue: round(projectedValue),
       projectedPercentage: Math.round(projectedPercentage * 100) / 100,
       projectedDriftPercentagePoints: Math.round((projectedPercentage - sleeve.targetPercentage) * 100) / 100,
-      estimatedRealisedProfitLoss: sleeve.unrealisedProfitLoss === undefined
-        ? undefined
-        : round(sleeve.unrealisedProfitLoss * shareSold),
+      estimatedRealisedProfitLoss: amount === 0 ? 0
+        : sleeve.unrealisedProfitLoss === undefined ? undefined : round(sleeve.unrealisedProfitLoss * shareSold),
     }
   })
 
-  // One unknown basket makes the total unknown; reporting the rest as if it were the
+  // One sold basket with unknown cost makes the total unknown; reporting the rest as if it were the
   // whole figure would understate a gain or a loss the user is about to take.
   const anyUnknown = planned.some(sleeve => sleeve.estimatedRealisedProfitLoss === undefined)
 

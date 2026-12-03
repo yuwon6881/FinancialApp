@@ -53,6 +53,7 @@ export function useCommitmentsRewardsData(options: Options) {
     options.goalDateInput,
     today,
     options.cycleDay,
+    options.editingGoal,
   ), [options.goalTargetInput, options.editingGoal, options.goalDateInput, today, options.cycleDay])
   const claimableBalance = rewardsPool.unassigned
   const freeAfterGoalPace = Math.round((claimableBalance - rewardsPool.outstandingThisCycleTotal) * 100) / 100

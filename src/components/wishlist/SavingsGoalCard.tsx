@@ -3,7 +3,7 @@ import { CheckCircle2, ChevronDown, Edit2, Minus, Plus, Trash2, TrendingUp } fro
 import type { SavingsGoal } from '../../types'
 import type { GoalPace, GoalPaceStatus } from '../../lib/savingsGoals'
 import { MONTH_NAMES } from '../../lib/cycle'
-import { parseGoalDate } from '../../lib/savingsGoals'
+import { goalProgressPercent, parseGoalDate } from '../../lib/savingsGoals'
 import { cn } from '../../lib/utils'
 import { Button } from '../ui/Button'
 import { IconButton } from '../ui/IconButton'
@@ -74,15 +74,11 @@ export const SavingsGoalCard: React.FC<SavingsGoalCardProps> = ({
   onRelease,
   onAddInterest,
 }) => {
-  const pct = goal.targetAmount > 0
-    ? Math.max(0, Math.min(100, (goal.earmarkedAmount / goal.targetAmount) * 100))
-    : 0
+  const pct = goalProgressPercent(goal.targetAmount, goal.targetAmount - goal.earmarkedAmount)
   const style = STATUS[status]
   const fundingBucket = goal.fundingBucket ?? 'Rewards'
-  // Overfunding a goal by hand fills the ring rather than overflowing it.
-  const cycleTarget = Math.max(pace.requiredPerCycle, pace.fundedThisCycle)
-  const cyclePct = cycleTarget > 0 ? Math.min(100, (pace.fundedThisCycle / cycleTarget) * 100) : 100
   const cycleDone = pace.outstandingThisCycle <= 0
+  const cyclePct = cycleDone ? 100 : goalProgressPercent(pace.requiredPerCycle, pace.outstandingThisCycle)
   const isBusy = isSyncing || isDeleting || goal.isPendingSync === true
   const [showDetails, setShowDetails] = React.useState(false)
   const detailsId = React.useId()
@@ -104,11 +100,11 @@ export const SavingsGoalCard: React.FC<SavingsGoalCardProps> = ({
         size={44}
         thickness={4}
         color={style.ring ?? getCategoryChartColor(fundingBucket)}
-        label={`${pct.toFixed(0)}% of this commitment set aside`}
+        label={`${pct}% of this commitment set aside`}
         valueHidden={hideSensitive}
         className="mt-0.5"
       >
-        <span className="text-micro font-semibold tabular-nums text-foreground">{hideSensitive ? '•' : `${pct.toFixed(0)}%`}</span>
+        <span className="text-micro font-semibold tabular-nums text-foreground">{hideSensitive ? '•' : `${pct}%`}</span>
       </ProgressRing>
 
       <div className="min-w-0 flex-1">
@@ -277,7 +273,7 @@ export const SavingsGoalCard: React.FC<SavingsGoalCardProps> = ({
               <dt className="shrink-0 text-muted-foreground">This cycle</dt>
               <dd className={cn('ml-auto text-right font-medium tabular-nums', cycleDone ? 'text-emerald-700 dark:text-emerald-300' : 'text-foreground')}>
                 {formatSensitive(pace.fundedThisCycle)}
-                <span className="font-normal text-muted-foreground"> of {formatSensitive(pace.requiredPerCycle)} · {cyclePct.toFixed(0)}%</span>
+                <span className="font-normal text-muted-foreground"> of {formatSensitive(pace.requiredPerCycle)} · {cyclePct}%</span>
               </dd>
             </div>
           </dl>

@@ -30,7 +30,7 @@ describe('RecurringPaymentsHeader', () => {
     expect(screen.getByRole('heading', { name: 'Loans' })).not.toBeNull()
     expect(screen.getByText('Total still owed')).not.toBeNull()
     expect(screen.getByText('$1250')).not.toBeNull()
-    expect(screen.getByText('Yearly total')).not.toBeNull()
+    expect(screen.getByText('Annualized payments')).not.toBeNull()
     expect(screen.getByText('$3000')).not.toBeNull()
     expect(screen.getByText('Loans tracked')).not.toBeNull()
     expect(screen.getByText('2')).not.toBeNull()
@@ -44,7 +44,7 @@ describe('RecurringPaymentsHeader', () => {
 
     expect(screen.queryByText('Next payment')).toBeNull()
     expect(screen.getByText('Total still owed')).not.toBeNull()
-    expect(screen.getByText('Yearly total')).not.toBeNull()
+    expect(screen.getByText('Annualized payments')).not.toBeNull()
     expect(screen.getAllByText('Unavailable').length).toBe(2)
   })
 

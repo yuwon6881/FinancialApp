@@ -38,3 +38,18 @@ describe('buildEtfPlan', () => {
     expect(plan.lines[0].amountNative).toBeUndefined()
   })
 })
+it.each(['deposit', 'withdrawal'] as const)('keeps small %s ETF splits nonnegative and within the requested total', mode => {
+  const funds = [1, 66, 66, 67].map((_, i) => ({ ...instruments[0], id: String(i) }))
+  const [plan] = buildEtfPlan([{ sleeve: 'Bonds', amount: 0.02 }], mode, 'USD',
+    [1, 66, 66, 67].map((value, i) => holding(String(i), value)), funds, [])
+  expect(plan.lines.every(line => line.amountApp >= 0)).toBe(true)
+  expect(plan.lines.reduce((sum, line) => sum + line.amountApp, 0)).toBeCloseTo(0.02)
+})
+
+it('never assigns more cents to a sale than the ETF holds', () => {
+  const funds = [1, 2, 3, 4, 5].map(id => ({ ...instruments[0], id: String(id) }))
+  const [plan] = buildEtfPlan([{ sleeve: 'Bonds', amount: 0.02 }], 'withdrawal', 'USD',
+    funds.map(fund => holding(fund.id, 0.01)), funds, [])
+  expect(plan.lines.every(line => line.amountApp <= 0.01)).toBe(true)
+  expect(plan.lines.reduce((sum, line) => sum + line.amountApp, 0)).toBeCloseTo(0.02)
+})

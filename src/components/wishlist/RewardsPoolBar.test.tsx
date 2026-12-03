@@ -115,3 +115,12 @@ describe('RewardsPoolBar Set aside action', () => {
     expect(screen.queryByRole('button', { name: /^Set aside/ })).toBeNull()
   })
 })
+it('does not let surplus funding on one goal cover another goal in cycle progress', () => {
+  renderBar({ requiredPerCycleTotal: 200, fundedThisCycleTotal: 200, outstandingThisCycleTotal: 100 })
+  expect(screen.getByText(/50%/).parentElement?.textContent).toContain('RM 100.00 of RM 200.00')
+})
+
+it('keeps incomplete progress below 100% when only cents remain', () => {
+  renderBar({ requiredPerCycleTotal: 200, fundedThisCycleTotal: 199.99, outstandingThisCycleTotal: 0.01 })
+  expect(screen.getByText(/99%/)).toBeTruthy()
+})

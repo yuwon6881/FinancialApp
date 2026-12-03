@@ -219,11 +219,12 @@ export const RecurringPaymentsView: React.FC<RecurringPaymentsViewProps> = ({
 
   const [isLoanFormOpen, setIsLoanFormOpen] = React.useState(false)
   const isLoansKnown = hasLoadedLoans || loanLoadStatus === 'cached' || loanLoadStatus === 'ready'
-  const loanTotalOutstanding = isLoansKnown && loans.every(loan => loan.scheduleStatus !== 'Incomplete' && !loan.isRecalculating)
-    ? loans.reduce((total, loan) => total + Math.max(0, loan.snapshot.outstandingBalance), 0)
+  const trackedLoans = loans.filter(loan => !loan.isPendingDelete)
+  const loanTotalOutstanding = isLoansKnown && trackedLoans.every(loan => loan.scheduleStatus !== 'Incomplete' && !loan.isRecalculating)
+    ? trackedLoans.reduce((total, loan) => total + Math.max(0, loan.snapshot.outstandingBalance), 0)
     : null
-  const loanTotalAnnual = isLoansKnown && loans.every(loan => loan.scheduleStatus !== 'Incomplete' && !loan.isRecalculating)
-    ? loans.reduce((total, loan) => {
+  const loanTotalAnnual = isLoansKnown && trackedLoans.every(loan => loan.scheduleStatus !== 'Incomplete' && !loan.isRecalculating)
+    ? trackedLoans.reduce((total, loan) => {
         if (loan.snapshot.outstandingBalance <= 0) return total
         const isAnnual = loan.scheduleFrequency === 'Annually'
         const annualAmt = isAnnual ? loan.snapshot.scheduledPayment : loan.snapshot.scheduledPayment * 12
@@ -287,8 +288,8 @@ export const RecurringPaymentsView: React.FC<RecurringPaymentsViewProps> = ({
         totalCount={payments.length}
         loanTotalOutstanding={loanTotalOutstanding}
         loanTotalAnnual={loanTotalAnnual}
-        loanCount={loans.length}
-        loans={loans}
+        loanCount={trackedLoans.length}
+        loans={trackedLoans}
         showAddForm={view.showAddForm}
         hideSensitive={hideSensitive}
         formatSensitive={formatPassive}

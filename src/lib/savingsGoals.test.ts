@@ -437,3 +437,10 @@ describe('getPaceStatus', () => {
     expect(getPaceStatus(settled)).toBe('onPace')
   })
 })
+it('preserves current-cycle funding in edit previews and accounts for releases', () => {
+  const funding = { cycleFundedKey: '2026-07', cycleFundedAmount: 400 }
+  expect(previewRequiredPerCycle(1200, 400, '2026-09-20', TODAY, CYCLE_DAY, funding)).toBe(400)
+  expect(previewRequiredPerCycle(300, 500, '2026-09-20', TODAY, CYCLE_DAY, funding)).toBe(66.67)
+  expect(previewRequiredPerCycle(1200, 400, '2026-09-20', TODAY, CYCLE_DAY,
+    { ...funding, cycleFundedKey: '2026-06' })).toBe(266.67)
+})

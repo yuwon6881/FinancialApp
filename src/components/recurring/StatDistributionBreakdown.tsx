@@ -136,7 +136,7 @@ export const StatDistributionBreakdown: React.FC<StatDistributionBreakdownProps>
 
     return {
       title: 'Yearly Loan Distribution',
-      subtitle: `${calculatedRows.length} active repayment ${calculatedRows.length === 1 ? 'schedule' : 'schedules'}`,
+      subtitle: 'Assumes current payments continue for a full year, even if a loan ends sooner.',
       rows: calculatedRows,
       totalFormatted: formatSensitive(totalAnnual),
     }
@@ -152,7 +152,7 @@ export const StatDistributionBreakdown: React.FC<StatDistributionBreakdownProps>
         <div className="text-right shrink-0">
           <span className="text-xs font-semibold text-accent-ink sm:text-sm">{totalFormatted}</span>
           <span className="block text-label font-medium text-muted-foreground">
-            {mode === 'recurring-annual' ? 'next 12 months' : mode === 'loan-owed' ? 'total owed' : 'total / year'}
+            {mode === 'recurring-annual' ? 'next 12 months' : mode === 'loan-owed' ? 'total owed' : 'annualized'}
           </span>
         </div>
       </div>

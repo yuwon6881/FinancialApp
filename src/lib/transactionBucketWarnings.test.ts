@@ -180,3 +180,8 @@ describe('getBucketImpact', () => {
     expect(getBucketImpact({ bucket: 'Growth', amount: 5, context: { categories: [] } })).toBeNull()
   })
 })
+
+it.each(['Essentials', 'Growth', 'Rewards', 'Stability'] as const)('includes an existing %s deficit', bucket => {
+  const context = { categories: [cat(bucket, -100)] }
+  expect(getBucketOutflowWarning({ bucket, amount: 50, context })?.shortfall).toBe(150)
+})

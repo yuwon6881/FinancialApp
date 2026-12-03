@@ -1,3 +1,4 @@
+import { CycleReportHero } from './reports/CycleReportHero'
 import { Button } from './ui/Button'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
@@ -275,4 +276,11 @@ describe('ReportsView', () => {
     fireEvent.click(screen.getByRole('button', { name: /View biggest expense: Air Conditioner Repair/ }))
     expect(onNavigateToLedger).toHaveBeenCalledWith({ highlightedTxId: 'tx-biggest' })
   })
+})
+
+it.each([150, 49.5])('reports the actual share for expenses of %s', monthlyExpenses => {
+  render(<CycleReportHero stats={{ monthlyIncome: 100, monthlyInflow: 100, monthlyExpenses, activeRecurringTotal: 0 }}
+    currency="MYR" isMasked={false} formatSensitive={String} />)
+  if (monthlyExpenses > 100) expect(screen.getByLabelText("150% of this cycle's inflow went out")).toBeTruthy()
+  else expect(screen.getByText('Kept 51% of what came in.')).toBeTruthy()
 })

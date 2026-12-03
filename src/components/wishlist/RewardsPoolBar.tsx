@@ -7,7 +7,7 @@ import { OverflowMenu } from '../ui/OverflowMenu'
 import { panelClass } from '../ui/panelStyles'
 import { cn } from '../../lib/utils'
 import { useDetailDisclosure } from '../../lib/useDetailDisclosure'
-import type { GoalPoolSummary } from '../../lib/savingsGoals'
+import { goalProgressPercent, type GoalPoolSummary } from '../../lib/savingsGoals'
 import type { SavingsGoalFundingBucket } from '../../types'
 import { getCategoryChartColor } from '../../lib/categoryColors'
 
@@ -54,7 +54,6 @@ export const RewardsPoolBar: React.FC<RewardsPoolBarProps> = ({
     totalEarmarked,
     unassigned,
     requiredPerCycleTotal,
-    fundedThisCycleTotal,
     outstandingThisCycleTotal,
     paceShortfall,
   } = summary
@@ -72,9 +71,10 @@ export const RewardsPoolBar: React.FC<RewardsPoolBarProps> = ({
   // The per-cycle figures live in the detail tail now. They used to sit in an always-open inset
   // here *and* on every commitment card, alongside the Committed legend tile — three renderings of
   // the same number, which with a single commitment was most of the screen.
-  const cycleTarget = Math.max(requiredPerCycleTotal, fundedThisCycleTotal)
-  const cyclePct = cycleTarget > 0 ? Math.min(100, (fundedThisCycleTotal / cycleTarget) * 100) : 0
+  // Extra funding on one goal cannot satisfy another goal's requirement.
+  const cycleCovered = Math.max(0, requiredPerCycleTotal - outstandingThisCycleTotal)
   const cycleDone = outstandingThisCycleTotal <= 0
+  const cyclePct = goalProgressPercent(requiredPerCycleTotal, outstandingThisCycleTotal)
   const detail = useDetailDisclosure()
 
   // Shown while anything is still unfinished, so it does not vanish the moment a cycle is paced --
@@ -237,14 +237,14 @@ export const RewardsPoolBar: React.FC<RewardsPoolBarProps> = ({
           ))}
         </dl>
           {/* A figure and a share, not another track: the pool's split bar above is the headline. */}
-          {cycleTarget > 0 && (
+          {requiredPerCycleTotal > 0 && (
               <p className="border-t border-border/60 pt-1.5 text-muted-foreground">
                 This cycle:{' '}
                 <span className={`font-medium tabular-nums ${cycleDone ? 'text-emerald-600 dark:text-emerald-400' : 'text-foreground'}`}>
-                  {formatSensitive(fundedThisCycleTotal)}
+                  {formatSensitive(cycleCovered)}
                 </span>
                 {' '}of {formatSensitive(requiredPerCycleTotal)} set aside
-                {' '}<span className="font-medium tabular-nums text-foreground">· {cyclePct.toFixed(0)}%</span>
+                {' '}<span className="font-medium tabular-nums text-foreground">· {cyclePct}%</span>
               </p>
           )}
         </div>

@@ -129,3 +129,13 @@ describe('planWithdrawal', () => {
     expect(plan.sleeves[0].estimatedRealisedProfitLoss).toBeLessThan(0)
   })
 })
+
+it('rounds a realised half-cent loss away from zero', () => {
+  const plan = planWithdrawal(50, 0, [{ ...balanced[0], targetPercentage: 100, value: 100, unrealisedProfitLoss: -2.01 }])!
+  expect(plan.estimatedRealisedProfitLoss).toBe(-1.01)
+})
+
+it('does not need a cost basis for a holding that is never sold', () => {
+  const plan = planWithdrawal(100, 100, [{ ...balanced[0], unrealisedProfitLoss: undefined }])!
+  expect(plan.estimatedRealisedProfitLoss).toBe(0)
+})

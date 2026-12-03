@@ -170,11 +170,12 @@ describe('RecurringPaymentsView form', () => {
         onDeletePayment={vi.fn()}
         onUpdatePayment={vi.fn()}
         categories={[{ id: 'bills', name: 'Bills' }]}
-        loans={[sampleLoan]}
+        loans={[sampleLoan, { ...sampleLoan, id: 'deleted', isPendingDelete: true, isRecalculating: true }]}
         loanLoadStatus="cached"
       />,
     )
 
+    expect(screen.queryAllByText('Unavailable')).toHaveLength(0)
     // Plan's section row owns the Bills/Loans choice now; the view follows the address.
     expect(screen.getByRole('region', { name: 'Loans' })).toBeTruthy()
     expect(screen.queryByRole('region', { name: 'Recurring bills' })).toBeNull()
