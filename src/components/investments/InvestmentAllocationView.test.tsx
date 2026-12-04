@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { InvestmentPortfolio } from '../../types'
 import { AllocationChart } from './AllocationChart'
@@ -39,8 +39,8 @@ describe('investment sleeve allocation view', () => {
     render(<AllocationChart portfolio={portfolio} masked={false} selected={null} onSelect={onSelect} />)
 
     expect(screen.getByRole('combobox', { name: 'Group by' }).textContent).toContain('Basket in your plan')
-    expect(screen.getByRole('img', { name: /US shares 66\.7%, Not sorted yet 33\.3%/ })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: /US shares:/ }))
+    const chart = screen.getByRole('group', { name: /US shares 66\.7%, Not sorted yet 33\.3%/ })
+    fireEvent.keyDown(within(chart).getByRole('button', { name: /US shares:/ }), { key: 'Enter' })
     expect(onSelect).toHaveBeenCalledWith({ mode: 'sleeve', key: 'USEquity' })
   })
 
