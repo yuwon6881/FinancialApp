@@ -292,7 +292,7 @@ describe('sync success toast copy', () => {
       type: 'unpurchase',
       payload: { name: 'Headphones' },
     }))).toEqual({
-      title: 'Wishlist Item Purchase Undone',
+      title: 'Reward Purchase Undone',
       message: '"Headphones" was unmarked as purchased.',
       tone: 'success',
     })

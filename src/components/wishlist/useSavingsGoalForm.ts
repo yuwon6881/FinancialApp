@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react'
 import type { SavingsGoal, SavingsGoalFundingBucket } from '../../types'
 import { isSavingsGoalFundingBucket } from '../../lib/ledgerCategories'
-import { maskCurrencyInput } from '../../lib/utils'
 import { useFormDraft } from '../../lib/useFormDraft'
 import { focusFirstInvalidField } from '../ui/formValidation'
 import { financialCalendarDate, financialDate } from '../../lib/financialDate'
@@ -275,7 +274,7 @@ export function useSavingsGoalForm(options: UseSavingsGoalFormOptions) {
   }
 
   const handleTargetChange = (event: ChangeEvent<HTMLInputElement>) => {
-    setTargetInput(previous => maskCurrencyInput(event.target.value, previous))
+    setTargetInput(event.target.value)
   }
 
   // Lowering the target below what is already set aside releases the surplus — the server does

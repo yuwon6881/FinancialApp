@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react'
 import type { WishlistItem } from '../../types'
-import { maskCurrencyInput } from '../../lib/utils'
 import { useAutoOpenModal } from '../../lib/useAutoOpenModal'
 import { useFormDraft } from '../../lib/useFormDraft'
 import { focusFirstInvalidField } from '../ui/formValidation'
@@ -173,7 +172,7 @@ export function useWishlistForm(options: UseWishlistFormOptions) {
   }
 
   const handlePriceChange = (event: ChangeEvent<HTMLInputElement>) => {
-    setPriceInput(previous => maskCurrencyInput(event.target.value, previous))
+    setPriceInput(event.target.value)
   }
 
   useAutoOpenModal(options.autoOpenAddModal, openAdd, options.onResetAutoOpen)

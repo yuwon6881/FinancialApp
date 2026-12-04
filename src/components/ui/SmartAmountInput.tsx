@@ -24,6 +24,8 @@ export const SmartAmountInput = React.forwardRef<HTMLInputElement, SmartAmountIn
   const { className, onChange, onKeyDown, onFocus, onBlur, value, calculator = 'inline', leadingAdornment, ...inputProps } = props
   const inputRef = useRef<HTMLInputElement | null>(null)
   const [focused, setFocused] = useState(false)
+  const [failedExpression, setFailedExpression] = useState<string | null>(null)
+  const feedbackId = React.useId()
   const [inputWidth, setInputWidth] = useState(0)
 
   const setRef = (node: HTMLInputElement | null) => {
@@ -71,6 +73,7 @@ export const SmartAmountInput = React.forwardRef<HTMLInputElement, SmartAmountIn
     const expression = inputRef.current?.value.trim() ?? ''
     if (!expression) return
     const result = evaluateMathString(expression)
+    setFailedExpression(result === null ? expression : null)
     // Publish a fixed 2-decimal string ("12.30", not "12.3"). Consumers that
     // re-run the value through a currency mask (the ledger amount field) treat
     // digits as cents, so a dropped trailing zero would be re-parsed as a
@@ -87,6 +90,7 @@ export const SmartAmountInput = React.forwardRef<HTMLInputElement, SmartAmountIn
     const next = /[+\-×÷*/]$/.test(current)
       ? `${current.slice(0, -1)}${operator}`
       : `${current}${operator}`
+    setFailedExpression(null)
     publishValue(next)
   }
 
@@ -96,6 +100,8 @@ export const SmartAmountInput = React.forwardRef<HTMLInputElement, SmartAmountIn
   // The answer before "=": once the field holds an operator (a leading minus is just a sign),
   // show what it works out to, so nobody has to commit an expression to check it.
   const expression = String(value ?? '')
+  const calculationError = !isReadOnly && failedExpression === expression.trim()
+  const describedBy = [inputProps['aria-describedby'], calculationError && feedbackId].filter(Boolean).join(' ') || undefined
   const liveResult = /[+\-×÷*/]/.test(expression.slice(1)) ? evaluateMathString(expression) : null
 
   return (
@@ -109,10 +115,14 @@ export const SmartAmountInput = React.forwardRef<HTMLInputElement, SmartAmountIn
           value={value}
           type="text"
           inputMode="decimal"
+          aria-invalid={calculationError || inputProps['aria-invalid']}
+          aria-describedby={describedBy}
           className={`${className ?? ''} text-left transition-all duration-200 ${showCalculator ? 'pr-40' : ''}`}
           onChange={event => {
             if (isReadOnly) return
-            if (/^-?[0-9.()+\-*/×÷\s]*$/.test(event.target.value)) onChange?.(event)
+            if (!/^-?[0-9.()+\-*/×÷\s]*$/.test(event.target.value)) return
+            setFailedExpression(null)
+            onChange?.(event)
           }}
           onFocus={event => { if (!isReadOnly) setFocused(true); onFocus?.(event) }}
           onBlur={event => {
@@ -147,7 +157,7 @@ export const SmartAmountInput = React.forwardRef<HTMLInputElement, SmartAmountIn
                 tabIndex={-1}
                 aria-label={ariaLabel}
                 onMouseDown={event => event.preventDefault()}
-              onClick={() => appendOperator(operator)}
+                onClick={() => appendOperator(operator)}
                 className="h-8 rounded-none border-r border-border/60 px-2.5 text-body font-medium text-muted-foreground transition-colors hover:bg-surface-2 hover:text-foreground active:scale-95"
               >
                 {label}
@@ -160,7 +170,7 @@ export const SmartAmountInput = React.forwardRef<HTMLInputElement, SmartAmountIn
               tabIndex={-1}
               aria-label="Calculate result"
               onMouseDown={event => event.preventDefault()}
-            onClick={() => evaluate()}
+              onClick={() => evaluate()}
               className="h-8 rounded-none bg-primary px-3 text-body font-semibold text-primary-foreground transition-colors hover:bg-primary/90 active:scale-95"
             >
               =
@@ -169,7 +179,13 @@ export const SmartAmountInput = React.forwardRef<HTMLInputElement, SmartAmountIn
         )}
       </div>
 
-      {!isTray && liveResult !== null && (
+      {calculationError && (
+        <p id={feedbackId} role="alert" className="mt-1.5 px-1 text-caption text-destructive">
+          Could not calculate. Check the expression and try again.
+        </p>
+      )}
+
+      {!isTray && !isReadOnly && liveResult !== null && (
         <p aria-live="polite" className="mt-1.5 px-1 text-caption text-muted-foreground tabular-nums">
           {expression} = <span className="font-semibold text-foreground">{liveResult.toFixed(2)}</span>
         </p>
@@ -191,7 +207,7 @@ export const SmartAmountInput = React.forwardRef<HTMLInputElement, SmartAmountIn
                 type="button"
                 aria-label={ariaLabel}
                 onMouseDown={event => event.preventDefault()}
-                onClick={() => appendOperator(operator)}
+                  onClick={() => appendOperator(operator)}
                 className="rounded-full text-callout text-foreground hover:bg-surface-3 dark:hover:bg-card lg:size-9"
               >
                 {label}
@@ -202,7 +218,7 @@ export const SmartAmountInput = React.forwardRef<HTMLInputElement, SmartAmountIn
               type="button"
               aria-label="Calculate result"
               onMouseDown={event => event.preventDefault()}
-              onClick={() => evaluate()}
+                onClick={() => evaluate()}
               className="rounded-full bg-primary text-callout font-semibold text-primary-foreground hover:bg-primary/90 lg:size-9"
             >
               =

@@ -379,11 +379,8 @@ export function AuthenticatedTabContent({
           onClearIncomingFilters={nav.clearIncomingFilters}
           onClearHighlightedTx={nav.clearHighlightedTx}
           showAllCycles={nav.ledgerShowAllCycles}
-          onShowAllCyclesChange={(showAllCycles) => {
-            nav.setLedgerShowAllCycles(showAllCycles)
-            prefs.setLedgerCyclesRange(showAllCycles ? 'all' : 'monthly')
-          }}
-          cyclesRange={prefs.ledgerCyclesRange}
+          onShowAllCyclesChange={nav.setLedgerShowAllCycles}
+          cyclesRange={nav.ledgerCyclesRange}
           preferredPageSize={prefs.ledgerPageSize}
           preferredSortOrder={prefs.ledgerSortOrder}
           onPreferredPageSizeChange={prefs.setLedgerPageSize}

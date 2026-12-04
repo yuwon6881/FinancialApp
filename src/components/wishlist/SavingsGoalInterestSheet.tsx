@@ -7,7 +7,6 @@ import { FormField } from '../ui/FormField'
 import { focusFirstInvalidField } from '../ui/formValidation'
 import { ModalActions } from '../ui/ModalActions'
 import { SmartAmountInput } from '../ui/SmartAmountInput'
-import { maskCurrencyInput } from '../../lib/utils'
 import { roundMoney } from '../../lib/money'
 
 export interface SavingsGoalInterestSheetProps {
@@ -109,7 +108,7 @@ export const SavingsGoalInterestSheet: React.FC<SavingsGoalInterestSheetProps> =
             type="text"
             value={amountInput}
             onChange={event => {
-              setAmountInput(previous => maskCurrencyInput(event.target.value, previous))
+              setAmountInput(event.target.value)
               setServerError('')
             }}
             placeholder="0.00"

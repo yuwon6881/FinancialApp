@@ -12,8 +12,8 @@ export interface ToastCopy {
 export const ENTITY_LABELS: Record<EntityKind, string> = {
   transaction: 'Transaction',
   recurringPayment: 'Recurring payment',
-  recurringOccurrence: 'Bill occurrence',
-  wishlistItem: 'Wishlist item',
+  recurringOccurrence: 'Bill',
+  wishlistItem: 'Reward',
   savingsGoal: 'Savings goal',
   loan: 'Loan',
   category: 'Category',
@@ -64,7 +64,7 @@ const TYPE_COPY: Partial<Record<OpType, { title: string; messageVerb: string }>>
   unpurchase: { title: 'Purchase Undone', messageVerb: 'unmarked as purchased' },
   reminder: { title: 'Updated', messageVerb: 'updated' },
   payEarly: { title: 'Paid Early', messageVerb: 'paid early' },
-  settle: { title: 'Bill Updated', messageVerb: 'updated' },
+  settle: { title: 'Updated', messageVerb: 'updated' },
   cleanup: { title: 'Applied', messageVerb: 'applied' },
   // Loan repayment actions. Without these the fallback reads "Loan Processed -- 'Car loan' was
   // processed", which tells the user nothing about what moved.

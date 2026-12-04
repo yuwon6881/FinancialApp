@@ -98,6 +98,7 @@ export interface Loan {
   scheduleStartDate?: string | null
   scheduleStatus?: LoanScheduleStatus
   /** Present only while a full settlement stands; it is the handle needed to undo that payoff. */
+  advanceRepayments?: { id: string; effectiveDate: string; occurrenceDates: string[] }[]
   settlementActionId?: string
   settlementTransactionId?: string | null
   snapshot: LoanSnapshot

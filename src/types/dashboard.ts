@@ -86,6 +86,7 @@ export interface DashboardData {
   last6TrendPoints: TrendPoint[]
   pendingNotifications: PendingNotification[]
   monthlyCategoryBreakdown: CategoryBreakdown[]
+  categoryLimitAverages?: CategoryBreakdown[]
   last3CategoryBreakdown: CategoryBreakdown[]
   last6CategoryBreakdown: CategoryBreakdown[]
   yearlyCategoryBreakdown: CategoryBreakdown[]
@@ -155,7 +156,7 @@ interface CycleSummaryInsights {
 
 // What api.fetchDashboard actually returns before loadAll() merges in DashboardInsights --
 // everything DashboardData has except the fields that moved to the insights fetch.
-export type DashboardCore = Omit<DashboardData, 'last3CategoryBreakdown' | 'last6CategoryBreakdown' | 'yearlyCategoryBreakdown' | 'availableYears' | 'stats'> & {
+export type DashboardCore = Omit<DashboardData, 'categoryLimitAverages' | 'last3CategoryBreakdown' | 'last6CategoryBreakdown' | 'yearlyCategoryBreakdown' | 'availableYears' | 'stats'> & {
   stats: Omit<DashboardStats, 'pastThreeMonthsRewardsAverage' | 'hasRewardsHistory'>
   cycleSummaryInsights?: CycleSummaryInsights
 }
@@ -163,6 +164,7 @@ export type DashboardCore = Omit<DashboardData, 'last3CategoryBreakdown' | 'last
 // The expensive historical aggregates, fetched separately via api.fetchDashboardInsights and
 // merged into a full DashboardData in App.tsx's loadAll() -- see WireDashboardInsights.
 export interface DashboardInsights {
+  categoryLimitAverages?: CategoryBreakdown[]
   last3CategoryBreakdown: CategoryBreakdown[]
   last6CategoryBreakdown: CategoryBreakdown[]
   yearlyCategoryBreakdown: CategoryBreakdown[]

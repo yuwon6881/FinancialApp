@@ -5,7 +5,7 @@ import { Button } from '../ui/Button'
 interface ReportSegmentedOption<T extends string> {
   value: T
   label: ReactNode
-  /** Overrides the visible label as the accessible name, e.g. "Last 3 months" for "3M". */
+  /** Overrides the visible label as the accessible name, e.g. "Last 3 cycles" for "3 cycles". */
   ariaLabel?: string
 }
 

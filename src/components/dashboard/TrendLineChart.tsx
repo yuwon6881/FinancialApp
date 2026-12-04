@@ -13,8 +13,8 @@ import { panelClass } from '../ui/panelStyles'
 type TrendRange = '3month' | '6month' | 'yearly'
 
 const RANGE_OPTIONS = [
-  { value: '3month', label: '3M', ariaLabel: 'Last 3 months' },
-  { value: '6month', label: '6M', ariaLabel: 'Last 6 months' },
+  { value: '3month', label: '3 cycles', ariaLabel: 'Last 3 cycles' },
+  { value: '6month', label: '6 cycles', ariaLabel: 'Last 6 cycles' },
   { value: 'yearly', label: 'Year', ariaLabel: 'Full year' },
 ] as const
 

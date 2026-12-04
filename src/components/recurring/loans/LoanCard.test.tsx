@@ -103,6 +103,21 @@ describe('LoanCard headline', () => {
 })
 
 describe('LoanCard', () => {
+  it('offers Undo in history for each recorded advance repayment', () => {
+    const onUndoAdvanceRepayment = vi.fn()
+    const advanceRepayments = [
+      { id: 'later', effectiveDate: '2026-01-05', occurrenceDates: ['2026-03-01'] },
+      { id: 'earlier', effectiveDate: '2026-01-02', occurrenceDates: ['2026-02-01'] },
+    ]
+    render(<LoanCard {...props({ ...baseLoan, advanceRepayments })} onUndoAdvanceRepayment={onUndoAdvanceRepayment} />)
+
+    fireEvent.click(screen.getByRole('tab', { name: /History/ }))
+    const history = screen.getByRole('list', { name: 'Advance repayments' })
+    const earlier = within(history).getAllByRole('listitem')[1]
+    fireEvent.click(within(earlier).getByRole('button', { name: 'Undo repayment' }))
+
+    expect(onUndoAdvanceRepayment).toHaveBeenCalledWith('earlier')
+  })
   it('uses plain-language labels for every interest method', () => {
     for (const method of ['ReducingBalance', 'ReducingBalanceDaily', 'Flat', 'InterestOnly'] as const) {
       const { unmount } = render(<LoanCard {...props({ ...baseLoan, interestMethod: method })} />)

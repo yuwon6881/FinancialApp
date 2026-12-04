@@ -116,6 +116,17 @@ describe('CycleCalendar component', () => {
     )
   })
 
+  it('shows already-recorded outflows in a future week', () => {
+    renderCalendar({
+      transactions: [{ id: 'future', date: '2026-07-28', description: 'Booked purchase', category: 'Food', ledgerCategory: 'Essentials', amount: -45 }],
+    })
+
+    const day = screen.getByTitle(/Jul 28:.*future-dated activity/)
+    expect(day.getAttribute('data-state')).toBe('active')
+    const weeks = within(screen.getByLabelText('Cycle weeks')).getAllByRole('listitem')
+    expect(within(weeks.at(-1)!).getByText('$-45')).toBeTruthy()
+  })
+
   it('marks a week the cycle has not reached instead of showing it at zero', () => {
     renderCalendar()
 

@@ -36,14 +36,11 @@ const submitEvent = () => ({
   currentTarget: document.createElement('form'),
 }) as unknown as FormEvent<HTMLFormElement>
 
-// The amount field is the shared right-to-left cents mask, so a value is reached by clearing the
-// field and typing digits, exactly as it is on screen — "250" typed into it means 2.50.
 const typeAmount = (
   form: ReturnType<typeof useSavingsGoalForm>,
-  digits: string,
+  amount: string,
 ) => {
-  form.handleTargetChange({ target: { value: '' } } as never)
-  form.handleTargetChange({ target: { value: digits } } as never)
+  form.handleTargetChange({ target: { value: amount } } as never)
 }
 
 describe('useSavingsGoalForm', () => {
@@ -54,7 +51,7 @@ describe('useSavingsGoalForm', () => {
     const { result, onUpdateGoal } = setup()
 
     act(() => { result.current.handleOpenEditModal(goal) })
-    act(() => { typeAmount(result.current, '25000') })
+    act(() => { typeAmount(result.current, '250') })
 
     expect(result.current.releasedByLowerTarget).toBe(150)
 
@@ -68,7 +65,7 @@ describe('useSavingsGoalForm', () => {
     const { result } = setup()
 
     act(() => { result.current.handleOpenEditModal(goal) })
-    act(() => { typeAmount(result.current, '90000') })
+    act(() => { typeAmount(result.current, '900') })
 
     expect(result.current.releasedByLowerTarget).toBe(0)
   })

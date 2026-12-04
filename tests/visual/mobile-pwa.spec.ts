@@ -668,9 +668,28 @@ test('long category and spending-limit lists page independently', async ({ page 
   await expect(limits.getByRole('switch', { name: 'Track Budget category 12 cycle spending' })).toBeVisible()
   await expect.poll(() => limits.evaluate(panel => panel.scrollWidth - panel.clientWidth)).toBeLessThanOrEqual(1)
   await lastLimit.click()
+  await limits.evaluate(panel => panel.scrollIntoView({ block: 'start' }))
+  const saveLimits = limits.getByRole('button', { name: 'Save limits' })
+  await expect.poll(() => saveLimits.evaluate(button => {
+    const bounds = button.getBoundingClientRect()
+    const hit = document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2)
+    return hit !== null && button.contains(hit)
+  })).toBe(true)
   await untracked.getByRole('button', { name: /^Prev(ious)?$/ }).click()
   await limits.getByRole('button', { name: 'Save limits' }).click()
-  await expect(limits.getByRole('textbox', { name: /^Budget category 24 limit per cycle/i })).toBeFocused()
+  const amount = limits.getByRole('textbox', { name: /^Budget category 24 limit per cycle/i })
+  await expect(amount).toBeFocused()
+  await amount.fill('120/0')
+  await amount.press('=')
+  await expect(limits.getByText(/Could not calculate/)).toBeVisible()
+  await amount.fill('120/3')
+  if ((page.viewportSize()?.width ?? 0) >= 1024) {
+    await limits.getByRole('button', { name: 'Calculate result' }).click()
+  } else {
+    await amount.press('=')
+  }
+  await expect(amount).toHaveValue('40.00')
+  await expect(limits.getByText(/Could not calculate/)).toHaveCount(0)
   await limits.getByRole('button', { name: 'Discard' }).click()
 
   const names = page.getByRole('region', { name: 'Categories', exact: true })

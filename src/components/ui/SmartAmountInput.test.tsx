@@ -90,6 +90,9 @@ describe('SmartAmountInput calculator', () => {
     fireEvent.change(input, { target: { value: '12.00+' } })
     fireEvent.blur(input)
     expect(input.value).toBe('12.00+')
+    const feedback = screen.getByRole('alert')
+    expect(feedback.textContent).toContain('Could not calculate')
+    expect(input.getAttribute('aria-describedby')).toBe(feedback.id)
   })
 
   it('leaves a plain amount untouched', () => {

@@ -23,6 +23,7 @@ interface LoanReplayCase {
     // assertion here is blind to a schedule shifted wholesale by a whole number of months.
     firstFutureOccurrenceDate?: string
     firstFuturePayment?: number
+    lastFuturePayment?: number
   }
 }
 
@@ -46,6 +47,9 @@ describe('loan replay parity', () => {
       }
       if (expected.firstFuturePayment !== undefined) {
         expect(result.futureSchedule[0].payment).toBe(expected.firstFuturePayment)
+      }
+      if (expected.lastFuturePayment !== undefined) {
+        expect(result.futureSchedule.at(-1)?.payment).toBe(expected.lastFuturePayment)
       }
     })
   }

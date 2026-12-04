@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect, useEffectEvent, useCallback, useRef } from 'react'
 import type { PagedTransactionResult } from '../../../lib/api'
 import { FINANCIAL_CATCH_UP_EVENT } from '../../../lib/refreshSlices'
-import { getCycleRangeDates, getStartOfNCyclesAgo, formatDateForApi } from '../../../lib/cycle'
+import { getCycleRangeDates, getStartOfNCyclesAgo, formatDateForApi, MONTH_NAMES } from '../../../lib/cycle'
 import type { TransactionSort } from '../../../lib/transactionOrdering'
 import {
   type TransactionLinkFilter,
@@ -218,9 +218,8 @@ export function useLedgerServerData(options: UseLedgerServerDataOptions) {
   const allCyclesRange = useMemo(() => {
     if (!showAllCycles) return null
     if (!cyclesRange || cyclesRange === 'monthly' || cyclesRange === 'all') return null
-    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-    const activeMonthIdx = monthNames.indexOf(selectedMonth) + 1
-    if (activeMonthIdx <= 0) return null
+    const activeMonthIdx = MONTH_NAMES.indexOf(selectedMonth) + 1
+    if (activeMonthIdx <= 0 || selectedYear <= 0) return null
     const activeYear = selectedYear
 
     let startDate: Date | null = null
@@ -243,6 +242,8 @@ export function useLedgerServerData(options: UseLedgerServerDataOptions) {
     }
   }, [showAllCycles, cyclesRange, selectedMonth, selectedYear, cycleDay])
 
+  const waitingForPeriod = showAllCycles && Boolean(cyclesRange && cyclesRange !== 'all' && cyclesRange !== 'monthly') && !allCyclesRange
+
   const runServerFetch = useCallback(async (opts: {
     page: number
     search: string
@@ -261,7 +262,7 @@ export function useLedgerServerData(options: UseLedgerServerDataOptions) {
     pSize: number
     background?: boolean
   }) => {
-    if (!onFetchPagedTransactions) return
+    if (!onFetchPagedTransactions || waitingForPeriod) return
     lastFetchSignatureRef.current = serverFetchSignature(opts, allCyclesRange)
     const sequence = ++fetchSequenceRef.current
     fetchAbortRef.current?.abort()
@@ -305,14 +306,18 @@ export function useLedgerServerData(options: UseLedgerServerDataOptions) {
         setServerIsReplacingRows(false)
       }
     }
-  }, [onFetchPagedTransactions, allCyclesRange])
+  }, [onFetchPagedTransactions, allCyclesRange, waitingForPeriod])
 
-  useEffect(() => () => fetchAbortRef.current?.abort(), [])
+  useEffect(() => () => {
+    fetchAbortRef.current?.abort()
+    lastFetchSignatureRef.current = null
+    wasAllCyclesRef.current = false
+  }, [])
 
   // Trigger initial server fetch when entering all-cycles mode
   useEffect(() => {
     if (showAllCycles && onFetchPagedTransactions) {
-      if (wasAllCyclesRef.current) return
+      if (waitingForPeriod || wasAllCyclesRef.current) return
       wasAllCyclesRef.current = true
       const initialFilters = incomingFilters ?? (incomingCategory ? [incomingCategory] : [])
       const initialTxType = parseTxTypes(incomingTxType)
@@ -367,13 +372,16 @@ export function useLedgerServerData(options: UseLedgerServerDataOptions) {
         pSize: allCyclesPageSize,
       })
     } else {
+      fetchAbortRef.current?.abort()
+      fetchSequenceRef.current += 1
       wasAllCyclesRef.current = false
       setServerResult(null)
+      setServerIsFetching(false)
       setServerError(null)
       setServerIsReplacingRows(false)
       lastFetchSignatureRef.current = null
     }
-  }, [showAllCycles, onFetchPagedTransactions, runServerFetch, allCyclesRange, incomingCategory, incomingFilters, incomingTxType, incomingReloadFilter, incomingAccountIds, incomingSearch, incomingDate, incomingStartDate, incomingEndDate, incomingMinAmount, incomingMaxAmount, incomingRecurringFilter, incomingWishlistFilter, sortOrder, allCyclesPageSize, setPendingSearchTerm, setPendingFilters, setPendingStartDate, setPendingEndDate, setPendingMinAmount, setPendingMaxAmount, setPendingRecurringFilter, setPendingWishlistFilter, setPendingReloadFilter, setPendingAccountIds, setPendingTxTypeFilter, setAppliedSearch, setAppliedFilters, setAppliedStartDate, setAppliedEndDate, setAppliedMinAmount, setAppliedMaxAmount, setAppliedRecurringFilter, setAppliedWishlistFilter, setAppliedReloadFilter, setAppliedAccountIds, setAppliedTxTypeFilter, setCurrentPage])
+  }, [showAllCycles, onFetchPagedTransactions, runServerFetch, waitingForPeriod, incomingCategory, incomingFilters, incomingTxType, incomingReloadFilter, incomingAccountIds, incomingSearch, incomingDate, incomingStartDate, incomingEndDate, incomingMinAmount, incomingMaxAmount, incomingRecurringFilter, incomingWishlistFilter, sortOrder, allCyclesPageSize, setPendingSearchTerm, setPendingFilters, setPendingStartDate, setPendingEndDate, setPendingMinAmount, setPendingMaxAmount, setPendingRecurringFilter, setPendingWishlistFilter, setPendingReloadFilter, setPendingAccountIds, setPendingTxTypeFilter, setAppliedSearch, setAppliedFilters, setAppliedStartDate, setAppliedEndDate, setAppliedMinAmount, setAppliedMaxAmount, setAppliedRecurringFilter, setAppliedWishlistFilter, setAppliedReloadFilter, setAppliedAccountIds, setAppliedTxTypeFilter, setCurrentPage])
 
   useEffect(() => {
     if (!showAllCycles || !onFetchPagedTransactions) return
@@ -479,7 +487,7 @@ export function useLedgerServerData(options: UseLedgerServerDataOptions) {
 
   return {
     serverResult,
-    serverIsFetching,
+    serverIsFetching: serverIsFetching || waitingForPeriod,
     serverIsReplacingRows,
     serverError,
     recentlySyncedIds,

@@ -1,6 +1,34 @@
 import { expect, test } from '@playwright/test'
 import { establishSession, mockApi, waitForStableLayout } from './visualTestSupport'
 
+test('Insights opens Food activity with the six-cycle bounds on the first request', async ({ page }) => {
+  const transactions = [{
+    id: 'older-food', date: '2026-04-15', description: 'Earlier Food purchase',
+    category: 'Food', ledgerCategory: 'Essentials', amount: -30,
+  }]
+  await mockApi(page, {
+    transactions,
+    insights: { last6CategoryBreakdown: [{ category: 'Food', amount: 30 }] },
+  })
+  await establishSession(page)
+  await page.goto('/insights?month=Jul&year=2026')
+  const outflow = page.getByRole('heading', { name: 'Outflow categories' }).locator('../..').locator('..')
+  await outflow.getByRole('button', { name: 'Last 6 cycles' }).click()
+
+  const pagedRequest = page.waitForRequest(request => {
+    const url = new URL(request.url())
+    return url.pathname.endsWith('/transactions') && url.searchParams.has('page')
+  })
+  await outflow.getByRole('button', { name: /^Food:.*%/ }).click()
+  const url = new URL((await pagedRequest).url())
+  expect(url.searchParams.get('category')).toBe('Food')
+  expect(url.searchParams.get('startDate')).toBe('2026-02-28')
+  expect(url.searchParams.get('endDate')).toBe('2026-08-27')
+  await expect(page.getByText('Earlier Food purchase')).toBeVisible()
+  await page.getByRole('button', { name: 'Clear filters' }).click()
+  await expect(page).not.toHaveURL(/filters=Food/)
+})
+
 // The suite runs with reduced motion, which switches the row entrance off and so hides the very
 // restart this guards against; this test needs the real animations.
 test.describe('with motion', () => {

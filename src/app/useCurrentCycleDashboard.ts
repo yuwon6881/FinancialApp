@@ -112,6 +112,7 @@ export function useCurrentCycleDashboard({
           selectedMonth: currentCycleMonth,
           selectedYear: currentCycleYear,
         },
+        categoryLimitAverages: insights.categoryLimitAverages,
         last3CategoryBreakdown: insights.last3CategoryBreakdown,
         last6CategoryBreakdown: insights.last6CategoryBreakdown,
         yearlyCategoryBreakdown: insights.yearlyCategoryBreakdown,

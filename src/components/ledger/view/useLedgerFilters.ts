@@ -6,7 +6,7 @@ import {
   type StabilityReloadFilter,
   parseTxTypes,
 } from '../../../lib/transactionFilters'
-import { ledgerRouteSearch, updateAppSearch, type LedgerRouteRange } from '../../../lib/appLocation'
+import { ledgerRouteSearch, readAppLocation, updateAppSearch, type LedgerRouteRange } from '../../../lib/appLocation'
 import {
   LEDGER_BUCKETS,
   canonicalBucket,
@@ -178,7 +178,7 @@ export function useLedgerFilters(options: UseLedgerFiltersOptions) {
 
   // Keep the visible ledger state addressable
   useEffect(() => {
-    if (typeof window === 'undefined' || window.location.pathname !== '/ledger') return
+    if (typeof window === 'undefined' || readAppLocation().tab !== 'ledger') return
     const formatTxTypes = (types: TransactionTypeFilterOption[]): string | null => {
       if (types.length === 0 || types.length === 3) return null
       return types.join(',')

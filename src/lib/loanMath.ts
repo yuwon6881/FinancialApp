@@ -112,6 +112,15 @@ function applyScheduledPayment(
   interestDueOverride?: number,
 ): LoanScheduleEntry {
   const split = applyPayment(loan, frequency, occurrenceDate, balanceBefore, scheduledPayment(loan, frequency), paymentNumber, flatInterestPaidBefore, previousAccrualDate, undefined, interestDueOverride)
+  if (loan.interestMethod !== 'InterestOnly' && paymentNumber === loan.termPeriods && split.balanceAfter === 0.01) {
+    return {
+      occurrenceDate,
+      payment: roundMoney(split.payment + 0.01),
+      interest: split.interest,
+      principal: roundMoney(split.principal + 0.01),
+      balanceAfter: 0,
+    }
+  }
   return { occurrenceDate, payment: roundMoney(split.payment - split.surplus), interest: split.interest, principal: split.principal, balanceAfter: split.balanceAfter }
 }
 

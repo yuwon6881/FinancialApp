@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
-import type { ActiveRecurringPayment, AutocompleteSuggestion, DashboardData, InvestmentActivity, Loan, PendingNotification, RecurringPayment, SavingsGoal, TaxReliefCategoryDefinition, Transaction, VaultDocument, WishlistItem } from '../../src/types'
+import type { ActiveRecurringPayment, AutocompleteSuggestion, DashboardData, DashboardInsights, InvestmentActivity, Loan, PendingNotification, RecurringPayment, SavingsGoal, TaxReliefCategoryDefinition, Transaction, VaultDocument, WishlistItem } from '../../src/types'
 
 const transaction = {
   id: 'tx-visual-1',
@@ -241,6 +241,7 @@ interface MockApiOptions {
   transactions?: Transaction[]
   /** Adds report-specific density without replacing unrelated bootstrap fixture fields. */
   dashboard?: Partial<typeof dashboard> & Pick<DashboardData, 'cycleSummaryInsights'>
+  insights?: Partial<DashboardInsights>
   currentCycleBills?: ActiveRecurringPayment[]
   pendingNotifications?: PendingNotification[]
   recurringPayments?: RecurringPayment[]
@@ -258,6 +259,7 @@ export async function mockApi(page: Page, options: MockApiOptions = {}) {
   const darkMode = test.info().project.name.endsWith('-dark')
   const themedBootstrap = {
     ...bootstrap,
+    insights: { ...bootstrap.insights, ...options.insights },
     autocomplete: options.autocomplete ?? bootstrap.autocomplete,
     recurringPayments: options.recurringPayments ?? bootstrap.recurringPayments,
     accounts: options.accounts ?? bootstrap.accounts,
@@ -274,7 +276,7 @@ export async function mockApi(page: Page, options: MockApiOptions = {}) {
     },
   }
 
-  await page.route('**/api/**', async route => {
+  await page.route(url => url.pathname.startsWith('/api/'), async route => {
     const url = new URL(route.request().url())
     const pathname = url.pathname
     if (pathname.endsWith('/auth/status')) {
@@ -286,6 +288,7 @@ export async function mockApi(page: Page, options: MockApiOptions = {}) {
       })
     }
     if (pathname.endsWith('/bootstrap')) return fulfill(route, themedBootstrap)
+    if (pathname.endsWith('/financial/dashboard/insights')) return fulfill(route, themedBootstrap.insights)
     if (pathname.endsWith('/financial/dashboard') && url.searchParams.get('persistSelection') === 'false' && options.currentCycleBills) {
       return fulfill(route, { ...themedBootstrap.dashboard, activeRecurringPayments: options.currentCycleBills })
     }

@@ -37,9 +37,12 @@ export const CycleWeekRows: React.FC<CycleWeekRowsProps> = ({
     const isToday = day.dateKey === today
     const level = hideSensitive ? 0 : day.heatLevel
     const fraction = hideSensitive || busiest === 0 ? 0 : day.outflow / busiest
-    const state = day.isFuture ? 'future' : level > 0 ? 'active' : 'quiet'
+    const isEmptyFutureDay = day.isFuture && day.transactions.length === 0
+    const state = isEmptyFutureDay ? 'future' : level > 0 ? 'active' : 'quiet'
     const label = day.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-    const stateLabel = hideSensitive ? 'Cash activity hidden' : day.isFuture ? 'Not here yet' : HEAT_LABELS[level]
+    const activityLabel = isEmptyFutureDay ? 'Not here yet' : HEAT_LABELS[level]
+    const stateLabel = hideSensitive ? 'Cash activity hidden'
+      : day.isFuture && !isEmptyFutureDay ? `${activityLabel} (future-dated activity)` : activityLabel
     const pendingBillNames = day.recurring.filter(isPendingCalendarBill).map(bill => bill.name)
     const displayedBillCount = day.recurring.filter(bill => calendarBillStatus(bill) !== 'Discarded').length
     const billsLabel = pendingBillNames.length ? ` Bills due: ${pendingBillNames.join(', ')}.`
@@ -97,11 +100,13 @@ export const CycleWeekRows: React.FC<CycleWeekRowsProps> = ({
 
   const renderWeekTotal = (week: CycleWeekSummary) => {
     const notStarted = week.elapsedDayCount === 0
-    const figure = notStarted
-      ? week.projectedBillsAmount > 0 ? <>~{formatNet(week.projectedBillsAmount)}</> : '—'
+    const showProjection = notStarted && week.transactionCount === 0
+    const figure = showProjection
+      ? week.projectedBillsAmount > 0 ? <>~{formatNet(-week.projectedBillsAmount)}</> : '—'
       : formatNet(-week.totalOutflow)
-    const caption = notStarted
+    const caption = showProjection
       ? week.projectedBillsAmount > 0 ? 'Bills due' : 'Not here yet'
+      : notStarted ? 'Future-dated activity'
       : week.elapsedDayCount < week.dayCount ? `${week.elapsedDayCount}/${week.dayCount} days` : null
     const content = (
       <span className="flex flex-col items-end justify-center gap-0.5 text-right">

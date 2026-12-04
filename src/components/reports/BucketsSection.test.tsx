@@ -77,7 +77,7 @@ describe('BucketsSection', () => {
       }],
     })
 
-    expect(screen.getByText('Committed')).toBeTruthy()
+    expect(screen.getByText('Reserved for bills and goals')).toBeTruthy()
     expect(screen.getByText('RM 80.00')).toBeTruthy()
     expect(screen.getByText('Free to spend')).toBeTruthy()
     expect(screen.getByText('RM 120.00')).toBeTruthy()
@@ -90,7 +90,7 @@ describe('BucketsSection', () => {
       isCurrentCycle: false,
       pendingDeductionsByCategory: { Rewards: 30 },
     })
-    expect(screen.queryByText('Committed')).toBeNull()
+    expect(screen.queryByText('Reserved for bills and goals')).toBeNull()
     expect(screen.queryByText('Free to spend')).toBeNull()
     expect(screen.getByText('Pending')).toBeTruthy()
     expect(screen.getByText('Projected')).toBeTruthy()

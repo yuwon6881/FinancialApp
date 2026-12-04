@@ -185,6 +185,7 @@ export function goalProgressPercent(target: number, remaining: number): number {
 export interface GoalPoolSummary {
   /** The selected bucket balance after pending bills are held aside — one pool, shared by commitments and spending alike. */
   rewardsBalance: number
+  billsReserved?: number
   /** Sum of every active goal's claim on it. */
   totalEarmarked: number
   /** What is genuinely free to spend on a reward right now. */
@@ -263,6 +264,7 @@ export function summarizePool(
 
   return {
     rewardsBalance: availableRewards,
+    billsReserved: toCents(Math.max(0, pendingRewards)),
     totalEarmarked,
     unassigned: freeRewards,
     requiredPerCycleTotal,

@@ -103,7 +103,7 @@ export function BucketAccountGroup({
 
         {rewardsAvailability && rewardsAvailability.committed > 0 && (
           <dl className="flex flex-wrap gap-x-6 gap-y-2 rounded-control inset-group px-3 py-2.5 text-label">
-            <div><dt className="text-muted-foreground">Committed</dt><dd><SensitiveAmount value={rewardsAvailability.committed} isMasked={hideSensitive} formatFn={value => formatCurrencyVal(value, currency)} className="font-semibold text-foreground tabular-nums" /></dd></div>
+            <div><dt className="text-muted-foreground">Reserved for bills and goals</dt><dd><SensitiveAmount value={rewardsAvailability.committed} isMasked={hideSensitive} formatFn={value => formatCurrencyVal(value, currency)} className="font-semibold text-foreground tabular-nums" /></dd></div>
             <div><dt className="text-muted-foreground">Free to spend</dt><dd><SensitiveAmount value={rewardsAvailability.freeToSpend} isMasked={hideSensitive} formatFn={value => formatCurrencyVal(value, currency)} className="font-semibold text-foreground tabular-nums" /></dd></div>
           </dl>
         )}

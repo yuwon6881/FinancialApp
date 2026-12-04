@@ -18,8 +18,7 @@ interface CategoryLimitsCardProps {
   activeSyncId?: string | null
   activeSyncIds?: ReadonlyArray<string>
   onUpdate: (id: string, cycleLimit: number | null) => void
-  last3CategoryBreakdown?: CategoryBreakdown[]
-  last6CategoryBreakdown?: CategoryBreakdown[]
+  categoryLimitAverages?: CategoryBreakdown[]
   /** The cycle's spend per category, for the "spent" figure and the meter on each row. */
   cycleSpend?: CategoryBreakdown[]
   /** The server's own reading of each limit this cycle, which also weighs pending bills. */
@@ -41,8 +40,7 @@ export function CategoryLimitsCard({
   activeSyncId,
   activeSyncIds,
   onUpdate,
-  last3CategoryBreakdown = [],
-  last6CategoryBreakdown = [],
+  categoryLimitAverages = [],
   cycleSpend = [],
   limitProgress = [],
 }: CategoryLimitsCardProps) {
@@ -57,12 +55,10 @@ export function CategoryLimitsCard({
   const sectionRef = React.useRef<HTMLElement>(null)
   const idPrefix = React.useId().replace(/:/g, '')
 
-  const suggestedByCategory = React.useMemo(() => {
-    const suggestions = new Map<string, number>()
-    for (const item of last6CategoryBreakdown) suggestions.set(item.category, item.amount / 6)
-    for (const item of last3CategoryBreakdown) suggestions.set(item.category, item.amount / 3)
-    return suggestions
-  }, [last3CategoryBreakdown, last6CategoryBreakdown])
+  const suggestedByCategory = React.useMemo(
+    () => new Map(categoryLimitAverages.map(item => [item.category.toLowerCase(), item.amount])),
+    [categoryLimitAverages],
+  )
   const spendByCategory = React.useMemo(
     () => new Map(cycleSpend.map(item => [item.category, item.amount])),
     [cycleSpend],
@@ -164,7 +160,6 @@ export function CategoryLimitsCard({
   const untrackedOpen = showUntracked
     || saved.tracked.length === 0
     || saved.untracked.some(category => drafts[category.id] != null)
-  const hasPagination = trackedPage.totalPages > 1 || (untrackedOpen && untrackedPage.totalPages > 1)
 
   const hasChanges = changedCategories.length > 0
 
@@ -180,7 +175,7 @@ export function CategoryLimitsCard({
       currency={currency}
       hideSensitive={hideSensitive}
       isSyncing={syncIds.includes(category.id) || Boolean(category.pendingSyncOperationId && syncIds.includes(category.pendingSyncOperationId))}
-      suggested={suggestedByCategory.get(category.name)}
+      suggested={suggestedByCategory.get(category.name.toLowerCase())}
       cycleSpend={spendByCategory.get(category.name) ?? 0}
       progress={progressByCategory.get(category.name)}
       onToggleExpanded={() => setExpandedId(current => current === category.id ? null : category.id)}
@@ -195,7 +190,7 @@ export function CategoryLimitsCard({
 
 
   return (
-    <section ref={sectionRef} id="category-limits-card" aria-labelledby={`${idPrefix}-heading`} className={cn(panelClass, '@container min-w-0 overflow-hidden')}>
+    <section ref={sectionRef} id="category-limits-card" aria-labelledby={`${idPrefix}-heading`} className={cn(panelClass, '@container min-w-0')}>
       <div className="flex items-start justify-between gap-3 px-4 pb-2 pt-4 sm:px-5 sm:pt-5">
         <div className="min-w-0">
           <h2 id={`${idPrefix}-heading`} className="text-section text-foreground">Spending limits</h2>
@@ -244,12 +239,8 @@ export function CategoryLimitsCard({
         </div>
       )}
 
-      {/* Keep the action in the footer when paging so the floating save bar cannot cover controls. */}
       {hasChanges ? (
-        <div className={cn(
-          'glass-surface m-3 flex items-center gap-2 rounded-full p-2 pl-5 shadow-(--app-shadow-overlay) animate-in fade-in duration-150',
-          !hasPagination && 'sticky bottom-[calc(88px+env(safe-area-inset-bottom,0px))] z-20 sm:bottom-4',
-        )}>
+        <div className="glass-surface sticky bottom-[calc(88px+env(safe-area-inset-bottom,0px))] z-20 m-3 flex items-center gap-2 rounded-full p-2 pl-5 shadow-(--app-shadow-overlay) animate-in fade-in duration-150 sm:bottom-4">
           <span className="min-w-0 flex-1 truncate text-label font-medium text-foreground">
             {changedCategories.length} {changedCategories.length === 1 ? 'limit' : 'limits'} changed
           </span>

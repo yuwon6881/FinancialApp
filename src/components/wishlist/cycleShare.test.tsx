@@ -259,7 +259,7 @@ describe('RewardsPoolBar cycle share', () => {
     // The row carries the cycle contribution while both detail panels are collapsed.
     expect(visible(money(60))).toHaveLength(1)
     expect(visible(/of RM 60\.00 set aside/)).toHaveLength(0)
-    expect(visible('Committed')).toHaveLength(0)
+    expect(visible('Set aside for goals')).toHaveLength(0)
     expect(visible('Done for this cycle')).toHaveLength(1)
 
     // The earmarked total is the card's headline, and belongs to the card alone.
@@ -268,7 +268,7 @@ describe('RewardsPoolBar cycle share', () => {
     // Opening the panels still exposes the pool and pacing context.
     openDetails(0)
     openDetails(1)
-    expect(visible('Committed')).toHaveLength(1)
+    expect(visible('Set aside for goals')).toHaveLength(1)
     expect(visible(/of RM 60\.00 set aside/)).toHaveLength(1)
   })
 

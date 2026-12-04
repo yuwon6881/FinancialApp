@@ -195,11 +195,11 @@ export function BucketsSection({
                       <SegmentedMeter
                         size="sm"
                         total={1}
-                        label={`${bucket.name}: ${Math.round(freeShare * 100)}% of the balance is not set aside for goals`}
+                        label={`${bucket.name}: ${Math.round(freeShare * 100)}% of the balance is free to spend`}
                         segments={[{ label: 'Free to spend', value: freeShare, color }]}
                       />
                       <p className="mt-1.5 flex items-baseline justify-between gap-2 text-caption">
-                        <span className="text-muted-foreground">Not set aside for goals</span>
+                        <span className="text-muted-foreground">Share free to spend</span>
                         <span className="tabular-nums text-foreground">{Math.round(freeShare * 100)}%</span>
                       </p>
                     </div>
@@ -225,7 +225,7 @@ export function BucketsSection({
                   />
                   {rewards ? (
                     <>
-                      <DetailRow label="Committed" value={amount(rewards.committed)} />
+                      <DetailRow label="Reserved for bills and goals" value={amount(rewards.committed)} />
                       <DetailRow label="Free to spend" value={amount(rewards.freeToSpend)} className={cn('font-semibold', !amountsMasked && rewards.freeToSpend > 0 && POSITIVE_AMOUNT)} />
                     </>
                   ) : pending > 0 && (

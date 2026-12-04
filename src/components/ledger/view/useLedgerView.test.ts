@@ -1,8 +1,53 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { StrictMode } from 'react'
 import { renderHook, act, waitFor } from '@testing-library/react'
 import { useLedgerView } from './useLedgerView'
 import type { Transaction } from '../../../types'
 import type { QueuedOp } from '../../../lib/outboxTypes'
+
+it('waits for the selected period before fetching a scoped Activity link and clears its URL filter', async () => {
+  const originalUrl = window.location.href
+  window.history.replaceState(null, '', '/activity?filters=Food&all=1&range=6month')
+  const fetchPage = vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 10 })
+  try {
+    const { result, rerender } = renderHook(({ month, year }) => useLedgerView({
+      transactions: [], categories: [], showAllCycles: true, cyclesRange: '6month',
+      incomingFilters: ['Food'], selectedMonth: month, selectedYear: year, cycleDay: 1,
+      isMobile: false, hideSensitive: false, formRef: { current: null },
+      onDeleteTransaction: vi.fn(), onFetchPagedTransactions: fetchPage,
+    }), { initialProps: { month: '', year: 0 } })
+
+    expect(fetchPage).not.toHaveBeenCalled()
+    rerender({ month: 'Jun', year: 2026 })
+    await waitFor(() => expect(fetchPage).toHaveBeenCalledTimes(1))
+    expect(fetchPage).toHaveBeenCalledWith(expect.objectContaining({
+      categories: ['Food'], startDate: '2026-01-01', endDate: '2026-06-30',
+    }))
+
+    await act(async () => result.current.handleClearFilters())
+    expect(new URLSearchParams(window.location.search).get('filters')).toBeNull()
+  } finally {
+    window.history.replaceState(null, '', originalUrl)
+  }
+})
+
+it('reissues the first scoped page after a Strict Mode effect cleanup', async () => {
+  const item: Transaction = {
+    id: 'food', date: '2026-05-15', description: 'Lunch', category: 'Food', ledgerCategory: 'Essentials', amount: -10,
+  }
+  const fetchPage = vi.fn().mockResolvedValue({ items: [item], total: 1, page: 1, pageSize: 10 })
+  const { result } = renderHook(() => useLedgerView({
+    transactions: [], categories: [], showAllCycles: true, cyclesRange: '3month',
+    incomingFilters: ['Food'], selectedMonth: 'Jun', selectedYear: 2026, cycleDay: 1,
+    isMobile: false, hideSensitive: false, formRef: { current: null },
+    onDeleteTransaction: vi.fn(), onFetchPagedTransactions: fetchPage,
+  }), { wrapper: StrictMode })
+
+  await waitFor(() => expect(result.current.pageTransactions).toEqual([item]))
+  expect(fetchPage).toHaveBeenLastCalledWith(expect.objectContaining({
+    categories: ['Food'], startDate: '2026-04-01', endDate: '2026-06-30',
+  }))
+})
 
 describe('useLedgerView highlighted transaction navigation', () => {
   beforeEach(() => {

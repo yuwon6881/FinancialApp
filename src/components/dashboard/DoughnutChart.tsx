@@ -14,9 +14,9 @@ interface DoughnutChartProps {
 }
 
 const RANGE_OPTIONS = [
-  { value: 'monthly', label: '1M', ariaLabel: 'Selected cycle' },
-  { value: '3month', label: '3M', ariaLabel: 'Last 3 months' },
-  { value: '6month', label: '6M', ariaLabel: 'Last 6 months' },
+  { value: 'monthly', label: 'Cycle', ariaLabel: 'Selected cycle' },
+  { value: '3month', label: '3 cycles', ariaLabel: 'Last 3 cycles' },
+  { value: '6month', label: '6 cycles', ariaLabel: 'Last 6 cycles' },
   { value: 'yearly', label: 'Year', ariaLabel: 'Full year' },
 ] as const
 

@@ -394,8 +394,8 @@ test('Rewards bucket keeps committed and free amounts readable across widths', a
   // Phones fold a bucket's detail behind its row; wider containers always show it.
   const toggle = card.getByRole('button', { name: 'Rewards details' })
   if (await toggle.isVisible() && await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click()
-  await expect(card.getByText('Committed')).toBeVisible()
-  await expect(card.getByText('Free to spend')).toBeVisible()
+  await expect(card.getByText('Reserved for bills and goals', { exact: true })).toBeVisible()
+  await expect(card.getByText('Free to spend', { exact: true })).toBeVisible()
   await expect(card.getByText('Pending')).toHaveCount(0)
   await expect(card.getByText('Projected')).toHaveCount(0)
 

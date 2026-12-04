@@ -102,8 +102,10 @@ export function useCycleNavigation(options: UseCycleNavigationOptions) {
   } = ledgerRouteState
   useEffect(() => setLedgerCyclesRange(ledgerRouteState.range), [ledgerRouteState.range, setLedgerCyclesRange])
   const setLedgerShowAllCycles = useCallback((showAllCycles: boolean) => {
-    setLedgerRouteState(current => ({ ...current, showAllCycles }))
-  }, [])
+    const range = showAllCycles ? 'all' : 'monthly'
+    setLedgerRouteState(current => ({ ...current, showAllCycles, range }))
+    setLedgerCyclesRange(range)
+  }, [setLedgerCyclesRange])
   const [autoOpenLedgerAdd, setAutoOpenLedgerAdd] = useState(false)
   const [autoOpenLedgerTxType, setAutoOpenLedgerTxType] = useState<'inflow' | 'outflow' | 'transfer' | null>(null)
   // A blank add form opened from somewhere that already knows where the money landed.
@@ -384,10 +386,7 @@ export function useCycleNavigation(options: UseCycleNavigationOptions) {
   // Clearing filters also drops the cycle scope a jump brought with it. `yearly`, `3month`, and
   // `6month` are reachable only from a deep link or a programmatic jump — the toolbar toggle emits
   // just `all`/`monthly` — so leaving the scope behind stranded people in a window with no control
-  // to leave it, and with the month picker hidden. Prefs are written directly rather than left to
-  // the routeState->prefs effect above: the toolbar all-cycles toggle sets prefs without touching
-  // routeState.range, so a range already at `monthly` is a no-op there and prefs would stay on the
-  // wide scope, which then flows back in and re-widens the window the clear was meant to close.
+  // to leave it, and with the month picker hidden.
   const clearIncomingFilters = useCallback(() => {
     setLedgerCyclesRange('monthly')
     setLedgerRouteState(current => ({
@@ -451,6 +450,7 @@ export function useCycleNavigation(options: UseCycleNavigationOptions) {
     ledgerIncomingAccountIds,
     ledgerIncomingTxType,
     ledgerShowAllCycles,
+    ledgerCyclesRange: ledgerRouteState.range,
     setLedgerShowAllCycles,
     autoOpenLedgerAdd,
     setAutoOpenLedgerAdd,

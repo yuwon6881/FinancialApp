@@ -210,6 +210,7 @@ export function mapDashboardInsights(data: WireDashboardInsights): DashboardInsi
     amount: deobfuscateAmount(item.amount),
   }))
   return {
+    categoryLimitAverages: mapBreakdown(data.categoryLimitAverages ?? []),
     last3CategoryBreakdown: mapBreakdown(data.last3CategoryBreakdown),
     last6CategoryBreakdown: mapBreakdown(data.last6CategoryBreakdown),
     yearlyCategoryBreakdown: mapBreakdown(data.yearlyCategoryBreakdown),

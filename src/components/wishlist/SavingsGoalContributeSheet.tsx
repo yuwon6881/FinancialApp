@@ -3,7 +3,6 @@ import type { SavingsGoal } from '../../types'
 import { BottomSheet } from '../ui/BottomSheet'
 import { Button } from '../ui/Button'
 import { SmartAmountInput } from '../ui/SmartAmountInput'
-import { maskCurrencyInput } from '../../lib/utils'
 import { FormField } from '../ui/FormField'
 import { focusFirstInvalidField } from '../ui/formValidation'
 import { ModalActions } from '../ui/ModalActions'
@@ -133,7 +132,7 @@ export const SavingsGoalContributeSheet: React.FC<SavingsGoalContributeSheetProp
             type="text"
             value={amountInput}
             onChange={event => {
-              setAmountInput(previous => maskCurrencyInput(event.target.value, previous))
+              setAmountInput(event.target.value)
               setError('')
             }}
             placeholder="0.00"

@@ -29,7 +29,7 @@ test('the accounts total leads with worth today beside money in, without overflo
   await expect(growth.getByText('Money in', { exact: true })).toBeVisible()
   await expect(growth.getByText(comparison)).toBeVisible()
   const rewards = page.locator('#bucket-account-group-Rewards')
-  await expect(rewards.getByText('Committed', { exact: true })).toBeVisible()
+  await expect(rewards.getByText('Reserved for bills and goals', { exact: true })).toBeVisible()
   await expect(rewards.getByText(/RM\s?37\.50/)).toBeVisible()
   expect(await growth.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)

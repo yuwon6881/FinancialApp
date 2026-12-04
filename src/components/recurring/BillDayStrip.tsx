@@ -1,7 +1,7 @@
 import { financialDate } from '../../lib/financialDate'
 import React from 'react'
 import type { ActiveRecurringPayment } from '../../types'
-import { getBillTimelineAmount, type BillTimelineModel } from '../../lib/billTimeline'
+import type { BillTimelineModel } from '../../lib/billTimeline'
 import { cn } from '../../lib/utils'
 import { Button } from '../ui/Button'
 import { panelClass } from '../ui/panelStyles'
@@ -37,12 +37,10 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 
 const isoOf = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 
-function dayTone(bills: readonly ActiveRecurringPayment[], iso: string, todayIso: string): DayTone {
-  const live = bills.filter(bill => bill.status !== 'Discarded')
-  if (live.length === 0) return 'skipped'
-  const settled = (bill: ActiveRecurringPayment) => bill.status === 'Paid' || bill.status === 'SettledByLoanPayoff'
-  if (live.every(settled)) return 'paid'
-  if (live.some(bill => settled(bill) || bill.status === 'PartiallyPaid')) return 'part'
+function billTone(bill: ActiveRecurringPayment, iso: string, todayIso: string): DayTone {
+  if (bill.status === 'Discarded') return 'skipped'
+  if (bill.status === 'Paid' || bill.status === 'SettledByLoanPayoff') return 'paid'
+  if (bill.status === 'PartiallyPaid') return 'part'
   return iso < todayIso ? 'overdue' : 'upcoming'
 }
 
@@ -109,21 +107,20 @@ export const BillDayStrip: React.FC<BillDayStripProps> = ({ model, formatSensiti
           const isToday = iso === todayIso
           const isPast = iso < todayIso
           const isSelected = selectedDay === iso
-          const tone = node ? dayTone(node.bills, iso, todayIso) : null
-          const amounts = node?.bills.map(getBillTimelineAmount) ?? []
-          const names = node?.bills.map(bill => bill.name).join(', ')
+          const bills = node?.bills.map(bill => ({ id: bill.id, name: bill.name, tone: billTone(bill, iso, todayIso) })) ?? []
+          const statusLabel = bills.map(bill => `${bill.name}, ${TONE_LABEL[bill.tone]}`).join('. ')
           const dateLabel = `${MONTHS[date.getMonth()]} ${date.getDate()}`
           return (
             <li key={iso} data-today={isToday || undefined} className="flex flex-col items-center gap-1">
               <span aria-hidden="true" className={cn('text-micro', isToday ? 'font-semibold text-foreground' : 'text-muted-foreground/80')}>
                 {WEEKDAYS[date.getDay()]}
               </span>
-              {node && tone ? (
+              {bills.length > 0 ? (
                 <Button
                   variant="tertiary"
                   size="icon"
                   aria-pressed={isSelected}
-                  aria-label={`${dateLabel}: ${names}, ${TONE_LABEL[tone]}${amounts.length > 1 ? ` (${amounts.length} bills)` : ''}`}
+                  aria-label={`${dateLabel}: ${statusLabel}`}
                   onClick={() => onSelectDay(isSelected ? null : iso)}
                   className={cn(
                     'size-10 rounded-full p-0 text-label font-semibold tabular-nums lg:size-10',
@@ -147,8 +144,8 @@ export const BillDayStrip: React.FC<BillDayStripProps> = ({ model, formatSensiti
                 </span>
               )}
               <span aria-hidden="true" className="flex h-1.5 items-center gap-0.5">
-                {node && tone && node.bills.slice(0, 3).map(bill => (
-                  <span key={bill.id} className={cn('size-1.5 rounded-full', DOT[tone])} />
+                {bills.slice(0, 3).map(bill => (
+                  <span key={bill.id} className={cn('size-1.5 rounded-full', DOT[bill.tone])} />
                 ))}
               </span>
             </li>

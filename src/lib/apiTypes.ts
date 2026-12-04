@@ -268,6 +268,7 @@ export type WireDashboardData = Omit<
   | 'last6TrendPoints'
   | 'pendingNotifications'
   | 'monthlyCategoryBreakdown'
+  | 'categoryLimitAverages'
   | 'last3CategoryBreakdown'
   | 'last6CategoryBreakdown'
   | 'yearlyCategoryBreakdown'
@@ -297,6 +298,7 @@ export type WireDashboardData = Omit<
 // FinancialService.GetDashboardInsightsAsync on the backend) -- fetched separately and merged
 // back into a full DashboardData client-side in App.tsx's loadAll().
 export interface WireDashboardInsights {
+  categoryLimitAverages?: WireCategoryBreakdown[]
   last3CategoryBreakdown: WireCategoryBreakdown[]
   last6CategoryBreakdown: WireCategoryBreakdown[]
   yearlyCategoryBreakdown: WireCategoryBreakdown[]

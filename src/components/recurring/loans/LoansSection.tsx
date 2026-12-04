@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { Landmark, Plus } from 'lucide-react'
 import type { LedgerAccount, Loan, LoanRepaymentPreviewCycle, RecurringPayment } from '../../../types'
 import { Button } from '../../ui/Button'
+import { CustomConfirmModal } from '../../ui/CustomConfirmModal'
 import { LoanCard } from './LoanCard'
 import { LoanFormSheet } from './LoanFormSheet'
 import { LoanRepaymentSheet } from '../LoanRepaymentSheet'
@@ -65,6 +66,7 @@ export function LoansSection({
 }: LoansSectionProps) {
   const [editingLoan, setEditingLoan] = useState<Loan | null>(null)
   const [repayingLoan, setRepayingLoan] = useState<Loan | null>(null)
+  const [advanceUndo, setAdvanceUndo] = useState<{ actionId: string; loanId: string } | null>(null)
 
   const openAdd = () => {
     setEditingLoan(null)
@@ -175,6 +177,9 @@ export function LoansSection({
                 onDelete={() => onRequestDeleteLoan(loan.id)}
                 onExplain={() => onExplain(loan)}
                 onRepay={() => setRepayingLoan(loan)}
+                onUndoAdvanceRepayment={onUndoRepayment
+                  ? actionId => setAdvanceUndo({ actionId, loanId: loan.id })
+                  : undefined}
                 onUndoSettlement={loan.settlementActionId && onUndoRepayment
                   ? () => { void onUndoRepayment(loan.settlementActionId!, loan.id) }
                   : undefined}
@@ -205,6 +210,18 @@ export function LoansSection({
         linkedPaymentIds={view.linkedPaymentIds}
         onClose={closeForm}
         onSave={handleSave}
+      />
+
+      <CustomConfirmModal
+        isOpen={Boolean(advanceUndo) && !hideSensitive}
+        title="Undo advance repayment?"
+        message="This removes the repayment entries and recalculates the loan balance and bill statuses."
+        confirmText="Undo repayment"
+        onCancel={() => setAdvanceUndo(null)}
+        onConfirm={() => {
+          if (advanceUndo && !hideSensitive) void onUndoRepayment?.(advanceUndo.actionId, advanceUndo.loanId)
+          setAdvanceUndo(null)
+        }}
       />
 
       <LoanRepaymentSheet

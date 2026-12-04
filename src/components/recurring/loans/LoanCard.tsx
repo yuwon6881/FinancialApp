@@ -25,6 +25,7 @@ interface LoanCardProps {
   onExplain: () => void
   onRepay?: () => void
   onUndoSettlement?: () => void
+  onUndoAdvanceRepayment?: (actionId: string) => void
 }
 
 export function LoanCard({
@@ -37,6 +38,7 @@ export function LoanCard({
   onExplain,
   onRepay,
   onUndoSettlement,
+  onUndoAdvanceRepayment,
 }: LoanCardProps) {
   const scheduleUnavailable = loan.isRecalculating === true || loan.scheduleStatus === 'Incomplete' || !loan.scheduleFrequency || !loan.scheduleDueDay || !loan.scheduleStartDate
   const payoffProgress = loanPayoffProgress(loan, scheduleUnavailable)
@@ -308,6 +310,27 @@ export function LoanCard({
                 />
               </>
             )
+          )}
+          {section === 'history' && loan.advanceRepayments && loan.advanceRepayments.length > 0 && (
+            <ul aria-label="Advance repayments" className="mb-4 divide-y divide-border/60">
+              {loan.advanceRepayments.map(action => (
+                <li key={action.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <div>
+                    <p className="text-label font-medium">Advance repayment</p>
+                    <p className="text-caption text-muted-foreground">
+                      Recorded {formatOccurrenceDate(action.effectiveDate)}
+                      {action.occurrenceDates.length > 0 && (
+                        <> · Bills for {action.occurrenceDates.map(date => formatOccurrenceDate(date)).join(', ')}</>
+                      )}
+                    </p>
+                  </div>
+                  {onUndoAdvanceRepayment && (
+                    <Button variant="secondary" size="sm" disabled={actionsDisabled}
+                      onClick={() => onUndoAdvanceRepayment(action.id)}>Undo repayment</Button>
+                  )}
+                </li>
+              ))}
+            </ul>
           )}
           {section === 'history' && (
             <LoanScheduleList

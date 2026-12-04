@@ -18,7 +18,7 @@ import {
 } from '../../../lib/creditCards'
 import { formatBillDueDate } from '../../../lib/accountBillRoster'
 import { roundMoney } from '../../../lib/money'
-import { formatCurrencyVal, maskCurrencyInput } from '../../../lib/utils'
+import { formatCurrencyVal } from '../../../lib/utils'
 import { getCategoryBadgeClass } from '../../../lib/categoryColors'
 import { getTodayDateString } from '../../ledger/transaction-form/transactionFormMapping'
 import { StabilityReloadIntentCard } from '../../ledger/transaction-form/StabilityReloadIntentCard'
@@ -111,9 +111,7 @@ export function ClearCardBalanceSheet({
       : undefined
   const money = (value: number) => formatCurrencyVal(value, currency)
   const willClear = plan.ok && plan.stillOwed === 0
-  const submitLabel = rest > 0 && (remainder === 'owed' || payStatement)
-    ? 'Record payment'
-    : payStatement ? 'Pay statement' : 'Clear balance'
+  const submitLabel = payStatement && rest <= 0 ? 'Pay statement' : 'Record payment'
   const amountChoices = canPayStatement
     ? [
         { scope: 'statement' as const, label: 'Statement balance', value: statementDue, detail: `Closed ${formatBillDueDate(card.statementDate) ?? 'last month'}` },
@@ -229,7 +227,7 @@ export function ClearCardBalanceSheet({
               <SmartAmountInput
                 value={amount}
                 onChange={event => {
-                  const next = maskCurrencyInput(event.target.value, amount)
+                  const next = event.target.value
                   if (canPayStatement && paymentScope === 'statement'
                     && (parsedAmount > statementDue) !== (Number(next) > statementDue)) setRemainder(null)
                   setAmount(next)

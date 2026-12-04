@@ -20,8 +20,9 @@ export const formatSensitiveAmount = (
 }
 
 const formatCompactNetValue = (val: number, currency: string | undefined): string => {
-  const abs = Math.abs(Math.round(val))
+  const abs = Math.round(Math.abs(val))
   const symbol = getCurrencySymbol(currency || 'USD')
+  if (abs === 0) return `${symbol}0`
   if (abs >= 1000000) {
     return `${val < 0 ? '-' : '+'}${symbol}${(abs / 1000000).toFixed(1).replace(/\.0$/, '')}M`
   }

@@ -51,6 +51,7 @@ export const RewardsPoolBar: React.FC<RewardsPoolBarProps> = ({
   const freeColor = 'color-mix(in srgb, var(--foreground) 20%, transparent)'
   const {
     rewardsBalance: bucketBalance,
+    billsReserved = 0,
     totalEarmarked,
     unassigned,
     requiredPerCycleTotal,
@@ -103,7 +104,7 @@ export const RewardsPoolBar: React.FC<RewardsPoolBarProps> = ({
         <CategoryIcon category={bucketLabel} size="sm" className="mt-0.5" />
         <div className="min-w-0 flex-1">
           <span className="block text-label text-muted-foreground">
-            {bucketLabel} pool
+            {bucketLabel} pool{!hideSensitive && billsReserved > 0 && ' after bills'}
           </span>
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <span className="text-title text-foreground tabular-nums">{formatSensitive(bucketBalance)}</span>
@@ -221,12 +222,12 @@ export const RewardsPoolBar: React.FC<RewardsPoolBarProps> = ({
         <dl className="grid grid-cols-1 gap-y-1.5">
           {(activeView === 'commitments'
             ? [
-                { key: 'committed', label: 'Committed', amount: totalEarmarked, color: committedColor },
+                { key: 'committed', label: 'Set aside for goals', amount: totalEarmarked, color: committedColor },
                 { key: 'free', label: 'Free to spend', amount: unassigned, color: freeColor },
               ]
             : [
                 { key: 'free', label: 'Free to spend', amount: unassigned, color: freeColor },
-                { key: 'committed', label: 'Committed', amount: totalEarmarked, color: committedColor },
+                { key: 'committed', label: 'Set aside for goals', amount: totalEarmarked, color: committedColor },
               ]
           ).map(item => (
             <div key={item.key} className="flex min-w-0 items-center gap-2">

@@ -114,7 +114,7 @@ describe('CategoryLimitsCard', () => {
         categories={[{ id: 'cat-food', name: 'Food', cycleLimit: 500 }]}
         currency="MYR"
         hideSensitive={false}
-        last3CategoryBreakdown={[{ category: 'Food', amount: 1200 }]}
+        categoryLimitAverages={[{ category: 'Food', amount: 400 }]}
         onUpdate={vi.fn()}
       />,
     )
@@ -129,7 +129,7 @@ describe('CategoryLimitsCard', () => {
         categories={[{ id: 'cat-food', name: 'Food', cycleLimit: 500 }]}
         currency="MYR"
         hideSensitive={false}
-        last3CategoryBreakdown={[{ category: 'Food', amount: 1200 }]}
+        categoryLimitAverages={[{ category: 'Food', amount: 400 }]}
         activeSyncIds={[]}
         onUpdate={vi.fn()}
       />,

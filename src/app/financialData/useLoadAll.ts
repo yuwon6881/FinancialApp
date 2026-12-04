@@ -190,6 +190,7 @@ export function useLoadAll(deps: LoadAllDependencies) {
           const mergedDashboard: DashboardData = {
             ...dbData,
             setting: effectiveSetting,
+            categoryLimitAverages: insights.categoryLimitAverages,
             last3CategoryBreakdown: insights.last3CategoryBreakdown,
             last6CategoryBreakdown: insights.last6CategoryBreakdown,
             yearlyCategoryBreakdown: insights.yearlyCategoryBreakdown,
@@ -354,6 +355,7 @@ export function useLoadAll(deps: LoadAllDependencies) {
       const mergedDashboard: DashboardData = {
         ...dbData,
         setting: effectiveSetting,
+        categoryLimitAverages: insights.categoryLimitAverages,
         last3CategoryBreakdown: insights.last3CategoryBreakdown,
         last6CategoryBreakdown: insights.last6CategoryBreakdown,
         yearlyCategoryBreakdown: insights.yearlyCategoryBreakdown,

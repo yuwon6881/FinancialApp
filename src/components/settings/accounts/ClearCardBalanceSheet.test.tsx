@@ -50,11 +50,11 @@ describe('ClearCardBalanceSheet', () => {
     const props = { card: visa, accounts: [bank, visa], categories, currency: 'MYR', onClose: vi.fn(), onConfirm: vi.fn() }
     const { rerender } = render(<ClearCardBalanceSheet {...props} />)
     selectSource()
-    fireEvent.change(screen.getByLabelText(/Amount paid \(MYR\)/i), { target: { value: '25000' } })
+    fireEvent.change(screen.getByLabelText(/Amount paid \(MYR\)/i), { target: { value: '250' } })
     fireEvent.click(screen.getByRole('radio', { name: /The bank took it off/ }))
     const updatedCard = { ...visa, remaining: -330 }
     rerender(<ClearCardBalanceSheet {...props} card={updatedCard} accounts={[bank, updatedCard]} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Clear balance' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Record payment' }))
     expect(props.onConfirm).not.toHaveBeenCalled()
     expect(screen.getByText('Choose what happened to the rest.')).toBeTruthy()
   })
@@ -62,10 +62,10 @@ describe('ClearCardBalanceSheet', () => {
     const props = { card: visa, accounts: [bank, visa], categories, currency: 'MYR', onClose: vi.fn(), onConfirm: vi.fn() }
     const { rerender } = render(<ClearCardBalanceSheet {...props} />)
     selectSource()
-    fireEvent.change(screen.getByLabelText(/Amount paid \(MYR\)/i), { target: { value: '25000' } })
+    fireEvent.change(screen.getByLabelText(/Amount paid \(MYR\)/i), { target: { value: '250' } })
     fireEvent.click(screen.getByRole('radio', { name: /The bank took it off/ }))
     rerender(<ClearCardBalanceSheet {...props} categories={categories.filter(category => category.name !== 'Cashback')} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Clear balance' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Record payment' }))
     expect(props.onConfirm).not.toHaveBeenCalled()
     expect(screen.getByText('Choose a category for the rebate.')).toBeTruthy()
   })
@@ -73,7 +73,7 @@ describe('ClearCardBalanceSheet', () => {
     const { onConfirm } = renderSheet({ accounts: [visa, { ...bank, remaining: 20 }] })
     expect(screen.getByRole('combobox', { name: 'Account the payment comes from' }).textContent).toContain('Choose an account')
     expect(screen.queryByRole('alert')).toBeNull()
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Clear balance' }).disabled).toBe(true)
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Record payment' }).disabled).toBe(true)
     selectSource()
     expect(screen.getByText('Main bank does not hold that much.')).toBeTruthy()
     expect(onConfirm).not.toHaveBeenCalled()
@@ -85,7 +85,7 @@ describe('ClearCardBalanceSheet', () => {
     expect((screen.getByLabelText(/Amount paid \(MYR\)/i) as HTMLInputElement).value).toBe('280.00')
     expect(screen.queryByRole('radiogroup')).toBeNull()
     selectSource()
-    fireEvent.click(screen.getByRole('button', { name: 'Clear balance' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Record payment' }))
 
     expect(onConfirm).toHaveBeenCalledWith([
       expect.objectContaining({ ledgerCategory: 'AccountMove', amount: 280, accountId: 'bank', counterAccountId: 'visa' }),
@@ -98,16 +98,16 @@ describe('ClearCardBalanceSheet', () => {
     const { onConfirm } = renderSheet()
     selectSource()
 
-    fireEvent.change(screen.getByLabelText(/Amount paid \(MYR\)/i), { target: { value: '25000' } })
+    fireEvent.change(screen.getByLabelText(/Amount paid \(MYR\)/i), { target: { value: '250' } })
     expect(screen.getByText(/What about the other/)).toBeDefined()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Clear balance' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Record payment' }))
     expect(onConfirm).not.toHaveBeenCalled()
     expect(screen.getByText('Choose what happened to the rest.')).toBeDefined()
 
     fireEvent.click(screen.getByRole('radio', { name: /The bank took it off/ }))
     expect(screen.getByText('The card will be fully paid off.', { exact: false })).toBeDefined()
-    fireEvent.click(screen.getByRole('button', { name: 'Clear balance' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Record payment' }))
 
     expect(onConfirm).toHaveBeenCalledWith([
       expect.objectContaining({ ledgerCategory: 'AccountMove', amount: 250 }),
@@ -119,7 +119,7 @@ describe('ClearCardBalanceSheet', () => {
     const { onConfirm } = renderSheet()
     selectSource()
 
-    fireEvent.change(screen.getByLabelText(/Amount paid \(MYR\)/i), { target: { value: '10000' } })
+    fireEvent.change(screen.getByLabelText(/Amount paid \(MYR\)/i), { target: { value: '100' } })
     fireEvent.click(screen.getByRole('radio', { name: /I still owe it/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Record payment' }))
 
@@ -130,8 +130,8 @@ describe('ClearCardBalanceSheet', () => {
     const { onConfirm } = renderSheet()
     selectSource()
 
-    fireEvent.change(screen.getByLabelText(/Amount paid \(MYR\)/i), { target: { value: '30000' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Clear balance' }))
+    fireEvent.change(screen.getByLabelText(/Amount paid \(MYR\)/i), { target: { value: '300' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Record payment' }))
 
     expect(screen.getByText('That is more than this card owes.')).toBeDefined()
     expect(onConfirm).not.toHaveBeenCalled()
@@ -166,7 +166,7 @@ describe('ClearCardBalanceSheet', () => {
 
       fireEvent.click(screen.getByRole('radio', { name: /Full balance/ }))
       expect((screen.getByLabelText(/Amount paid \(MYR\)/i) as HTMLInputElement).value).toBe('450.00')
-      fireEvent.click(screen.getByRole('button', { name: 'Clear balance' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Record payment' }))
 
       expect(onConfirm).toHaveBeenCalledWith([expect.objectContaining({ amount: 450 })])
     })
@@ -174,7 +174,7 @@ describe('ClearCardBalanceSheet', () => {
     it('still asks about the rest when the amount is neither choice', () => {
       renderStatementSheet()
 
-      fireEvent.change(screen.getByLabelText(/Amount paid \(MYR\)/i), { target: { value: '30000' } })
+      fireEvent.change(screen.getByLabelText(/Amount paid \(MYR\)/i), { target: { value: '300' } })
 
       expect(screen.getByText(/What about the other/)).toBeTruthy()
       expect(screen.getByRole('radio', { name: /Statement balance/ }).getAttribute('aria-checked')).toBe('true')
@@ -183,7 +183,7 @@ describe('ClearCardBalanceSheet', () => {
     it('limits a statement rebate to the unpaid statement and leaves newer purchases owed', () => {
       const { onConfirm } = renderStatementSheet()
       selectSource()
-      fireEvent.change(screen.getByLabelText(/Amount paid \(MYR\)/i), { target: { value: '35000' } })
+      fireEvent.change(screen.getByLabelText(/Amount paid \(MYR\)/i), { target: { value: '350' } })
       expect(screen.getByText(/What about the other RM 20.00/)).toBeTruthy()
       fireEvent.click(screen.getByRole('radio', { name: /The bank took it off/ }))
       fireEvent.click(screen.getByRole('button', { name: 'Record payment' }))
@@ -212,19 +212,19 @@ describe('ClearCardBalanceSheet', () => {
     renderSheet({ accounts: [visa] })
 
     expect(screen.getByRole('alert').textContent).toMatch(/Add an account to pay this card from/)
-    expect((screen.getByRole('button', { name: 'Clear balance' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('button', { name: 'Record payment' }) as HTMLButtonElement).disabled).toBe(true)
   })
 
   it('pays from Stability only after the put-back question is answered', () => {
     const { onConfirm } = renderSheet({ accounts: [visa, account({ id: 'reserve', name: 'Reserve', bucket: 'Stability', remaining: 5000 })] })
 
     selectSource(/Reserve/)
-    fireEvent.click(screen.getByRole('button', { name: 'Clear balance' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Record payment' }))
     expect(onConfirm).not.toHaveBeenCalled()
     expect(screen.getByText('Choose whether you will put this money back.')).toBeTruthy()
 
     fireEvent.click(screen.getByRole('radio', { name: "This one's spent for good" }))
-    fireEvent.click(screen.getByRole('button', { name: 'Clear balance' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Record payment' }))
     expect(onConfirm).toHaveBeenCalledWith([expect.objectContaining({
       ledgerCategory: 'Transfer:Stability->Essentials',
       accountId: 'reserve',
