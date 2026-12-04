@@ -302,10 +302,10 @@ export function ReceiptSplitSheet({
               </h3>
               {receipt.items.length > 0 && (
                 <div className="-mr-2.5 flex shrink-0 items-center">
-                  <Button variant="tertiary" size="sm" type="button" onClick={() => selectEvery(true)} className="text-accent-ink">
+                  <Button variant="tertiary" size="sm" type="button" onClick={() => selectEvery(true)} className="shrink-0 whitespace-nowrap text-accent-ink">
                     Select all
                   </Button>
-                  <Button variant="tertiary" size="sm" type="button" onClick={() => selectEvery(false)} className="text-muted-foreground">
+                  <Button variant="tertiary" size="sm" type="button" onClick={() => selectEvery(false)} className="shrink-0 whitespace-nowrap text-muted-foreground hover:text-foreground">
                     Clear all
                   </Button>
                 </div>

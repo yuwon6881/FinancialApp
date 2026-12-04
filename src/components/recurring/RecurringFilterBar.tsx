@@ -40,7 +40,7 @@ export const RecurringFilterBar: React.FC<RecurringFilterBarProps> = ({
   ],
 }) => {
   const chipClass = (selected: boolean) => cn(
-    'shrink-0 gap-2 border px-3.5',
+    'shrink-0 whitespace-nowrap gap-2 border px-3.5',
     selected
       ? 'border-foreground/80 bg-card font-semibold text-foreground hover:bg-card'
       : 'border-border/70 font-medium text-muted-foreground hover:text-foreground',
@@ -48,7 +48,7 @@ export const RecurringFilterBar: React.FC<RecurringFilterBarProps> = ({
 
   return (
     <Toolbar aria-label="Recurring filters" className="flex-nowrap items-center justify-between gap-3 max-sm:flex-col max-sm:items-stretch">
-      <div role="group" aria-label={filterAriaLabel} className="no-scrollbar -mx-1 flex min-w-0 gap-1.5 overflow-x-auto px-1 py-0.5">
+      <div role="group" aria-label={filterAriaLabel} className="no-scrollbar -mx-1 flex min-w-0 items-center gap-1.5 overflow-x-auto px-1 py-0.5">
         <Button
           variant="tertiary"
           size="sm"

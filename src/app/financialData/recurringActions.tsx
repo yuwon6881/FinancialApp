@@ -1,5 +1,5 @@
 import type { PendingNotification, RecurringPayment, RecurringReminderSettings, Transaction } from '../../types'
-import { createFinalId, enqueue, type OutboxPayload } from '../../lib/outbox'
+import { createFinalId, enqueue as rawEnqueue, type OutboxPayload } from '../../lib/outbox'
 import { triggerHaptic } from '../../lib/haptics'
 import { financialDate } from '../../lib/financialDate'
 import { computeNextOccurrenceDate, computeOccurrenceOnOrAfter } from '../../lib/recurringPayments'
@@ -12,6 +12,7 @@ interface RecurringActionDependencies {
   guardSensitive: () => boolean
   formatSensitive: (value: number) => string
   toOutboxPayload: (value: object) => OutboxPayload
+  enqueue?: UseOutboxResult['enqueue']
   mutateQueue: UseOutboxResult['mutateQueue']
   snapshotForUndo: UseOutboxResult['snapshotForUndo']
   setConfirmModalData: AppDialogs['setConfirmModalData']
@@ -29,11 +30,19 @@ export function createRecurringActions(deps: RecurringActionDependencies) {
     guardSensitive,
     formatSensitive,
     toOutboxPayload,
+    enqueue = rawEnqueue,
     mutateQueue,
     snapshotForUndo,
     setConfirmModalData,
     showToast,
   } = deps
+
+  const nextDueAfterSettling = (payment: RecurringPayment | undefined, billingDate: string) => {
+    if (!payment) return undefined
+    // Settling an overdue occurrence must not advance a nextDueDate that already points at a later period.
+    if (payment.nextDueDate && billingDate !== payment.nextDueDate) return undefined
+    return computeNextOccurrenceDate(payment) ?? undefined
+  }
 
   const handleConfirmSubscription = (noti: PendingNotification, paidDate: string, amount?: number) => {
     if (!guardSensitive()) return
@@ -60,7 +69,7 @@ export function createRecurringActions(deps: RecurringActionDependencies) {
       status: 'Paid',
       paidDate,
       accountId: settlementAccountId,
-      optimisticNextOccurrenceDate: isPartial ? undefined : (payment ? computeNextOccurrenceDate(payment) ?? undefined : undefined),
+      optimisticNextOccurrenceDate: isPartial ? undefined : nextDueAfterSettling(payment, noti.billingDate),
       optimisticTransaction: {
         id: transactionId,
         date: paidDate,
@@ -87,7 +96,7 @@ export function createRecurringActions(deps: RecurringActionDependencies) {
       recurringPaymentId: noti.recurringPaymentId,
       occurrenceDate: noti.billingDate,
       status: 'Discarded',
-      optimisticNextOccurrenceDate: payment ? computeNextOccurrenceDate(payment) ?? undefined : undefined,
+      optimisticNextOccurrenceDate: nextDueAfterSettling(payment, noti.billingDate),
       optimisticTransaction: {
       id: transactionId,
       date: financialDate(),

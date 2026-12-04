@@ -38,7 +38,7 @@ export const ActionToolbar = ({
       aria-label="Investment actions"
       onScroll={fade.onScroll}
       style={fade.style}
-      className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5 sm:-mx-6 sm:px-6 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0"
+      className="no-scrollbar -mx-5 flex items-center gap-2 overflow-x-auto px-5 sm:-mx-6 sm:px-6 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0"
     >
       <Button variant="primary" size="sm" className="shrink-0 whitespace-nowrap" disabled={mutationsDisabled || portfolio.accounts.length === 0 || portfolio.instruments.length === 0} onClick={onAddActivity}><Plus className="size-4" aria-hidden="true" /> Add activity</Button>
       <Button variant="secondary" size="sm" className="shrink-0 whitespace-nowrap" disabled={mutationsDisabled || portfolio.accounts.length === 0} onClick={onManageCash}><Wallet className="size-4" aria-hidden="true" /> Manage cash</Button>

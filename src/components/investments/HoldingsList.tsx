@@ -116,7 +116,7 @@ export const HoldingsTable = ({ portfolio, masked, filter, onSelectHolding, onCl
           </p>
         </div>
         {filter && onClearFilter && (
-          <Button variant="secondary" size="sm" onClick={onClearFilter}><X className="size-3.5" aria-hidden="true" /> Show all</Button>
+          <Button variant="secondary" size="sm" className="shrink-0 whitespace-nowrap" onClick={onClearFilter}><X className="size-3.5 shrink-0" aria-hidden="true" /> Show all</Button>
         )}
       </div>
 
@@ -243,7 +243,7 @@ export const HoldingsTable = ({ portfolio, masked, filter, onSelectHolding, onCl
                     >
                       <TickerTile symbol={holding.symbol} className="size-9" />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-label font-semibold text-foreground underline-offset-2 group-hover:underline">{holding.symbol} <span className="font-normal text-muted-foreground">{holding.type}</span></span>
+                        <span className="block truncate text-label font-semibold text-foreground underline-offset-2 group-hover:underline">{holding.symbol} <span className="font-normal text-muted-foreground">{holding.type === 'MutualFund' ? 'Mutual fund' : holding.type}</span></span>
                         <span className="block truncate text-caption text-muted-foreground" title={holding.name}>{holding.name}</span>
                       </span>
                       <ChevronRight className="size-4 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden="true" />

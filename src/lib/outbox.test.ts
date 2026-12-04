@@ -1198,25 +1198,50 @@ describe('applyOpsToList', () => {
   })
 
   it('restores a recurring card before a settlement transaction deletion resolves', () => {
-    const payment = [{ id: 'rp-1', name: 'Streaming', nextDueDate: '2026-09-01' }]
-    const deleteOp = makeOp({
-      entity: 'transaction',
-      type: 'delete',
-      targetId: 'tx-settlement',
-      payload: {
-        undoSnapshot: {
-          id: 'tx-settlement',
-          recurringPaymentId: 'rp-1',
-          recurringOccurrenceDate: '2026-08-01',
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-08-01T04:00:00.000Z'))
+    try {
+      const payment = [{ id: 'rp-1', name: 'Streaming', nextDueDate: '2026-09-01' }]
+      const deleteOp = makeOp({
+        entity: 'transaction',
+        type: 'delete',
+        targetId: 'tx-settlement',
+        payload: {
+          undoSnapshot: {
+            id: 'tx-settlement',
+            recurringPaymentId: 'rp-1',
+            recurringOccurrenceDate: '2026-08-01',
+          },
         },
-      },
-    })
+      })
 
-    expect(applyOpsToList(payment, [deleteOp], 'recurringPayment')[0]).toMatchObject({
-      nextDueDate: '2026-08-01',
-      isPendingSync: true,
-      pendingSyncOperationId: deleteOp.id,
-    })
+      expect(applyOpsToList(payment, [deleteOp], 'recurringPayment')[0]).toMatchObject({
+        nextDueDate: '2026-08-01',
+        isPendingSync: true,
+        pendingSyncOperationId: deleteOp.id,
+      })
+
+      const pastDeleteOp = makeOp({
+        entity: 'transaction',
+        type: 'delete',
+        targetId: 'tx-past-settlement',
+        payload: {
+          undoSnapshot: {
+            id: 'tx-past-settlement',
+            recurringPaymentId: 'rp-1',
+            recurringOccurrenceDate: '2026-07-01',
+          },
+        },
+      })
+
+      expect(applyOpsToList(payment, [pastDeleteOp], 'recurringPayment')[0]).toMatchObject({
+        nextDueDate: '2026-09-01',
+        isPendingSync: true,
+        pendingSyncOperationId: pastDeleteOp.id,
+      })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('stamps queued investment records with the ordering timestamp before dispatch', () => {

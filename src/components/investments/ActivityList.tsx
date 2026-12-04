@@ -397,7 +397,7 @@ export const PagedActivityTable = ({
     ))
 
   return (
-    <section aria-labelledby="activity-title" className={cn(panelClass, 'min-w-0 overflow-hidden')}>
+    <section aria-labelledby="activity-title" className={cn(panelClass, '@container min-w-0 overflow-hidden')}>
       <div className="space-y-3 px-5 pt-5 sm:px-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
@@ -419,23 +419,34 @@ export const PagedActivityTable = ({
 
         {expanded ? (
           <div
-            className="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] items-center gap-2"
+            className={cn(
+              'flex flex-col gap-2',
+              mode === 'investments' ? '@[64rem]:flex-row @[64rem]:items-center' : '@[54rem]:flex-row @[54rem]:items-center',
+            )}
             onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); applySearch() } }}
           >
-            {filterControls}
-            <div className="flex gap-2">
-              <Button variant="primary" size="sm" onClick={applySearch}><Search className="size-3.5" aria-hidden="true" /> Search</Button>
-              <Button variant="tertiary" size="sm" onClick={clearAll}>Clear all</Button>
+            <div className="grid min-w-0 flex-1 grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] items-center gap-2">
+              {filterControls}
+            </div>
+            <div className="flex shrink-0 items-center justify-end gap-2">
+              <Button variant="primary" size="sm" className="shrink-0 whitespace-nowrap" onClick={applySearch}>
+                <Search className="size-3.5 shrink-0" aria-hidden="true" /> Search
+              </Button>
+              <Button variant="tertiary" size="sm" className="shrink-0 whitespace-nowrap text-muted-foreground hover:text-foreground" onClick={clearAll}>
+                Clear all
+              </Button>
             </div>
           </div>
         ) : (
           <div className="flex items-center gap-2">
-            <Button variant="secondary" size="sm" aria-haspopup="dialog" onClick={() => { setDraft(appliedFilters); setFiltersOpen(true) }}>
-              <SlidersHorizontal className="size-4" aria-hidden="true" /> Filters
+            <Button variant="secondary" size="sm" className="shrink-0 whitespace-nowrap" aria-haspopup="dialog" onClick={() => { setDraft(appliedFilters); setFiltersOpen(true) }}>
+              <SlidersHorizontal className="size-4 shrink-0" aria-hidden="true" /> Filters
               {activeFilterCount > 0 && <Badge tone="accent">{activeFilterCount}</Badge>}
             </Button>
             {activeFilterCount > 0 && (
-              <Button variant="tertiary" size="sm" className="text-muted-foreground" onClick={clearAll}><X className="size-3.5" aria-hidden="true" /> Clear all</Button>
+              <Button variant="tertiary" size="sm" className="shrink-0 whitespace-nowrap text-muted-foreground hover:text-foreground" onClick={clearAll}>
+                <X className="size-3.5 shrink-0" aria-hidden="true" /> Clear all
+              </Button>
             )}
           </div>
         )}
@@ -449,8 +460,8 @@ export const PagedActivityTable = ({
           maxWidthClassName="max-w-lg"
           footer={(
             <div className="grid grid-cols-2 gap-2">
-              <Button variant="secondary" onClick={clearAll}>Clear all</Button>
-              <Button variant="primary" onClick={applySearch}><Search className="size-4" aria-hidden="true" /> Search</Button>
+              <Button variant="secondary" className="whitespace-nowrap" onClick={clearAll}>Clear all</Button>
+              <Button variant="primary" className="whitespace-nowrap" onClick={applySearch}><Search className="size-4 shrink-0" aria-hidden="true" /> Search</Button>
             </div>
           )}
         >

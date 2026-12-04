@@ -1,4 +1,5 @@
 import { buildAccountReconcileTransactions } from './accountReconcileTransactionProjection'
+import { financialDate } from './financialDate'
 import type { EntityKind, QueuedOp } from './outboxTypes'
 import type { ApplyOpsOptions, ProjectionRow, ProjectionRows } from './outboxProjectionRows'
 
@@ -77,9 +78,15 @@ export function applyCrossEntityOp<T extends ProjectionRow>(
     const occurrenceDate = typeof snapshot?.recurringOccurrenceDate === 'string' ? snapshot.recurringOccurrenceDate : ''
     const existingIndex = paymentId ? rows.findIndex(paymentId) : -1
     if (existingIndex >= 0 && occurrenceDate) {
+      const currentRow = rows.rows[existingIndex] as unknown as { nextDueDate?: string | null }
+      const today = financialDate()
+      const currentNext = currentRow.nextDueDate ?? null
+      const nextDueDate = occurrenceDate >= today
+        ? (currentNext && currentNext < occurrenceDate ? currentNext : occurrenceDate)
+        : currentNext
       rows.rows[existingIndex] = {
         ...rows.rows[existingIndex],
-        nextDueDate: occurrenceDate,
+        nextDueDate,
         isPendingSync: !op.isCompleted,
         pendingSyncOperationId: op.isCompleted ? undefined : op.id,
       } as unknown as T

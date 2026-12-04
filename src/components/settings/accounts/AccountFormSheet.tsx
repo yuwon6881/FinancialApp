@@ -8,6 +8,7 @@ import { FormField } from '../../ui/FormField'
 import { Input } from '../../ui/Input'
 import { ModalActions } from '../../ui/ModalActions'
 import { SmartAmountInput } from '../../ui/SmartAmountInput'
+import { focusFirstInvalidField } from '../../ui/formValidation'
 import type { LedgerAccount, LedgerAccountKind } from '../../../types'
 import type { LedgerAccountInput } from '../../../app/financialData/accountActions'
 import { getCategoryBadgeClass } from '../../../lib/categoryColors'
@@ -157,9 +158,11 @@ export function AccountFormSheet({
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    const form = event.currentTarget
     const trimmedName = name.trim()
     if (!trimmedName) {
       setError('Enter an account name.')
+      focusFirstInvalidField(form)
       return
     }
 
@@ -174,6 +177,7 @@ export function AccountFormSheet({
       setError(duplicate.isArchived
         ? `"${duplicate.name}" already exists as a closed account. Reopen it instead, or pick another name.`
         : 'An account with this name already exists. Pick another name.')
+      focusFirstInvalidField(form)
       return
     }
 
@@ -182,11 +186,13 @@ export function AccountFormSheet({
       setOpeningError(parsedOpeningField < 0
         ? (isCard ? 'Amount owed cannot be negative.' : 'Starting amount cannot be negative.')
         : 'Enter a valid starting amount.')
+      focusFirstInvalidField(form)
       return
     }
 
     if (isCardConversionBlocked) {
       setBalanceError('Pay off what is owed on this card before changing its account type.')
+      focusFirstInvalidField(form)
       return
     }
 
@@ -196,12 +202,14 @@ export function AccountFormSheet({
           ? 'This account does not hold enough to make that correction. Edit another Rewards account or enter a higher amount.'
           : 'Enter a free-to-spend amount of zero or more.'
         : Number.isFinite(parsedBalanceField) ? 'Account balance cannot be negative.' : 'Enter a valid balance.')
+      focusFirstInvalidField(form)
       return
     }
 
     const parsedLimit = creditLimitAmount.trim() ? Number(creditLimitAmount) : null
     if (isCard && parsedLimit !== null && (!Number.isFinite(parsedLimit) || roundMoney(parsedLimit) <= 0 || parsedLimit > 9999999999.99)) {
       setCreditLimitError('Enter a credit limit above zero, or leave it blank.')
+      focusFirstInvalidField(form)
       return
     }
 

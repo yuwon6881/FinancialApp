@@ -13,6 +13,7 @@ interface SessionRestoreDependencies {
   getPendingOps: UseOutboxResult['getPendingOps']
   getFailedOps: UseOutboxResult['getFailedOps']
   mutateQueue: UseOutboxResult['mutateQueue']
+  mutateFailedOps: UseOutboxResult['mutateFailedOps']
   resetOutbox: UseOutboxResult['reset']
   loadAllSeqRef: React.MutableRefObject<number>
   loadAllAbortRef: React.MutableRefObject<AbortController | null>
@@ -49,6 +50,7 @@ export function useSessionRestore(deps: SessionRestoreDependencies) {
     getPendingOps,
     getFailedOps,
     mutateQueue,
+    mutateFailedOps,
     resetOutbox,
     loadAllSeqRef,
     loadAllAbortRef,
@@ -95,14 +97,15 @@ export function useSessionRestore(deps: SessionRestoreDependencies) {
         }
       }
 
+      const ownerSuffix = currentOwner ? `:${currentOwner}` : ''
       if (currentPending.length > 0) {
-        tryBackup('pending_operations_backup', { owner: currentOwner, ops: currentPending })
+        tryBackup(`pending_operations_backup${ownerSuffix}`, { owner: currentOwner, ops: currentPending })
       }
       if (currentDrafts.length > 0) {
-        tryBackup('draft_transactions_backup', { owner: currentOwner, transactions: currentDrafts })
+        tryBackup(`draft_transactions_backup${ownerSuffix}`, { owner: currentOwner, transactions: currentDrafts })
       }
       if (currentFailed.length > 0) {
-        tryBackup('failed_operations_backup', { owner: currentOwner, ops: currentFailed })
+        tryBackup(`failed_operations_backup${ownerSuffix}`, { owner: currentOwner, ops: currentFailed })
       }
 
       try {
@@ -170,78 +173,62 @@ export function useSessionRestore(deps: SessionRestoreDependencies) {
     setLoading(true)
     setError(null)
 
-    const cachedOpsBackup = localStorage.getItem('pending_operations_backup') || localStorage.getItem('pending_transactions_backup')
-    if (cachedOpsBackup) {
-      let consumedOrCorrupt = false
-      try {
-        const parsed = JSON.parse(cachedOpsBackup)
-        if (parsed && parsed.owner === newUsername) {
-          consumedOrCorrupt = true
-          const backedUpOps = sanitizeQueuedOps(parsed.ops || parsed.transactions)
-          if (backedUpOps.length > 0) {
-            mutateQueue(() => backedUpOps)
-            setCachedJSON(CACHE_KEYS.pendingOperations, backedUpOps)
+    const consumeBackup = (scopedKey: string, legacyKeys: string[], onMatch: (parsed: Record<string, unknown>) => void) => {
+      for (const key of [scopedKey, ...legacyKeys]) {
+        const raw = localStorage.getItem(key)
+        if (!raw) continue
+        let consumedOrCorrupt = false
+        try {
+          const parsed = JSON.parse(raw) as Record<string, unknown> | null
+          if (parsed && parsed.owner === newUsername) {
+            consumedOrCorrupt = true
+            onMatch(parsed)
           }
+        } catch (e) {
+          console.error(`Failed to parse backed up ${key}:`, e)
+          consumedOrCorrupt = true
         }
-      } catch (e) {
-        console.error('Failed to parse backed up pending operations:', e)
-        consumedOrCorrupt = true
-      }
-      if (consumedOrCorrupt) {
-        localStorage.removeItem('pending_operations_backup')
-        localStorage.removeItem('pending_transactions_backup')
+        if (consumedOrCorrupt) {
+          localStorage.removeItem(key)
+        }
       }
     }
 
-    const cachedDraftBackup = localStorage.getItem('draft_transactions_backup')
-    if (cachedDraftBackup) {
-      let consumedOrCorrupt = false
-      try {
-        const parsed = JSON.parse(cachedDraftBackup)
-        if (parsed && parsed.owner === newUsername) {
-          consumedOrCorrupt = true
-          const backedUpDrafts = sanitizeTransactions(parsed.transactions)
-          if (backedUpDrafts.length > 0) {
-            setDraftTransactions(backedUpDrafts)
-            localStorage.setItem('draft_transactions', JSON.stringify(backedUpDrafts))
-          }
-        }
-      } catch (e) {
-        console.error('Failed to parse backed up draft transactions:', e)
-        consumedOrCorrupt = true
+    consumeBackup(`pending_operations_backup:${newUsername}`, ['pending_operations_backup', 'pending_transactions_backup'], parsed => {
+      const backedUpOps = sanitizeQueuedOps(parsed.ops || parsed.transactions)
+      if (backedUpOps.length > 0) {
+        mutateQueue(prev => {
+          const merged = [...prev, ...backedUpOps]
+          setCachedJSON(CACHE_KEYS.pendingOperations, merged)
+          return merged
+        })
       }
-      if (consumedOrCorrupt) {
-        localStorage.removeItem('draft_transactions_backup')
-      }
-    }
+    })
 
-    const cachedFailedBackup = localStorage.getItem('failed_operations_backup')
-    if (cachedFailedBackup) {
-      let consumedOrCorrupt = false
-      try {
-        const parsed = JSON.parse(cachedFailedBackup)
-        if (parsed && parsed.owner === newUsername) {
-          consumedOrCorrupt = true
-          const backedUpFailed = sanitizeQueuedOps(parsed.ops).map(op => ({ ...op, retryCount: 0 }))
-          if (backedUpFailed.length > 0) {
-            mutateQueue(prev => {
-              const merged = [...prev, ...backedUpFailed]
-              setCachedJSON(CACHE_KEYS.pendingOperations, merged)
-              return merged
-            })
-          }
-        }
-      } catch (e) {
-        console.error('Failed to parse backed up failed operations:', e)
-        consumedOrCorrupt = true
+    consumeBackup(`draft_transactions_backup:${newUsername}`, ['draft_transactions_backup'], parsed => {
+      const backedUpDrafts = sanitizeTransactions(parsed.transactions)
+      if (backedUpDrafts.length > 0) {
+        setDraftTransactions(prev => {
+          const merged = [...prev, ...backedUpDrafts]
+          localStorage.setItem('draft_transactions', JSON.stringify(merged))
+          return merged
+        })
       }
-      if (consumedOrCorrupt) {
-        localStorage.removeItem('failed_operations_backup')
+    })
+
+    consumeBackup(`failed_operations_backup:${newUsername}`, ['failed_operations_backup'], parsed => {
+      const backedUpFailed = sanitizeQueuedOps(parsed.ops)
+      if (backedUpFailed.length > 0) {
+        mutateFailedOps(prev => {
+          const merged = [...prev, ...backedUpFailed]
+          setCachedJSON('failed_operations', merged)
+          return merged
+        })
       }
-    }
+    })
 
     restoreModalDraftsOnLogin(newUsername)
-  }, [mutateQueue])
+  }, [mutateQueue, mutateFailedOps])
 
   return { handleLogoutCleanup, handleLoginSuccessRestore }
 }

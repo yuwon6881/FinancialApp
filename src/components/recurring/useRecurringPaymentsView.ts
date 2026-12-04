@@ -24,9 +24,8 @@ function isRecurringPaymentMode(value: string): value is RecurringPaymentMode {
 }
 
 function nextDate(date: string): string {
-  const value = new Date(`${date}T12:00:00`)
-  value.setDate(value.getDate() + 1)
-  return value.toLocaleDateString('en-CA')
+  const [year, month, day] = date.slice(0, 10).split('-').map(Number)
+  return new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10)
 }
 
 export interface UseRecurringPaymentsViewOptions {

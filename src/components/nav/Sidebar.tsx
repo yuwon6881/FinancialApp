@@ -238,17 +238,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       <div className="mt-auto flex flex-col gap-0.5 px-3 pb-3">
         {failedOpsCount > 0 && (
-          <Button
-            variant="tertiary"
-            type="button"
-            role="status"
-            aria-label={`${failedOpsCount} failed sync ${failedOpsCount === 1 ? 'item' : 'items'}`}
-            onClick={onOpenFailedOps}
-            className={cn('mb-2 min-h-10 w-full gap-2 rounded-xl bg-destructive/10 px-0 text-label font-medium text-destructive hover:bg-destructive/15', collapsed ? 'justify-center' : 'justify-center lg:justify-start lg:px-3')}
-          >
-            <span className="size-2 shrink-0 rounded-full bg-destructive" aria-hidden="true" />
-            <span className={label}>{failedOpsCount} failed to sync</span>
-          </Button>
+          <>
+            <span role="status" className="sr-only">
+              {failedOpsCount} failed sync {failedOpsCount === 1 ? 'item' : 'items'}
+            </span>
+            <Button
+              variant="tertiary"
+              type="button"
+              aria-label={`${failedOpsCount} failed sync ${failedOpsCount === 1 ? 'item' : 'items'}`}
+              onClick={onOpenFailedOps}
+              className={cn('mb-2 min-h-11 w-full gap-2 rounded-xl bg-destructive/10 px-0 text-label font-medium text-destructive hover:bg-destructive/15 lg:min-h-10', collapsed ? 'justify-center' : 'justify-center lg:justify-start lg:px-3')}
+            >
+              <span className="size-2 shrink-0 rounded-full bg-destructive" aria-hidden="true" />
+              <span className={label}>{failedOpsCount} failed to sync</span>
+            </Button>
+          </>
         )}
         {navItem('forecast', 'Forecast', <ChartSpline className="size-[1.125rem]" strokeWidth={1.9} />, () => onTabChange('forecast'), { active: activeTab === 'forecast' })}
         {navItem('ai', 'Ask AI', <Sparkles className="size-[1.125rem] text-accent-ink" strokeWidth={1.9} />, onAskAI)}

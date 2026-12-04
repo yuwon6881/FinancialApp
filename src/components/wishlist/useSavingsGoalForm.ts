@@ -4,6 +4,7 @@ import { isSavingsGoalFundingBucket } from '../../lib/ledgerCategories'
 import { maskCurrencyInput } from '../../lib/utils'
 import { useFormDraft } from '../../lib/useFormDraft'
 import { focusFirstInvalidField } from '../ui/formValidation'
+import { financialCalendarDate, financialDate } from '../../lib/financialDate'
 
 interface UseSavingsGoalFormOptions {
   goals: SavingsGoal[]
@@ -17,12 +18,12 @@ interface UseSavingsGoalFormOptions {
   onAiEditDraftConsumed?: () => void
 }
 
-// Six years out is a reasonable default horizon for a "someday" fund and keeps the date picker
+// Six months out is a reasonable default horizon for a "someday" fund and keeps the date picker
 // from opening on today (which would be an immediately-overdue goal).
 function defaultTargetDate(): string {
-  const date = new Date()
+  const date = financialCalendarDate()
   date.setMonth(date.getMonth() + 6)
-  return date.toLocaleDateString('en-CA')
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
 
 /**
@@ -210,7 +211,7 @@ export function useSavingsGoalForm(options: UseSavingsGoalFormOptions) {
 
     if (!dateInput.trim()) {
       nextErrors.date = 'Target date is required.'
-    } else if (editingGoal === null && dateInput < new Date().toLocaleDateString('en-CA')) {
+    } else if (editingGoal === null && dateInput < financialDate()) {
       // Only enforced on create. An existing goal is allowed to keep a past deadline so the UI can
       // show it as overdue rather than forcing the user to move the goalposts to save an edit.
       nextErrors.date = 'Pick a date in the future.'

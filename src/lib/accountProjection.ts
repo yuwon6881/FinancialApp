@@ -120,7 +120,8 @@ export function projectAccountBalances(
     }
     if (operation.type === 'add') {
       const transaction = currentTransaction(operation)
-      if (transaction) addDelta(balances, transaction, projectedAccounts, accountsById, incomeAllocations, 1, statementCharges)
+      if (transaction && !confirmedTransactionIds.has(transaction.id))
+        addDelta(balances, transaction, projectedAccounts, accountsById, incomeAllocations, 1, statementCharges)
       continue
     }
     if (operation.type === 'bulkAdd') {

@@ -114,7 +114,10 @@ export function useLoadAll(deps: LoadAllDependencies) {
     try {
       if (refreshSlices && refreshSlices.length > 0) {
         const partial = await api.fetchBootstrapRefresh(refreshSlices, month, year, ac.signal)
-        if (isStale() || shouldCommit?.() === false) return
+        if (isStale() || shouldCommit?.() === false) {
+          if (rethrowOnError) throw new DOMException('Superseded refresh', 'AbortError')
+          return
+        }
 
         // The period is part of the response envelope, so reject a malformed or out-of-order
         // answer before any slice reaches React state. An explicit period must round-trip exactly;
@@ -322,7 +325,10 @@ export function useLoadAll(deps: LoadAllDependencies) {
         ] as const)
       })()
 
-      if (isStale() || shouldCommit?.() === false) return
+      if (isStale() || shouldCommit?.() === false) {
+        if (rethrowOnError) throw new DOMException('Superseded refresh', 'AbortError')
+        return
+      }
       if (wallet !== null) {
         setWalletBalance(wallet)
         setCachedJSON(CACHE_KEYS.walletBalance, wallet)

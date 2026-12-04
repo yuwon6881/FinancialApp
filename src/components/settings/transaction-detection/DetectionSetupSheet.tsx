@@ -65,9 +65,9 @@ export function DetectionSetupSheet({ isOpen, onClose, state, status, busy, onCh
             <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
           </div>
           {state?.enabled && state.access && apps > 0 && state.listenerConnected === false && onReconnect && (
-            <div className="flex flex-wrap justify-end gap-2">
-              {state.listenerRecovery === 'stalled' && <Button variant="secondary" size="sm" disabled={busy} onClick={onAccess}>Reset notification access</Button>}
-              <Button variant="primary" size="sm" disabled={busy} onClick={onReconnect}>Retry connection</Button>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {state.listenerRecovery === 'stalled' && <Button variant="secondary" size="sm" className="shrink-0 whitespace-nowrap" disabled={busy} onClick={onAccess}>Reset notification access</Button>}
+              <Button variant="primary" size="sm" className="shrink-0 whitespace-nowrap" disabled={busy} onClick={onReconnect}>Retry connection</Button>
             </div>
           )}
         </section>

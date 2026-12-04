@@ -1,4 +1,4 @@
-﻿import React from 'react'
+import React from 'react'
 import { Plus, Pencil, Trash2 } from 'lucide-react'
 import type { TaxReliefCategoryDefinition } from '../../../types'
 import { BottomSheet } from '../../ui/BottomSheet'
@@ -180,16 +180,17 @@ export const TaxReliefLimitsSheet: React.FC<TaxReliefLimitsSheetProps> = ({
                         {deleteError?.id === category.id ? deleteError.message : blocked}
                       </p>
                     )}
-                    <div className="flex justify-end gap-2">
-                      <Button variant="tertiary" size="sm" onClick={() => { setConfirmingDeleteId(null); setDeleteError(null) }}>Cancel</Button>
+                    <div className="flex items-center justify-end gap-2">
+                      <Button variant="tertiary" size="sm" className="shrink-0 whitespace-nowrap" onClick={() => { setConfirmingDeleteId(null); setDeleteError(null) }}>Cancel</Button>
                       <Button
                         variant="destructive"
                         size="sm"
+                        className="shrink-0 whitespace-nowrap"
                         onClick={() => void onDeleteCategory(category)}
                         disabled={deletingId === category.id || Boolean(blocked)}
                         title={blocked ?? undefined}
                       >
-                        <Trash2 className="size-3.5" aria-hidden="true" /> Delete
+                        <Trash2 className="size-3.5 shrink-0" aria-hidden="true" /> Delete
                       </Button>
                     </div>
                   </div>
@@ -239,9 +240,9 @@ export const TaxReliefLimitsSheet: React.FC<TaxReliefLimitsSheetProps> = ({
                     setNewCategoryErrors(current => ({ ...current, [field]: undefined }))
                   }}
                 />
-                <div className="flex justify-end gap-2 sm:col-span-2">
-                  <Button variant="tertiary" size="sm" onClick={closeAdd} aria-label="Close add category form">Cancel</Button>
-                  <Button size="sm" onClick={() => void onAddCategory()} loading={isAddingBusy}>Add</Button>
+                <div className="flex items-center justify-end gap-2 sm:col-span-2">
+                  <Button variant="tertiary" size="sm" className="shrink-0 whitespace-nowrap" onClick={closeAdd} aria-label="Close add category form">Cancel</Button>
+                  <Button size="sm" className="shrink-0 whitespace-nowrap" onClick={() => void onAddCategory()} loading={isAddingBusy}>Add</Button>
                 </div>
               </div>
             ) : (

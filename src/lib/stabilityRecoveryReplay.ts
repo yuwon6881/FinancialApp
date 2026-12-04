@@ -271,29 +271,30 @@ export function replayStabilityReload(
         }
       }
 
-      const repayment = Math.min(outstandingNow(), Math.max(0, movement.repayment))
+      const roundCents = (value: number) => Math.round(value * 100) / 100
+      const repayment = roundCents(Math.min(outstandingNow(), Math.max(0, movement.repayment)))
       if (repayment > 0) {
         let remaining = repayment
         while (remaining > 0 && queue.length > 0) {
           const oldest = queue.shift()!
-          const discharged = Math.min(oldest.amount, remaining)
-          remaining -= discharged
-          const left = oldest.amount - discharged
+          const discharged = roundCents(Math.min(oldest.amount, remaining))
+          remaining = roundCents(Math.max(0, remaining - discharged))
+          const left = roundCents(Math.max(0, oldest.amount - discharged))
           if (oldest.id) {
             const obligation = obligations.get(oldest.id)
             if (obligation) obligations.set(oldest.id, {
               ...obligation,
-              remainingAmount: Math.max(0, obligation.remainingAmount - discharged),
+              remainingAmount: roundCents(Math.max(0, obligation.remainingAmount - discharged)),
             })
             repaidByObligationThisRun.set(
               oldest.id,
-              (repaidByObligationThisRun.get(oldest.id) ?? 0) + discharged,
+              roundCents((repaidByObligationThisRun.get(oldest.id) ?? 0) + discharged),
             )
             if (left === 0) paidInFull.add(oldest.id)
           }
           if (left > 0) queue.unshift({ ...oldest, amount: left })
         }
-        repaidThisRun += repayment
+        repaidThisRun = roundCents(repaidThisRun + repayment)
       }
 
       if (activeTarget > 0 && running >= activeTarget) {

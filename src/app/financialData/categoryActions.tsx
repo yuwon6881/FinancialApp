@@ -4,7 +4,7 @@ import { ExternalLink } from 'lucide-react'
 import * as api from '../../lib/api'
 import type { CategoryCleanupSuggestion } from '../../lib/api'
 import { isSpendingGuideCategory, isSystemCategoryName } from '../../lib/categoryFlow'
-import { createFinalId, enqueue } from '../../lib/outbox'
+import { createFinalId, enqueue as rawEnqueue } from '../../lib/outbox'
 import type { UseOutboxResult } from '../../lib/useOutbox'
 import type { AppDialogs } from '../useAppDialogs'
 import type { ToastAction, ToastTone } from '../../components/ui/ToastViewport'
@@ -41,6 +41,7 @@ interface CategoryActionDependencies {
   allCategories: TransactionCategory[]
   allRecurringPayments: RecurringPayment[]
   guardSensitive: () => boolean
+  enqueue?: UseOutboxResult['enqueue']
   mutateQueue: UseOutboxResult['mutateQueue']
   snapshotForUndo: UseOutboxResult['snapshotForUndo']
   setConfirmModalData: AppDialogs['setConfirmModalData']
@@ -65,6 +66,7 @@ export function createCategoryActions(deps: CategoryActionDependencies) {
     allCategories,
     allRecurringPayments,
     guardSensitive,
+    enqueue = rawEnqueue,
     mutateQueue,
     snapshotForUndo,
     setConfirmModalData,

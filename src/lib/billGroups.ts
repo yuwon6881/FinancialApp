@@ -1,4 +1,5 @@
 import type { ActiveRecurringPayment, RecurringPayment } from '../types'
+import { financialCalendarDate } from './financialDate'
 import { hasBillingEnded } from './recurringPayments'
 
 /** Where a bill sits on the Bills list: what needs paying first comes first. */
@@ -47,7 +48,7 @@ function todayNumber(today: Date): number {
 export function getBillCycleState(
   payment: RecurringPayment,
   occurrences: readonly ActiveRecurringPayment[],
-  today: Date = new Date(),
+  today: Date = financialCalendarDate(),
 ): BillCycleState {
   const ended = hasBillingEnded(payment, today)
   const own = occurrences
@@ -58,7 +59,7 @@ export function getBillCycleState(
   const now = todayNumber(today)
   const away = (date: string | null) => (date ? dayNumber(date) - now : null)
 
-  if (!payment.active || ended) {
+  if (!payment.active || (ended && !owed)) {
     return { group: 'paused', occurrence: owed ?? settled, date: ended ? payment.endDate ?? null : null, daysAway: null, ended }
   }
   if (!owed && settled) {

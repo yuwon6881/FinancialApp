@@ -128,17 +128,21 @@ export const MobileTopBar: React.FC<MobileTopBarProps> = ({
           </span>
         )}
         {failedOpsCount > 0 && (
-          <Button
-            variant="tertiary"
-            type="button"
-            role="status"
-            aria-label={`${failedOpsCount} failed sync ${failedOpsCount === 1 ? 'item' : 'items'}`}
-            onClick={() => onOpenFailedOps?.()}
-            className="min-h-8 shrink-0 gap-1 rounded-full bg-destructive/10 px-2.5 text-caption font-medium text-destructive hover:bg-destructive/15"
-          >
-            <span className="size-1.5 rounded-full bg-destructive" aria-hidden="true" />
-            {failedOpsCount} failed
-          </Button>
+          <>
+            <span role="status" className="sr-only">
+              {failedOpsCount} failed sync {failedOpsCount === 1 ? 'item' : 'items'}
+            </span>
+            <Button
+              variant="tertiary"
+              type="button"
+              aria-label={`${failedOpsCount} failed sync ${failedOpsCount === 1 ? 'item' : 'items'}`}
+              onClick={() => onOpenFailedOps?.()}
+              className="shrink-0 whitespace-nowrap gap-1 rounded-full bg-destructive/10 px-2.5 text-caption font-medium text-destructive hover:bg-destructive/15"
+            >
+              <span className="size-1.5 rounded-full bg-destructive" aria-hidden="true" />
+              {failedOpsCount} failed
+            </Button>
+          </>
         )}
         {draftCount > 0 && (
           <Button
@@ -146,7 +150,7 @@ export const MobileTopBar: React.FC<MobileTopBarProps> = ({
             type="button"
             onClick={() => onTabChange('drafts')}
             title="Draft transactions waiting to be synced to the server"
-            className="min-h-8 shrink-0 rounded-full bg-amber-500/12 px-2.5 text-caption font-medium text-amber-700 hover:bg-amber-500/18 dark:text-amber-300"
+            className="shrink-0 whitespace-nowrap rounded-full bg-amber-500/12 px-2.5 text-caption font-medium text-amber-700 hover:bg-amber-500/18 dark:text-amber-300"
           >
             {draftCount} Draft{draftCount > 1 ? 's' : ''}
           </Button>

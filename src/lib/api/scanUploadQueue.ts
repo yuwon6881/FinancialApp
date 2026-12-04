@@ -84,8 +84,11 @@ function isWorthRetrying(error: unknown, online: boolean): boolean {
   if (status === undefined) return isNetworkFailure(error, online)
   if (status === 0) return true
   if (status === 401 || status === 423) return true
+  if (status === 408 || status === 425 || status === 429) return true
   return isServiceWakeFailure(status) || status >= 500
 }
+
+const inFlightUploadIds = new Set<string>()
 
 function newUploadId(): string {
   return `scan-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
@@ -128,6 +131,7 @@ export async function startScanUpload(
     throw new Error('Your account changed before the scan started. Sign in as the account that selected this image to continue.')
   }
 
+  inFlightUploadIds.add(record.uploadId)
   try {
     const started = await postScanImage(kind, image)
     await deletePendingScanUpload(record.uploadId)
@@ -141,6 +145,8 @@ export async function startScanUpload(
     // Held for the next wake-up. Said plainly, because the raw failure here is a browser's
     // "Failed to fetch" and the picker's fallback blames the photo.
     throw new Error(QUEUED_MESSAGES[kind], { cause: error })
+  } finally {
+    inFlightUploadIds.delete(record.uploadId)
   }
 }
 
@@ -172,7 +178,9 @@ export async function drainPendingScanUploads(ownerId: string): Promise<ScanUplo
 
   for (const record of pending) {
     if (getCurrentScanUploadOwner() !== owner) break
+    if (inFlightUploadIds.has(record.uploadId)) continue
     const image = new File([record.blob], record.fileName, { type: record.fileType || record.blob.type })
+    inFlightUploadIds.add(record.uploadId)
     try {
       const result = await postScanImage(record.kind, image)
       await deletePendingScanUpload(record.uploadId)
@@ -183,6 +191,8 @@ export async function drainPendingScanUploads(ownerId: string): Promise<ScanUplo
       if (isWorthRetrying(error, online)) break
       await deletePendingScanUpload(record.uploadId)
       discarded.push(record.kind)
+    } finally {
+      inFlightUploadIds.delete(record.uploadId)
     }
   }
 

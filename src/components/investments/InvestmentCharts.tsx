@@ -142,7 +142,7 @@ export function ValueChart({ portfolio, masked, range, isFetching, onRangeChange
         <table>
           <caption>Portfolio value chart data</caption>
           <thead><tr><th>Date</th><th>Total value</th><th>Money put in</th></tr></thead>
-          <tbody>{portfolio.chart.map(point => <tr key={point.date}><td>{point.date}</td><td>{masked ? 'Hidden' : point.totalValue}</td><td>{masked ? 'Hidden' : point.netDeposits}</td></tr>)}</tbody>
+          <tbody>{portfolio.chart.map(point => <tr key={point.date}><td>{point.date}</td><td>{masked ? 'Hidden' : (point.totalValue === undefined ? 'Unknown' : money(point.totalValue, portfolio.appCurrency))}</td><td>{masked ? 'Hidden' : (point.netDeposits === undefined ? 'Unknown' : money(point.netDeposits, portfolio.appCurrency))}</td></tr>)}</tbody>
         </table>
       </div>
     </section>

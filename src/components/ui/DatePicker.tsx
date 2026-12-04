@@ -231,8 +231,8 @@ export function DatePicker({
           id={accessibleProps.id}
           disabled={disabled}
           onClick={() => isOpen ? close() : open()}
-          aria-label={display ? `${ariaLabel}: ${display}` : ariaLabel}
-          aria-labelledby={accessibleProps['aria-labelledby']}
+          aria-label={accessibleProps['aria-labelledby'] ? undefined : (display ? `${ariaLabel}: ${display}` : ariaLabel)}
+          aria-labelledby={accessibleProps['aria-labelledby'] ? `${accessibleProps['aria-labelledby']} ${dialogId}-value` : undefined}
           aria-haspopup="dialog"
           aria-expanded={isOpen}
           aria-controls={dialogId}
@@ -241,7 +241,7 @@ export function DatePicker({
           aria-required={accessibleProps['aria-required']}
           className="flex h-full min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 rounded-[inherit] px-3.5 text-left outline-none hover:bg-transparent active:scale-100 disabled:cursor-not-allowed"
         >
-          <span className={cn('truncate', !display && 'font-medium text-muted-foreground')}>
+          <span id={`${dialogId}-value`} className={cn('truncate', !display && 'font-medium text-muted-foreground')}>
             {display ?? placeholder}
           </span>
           <Calendar className="size-3.5 shrink-0 text-muted-foreground/80" aria-hidden="true" />
@@ -417,7 +417,7 @@ export function DatePicker({
           </div>
         </div>
 
-        <div className="mt-2.5 flex justify-end gap-1 border-t border-border pt-2.5">
+        <div className="mt-2.5 flex items-center justify-end gap-1 border-t border-border pt-2.5">
           <Button variant="tertiary"
             type="button"
             disabled={Boolean((min && yesterdayISO < min) || (max && yesterdayISO > max))}

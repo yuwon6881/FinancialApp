@@ -286,6 +286,7 @@ export function useFinancialData(options: Omit<UseFinancialDataOptions, 'usernam
     getPendingOps,
     getFailedOps,
     mutateQueue,
+    mutateFailedOps,
     resetOutbox,
     loadAllSeqRef,
     loadAllAbortRef,

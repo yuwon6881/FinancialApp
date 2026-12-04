@@ -1,6 +1,7 @@
 import type { Dispatch, SetStateAction } from 'react'
 import type { SavingsGoal, Transaction, WishlistItem } from '../../types'
 import { CACHE_KEYS, setCachedJSON } from '../../lib/cache'
+import { financialDate } from '../../lib/financialDate'
 import { createFinalId, createLocalNumericId, type OutboxPayload } from '../../lib/outbox'
 import { triggerHaptic } from '../../lib/haptics'
 import type { UseOutboxResult } from '../../lib/useOutbox'
@@ -121,7 +122,7 @@ export function createWishlistSavingsActions(deps: WishlistSavingsActionDependen
     }
     const item = allWishlist.find(wish => String(wish.id) === String(id))
     const now = new Date()
-    const date = customDate || now.toLocaleDateString('en-CA')
+    const date = customDate || financialDate(now)
     const postedAt = customDate ? `${customDate}T12:00:00.000Z` : now.toISOString()
     const purchaseTransactionId = createFinalId('transaction')
     mutateQueue(previous => enqueue(previous, 'wishlistItem', 'purchase', String(id), item ? {

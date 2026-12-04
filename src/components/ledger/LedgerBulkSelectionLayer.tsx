@@ -67,10 +67,11 @@ export function LedgerBulkSelectionLayer({
         disabled={listProps.hideSensitive}
         itemLabel="transactions"
         actions={bulk.selectedCount > 0 && (
-          <div className="flex gap-2"><Button
+          <div className="flex items-center gap-2"><Button
             variant="secondary"
             size="sm"
             type="button"
+            className="shrink-0 whitespace-nowrap"
             disabled={listProps.hideSensitive || blockedMoveReason != null}
             // The sheet already explains why a row cannot move; without this the bulk button was
             // simply dead, with nothing on screen saying which selection was blocking it.
@@ -84,6 +85,7 @@ export function LedgerBulkSelectionLayer({
             variant="destructive"
             size="sm"
             type="button"
+            className="shrink-0 whitespace-nowrap"
             disabled={listProps.hideSensitive}
             onClick={() => {
               if (!app.guardSensitive()) return

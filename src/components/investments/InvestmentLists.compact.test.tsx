@@ -121,6 +121,24 @@ describe('investment lists on a phone', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }))
     expect(onDelete).toHaveBeenCalledWith(buy)
   })
+
+  it('keeps Search and Clear all single-line and aligned outside the filter grid at desktop widths', async () => {
+    setWidth(1280)
+    render(<PagedActivityTable portfolio={portfolio} masked={false} refreshToken={0} operations={[]} activeSyncId={null} onEdit={vi.fn()} onDelete={vi.fn()} onEditCashFlow={vi.fn()} onDeleteCashFlow={vi.fn()} />)
+    await screen.findByText('VOO')
+
+    const searchButton = screen.getByRole('button', { name: 'Search' })
+    const clearButton = screen.getByRole('button', { name: 'Clear all' })
+
+    expect(searchButton.className).toContain('whitespace-nowrap')
+    expect(searchButton.className).toContain('shrink-0')
+    expect(clearButton.className).toContain('whitespace-nowrap')
+    expect(clearButton.className).toContain('shrink-0')
+    expect(searchButton.parentElement).toBe(clearButton.parentElement)
+    expect(searchButton.parentElement?.className).toContain('items-center')
+    expect(searchButton.parentElement?.className).toContain('shrink-0')
+    expect(searchButton.parentElement?.parentElement?.className).not.toContain('grid-cols-')
+  })
 })
 
 describe('investments hero', () => {

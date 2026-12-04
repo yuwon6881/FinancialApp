@@ -8,6 +8,7 @@ import { describeStabilityRecovery } from '../../lib/stabilityRecoveryNarrative'
 import { Badge } from '../ui/Badge'
 import { NoticeCard } from '../ui/NoticeCard'
 import { StabilityRecoveryDetails } from './StabilityRecoveryDetails'
+import { financialDate } from '../../lib/financialDate'
 
 interface StabilityRecoveryLedgerJump {
   category?: string | null
@@ -185,7 +186,7 @@ export function StabilityRecoveryExceptionCard({
                   onNavigateToLedger?.({
                     category: 'Stability',
                     startDate: recovery.recoveryFromDate,
-                    endDate: new Date().toLocaleDateString('en-CA'),
+                    endDate: financialDate(),
                     reloadFilter: 'needs-put-back',
                     showAllCycles: true,
                     range: 'all',

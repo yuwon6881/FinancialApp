@@ -1,4 +1,5 @@
 import { projectIncomeSplitRows } from './incomeSplitProjection'
+import { financialDate } from './financialDate'
 import type { EntityKind, QueuedOp } from './outboxTypes'
 import { getOptimisticTransactionPostedAt } from './outboxTypes'
 import { OPTIMISTIC_LIST_ORDER_POLICIES } from './outboxItemOrder'
@@ -183,7 +184,7 @@ export function applyEntityOp<T extends ProjectionRow>(
     const syntheticId = op.payload?.purchaseTransactionId || `wishlist-purchase-${op.targetId}`
     const newItem = {
       id: syntheticId,
-      date: op.payload?.date || new Date(op.createdAt).toLocaleDateString('en-CA'),
+      date: op.payload?.date || financialDate(new Date(op.createdAt)),
       postedAt: op.payload?.postedAt || new Date(op.createdAt).toISOString(),
       description: `Purchased: ${op.payload?.name || 'Wishlist item'} (Wish List)`,
       category: 'Other',

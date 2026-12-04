@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import type { AppTab, SavingsGoal, Transaction, TransactionCategory, TransactionDocumentChanges } from '../../types'
 import * as api from '../../lib/api'
-import { createFinalId, enqueue } from '../../lib/outbox'
+import { createFinalId } from '../../lib/outbox'
 import { triggerHaptic } from '../../lib/haptics'
 import { getErrorMessage } from '../../lib/errors'
 import { buildMutationSuccessToast, buildUndoSuccessToast } from '../../lib/mutationToast'
@@ -35,6 +35,7 @@ interface TransactionActionDependencies {
   beginDirectSync: (ids: Array<string | number>) => void
   endDirectSync: (ids: Array<string | number>) => void
   removePendingLedgerTransaction: (id: string) => void
+  enqueue: UseOutboxResult['enqueue']
   mutateQueue: UseOutboxResult['mutateQueue']
   snapshotForUndo: UseOutboxResult['snapshotForUndo']
   pendingTransactionDocumentsRef: React.MutableRefObject<Map<string, TransactionDocumentChanges>>
@@ -69,6 +70,7 @@ export function useTransactionActions(deps: TransactionActionDependencies) {
     beginDirectSync,
     endDirectSync,
     removePendingLedgerTransaction,
+    enqueue,
     mutateQueue,
     snapshotForUndo,
     pendingTransactionDocumentsRef,
@@ -344,6 +346,7 @@ export function useTransactionActions(deps: TransactionActionDependencies) {
     mutateQueue(prev => enqueue(prev, 'transaction', 'delete', deleteId, {
       description: transaction?.description,
       undoSnapshot: transaction,
+      documentIdsToDelete,
       // Read only by the success toast, so it can say plainly that the files are gone for good
       // while the Undo beside it restores the transaction.
       deletedDocumentCount: documentIdsToDelete?.length,
@@ -361,7 +364,14 @@ export function useTransactionActions(deps: TransactionActionDependencies) {
     void triggerHaptic(15)
     const previousTransaction = allTransactions.find(t => String(t.id) === String(id)) ?? original
     snapshotForUndo('transaction', String(id), previousTransaction)
-    if (documentChanges) stageTransactionDocumentChanges(id, documentChanges)
+    if (documentChanges) {
+      stageTransactionDocumentChanges(id, documentChanges)
+      if (documentChanges.pending.length > 0 || documentChanges.unlinkIds.length > 0) {
+        void import('../../lib/draftTransactionDocuments')
+          .then(({ saveDraftTransactionDocumentChanges }) => saveDraftTransactionDocumentChanges(username, id, documentChanges))
+          .catch(() => undefined)
+      }
+    }
     mutateQueue(prev => enqueue(prev, 'transaction', 'update', id, {
       ...updatedTx,
       undoSnapshot: previousTransaction,

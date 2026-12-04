@@ -195,7 +195,7 @@ export function LedgerFilterBar({
       size="sm"
       type="button"
       aria-pressed={isExactMatch}
-      aria-label={isExactMatch ? 'Matching complete fields exactly' : 'Matching anywhere in the text'}
+      aria-label="Exact match"
       title={isExactMatch
         ? 'Exact match: "Badminton" skips "Badminton String". Tap to match anywhere in the text.'
         : 'Matching anywhere in the text: "Badminton" also finds "Badminton String". Tap to require an exact match.'}
@@ -238,11 +238,11 @@ export function LedgerFilterBar({
           size="sm"
           onClick={onServerSearch}
           disabled={serverIsFetching}
-          className="min-h-9 shrink-0 px-3.5 lg:min-h-9"
+          className="min-h-9 shrink-0 whitespace-nowrap px-3.5 lg:min-h-9"
         >
           {serverIsFetching
-            ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-            : <Search className="size-3.5" aria-hidden="true" />}
+            ? <Loader2 className="size-3.5 shrink-0 animate-spin" aria-hidden="true" />
+            : <Search className="size-3.5 shrink-0" aria-hidden="true" />}
           <span>Search</span>
         </Button>
       )}
@@ -267,7 +267,7 @@ export function LedgerFilterBar({
   )
 
   const clearAllButton = draftFilterCount > 0 && (
-    <Button variant="tertiary" size="sm" onClick={onClearFilters} className="text-accent-ink">
+    <Button variant="tertiary" size="sm" onClick={onClearFilters} className="shrink-0 whitespace-nowrap text-accent-ink">
       Clear all
     </Button>
   )

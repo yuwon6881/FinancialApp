@@ -1,6 +1,5 @@
 import type { DashboardData } from '../../types'
 import { CACHE_KEYS, setCachedJSON } from '../../lib/cache'
-import { enqueue } from '../../lib/outbox'
 import type { UseOutboxResult } from '../../lib/useOutbox'
 
 interface SettingsActionDependencies {
@@ -8,6 +7,7 @@ interface SettingsActionDependencies {
   hideSensitive: boolean
   dashboardData: DashboardData | null
   guardSensitive: () => boolean
+  enqueue: UseOutboxResult['enqueue']
   mutateQueue: UseOutboxResult['mutateQueue']
   unconfirmedSettingWritesRef: React.MutableRefObject<Map<string, unknown>>
   setDashboardData: React.Dispatch<React.SetStateAction<DashboardData | null>>
@@ -23,6 +23,7 @@ export function createSettingsActions(deps: SettingsActionDependencies) {
     hideSensitive,
     dashboardData,
     guardSensitive,
+    enqueue,
     mutateQueue,
     unconfirmedSettingWritesRef,
     setDashboardData,

@@ -47,15 +47,16 @@ export const RecoveryCodesModal: React.FC<RecoveryCodesModalProps> = ({ isOpen, 
             <Checkbox
               checked={acknowledged}
               onChange={e => setAcknowledged(e.target.checked)}
-              className="mt-0.5 size-3.5 accent-blue-600 cursor-pointer"
+              className="mt-0.5 size-3.5 cursor-pointer"
             />
             I've saved these codes somewhere safe.
           </label>
-          <Button variant="tertiary"
+          <Button
+            variant="primary"
             type="button"
             disabled={!acknowledged}
             onClick={onAcknowledge}
-            className="press-scale w-full py-2.5 bg-primary hover:bg-primary/90 disabled:opacity-40 disabled:cursor-not-allowed text-primary-foreground font-semibold text-caption rounded-xl shadow-md transition cursor-pointer"
+            className="w-full"
           >
             Done
           </Button>

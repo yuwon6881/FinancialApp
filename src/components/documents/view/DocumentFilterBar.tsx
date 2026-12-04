@@ -59,7 +59,7 @@ export function DocumentFilterBar({
   const activeCount = selectedOptions.length
 
   const chip = (selected: boolean) => cn(
-    'shrink-0 border px-3.5 tabular-nums',
+    'shrink-0 whitespace-nowrap border px-3.5 tabular-nums',
     selected
       ? 'border-foreground/80 bg-card font-semibold text-foreground hover:bg-card'
       : 'border-border/70 font-medium text-muted-foreground hover:text-foreground',
@@ -101,7 +101,7 @@ export function DocumentFilterBar({
   )
 
   const clearAction = activeCount > 0 && (
-    <Button variant="tertiary" size="sm" type="button" onClick={onClearAllReliefCategories} className="text-accent-ink">
+    <Button variant="tertiary" size="sm" type="button" onClick={onClearAllReliefCategories} className="shrink-0 whitespace-nowrap text-accent-ink">
       Clear
     </Button>
   )
@@ -110,7 +110,7 @@ export function DocumentFilterBar({
     <div data-testid="document-filter-bar" className="@container mb-3">
       <div className="flex flex-col gap-2 @2xl:flex-row @2xl:items-center @2xl:justify-between">
         {/* Years as chips, newest first: a handful of years never needed a dropdown to hide in. */}
-        <div role="group" aria-label="Filter by tax year" className="no-scrollbar -mx-1 flex min-w-0 gap-1.5 overflow-x-auto px-1 py-0.5">
+        <div role="group" aria-label="Filter by tax year" className="no-scrollbar -mx-1 flex min-w-0 items-center gap-1.5 overflow-x-auto px-1 py-0.5">
           {[...availableYears].sort((left, right) => right - left).map(year => (
             <Button
               key={year}
@@ -154,18 +154,18 @@ export function DocumentFilterBar({
                 }
               }}
               className={cn(
-                'shrink-0 gap-1.5 px-3.5',
+                'shrink-0 whitespace-nowrap gap-1.5 px-3.5',
                 activeCount > 0 && 'border-primary/40 bg-primary/8 text-accent-ink hover:bg-primary/12 dark:bg-primary/12',
               )}
             >
-              <ListFilter className="size-4" aria-hidden="true" />
+              <ListFilter className="size-4 shrink-0" aria-hidden="true" />
               Relief
               {activeCount > 0 && (
                 <span className="grid min-w-5 place-items-center rounded-full bg-primary px-1.5 text-caption font-semibold text-primary-foreground tabular-nums">
                   {activeCount}
                 </span>
               )}
-              <ChevronDown className={cn('size-3.5 text-muted-foreground transition-transform', isReliefOpen && 'rotate-180')} aria-hidden="true" />
+              <ChevronDown className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform', isReliefOpen && 'rotate-180')} aria-hidden="true" />
             </Button>
           )}
           <CustomSelect
@@ -201,7 +201,7 @@ export function DocumentFilterBar({
               size="sm"
               type="button"
               onClick={onClearAllReliefCategories}
-              className="text-muted-foreground"
+              className="shrink-0 whitespace-nowrap text-muted-foreground hover:text-foreground"
             >
               Clear all
             </Button>

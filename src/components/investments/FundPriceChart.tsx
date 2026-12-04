@@ -130,7 +130,7 @@ export function FundPriceChart({ history, masked }: { history: InstrumentHistory
           <thead><tr><th>Date</th><th>Price</th></tr></thead>
           <tbody>
             {history.points.map(point => (
-              <tr key={point.date}><td>{point.date}</td><td>{masked ? 'Hidden' : point.price}</td></tr>
+              <tr key={point.date}><td>{point.date}</td><td>{masked ? 'Hidden' : (point.price === undefined ? 'Unknown' : money(point.price))}</td></tr>
             ))}
           </tbody>
         </table>

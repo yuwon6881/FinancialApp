@@ -126,7 +126,7 @@ export const InstrumentForm = ({ busy, offline, existingInstruments = [], onCanc
         </div>
       ) : <div className="grid max-h-64 gap-2 overflow-y-auto pr-1">
         {results.map(result => <Button type="button" variant="tertiary" key={`${result.symbol}-${result.mic ?? result.exchange}`} onClick={() => setSelected(result)} className="block w-full cursor-pointer rounded-xl border border-border/50 p-3 justify-start text-left transition-colors hover:bg-muted/30">
-          <span className="flex flex-wrap items-center gap-2"><strong className="text-sm text-foreground">{result.symbol}</strong><span className="rounded bg-muted px-1.5 py-0.5 text-caption font-semibold">{result.type}</span><span className={`rounded px-1.5 py-0.5 text-caption font-semibold ${marketAvailability(result) === 'Available' ? 'bg-emerald-500/10 text-emerald-500' : 'bg-amber-500/10 text-amber-500'}`}>{marketAvailability(result) === 'Available' ? 'Market data available' : marketAvailability(result) === 'Unavailable' ? 'Market data unavailable' : 'Availability not confirmed'}</span></span>
+          <span className="flex flex-wrap items-center gap-2"><strong className="text-sm text-foreground">{result.symbol}</strong><span className="rounded bg-muted px-1.5 py-0.5 text-caption font-semibold">{result.type === 'MutualFund' ? 'Mutual fund' : result.type}</span><span className={`rounded px-1.5 py-0.5 text-caption font-semibold ${marketAvailability(result) === 'Available' ? 'bg-emerald-500/10 text-emerald-500' : 'bg-amber-500/10 text-amber-500'}`}>{marketAvailability(result) === 'Available' ? 'Market data available' : marketAvailability(result) === 'Unavailable' ? 'Market data unavailable' : 'Availability not confirmed'}</span></span>
           <span className="mt-1 block text-xs text-muted-foreground">{result.name}</span>
           <span className="mt-1 block text-xs text-muted-foreground">{[result.exchange, result.mic, result.currency, result.country].filter(Boolean).join(' · ')}</span>
           {result.availabilityMessage && <span className="mt-1 block text-xs text-muted-foreground">{result.availabilityMessage}</span>}
@@ -134,10 +134,10 @@ export const InstrumentForm = ({ busy, offline, existingInstruments = [], onCanc
       </div>}
       {alreadySaved && <p role="alert" className="text-xs font-semibold text-destructive">This investment is already saved. Pick a different one, or record activity against the existing entry.</p>}
       {/* The sheet's own surface, not the card's: a different fill read as a dark bar behind the buttons. */}
-      <div className="sticky bottom-0 flex justify-end gap-2 border-t border-border/60 bg-popover pt-4">
-        <Button type="button" variant="tertiary" className="mr-auto" onClick={() => setManual(true)}>Add it manually</Button>
-        <Button type="button" variant="tertiary" onClick={onCancel}>Cancel</Button>
-        <Button disabled={busy || !selected || selectedUnavailable || alreadySaved} aria-busy={busy} onClick={() => selected && !selectedUnavailable && !alreadySaved && void onSave({ symbol: selected.symbol, name: selected.name, type: selected.type, currency: selected.currency, exchange: selected.exchange, mic: selected.mic, country: selected.country, providerSymbol: selected.symbol, providerMic: selected.mic, marketDataReference: selected.marketDataReference, isCustom: false })}>
+      <div className="sticky bottom-0 flex flex-wrap items-center justify-end gap-2 border-t border-border/60 bg-popover pt-4">
+        <Button type="button" variant="tertiary" className="mr-auto shrink-0 whitespace-nowrap" onClick={() => setManual(true)}>Add it manually</Button>
+        <Button type="button" variant="tertiary" className="shrink-0 whitespace-nowrap" onClick={onCancel}>Cancel</Button>
+        <Button className="shrink-0 whitespace-nowrap" disabled={busy || !selected || selectedUnavailable || alreadySaved} aria-busy={busy} onClick={() => selected && !selectedUnavailable && !alreadySaved && void onSave({ symbol: selected.symbol, name: selected.name, type: selected.type, currency: selected.currency, exchange: selected.exchange, mic: selected.mic, country: selected.country, providerSymbol: selected.symbol, providerMic: selected.mic, marketDataReference: selected.marketDataReference, isCustom: false })}>
           <MutationButtonContent state={busy ? 'saving' : null} entityLabel="investment" idleLabel="Save investment" />
         </Button>
       </div>

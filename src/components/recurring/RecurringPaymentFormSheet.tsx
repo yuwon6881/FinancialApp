@@ -109,6 +109,7 @@ export const RecurringPaymentFormSheet: React.FC<RecurringPaymentFormSheetProps>
           <Input
             ref={firstInputRef}
             type="text"
+            maxLength={200}
             value={name}
             onChange={onNameChange}
           />

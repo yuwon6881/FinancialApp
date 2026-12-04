@@ -75,6 +75,7 @@ export interface DrainQueueDeps {
 
   // --- queue mutation ---
   mutateQueue: (updater: (prev: QueuedOp[]) => QueuedOp[]) => void
+  mutateFailedOps?: (updater: (prev: QueuedOp[]) => QueuedOp[]) => void
 
   // --- dispatch ---
   /** Resolve the dispatcher for an op, or undefined if none is registered. */
@@ -280,11 +281,23 @@ export async function drainQueue(deps: DrainQueueDeps): Promise<void> {
             || nextOp.entity === 'savingsGoal' && nextOp.type === 'restore'
           if (receivesServerId && result && 'id' in result && result.id) {
             const realIdStr = String(result.id)
+            const remapOp = (op: QueuedOp): QueuedOp => {
+              if (op.entity === nextOp.entity && op.targetId === nextOp.targetId) {
+                return { ...op, targetId: realIdStr }
+              }
+              if (
+                nextOp.entity === 'taxReliefCategory'
+                && op.entity === 'vaultDocument'
+                && op.payload?.reliefCategory === nextOp.targetId
+              ) {
+                return { ...op, payload: { ...op.payload, reliefCategory: realIdStr } }
+              }
+              return op
+            }
             completedOp = { ...nextOp, targetId: realIdStr }
             deps.remapUndoSnapshot?.(nextOp.entity, nextOp.targetId, realIdStr)
-            next = next.map(op => (op.entity === nextOp.entity && op.targetId === nextOp.targetId)
-              ? { ...op, targetId: realIdStr }
-              : op)
+            next = next.map(remapOp)
+            deps.mutateFailedOps?.(failed => failed.map(remapOp))
           }
           return next
         })
@@ -310,7 +323,7 @@ export async function drainQueue(deps: DrainQueueDeps): Promise<void> {
         const lockError = isLockError(err)
         const isJustLoggedIn = deps.now() - deps.getLastUnlockedTime() < JUST_LOGGED_IN_WINDOW_MS
         const isIdempotentMissingDelete = status === 404 &&
-          (nextOp.type === 'delete' || nextOp.type === 'unpurchase' || nextOp.type === 'bulkDelete')
+          (nextOp.type === 'delete' || nextOp.type === 'unpurchase' || nextOp.type === 'bulkDelete' || nextOp.type === 'undoRepayment')
 
         if (!isIdempotentMissingDelete) {
           console.error(`Failed to sync ${nextOp.entity}:${nextOp.type}:`, err)

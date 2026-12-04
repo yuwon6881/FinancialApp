@@ -23,6 +23,7 @@ import { Button } from './ui/Button'
 import { Skeleton } from './ui/Skeleton'
 import { VaultBodySkeleton } from './ui/skeletons/WealthPageSkeletons'
 import { createFinalId } from '../lib/outbox'
+import { motionSafeScrollBehavior } from '../lib/motionPreference'
 import { useOptimisticList } from '../lib/useOptimisticList'
 import { Badge } from './ui/Badge'
 import { SectionHeader } from './ui/SectionHeader'
@@ -196,8 +197,7 @@ export function DocumentsView({ onNavigateToTransaction }: DocumentsViewProps) {
     showReliefCategory(categoryId, summary?.taxYear ?? selectedReliefYear)
     const section = documentsSectionRef.current
     if (!section) return
-    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    section.scrollIntoView?.({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' })
+    section.scrollIntoView?.({ behavior: motionSafeScrollBehavior(), block: 'start' })
     section.focus({ preventScroll: true })
   }
 

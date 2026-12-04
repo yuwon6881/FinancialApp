@@ -48,9 +48,9 @@ function CaptureRow({ candidate, busy, formOpen, hideSensitive, onReview, onDisc
       )}
       {candidate.possibleDuplicate && <p className="text-caption text-muted-foreground">A similar alert arrived around the same time. Check your Ledger before saving both.</p>}
       {finishing && <p className="text-caption text-muted-foreground">You approved this one. It is added to the Ledger automatically the next time the app is unlocked.</p>}
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button variant="tertiary" size="sm" disabled={busy || finishing} onClick={() => void onDiscard(candidate.id)}>Discard</Button>
-        <Button variant="primary" size="sm" disabled={formOpen || finishing} onClick={() => onReview(candidate)} aria-label={`Review ${title}`}>Review</Button>
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <Button variant="tertiary" size="sm" className="shrink-0 whitespace-nowrap" disabled={busy || finishing} onClick={() => void onDiscard(candidate.id)}>Discard</Button>
+        <Button variant="primary" size="sm" className="shrink-0 whitespace-nowrap" disabled={formOpen || finishing} onClick={() => onReview(candidate)} aria-label={`Review ${title}`}>Review</Button>
       </div>
     </li>
   )

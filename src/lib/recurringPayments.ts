@@ -1,4 +1,5 @@
 import type { RecurringFrequency, RecurringPayment, RecurringPaymentMode, RecurringReminderMode, RecurringReminderSettings, Transaction } from '../types'
+import { financialCalendarDate } from './financialDate'
 
 /** The only fields the occurrence arithmetic below reads off a ledger row. */
 export type OccurrenceTransaction = Pick<
@@ -43,7 +44,7 @@ function formatDateOnly(date: Date): string {
 export function computeNextOccurrenceDate(payment: Pick<RecurringPayment, 'nextDueDate' | 'frequency'> & Partial<Pick<RecurringPayment, 'dueDate' | 'startDate' | 'endDate'>>): string | null {
   if (!payment.nextDueDate) return null
   const current = parseDateOnly(payment.nextDueDate)
-  const day = payment.dueDate ?? current.getDate()
+  const day = payment.dueDate != null ? Math.max(1, Math.min(31, payment.dueDate)) : current.getDate()
   const monthsToAdd = payment.frequency === 'Annually' ? 12 : 1
   const annualAnchorMonth = payment.startDate ? parseDateOnly(payment.startDate).getMonth() : current.getMonth()
   const targetMonthIndex = payment.frequency === 'Annually'
@@ -163,7 +164,7 @@ export function occurrenceRemaining(scheduledAmount: number, paidSoFar: number):
 // count toward committed spend.
 export function hasBillingEnded(
   payment: Pick<RecurringPayment, 'endDate'>,
-  today: Date = new Date()
+  today: Date = financialCalendarDate()
 ): boolean {
   if (!payment.endDate) return false
   return payment.endDate < formatDateOnly(today)
@@ -180,7 +181,7 @@ export const RECURRING_PAYMENT_MODE_LABELS: Record<RecurringPaymentMode, string>
 // the future -- due-today/overdue subscriptions keep the normal pay flow unchanged.
 export function isEligibleForPayEarly(
   payment: Pick<RecurringPayment, 'active' | 'nextDueDate' | 'paymentMode'>,
-  today: Date = new Date()
+  today: Date = financialCalendarDate()
 ): boolean {
   // An auto-deducted bill is moved by the bank on its own schedule, so there is nothing to bring
   // forward -- paying it here would record money that is still going to leave on the due date.

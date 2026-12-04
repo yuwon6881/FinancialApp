@@ -183,62 +183,79 @@ export function useOutbox(options: UseOutboxOptions): UseOutboxResult {
     }, options.onRequestSensitiveReveal)
   }, [enqueue, mutateQueue, options.onRequestSensitiveReveal])
 
+  const sessionGenRef = useRef(0)
   const processQueueRef = useRef<() => void>(() => undefined)
   const processQueue = useCallback(async () => {
     const current = optionsRef.current
     if (!current.token) return
+    const drainGen = sessionGenRef.current
+    const isCurrentSession = () => mountedRef.current && sessionGenRef.current === drainGen
     const dispatchModule = dispatchModuleRef.current ?? (dispatchModuleRef.current = import('./outboxDispatch'))
     const { DISPATCH } = await dispatchModule
+    if (!isCurrentSession()) return
     await drainQueue({
       token: current.token,
       now: Date.now,
-      getQueue: () => pendingOpsRef.current,
+      getQueue: () => (isCurrentSession() ? pendingOpsRef.current : []),
       isOnline: () => typeof navigator === 'undefined' || navigator.onLine !== false,
-      getRecentlyCompleted: () => recentlyCompletedOpsRef.current,
+      getRecentlyCompleted: () => (isCurrentSession() ? recentlyCompletedOpsRef.current : []),
       getEditingPendingId: () => editingPendingIdRef.current,
       getBackoffUntil: () => syncBackoffUntilRef.current,
       getBackoffAttempt: () => backoffAttemptRef.current,
-      setBackoffAttempt: attempt => { backoffAttemptRef.current = attempt },
+      setBackoffAttempt: attempt => { if (isCurrentSession()) backoffAttemptRef.current = attempt },
       getLastUnlockedTime: () => current.lastUnlockedTimeRef.current,
       isSyncing: () => isSyncingRef.current,
-      mutateQueue,
+      mutateQueue: updater => { if (isCurrentSession()) mutateQueue(updater) },
+      mutateFailedOps: updater => {
+        if (!isCurrentSession()) return
+        setFailedOps(previous => {
+          const next = updater(previous)
+          failedOpsRef.current = next
+          return next
+        })
+      },
       resolveDispatch: op => DISPATCH[`${op.entity}:${op.type}`],
       setSyncing: value => {
         isSyncingRef.current = value
         if (mountedRef.current) setIsBackgroundSyncing(value)
       },
       setActiveSyncId: id => {
-        if (mountedRef.current) setActiveSyncId(id)
+        if (isCurrentSession()) setActiveSyncId(id)
       },
       setActiveSyncOpIds: ids => {
-        activeSyncOpIdsRef.current = ids
+        if (isCurrentSession()) activeSyncOpIdsRef.current = ids
       },
       setSyncIssue: issue => {
-        if (mountedRef.current) setSyncIssue(issue)
+        if (isCurrentSession()) setSyncIssue(issue)
       },
       setBackoff: until => {
+        if (!isCurrentSession()) return
         syncBackoffUntilRef.current = until
-        if (mountedRef.current) setSyncBackoffUntil(until)
+        setSyncBackoffUntil(until)
       },
       addRecentlyCompleted: op => {
+        if (!isCurrentSession()) return
         const next = [...recentlyCompletedOpsRef.current, op]
         recentlyCompletedOpsRef.current = next
-        if (mountedRef.current) setRecentlyCompletedOps(next)
+        setRecentlyCompletedOps(next)
       },
       removeRecentlyCompleted: ids => {
+        if (!isCurrentSession()) return
         const next = recentlyCompletedOpsRef.current.filter(op => !ids.has(op.id))
         recentlyCompletedOpsRef.current = next
-        if (mountedRef.current) setRecentlyCompletedOps(next)
+        setRecentlyCompletedOps(next)
       },
       clearRecentlyCompleted: () => {
+        if (!isCurrentSession()) return
         recentlyCompletedOpsRef.current = []
-        if (mountedRef.current) setRecentlyCompletedOps([])
+        setRecentlyCompletedOps([])
       },
       addFailedOp: op => {
+        if (!isCurrentSession()) return
         // Terminal for this attempt: release the snapshot so it can never be mistaken for a later
         // edit's "before" state. A retry of this op still has its own persisted payload snapshot.
         releaseUndoSnapshot(undoSnapshotsRef.current, op.entity, op.targetId)
-        if (mountedRef.current) setFailedOps(previous => {
+        setFailedOps(previous => {
           const next = [...previous, op]
           failedOpsRef.current = next
           return next
@@ -247,17 +264,19 @@ export function useOutbox(options: UseOutboxOptions): UseOutboxResult {
       getSyncSuccessToast,
       buildUndoAction: createUndo,
       remapUndoSnapshot: (entity, fromTargetId, toTargetId) => {
-        remapUndoSnapshotTarget(undoSnapshotsRef.current, entity, fromTargetId, toTargetId)
+        if (isCurrentSession()) remapUndoSnapshotTarget(undoSnapshotsRef.current, entity, fromTargetId, toTargetId)
       },
       emitToast: (copy, action) => {
-        if (!mountedRef.current) return
+        if (!isCurrentSession()) return
         const now = Date.now()
         const showAt = Math.max(now, nextToastAtRef.current)
         nextToastAtRef.current = showAt + TOAST_STAGGER_MS
-        window.setTimeout(() => current.showToast(copy.message, copy.title, copy.tone, action), showAt - now)
+        window.setTimeout(() => {
+          if (isCurrentSession()) current.showToast(copy.message, copy.title, copy.tone, action)
+        }, showAt - now)
       },
       emitFailureToast: (op, err) => {
-        if (!mountedRef.current) return
+        if (!isCurrentSession()) return
         // Quote the server's reason. A bulk move is atomic, so one stale row rejects the whole
         // batch; without the reason the user sees every row snap back and cannot tell why.
         const reason = err instanceof Error && err.message.trim() ? ` ${err.message.trim()}` : ''
@@ -268,25 +287,27 @@ export function useOutbox(options: UseOutboxOptions): UseOutboxResult {
           onAction: () => current.onViewFailedOps?.(),
         })
       },
-      onAuthError: current.onAuthError,
+      onAuthError: () => { if (isCurrentSession()) current.onAuthError() },
       onLockError: () => {
+        if (!isCurrentSession()) return
         syncBackoffUntilRef.current = 0
-        if (mountedRef.current) {
-          setSyncBackoffUntil(0)
-          setSyncIssue(null)
-        }
+        setSyncBackoffUntil(0)
+        setSyncIssue(null)
         current.onLockError()
       },
       shouldRefresh: current.shouldRefresh ?? (successfulOps => successfulOps.some(({ op }) =>
         op.entity !== 'settings' || !['darkMode', 'hideSensitive', 'summarySeen', 'selectedPeriod'].includes(op.targetId)
       )),
-      refresh: current.refresh,
+      refresh: async (successfulOps, hints) => {
+        if (!isCurrentSession()) return
+        await current.refresh(successfulOps, hints)
+      },
       onSettled: () => {
         if (!mountedRef.current) return
         setActiveSyncId(null)
         setDeletingId(null)
       },
-      reTrigger: () => processQueueRef.current(),
+      reTrigger: () => { if (isCurrentSession()) processQueueRef.current() },
     })
   }, [createUndo, mutateQueue])
 
@@ -354,6 +375,8 @@ export function useOutbox(options: UseOutboxOptions): UseOutboxResult {
   )
   const getFailedOps = useCallback(() => failedOpsRef.current, [])
   const reset = useCallback(() => {
+    sessionGenRef.current += 1
+    activeSyncOpIdsRef.current = undefined
     mutateQueue(() => [])
     failedOpsRef.current = []
     setFailedOps([])

@@ -382,15 +382,16 @@ export function FailedSyncModal({ isOpen, failedOps, onClose, onDiscard, onDisca
                     Review account setup
                   </Button>
                 )}
-                <div className="flex justify-end gap-2">
+                <div className="flex items-center justify-end gap-2">
                   {!op.needsAccountReview && onRetry && (
-                    <Button variant="secondary" size="sm" onClick={() => onRetry(op.id)}>
+                    <Button variant="secondary" size="sm" className="shrink-0 whitespace-nowrap" onClick={() => onRetry(op.id)}>
                       Retry
                     </Button>
                   )}
                   <Button
                     variant="destructive"
                     size="sm"
+                    className="shrink-0 whitespace-nowrap"
                     onClick={() => onDiscard(op.id)}
                   >
                     Discard

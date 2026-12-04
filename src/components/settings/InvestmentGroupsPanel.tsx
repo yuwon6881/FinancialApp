@@ -103,9 +103,9 @@ export function InvestmentGroupsPanel({ enabled, onEnabledChange, groups, assign
               <Input aria-label="Group name" placeholder="Group name" value={name} maxLength={60} disabled={disabled} autoFocus
                 onChange={event => setName(event.target.value)} />
               {duplicateName && <p role="status" className="text-caption text-destructive">A group already uses this name.</p>}
-              <div className="flex flex-wrap justify-end gap-2">
-                <Button variant="tertiary" onClick={close}>Cancel</Button>
-                <Button type="submit" variant="secondary" disabled={disabled || !label || duplicateName || atCapacity}>Add group</Button>
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <Button variant="tertiary" className="shrink-0 whitespace-nowrap" onClick={close}>Cancel</Button>
+                <Button type="submit" variant="secondary" className="shrink-0 whitespace-nowrap" disabled={disabled || !label || duplicateName || atCapacity}>Add group</Button>
               </div>
             </form>
           ) : (

@@ -318,7 +318,7 @@ export const ActivityForm = ({ portfolio, initial, pendingActivities, busy, scan
     }
   }
 
-  if (!accounts.length || !instruments.length) return <div><p className="text-sm text-muted-foreground">Add both an account and an investment before recording activity.</p><div className="mt-4 flex justify-end gap-2">{!accounts.length && <Button onClick={onNeedAccount}>Add account</Button>}{!instruments.length && <Button variant="tertiary" onClick={onNeedInstrument}>Add investment</Button>}</div></div>
+  if (!accounts.length || !instruments.length) return <div><p className="text-sm text-muted-foreground">Add both an account and an investment before recording activity.</p><div className="mt-4 flex flex-wrap items-center justify-end gap-2">{!accounts.length && <Button className="shrink-0 whitespace-nowrap" onClick={onNeedAccount}>Add account</Button>}{!instruments.length && <Button variant="tertiary" className="shrink-0 whitespace-nowrap" onClick={onNeedInstrument}>Add investment</Button>}</div></div>
   const needsUnits = !['Dividend', 'FeeTax'].includes(type)
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()

@@ -279,9 +279,27 @@ export async function clearLocalFinancialData(): Promise<void> {
   clearCachedInvestmentPages()
   clearLegacyVaultDocumentTypeState()
   clearAllModalDrafts()
+  const scopedBackupKeys: string[] = []
+  try {
+    for (let index = 0; index < localStorage.length; index++) {
+      const key = localStorage.key(index)
+      if (
+        key && (
+          key.startsWith('pending_operations_backup:')
+          || key.startsWith('draft_transactions_backup:')
+          || key.startsWith('failed_operations_backup:')
+        )
+      ) {
+        scopedBackupKeys.push(key)
+      }
+    }
+  } catch {
+    // Best-effort enumeration.
+  }
   for (const key of [
     'draft_transactions', 'pending_operations_backup', 'pending_transactions_backup',
     'draft_transactions_backup', 'failed_operations', 'failed_operations_backup',
+    ...scopedBackupKeys,
     ...allScanJobIdsStorageKeys(),
   ]) {
     try {

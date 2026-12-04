@@ -134,8 +134,8 @@ export const LedgerActiveFilterSummary: React.FC<LedgerActiveFilterSummaryProps>
         <span className="min-w-0 break-words">{label}</span>
       </div>
       {(hasAnyFilter || hasScopedRange) && (
-        <Button variant="tertiary" size="sm" onClick={onResetFilters} className="shrink-0 text-accent-ink hover:bg-primary/10">
-          <X className="size-3.5" aria-hidden="true" /> Clear filters
+        <Button variant="tertiary" size="sm" onClick={onResetFilters} className="shrink-0 whitespace-nowrap text-accent-ink hover:bg-primary/10">
+          <X className="size-3.5 shrink-0" aria-hidden="true" /> Clear filters
         </Button>
       )}
     </div>
