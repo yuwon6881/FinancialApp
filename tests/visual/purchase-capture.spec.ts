@@ -159,7 +159,9 @@ test('native purchase tap opens the real Ledger form with unknown fields empty',
   await expect(form.getByRole('textbox', { name: /description/i })).toHaveValue('COFFEE HOUSE')
   await expect(form.getByRole('button', { name: 'Clear description' })).toBeVisible()
   await expect(form.getByLabel('Amount', { exact: false }).first()).toHaveValue('')
-  await expect(form.getByRole('button', { name: 'Posting date (required)', exact: true })).not.toHaveText('Select date')
+  const postingDate = form.getByRole('button', { name: /^Posting date \(required\)/ })
+  await expect(postingDate).toBeVisible()
+  await expect(postingDate).not.toHaveText('Select date')
   await expect(form.getByText('Date is taken from when the alert arrived. Change it if the payment happened on another day.')).toBeVisible()
   // No bucket is guessed for a detected purchase: none of the bucket pills starts selected.
   await expect(form.getByRole('radiogroup', { name: 'From bucket' }).getByRole('radio', { checked: true })).toHaveCount(0)

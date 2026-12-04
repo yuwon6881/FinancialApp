@@ -81,7 +81,7 @@ test('foreign holdings read in their own currency, converted only at today’s r
   await page.keyboard.press('Escape')
 
   const allocation = page.getByRole('region', { name: 'Where your money sits' })
-  await allocation.getByRole('button', { name: /^Cash:/ }).click()
+  await allocation.getByRole('button', { name: /^Cash:/ }).and(allocation.locator('[aria-pressed]')).click()
   await expect(allocation.getByRole('heading', { name: 'Inside Cash' })).toBeVisible()
   await expect(page.getByRole('region', { name: 'What you hold' })).toContainText('Showing only Cash')
   await allocation.getByRole('button', { name: 'Show everything' }).click()
