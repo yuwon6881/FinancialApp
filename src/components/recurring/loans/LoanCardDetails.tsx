@@ -7,6 +7,7 @@ import { formatOccurrenceDate } from '../formatters'
 
 interface LoanCardDetailsProps {
   loan: Loan
+  isSettled?: boolean
   hideSensitive: boolean
   formatSensitive: (value: number) => ReactNode
   scheduleUnavailable: boolean
@@ -39,6 +40,7 @@ function DetailCell({ label, hint, children }: { label: string; hint?: string; c
  */
 export function LoanCardDetails({
   loan,
+  isSettled = false,
   hideSensitive,
   formatSensitive,
   scheduleUnavailable,
@@ -50,8 +52,12 @@ export function LoanCardDetails({
   const methodCopy = loanInterestMethodCopy(loan.interestMethod)
   return (
     <dl className="grid min-w-0 max-w-full divide-y divide-border/50 text-label sm:grid-cols-2 sm:gap-x-8 sm:divide-y-0 sm:[&>*]:border-b sm:[&>*]:border-border/50 sm:[&>*:nth-last-child(-n+2)]:border-b-0">
-      <DetailCell label="Expected payoff">
-        {interestOnlyBalanceRemains ? 'No automatic payoff' : formatOccurrenceDate(loan.snapshot.payoffDate)}
+      <DetailCell label={isSettled ? 'Paid off on' : 'Expected payoff'}>
+        {interestOnlyBalanceRemains
+          ? 'No automatic payoff'
+          : loan.snapshot.payoffDate
+            ? formatOccurrenceDate(loan.snapshot.payoffDate)
+            : 'Settled in full'}
       </DetailCell>
         <DetailCell label="Originally scheduled interest">
         {formatSensitive(loan.snapshot.totalScheduledInterest)}

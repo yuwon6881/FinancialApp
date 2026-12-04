@@ -145,11 +145,11 @@ export const BillDetail: React.FC<BillDetailProps> = ({
           </>
         )}
         <dt className="text-muted-foreground">Starts</dt>
-        <dd className="min-w-0 text-right text-foreground tabular-nums">{rp.startDate}</dd>
+        <dd className="min-w-0 text-right text-foreground tabular-nums">{formatOccurrenceDate(rp.startDate)}</dd>
         {rp.endDate && (
           <>
             <dt className="text-muted-foreground">Ends</dt>
-            <dd className="min-w-0 text-right text-foreground tabular-nums">{rp.endDate}</dd>
+            <dd className="min-w-0 text-right text-foreground tabular-nums">{formatOccurrenceDate(rp.endDate)}</dd>
           </>
         )}
       </dl>

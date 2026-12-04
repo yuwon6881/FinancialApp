@@ -36,6 +36,9 @@ export const ChangePasswordSection: React.FC<ChangePasswordSectionProps> = ({ hi
     if (!currentPassword.trim()) newErrors.currentPassword = 'Current password is required.'
     const passwordError = getNewPasswordError(newPassword)
     if (passwordError) newErrors.newPassword = passwordError.replace('Password is', 'New password is')
+    else if (currentPassword && newPassword === currentPassword) {
+      newErrors.newPassword = 'New password must be different from your current password.'
+    }
     if (!confirmPassword.trim()) {
       newErrors.confirmPassword = 'Confirm password is required.'
     } else if (newPassword !== confirmPassword) {

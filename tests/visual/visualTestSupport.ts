@@ -248,6 +248,7 @@ interface MockApiOptions {
   loans?: Loan[]
   /** Overrides account settings for tests that need one stable privacy presentation. */
   setting?: Partial<typeof setting>
+  aiConfigured?: boolean
   /**
    * Replaces the four seeded ledger accounts. Pass `[]` to render the first-run account coverage
    * gate, which is otherwise unreachable: the shell only mounts it when no bucket has a live account.
@@ -259,6 +260,7 @@ export async function mockApi(page: Page, options: MockApiOptions = {}) {
   const darkMode = test.info().project.name.endsWith('-dark')
   const themedBootstrap = {
     ...bootstrap,
+    ...(options.aiConfigured !== undefined ? { aiConfigured: options.aiConfigured } : {}),
     insights: { ...bootstrap.insights, ...options.insights },
     autocomplete: options.autocomplete ?? bootstrap.autocomplete,
     recurringPayments: options.recurringPayments ?? bootstrap.recurringPayments,

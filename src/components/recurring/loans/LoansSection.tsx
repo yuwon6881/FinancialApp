@@ -30,7 +30,7 @@ interface LoansSectionProps {
   onRequestDeleteLoan: (id: string) => void
   loadStatus: LoanLoadStatus
   onLoad: () => Promise<Loan[]>
-  onExplain: (loan: Loan) => void
+  onExplain?: (loan: Loan) => void
   onAdvanceRepayment?: (id: string, cycles: number, accountId?: string, previewFingerprint?: string, previewOccurrences?: LoanRepaymentPreviewCycle[]) => Promise<void>
   onFullSettlement?: (id: string, quoteAmount: number, accountId?: string) => Promise<void>
   onUndoRepayment?: (actionId: string, loanId?: string) => Promise<void>
@@ -175,7 +175,7 @@ export function LoansSection({
                 isSyncing={view.activeSyncIdSet.has(loan.id)}
                 onEdit={() => openEdit(loan)}
                 onDelete={() => onRequestDeleteLoan(loan.id)}
-                onExplain={() => onExplain(loan)}
+                onExplain={onExplain ? () => onExplain(loan) : undefined}
                 onRepay={() => setRepayingLoan(loan)}
                 onUndoAdvanceRepayment={onUndoRepayment
                   ? actionId => setAdvanceUndo({ actionId, loanId: loan.id })

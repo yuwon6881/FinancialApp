@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { Loan } from '../../../types'
 import { LoanCard } from './LoanCard'
+import { formatOccurrenceDate } from '../formatters'
 
 const { fetchLoanSchedule } = vi.hoisted(() => ({ fetchLoanSchedule: vi.fn() }))
 vi.mock('../../../lib/api/loans', () => ({ fetchLoanSchedule }))
@@ -190,5 +191,31 @@ describe('LoanCard', () => {
     expect(schedule.getAttribute('aria-selected')).toBe('true')
     expect(screen.getByRole('status').textContent).toContain('Loading full planned schedule')
     expect(screen.queryByText('Planned', { exact: true })).toBeNull()
+  })
+
+  it('labels a settled loan as paid off rather than showing a future expected payoff', () => {
+    const { rerender } = render(
+      <LoanCard
+        {...props({
+          ...baseLoan,
+          settlementActionId: 'settle-1',
+          snapshot: {
+            ...baseLoan.snapshot,
+            outstandingBalance: 0,
+            payoffDate: '2026-12-05',
+            nextPayment: null,
+          },
+        })}
+      />,
+    )
+
+    const expectedDate = formatOccurrenceDate('2026-12-05', { month: 'short', day: 'numeric', year: 'numeric' })
+    expect(screen.getByText(`Paid off ${expectedDate}`)).toBeTruthy()
+    expect(screen.queryByText(/Paid off by/)).toBeNull()
+    expect(screen.getByText('Paid off on')).toBeTruthy()
+    expect(screen.queryByText('Expected payoff')).toBeNull()
+
+    rerender(<LoanCard {...props(baseLoan)} onExplain={undefined} />)
+    expect(screen.queryByRole('button', { name: /Explain/ })).toBeNull()
   })
 })

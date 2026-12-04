@@ -11,7 +11,7 @@ import { Button } from '../ui/Button'
 import { IconButton } from '../ui/IconButton'
 import { MutationStatusAnnouncement } from '../ui/MutationButtonContent'
 
-const enrolledOn = (iso: string): string => new Date(iso).toLocaleDateString()
+const enrolledOn = (iso: string): string => new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })
 
 // What one device receives, in the same words as the switches above it. A device is only listed
 // while it receives something, so an empty pair cannot occur.

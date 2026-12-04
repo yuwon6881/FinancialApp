@@ -3,6 +3,7 @@ import { ChevronDown, Save } from 'lucide-react'
 import type { CategoryBreakdown, CategoryLimitProgress, TransactionCategory } from '../../types'
 import { isSpendingGuideCategory, isSystemCategoryName } from '../../lib/categoryFlow'
 import { cn } from '../../lib/utils'
+import { MAX_MONEY_AMOUNT } from '../../lib/moneyLimits'
 import { focusFirstInvalidField } from '../ui/formValidation'
 import { Button } from '../ui/Button'
 import { Badge } from '../ui/Badge'
@@ -116,7 +117,7 @@ export function CategoryLimitsCard({
       const amount = Number(draft)
       if (!draft.trim() || !Number.isFinite(amount) || amount <= 0) {
         nextErrors[category.id] = 'Enter an amount greater than zero.'
-      } else if (amount > 9_999_999_999.99) {
+      } else if (amount > MAX_MONEY_AMOUNT) {
         nextErrors[category.id] = 'Amount is above the supported range.'
       } else {
         updates.push({ id: category.id, amount })

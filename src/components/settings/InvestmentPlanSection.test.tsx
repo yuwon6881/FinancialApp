@@ -251,4 +251,16 @@ describe('InvestmentPlanSection sliders', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Lock alert drift threshold' }))
     expect(alertSlider.disabled).toBe(true)
   })
+
+  it('hides Discard and Save buttons when there are no unsaved changes', async () => {
+    vi.mocked(api.fetchInvestmentAllocation).mockResolvedValueOnce(allocation)
+    render(
+      <AppProvider value={context}>
+        <InvestmentPlanSection initialOverview={allocation} />
+      </AppProvider>,
+    )
+    await waitFor(() => expect(api.fetchInvestmentAllocation).toHaveBeenCalled())
+    expect(screen.queryByRole('button', { name: 'Save investment plan' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Discard changes' })).toBeNull()
+  })
 })

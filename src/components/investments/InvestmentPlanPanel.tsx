@@ -15,6 +15,7 @@ import {
 } from '../../lib/investmentAllocation'
 import { breakdownBySleeve } from '../../lib/investmentSleeveBreakdown'
 import { getInvestmentGroups, groupingEnabled, hasActiveGroups, hasActiveTargets, investmentGroupColor } from '../../lib/investmentGroups'
+import { hasOnlyManualUnpricedHoldings } from '../../lib/investmentMarketValue'
 import { SleeveCard } from './SleeveCard'
 import { InvestmentMovementPlanner } from './InvestmentMovementPlanner'
 import { panelClass } from '../ui/panelStyles'
@@ -77,7 +78,8 @@ export function InvestmentPlanPanel({
   // Without a current mix, say what is actually missing: money, sorting, or prices.
   const valuesKnown = holdings.every(holding => holding.valueApp != null) &&
     allocation.sleeves.every(sleeve => sleeve.value != null)
-  let mixUnavailable = 'Waiting on prices'
+  const manualOnlyUnpriced = hasOnlyManualUnpricedHoldings(holdings, instruments)
+  let mixUnavailable = manualOnlyUnpriced ? 'No live price (manual)' : 'Waiting on prices'
   if (valuesKnown) {
     if (holdings.length === 0) mixUnavailable = 'Nothing invested yet'
     else if (unassigned.length > 0) mixUnavailable = 'Sort every holding into a group to see your mix'
@@ -134,6 +136,7 @@ export function InvestmentPlanPanel({
               displayPercentage={shown ? shown[index].toFixed(1) : undefined}
               constituents={constituentsBySleeve.get(sleeve.sleeve) ?? []}
               masked={masked}
+              manualOnlyUnpriced={hasOnlyManualUnpricedHoldings(constituentsBySleeve.get(sleeve.sleeve) ?? [], instruments)}
               money={money}
               color={investmentGroupColor(index)}
             />
@@ -145,6 +148,7 @@ export function InvestmentPlanPanel({
               masked={masked}
               money={money}
               color={UNSORTED_COLOR}
+              manualOnlyUnpriced={hasOnlyManualUnpricedHoldings(unassigned, instruments)}
             />
           )}
         </ul>

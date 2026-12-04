@@ -7,6 +7,7 @@ import * as api from '../../../lib/api'
 import type { CategoryCleanupSuggestion } from '../../../lib/api'
 import { getErrorMessage } from '../../../lib/errors'
 import { focusFirstInvalidField } from '../../ui/formValidation'
+import { MAX_MONEY_AMOUNT, MAX_MONEY_AMOUNT_LABEL } from '../../../lib/moneyLimits'
 import { useSyncStatus } from '../../../lib/useOptimisticList'
 import { isSystemCategoryName } from '../../../lib/categoryFlow'
 // Static, from inside the already-lazy Settings chunk: the delete confirmation's only
@@ -191,6 +192,8 @@ export function useSettingsView(options: UseSettingsViewOptions) {
       newErrors.target = 'Target Stability Fund Limit is required.'
     } else if (isNaN(target) || target < 0) {
       newErrors.target = 'Please enter a valid target limit.'
+    } else if (target > MAX_MONEY_AMOUNT) {
+      newErrors.target = `Target stability fund cannot exceed ${MAX_MONEY_AMOUNT_LABEL}.`
     }
 
     if (!essentialsAllocInput.trim()) newErrors.essentials = 'Essentials allocation is required.'

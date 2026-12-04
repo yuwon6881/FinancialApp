@@ -17,7 +17,7 @@ export interface SidebarProps {
   onNewTransaction: () => void
   newTransactionDisabled?: boolean
   onOpenSearch: () => void
-  onAskAI: () => void
+  onAskAI?: () => void
   onOpenNotifications: () => void
   pendingNotificationCount: number
   draftCount: number
@@ -255,7 +255,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </>
         )}
         {navItem('forecast', 'Forecast', <ChartSpline className="size-[1.125rem]" strokeWidth={1.9} />, () => onTabChange('forecast'), { active: activeTab === 'forecast' })}
-        {navItem('ai', 'Ask AI', <Sparkles className="size-[1.125rem] text-accent-ink" strokeWidth={1.9} />, onAskAI)}
+        {onAskAI && navItem('ai', 'Ask AI', <Sparkles className="size-[1.125rem] text-accent-ink" strokeWidth={1.9} />, onAskAI)}
         {navItem(
           'notifications',
           'Bills to review',

@@ -71,7 +71,7 @@ export interface AuthenticatedTabContentProps {
   handleToggleHideSensitive: () => void
   handleToggleBalanceAmounts: () => void
   alert: (message: string) => void
-  onExplainWithAi: (context: AiInvocationContext, prompt: string) => void
+  onExplainWithAi?: (context: AiInvocationContext, prompt: string) => void
   stabilityTopUpContext: any
   hasPendingLocalChanges: boolean
   unsyncedChangeCount: number
@@ -262,11 +262,13 @@ export function AuthenticatedTabContent({
           highlightedCategory={nav.highlightedReportCategory}
           onClearHighlightedSection={nav.clearHighlightedReportSection}
           onViewCycleSummary={cycleSummary.openManual}
-          onExplainWithAi={cycleKey => onExplainWithAi({
-            surface: 'reports',
-            preset: 'report-review',
-            cycleKey,
-          }, 'Explain this cycle')}
+          onExplainWithAi={onExplainWithAi
+            ? cycleKey => onExplainWithAi({
+              surface: 'reports',
+              preset: 'report-review',
+              cycleKey,
+            }, 'Explain this cycle')
+            : undefined}
         />
       )}
 
@@ -326,11 +328,13 @@ export function AuthenticatedTabContent({
           loanLoadStatus={financial.loanLoadStatus}
           hasLoadedLoans={financial.hasLoadedLoans}
           onLoadLoans={financial.loadLoans}
-          onExplainLoan={loan => onExplainWithAi({
-            surface: 'recurring',
-            preset: 'loan-explain',
-            loanId: loan.id,
-          }, 'Explain this loan')}
+          onExplainLoan={onExplainWithAi
+            ? loan => onExplainWithAi({
+              surface: 'recurring',
+              preset: 'loan-explain',
+              loanId: loan.id,
+            }, 'Explain this loan')
+            : undefined}
           aiDraft={aiRouter.state.aiRecurringDraft}
           aiEditDraft={aiRouter.state.aiRecurringEditDraft}
           onAiDraftConsumed={() => aiRouter.dispatch({ aiRecurringDraft: null })}
@@ -479,10 +483,12 @@ export function AuthenticatedTabContent({
           aiSavingsGoalEditDraft={aiRouter.state.aiSavingsGoalEditDraft}
           onAiSavingsGoalDraftConsumed={() => aiRouter.dispatch({ aiSavingsGoalDraft: null })}
           onAiSavingsGoalEditDraftConsumed={() => aiRouter.dispatch({ aiSavingsGoalEditDraft: null })}
-          onExplainWithAi={() => onExplainWithAi({
-            surface: 'wishlist',
-            preset: 'rewards-plan',
-          }, 'Explain my plan')}
+          onExplainWithAi={onExplainWithAi
+            ? () => onExplainWithAi({
+              surface: 'wishlist',
+              preset: 'rewards-plan',
+            }, 'Explain my plan')
+            : undefined}
         />
       )}
 
@@ -549,11 +555,13 @@ export function AuthenticatedTabContent({
           activeScanJobIds={investmentScanJobIds}
           onInvestmentScanStarted={handleInvestmentScanStarted}
           onInvestmentScanCleared={clearInvestmentScanJob}
-          onExplainWithAi={range => onExplainWithAi({
-            surface: 'investments',
-            preset: 'investment-explain',
-            investmentRange: range,
-          }, 'Explain my portfolio')}
+          onExplainWithAi={onExplainWithAi
+            ? range => onExplainWithAi({
+              surface: 'investments',
+              preset: 'investment-explain',
+              investmentRange: range,
+            }, 'Explain my portfolio')
+            : undefined}
         />
       )}
 

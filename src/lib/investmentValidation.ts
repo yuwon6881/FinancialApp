@@ -15,6 +15,9 @@ import type {
  * feedback before a record is queued.
  */
 
+/** Upper bound for investment units, prices, and cash amounts to avoid precision/storage overflow. */
+export const MAX_INVESTMENT_AMOUNT = 999_999_999_999.99
+
 /** Decimal noise from derived values (gross = units x price) must not trip a check. */
 const tolerance = 1e-9
 

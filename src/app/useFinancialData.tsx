@@ -76,6 +76,7 @@ export function useFinancialData(options: Omit<UseFinancialDataOptions, 'usernam
   } = options
 
   const [error, setError] = useState<string | null>(null)
+  const [aiConfigured, setAiConfigured] = useState(true)
   const [loading, setLoading] = useState<boolean>(() => dashboardData === null)
   const [isOffline, setIsOffline] = useState<boolean>(() => typeof navigator !== 'undefined' ? !navigator.onLine : false)
 
@@ -273,6 +274,7 @@ export function useFinancialData(options: Omit<UseFinancialDataOptions, 'usernam
     setError,
     setSelectedMonth,
     setSelectedYear,
+    setAiConfigured,
   })
   useEffect(() => {
     loadAllRef.current = loadAll
@@ -436,6 +438,7 @@ export function useFinancialData(options: Omit<UseFinancialDataOptions, 'usernam
     autocompleteSuggestions,
     error,
     setError,
+    aiConfigured,
     loading,
     setLoading,
     isOffline,

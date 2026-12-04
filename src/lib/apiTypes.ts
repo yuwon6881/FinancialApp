@@ -66,10 +66,11 @@ export type WireWishlistItem = Omit<WishlistItem, 'price'> & {
   undoTransaction?: WireTransaction | null
 }
 
-export type WireSavingsGoal = Omit<SavingsGoal, 'targetAmount' | 'earmarkedAmount' | 'cycleFundedAmount'> & {
+export type WireSavingsGoal = Omit<SavingsGoal, 'targetAmount' | 'earmarkedAmount' | 'cycleFundedAmount' | 'completedAmount'> & {
   targetAmount: WireAmount
   earmarkedAmount: WireAmount
   cycleFundedAmount: WireAmount
+  completedAmount?: WireAmount | null
 }
 
 export interface WireSavingsGoalFundingResult {

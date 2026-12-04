@@ -56,4 +56,10 @@ describe('mutation busy vocabulary', () => {
   it('reports no label when nothing is in flight', () => {
     expect(resolveMutationBusyLabel(undefined)).toBeNull()
   })
+
+  it('omits the offline tag from pending announcements unless offline', async () => {
+    const { mutationStatusAnnouncement } = await import('./rowSyncState')
+    expect(mutationStatusAnnouncement('pending', 'dark mode', false)).toBe('Pending sync for dark mode')
+    expect(mutationStatusAnnouncement('pending', 'dark mode', true)).toBe('Pending sync for dark mode (offline)')
+  })
 })

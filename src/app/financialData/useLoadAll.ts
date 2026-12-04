@@ -48,6 +48,7 @@ interface LoadAllDependencies {
   setError: React.Dispatch<React.SetStateAction<string | null>>
   setSelectedMonth: (month: string) => void
   setSelectedYear: (year: number) => void
+  setAiConfigured?: (value: boolean) => void
 }
 
 /**
@@ -86,6 +87,7 @@ export function useLoadAll(deps: LoadAllDependencies) {
     setError,
     setSelectedMonth,
     setSelectedYear,
+    setAiConfigured,
   } = deps
 
   const loadAllInner = useCallback(async (
@@ -289,7 +291,7 @@ export function useLoadAll(deps: LoadAllDependencies) {
       // otherwise be permanently unable to load.
       const bootstrapped = await fetchBootstrapPayload(month, year, ac.signal)
 
-      const [dbData, txs, recs, cats, wishes, autoSuggests, wallet, insights, goals, bootAccounts] = bootstrapped ?? await (async () => {
+      const [dbData, txs, recs, cats, wishes, autoSuggests, wallet, insights, goals, bootAccounts, bootAiConfigured] = bootstrapped ?? await (async () => {
         const dashboardPromise = api.fetchDashboard(month, year, ac.signal)
         const transactionsPromise = (month && year !== undefined)
           ? api.fetchTransactions(month, year, undefined, ac.signal)
@@ -323,6 +325,7 @@ export function useLoadAll(deps: LoadAllDependencies) {
             console.warn('Could not refresh ledger accounts; keeping the last known local copy.', accountsError)
             return null
           }),
+          true,
         ] as const)
       })()
 
@@ -330,6 +333,7 @@ export function useLoadAll(deps: LoadAllDependencies) {
         if (rethrowOnError) throw new DOMException('Superseded refresh', 'AbortError')
         return
       }
+      setAiConfigured?.(bootAiConfigured)
       if (wallet !== null) {
         setWalletBalance(wallet)
         setCachedJSON(CACHE_KEYS.walletBalance, wallet)

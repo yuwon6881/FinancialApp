@@ -6,11 +6,11 @@ import type {
 import type { InvestmentActivityScanResult } from '../../lib/api'
 import * as api from '../../lib/api'
 import {
+  MAX_INVESTMENT_AMOUNT,
   type PendingInvestmentCashFlow,
   validateCashFlowBalances,
 } from '../../lib/investmentValidation'
 import { getErrorMessage } from '../../lib/errors'
-import { maskCurrencyInput } from '../../lib/utils'
 import { Button } from '../ui/Button'
 import { CurrencySelect } from '../ui/CurrencySelect'
 import { CustomSelect } from '../ui/CustomSelect'
@@ -221,6 +221,16 @@ export const CashForm = ({ portfolio, initial, pendingCashFlows, busy, scanDraft
         return
       }
     }
+    if ((numberOrUndefined(amount) ?? 0) > MAX_INVESTMENT_AMOUNT) {
+      setErrors({ amount: 'Amount exceeds the maximum allowed.' })
+      focusFirstInvalidField(event.currentTarget)
+      return
+    }
+    if (type === 'Conversion' && (numberOrUndefined(toAmount) ?? 0) > MAX_INVESTMENT_AMOUNT) {
+      setErrors({ toAmount: 'Converted amount exceeds the maximum allowed.' })
+      focusFirstInvalidField(event.currentTarget)
+      return
+    }
     const issue = validateCashFlowBalances(portfolio, {
       accountId,
       type,
@@ -273,14 +283,14 @@ export const CashForm = ({ portfolio, initial, pendingCashFlows, busy, scanDraft
       <Field label="Cash movement type" plain><CustomSelect value={type} onChange={v => changeType(v as 'Deposit' | 'Withdrawal' | 'Conversion')} options={[{ value: 'Deposit', label: 'Deposit (cash in)' }, { value: 'Withdrawal', label: 'Withdrawal (cash out)' }, { value: 'Conversion', label: 'Convert currency' }]} ariaLabel="Cash movement type" className="w-full" /></Field>
       {type === 'Conversion' ? (
         <>
-          <Field label="From amount" required error={errors.amount}><SmartAmountInput min="0.0000000001" value={amount} onChange={event => { setAmount(maskCurrencyInput(event.target.value, amount)); setErrors(prev => ({ ...prev, amount: '' })) }} /></Field>
+          <Field label="From amount" required error={errors.amount}><SmartAmountInput min="0.0000000001" value={amount} onChange={event => { setAmount(event.target.value); setErrors(prev => ({ ...prev, amount: '' })) }} /></Field>
           <Field label="From currency" required error={errors.currency}><CurrencySelect value={currency} onChange={value => { setCurrency(value); setErrors(previous => ({ ...previous, currency: '' })) }} className="w-full" ariaLabel="From currency" /></Field>
-          <Field label="To amount" required error={errors.toAmount}><SmartAmountInput min="0.0000000001" value={toAmount} onChange={event => { setToAmount(maskCurrencyInput(event.target.value, toAmount)); setErrors(prev => ({ ...prev, toAmount: '' })) }} /></Field>
+          <Field label="To amount" required error={errors.toAmount}><SmartAmountInput min="0.0000000001" value={toAmount} onChange={event => { setToAmount(event.target.value); setErrors(prev => ({ ...prev, toAmount: '' })) }} /></Field>
           <Field label="To currency" required error={errors.toCurrency} plain><CurrencySelect value={toCurrency} onChange={value => { setToCurrency(value); setErrors(prev => ({ ...prev, toCurrency: '' })) }} className="w-full" ariaLabel="To currency" /></Field>
         </>
       ) : (
         <>
-          <Field label={`Amount (${currency})`} required error={errors.amount}><SmartAmountInput min="0.0000000001" value={amount} onChange={event => { setAmount(maskCurrencyInput(event.target.value, amount)); setErrors(prev => ({ ...prev, amount: '' })) }} /></Field>
+          <Field label={`Amount (${currency})`} required error={errors.amount}><SmartAmountInput min="0.0000000001" value={amount} onChange={event => { setAmount(event.target.value); setErrors(prev => ({ ...prev, amount: '' })) }} /></Field>
           <Field label="Currency" required error={errors.currency}><CurrencySelect value={currency} onChange={value => { setCurrency(value); setErrors(previous => ({ ...previous, currency: '' })) }} className="w-full" ariaLabel="Cash currency" /></Field>
         </>
       )}

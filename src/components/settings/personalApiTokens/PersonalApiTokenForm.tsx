@@ -83,7 +83,7 @@ export function PersonalApiTokenForm({ onCreate, onCancel }: {
       </div>
       <div className="flex flex-wrap justify-end gap-2">
         {onCancel && <Button variant="secondary" onClick={onCancel}>Cancel</Button>}
-        <Button type="submit" variant="primary">Create token</Button>
+        <Button type="submit" variant="primary" disabled={!name.trim()}>Create token</Button>
       </div>
     </form>
     <PasswordEntryModal

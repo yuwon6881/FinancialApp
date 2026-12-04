@@ -28,3 +28,13 @@ export function investmentMarketValue(
   const round = (value: number) => Math.round(value * 100) / 100
   return { kind: 'known', worth: totalValue, sent: netDeposits, gain: round(totalValue - netDeposits) }
 }
+
+/** True when every holding lacking a market price is a custom/manual instrument. */
+export function hasOnlyManualUnpricedHoldings(
+  holdings: ReadonlyArray<Pick<InvestmentPortfolio['holdings'][number], 'instrumentId' | 'latestPriceNative'>>,
+  instruments: ReadonlyArray<Pick<InvestmentPortfolio['instruments'][number], 'id' | 'isCustom'>>,
+): boolean {
+  const isCustomById = new Map(instruments.map(item => [item.id, item.isCustom]))
+  const missingPrice = holdings.filter(holding => holding.latestPriceNative === undefined)
+  return missingPrice.length > 0 && missingPrice.every(holding => isCustomById.get(holding.instrumentId) === true)
+}

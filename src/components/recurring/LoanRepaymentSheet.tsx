@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { LedgerAccount, Loan, LoanRepaymentPreviewCycle, LoanRepaymentPreviewResult, RecurringPayment } from '../../types'
 import { previewAdvanceRepayment } from '../../lib/api/loans'
 import { evaluateMathString } from '../../lib/math'
+import { MAX_MONEY_AMOUNT, MAX_MONEY_AMOUNT_LABEL } from '../../lib/moneyLimits'
 import { formatCurrencyVal } from '../../lib/utils'
+import { formatOccurrenceDate } from './formatters'
 import { BottomSheet } from '../ui/BottomSheet'
 import { Button } from '../ui/Button'
 import { CustomSelect } from '../ui/CustomSelect'
@@ -41,11 +43,12 @@ export function LoanRepaymentSheet({
   const [cyclesInput, setCyclesInput] = useState('1')
   const [quoteAmount, setQuoteAmount] = useState('')
   const [selectedAccountId, setSelectedAccountId] = useState('')
-  const [preview, setPreview] = useState<LoanRepaymentPreviewResult | null>(null)
+  const [previewState, setPreviewState] = useState<{ key: string; result: LoanRepaymentPreviewResult } | null>(null)
   const completedPreview = useRef<{ loan: Loan; cycles: number; result: LoanRepaymentPreviewResult } | null>(null)
   const initializedLoanId = useRef<string | null>(null)
   const [previewLoading, setPreviewLoading] = useState(false)
   const [previewError, setPreviewError] = useState<string | null>(null)
+  const [cappedNote, setCappedNote] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
 
@@ -83,9 +86,10 @@ export function LoanRepaymentSheet({
       setCyclesInput('1')
       setQuoteAmount('')
       setSelectedAccountId('')
-      setPreview(null)
+      setPreviewState(null)
       setPreviewLoading(false)
       setPreviewError(null)
+      setCappedNote(null)
       setSubmitting(false)
       setActionError(null)
       return
@@ -102,6 +106,10 @@ export function LoanRepaymentSheet({
     const parsed = Number.parseInt(cyclesInput, 10)
     return Number.isFinite(parsed) ? Math.min(maxAvailableCycles, Math.max(1, parsed)) : 1
   }, [cyclesInput, maxAvailableCycles])
+  const requestKey = loan ? `${loan.id}:${cycles}` : ''
+  const activePreview = previewState?.key === requestKey ? previewState.result : null
+  const isPreviewPending = !isAutoDeduct && Boolean(isOpen && loan && tab === 'advance')
+    && (previewLoading || (!activePreview && !previewError))
 
   useEffect(() => {
     if (!isOpen) return
@@ -110,15 +118,15 @@ export function LoanRepaymentSheet({
 
   useEffect(() => {
     if (!isOpen || !loan || tab !== 'advance' || isAutoDeduct) return
+    const key = `${loan.id}:${cycles}`
     const completed = completedPreview.current
     if (completed?.loan === loan && completed.cycles === cycles) {
-      setPreview(completed.result)
+      setPreviewState({ key, result: completed.result })
       setPreviewLoading(false)
       setPreviewError(null)
       return
     }
     const controller = new AbortController()
-    setPreview(null)
     setPreviewLoading(true)
     setPreviewError(null)
     const timer = window.setTimeout(() => {
@@ -126,8 +134,16 @@ export function LoanRepaymentSheet({
       previewAdvanceRepayment(loan.id, cycles, controller.signal)
         .then(result => {
           if (controller.signal.aborted) return
+          if (result.cyclesCount > 0 && result.cyclesCount < cycles) {
+            const nextKey = `${loan.id}:${result.cyclesCount}`
+            completedPreview.current = { loan, cycles: result.cyclesCount, result }
+            setPreviewState({ key: nextKey, result })
+            setCyclesInput(String(result.cyclesCount))
+            setCappedNote(`Only ${result.cyclesCount} unpaid ${result.cyclesCount === 1 ? 'cycle remains' : 'cycles remain'}, so all remaining cycles are selected.`)
+            return
+          }
           completedPreview.current = { loan, cycles, result }
-          setPreview(result)
+          setPreviewState({ key, result })
         })
         .catch(err => {
           if (!controller.signal.aborted) {
@@ -153,11 +169,11 @@ export function LoanRepaymentSheet({
     setActionError(null)
     setSubmitting(true)
     try {
-      if (!preview?.previewFingerprint) {
+      if (!activePreview?.previewFingerprint) {
         setActionError('Wait for the repayment preview before confirming.')
         return
       }
-      await onAdvanceRepayment(loan.id, preview.cyclesCount, selectedAccountId || undefined, preview.previewFingerprint, preview.occurrences)
+      await onAdvanceRepayment(loan.id, activePreview.cyclesCount, selectedAccountId || undefined, activePreview.previewFingerprint, activePreview.occurrences)
       onClose()
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Failed to record advance repayment')
@@ -167,12 +183,17 @@ export function LoanRepaymentSheet({
   }
 
   const settlementAmount = evaluateMathString(quoteAmount)
-  const canSettle = settlementAmount !== null && settlementAmount > 0
+  const settlementTooLarge = settlementAmount !== null && settlementAmount > MAX_MONEY_AMOUNT
+  const canSettle = settlementAmount !== null && settlementAmount > 0 && !settlementTooLarge
 
   const handleSettlementSubmit = async () => {
     setActionError(null)
     if (settlementAmount === null || settlementAmount <= 0) {
       setActionError('Enter a valid settlement amount.')
+      return
+    }
+    if (settlementTooLarge) {
+      setActionError(`Settlement amount cannot exceed ${MAX_MONEY_AMOUNT_LABEL}.`)
       return
     }
     setSubmitting(true)
@@ -249,7 +270,10 @@ export function LoanRepaymentSheet({
                         variant="secondary"
                         size="sm"
                         type="button"
-                        onClick={() => setCyclesInput(String(Math.max(1, cycles - 1)))}
+                        onClick={() => {
+                          setCappedNote(null)
+                          setCyclesInput(String(Math.max(1, cycles - 1)))
+                        }}
                         disabled={cycles <= 1 || submitting}
                         aria-label="Decrease cycles"
                       >
@@ -262,7 +286,16 @@ export function LoanRepaymentSheet({
                         max={maxAvailableCycles}
                         step={1}
                         value={cyclesInput}
-                        onChange={event => setCyclesInput(event.target.value.replace(/\D/g, ''))}
+                        onChange={event => {
+                          const digits = event.target.value.replace(/\D/g, '')
+                          setCappedNote(null)
+                          if (!digits) {
+                            setCyclesInput('')
+                            return
+                          }
+                          const parsed = Number.parseInt(digits, 10)
+                          setCyclesInput(parsed > maxAvailableCycles ? String(maxAvailableCycles) : digits)
+                        }}
                         onBlur={() => setCyclesInput(String(cycles))}
                         aria-label="Number of instalments to pay"
                         controlSize="sm"
@@ -273,7 +306,10 @@ export function LoanRepaymentSheet({
                         variant="secondary"
                         size="sm"
                         type="button"
-                        onClick={() => setCyclesInput(String(Math.min(maxAvailableCycles, cycles + 1)))}
+                        onClick={() => {
+                          setCappedNote(null)
+                          setCyclesInput(String(Math.min(maxAvailableCycles, cycles + 1)))
+                        }}
                         disabled={cycles >= maxAvailableCycles || submitting}
                         aria-label="Increase cycles"
                       >
@@ -282,8 +318,11 @@ export function LoanRepaymentSheet({
                     </div>
                   </div>
                 </div>
+                {cappedNote && (
+                  <p className="text-xs text-muted-foreground">{cappedNote}</p>
+                )}
 
-                {previewLoading ? (
+                {isPreviewPending ? (
                   <div className="flex items-center justify-center py-6 gap-2 text-xs text-muted-foreground">
                     <Loader2 className="size-4 animate-spin text-accent-ink" />
                     <span>Calculating cycle breakdown…</span>
@@ -292,7 +331,7 @@ export function LoanRepaymentSheet({
                   <AlertBanner variant="warning" className="text-xs">
                     {previewError}
                   </AlertBanner>
-                ) : preview ? (
+                ) : activePreview ? (
                   <div className="space-y-3">
                     <div className="rounded-xl border border-border/60 overflow-hidden text-xs">
                       <div className="bg-inset px-3 py-2 font-semibold text-muted-foreground border-b border-foreground/10 flex justify-between">
@@ -300,10 +339,10 @@ export function LoanRepaymentSheet({
                         <span>Payment</span>
                       </div>
                       <div className="divide-y divide-border/50 max-h-48 overflow-y-auto">
-                        {preview.occurrences.map((occ, idx) => (
+                        {activePreview.occurrences.map((occ, idx) => (
                           <div key={occ.occurrenceDate} className="px-3 py-2 flex items-center justify-between">
                             <div>
-                              <p className="font-semibold text-foreground">Cycle {idx + 1} · {occ.occurrenceDate}</p>
+                              <p className="font-semibold text-foreground">Cycle {idx + 1} · {formatOccurrenceDate(occ.occurrenceDate)}</p>
                               <p className="text-xs text-muted-foreground">
                                 Principal: {formatCurrencyVal(occ.principal, currency)} · Interest: {formatCurrencyVal(occ.interest, currency)}
                               </p>
@@ -317,7 +356,7 @@ export function LoanRepaymentSheet({
                       <div className="bg-inset px-3 py-2.5 border-t border-foreground/10 flex items-center justify-between font-semibold">
                         <span className="text-foreground">Total to pay</span>
                         <span className="text-sm text-accent-ink">
-                          {formatCurrencyVal(preview.totalAmount, currency)}
+                          {formatCurrencyVal(activePreview.totalAmount, currency)}
                         </span>
                       </div>
                     </div>
@@ -344,13 +383,15 @@ export function LoanRepaymentSheet({
                     variant="primary"
                     type="button"
                     onClick={handleAdvanceSubmit}
-                    disabled={submitting || previewLoading || !preview || isAutoDeduct}
+                    disabled={submitting || isPreviewPending || !activePreview || isAutoDeduct}
                     className="rounded-xl shadow-md"
                   >
                     {submitting ? (
                       <span className="flex items-center gap-1.5"><Loader2 className="size-3.5 animate-spin" /> Recording…</span>
+                    ) : isPreviewPending || !activePreview ? (
+                      <span>Calculating…</span>
                     ) : (
-                      <span>Pay {preview?.cyclesCount ?? cycles} {(preview?.cyclesCount ?? cycles) === 1 ? 'cycle' : 'cycles'} ({formatCurrencyVal(preview?.totalAmount ?? 0, currency)})</span>
+                      <span>Pay {activePreview.cyclesCount} {activePreview.cyclesCount === 1 ? 'cycle' : 'cycles'} ({formatCurrencyVal(activePreview.totalAmount, currency)})</span>
                     )}
                   </Button>
                 </ModalActions>
@@ -372,7 +413,11 @@ export function LoanRepaymentSheet({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <FormField label="Settlement amount" id="settlement-amount-input">
+              <FormField
+                label="Settlement amount"
+                id="settlement-amount-input"
+                error={settlementTooLarge ? `Settlement amount cannot exceed ${MAX_MONEY_AMOUNT_LABEL}.` : undefined}
+              >
                 <SmartAmountInput
                   id="settlement-amount-input"
                   value={quoteAmount}

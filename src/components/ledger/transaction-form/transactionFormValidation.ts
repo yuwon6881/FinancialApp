@@ -1,4 +1,5 @@
 import type { LedgerAccount } from '../../../types'
+import { MAX_MONEY_AMOUNT, MAX_MONEY_AMOUNT_LABEL } from '../../../lib/moneyLimits'
 import { isStabilityReloadFormDrawdown } from '../../../lib/stabilityRecovery'
 
 export function validateTransactionForm(state: {
@@ -25,6 +26,8 @@ export function validateTransactionForm(state: {
     errors.amount = 'Amount is required.'
   } else if (isNaN(parsedAmount) || parsedAmount <= 0) {
     errors.amount = 'Please enter a valid amount greater than 0.'
+  } else if (parsedAmount > MAX_MONEY_AMOUNT) {
+    errors.amount = `Amount cannot exceed ${MAX_MONEY_AMOUNT_LABEL}.`
   }
   if (!state.date) {
     errors.date = 'Posting date is required.'

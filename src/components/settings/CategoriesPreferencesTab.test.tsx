@@ -143,4 +143,10 @@ describe('CategoriesPreferencesTab flow type editing', () => {
     ])
     expect(screen.queryByLabelText('Unsaved flow change')).toBeNull()
   })
+
+  it('labels the total category count without overlapping the unused and rarely used counts', () => {
+    renderTab(categories)
+    expect(screen.getByText('3 total')).toBeTruthy()
+    expect(screen.queryByText(/active/)).toBeNull()
+  })
 })

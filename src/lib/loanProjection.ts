@@ -1,6 +1,7 @@
 import type { Loan, LoanRepaymentPreviewCycle, RecurringPayment } from '../types'
 import { expandBulkTransactionProjection, type QueuedOp } from './outbox'
 import { replayLoan, type LoanPaymentInput } from './loanMath'
+import { financialDate } from './financialDate'
 import { countLoanPaymentsThrough } from './loanTermSchedule'
 
 /**
@@ -96,6 +97,7 @@ function projectLoan(
   let hadPendingEffect = false
   let firstPendingEffectId: string | undefined
   let settledByPayoff = Boolean(loan.settlementActionId)
+  let settledPayoffDate: string | null = loan.snapshot.payoffDate ?? null
 
   for (const op of ops) {
     if (op.entity === 'recurringPayment' && op.targetId === loan.recurringPaymentId) {
@@ -120,6 +122,9 @@ function projectLoan(
     if (op.entity === 'loan' && op.targetId === loan.id) {
       if (op.type === 'fullSettlement') {
         settledByPayoff = true
+        if (!loan.settlementActionId) {
+          settledPayoffDate = financialDate(new Date(op.createdAt))
+        }
       } else if (op.type === 'advanceRepayment') {
         // The server writes one transaction per cycle at the scheduled amount, tagged to that
         // instalment's occurrence date. Adding those as replay inputs means the shared engine works
@@ -199,7 +204,13 @@ function projectLoan(
   // instalments can produce it. The bill stops with the loan, so the card must also stop advertising
   // a next due date.
   const snapshot = settledByPayoff
-    ? { ...(loan.settlementActionId ? loan.snapshot : replayed), outstandingBalance: 0, nextPayment: null, futureSchedule: [] }
+    ? {
+        ...(loan.settlementActionId ? loan.snapshot : replayed),
+        outstandingBalance: 0,
+        nextPayment: null,
+        futureSchedule: [],
+        payoffDate: settledPayoffDate,
+      }
     : replayed
   return {
     ...projectedLoan,

@@ -83,7 +83,7 @@ export const CommitmentsSection: React.FC<CommitmentsSectionProps> = ({
         <span className="block truncate text-body font-medium text-foreground">{goal.name}</span>
         <span className="block text-caption text-muted-foreground">Done · {goal.fundingBucket ?? 'Rewards'}</span>
       </span>
-      <span className="shrink-0 text-label text-muted-foreground tabular-nums">{formatSensitive(goal.targetAmount)}</span>
+      <span className="shrink-0 text-label text-muted-foreground tabular-nums">{formatSensitive(goal.completedAmount ?? goal.targetAmount)}</span>
     </li>
   ))
 

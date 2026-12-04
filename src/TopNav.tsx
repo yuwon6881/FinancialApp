@@ -160,7 +160,7 @@ const TopNav: React.FC<TopNavProps> = ({
           onNewTransaction={() => onNewTransaction?.()}
           newTransactionDisabled={newTransactionDisabled}
           onOpenSearch={() => onOpenSearch?.()}
-          onAskAI={() => onAskAI?.()}
+          onAskAI={onAskAI}
           onOpenNotifications={onOpenNotifications}
           pendingNotificationCount={pendingNotificationCount}
           draftCount={draftCount}

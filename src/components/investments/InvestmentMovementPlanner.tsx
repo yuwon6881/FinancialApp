@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { ArrowDownToLine, ArrowUpFromLine, ChevronDown, WalletCards } from 'lucide-react'
 import type { InvestmentAllocationOverview, InvestmentPortfolio } from '../../types'
-import { formatCurrencyVal, maskCurrencyInput } from '../../lib/utils'
+import { formatCurrencyVal } from '../../lib/utils'
 import { planDeposit, splitDepositFunding } from '../../lib/investmentDeposit'
 import { planWithdrawal } from '../../lib/investmentWithdrawal'
 import { buildEtfPlan } from '../../lib/investmentEtfPlan'
@@ -123,7 +123,7 @@ export function InvestmentMovementPlanner({ allocation, holdings, instruments, f
 
         <label className="block text-label font-medium text-muted-foreground">
           {mode === 'deposit' ? 'How much do you want to invest?' : 'How much do you need to withdraw?'}
-          <div className="mt-1.5 flex items-center gap-2"><span className="shrink-0 text-caption font-semibold">{allocation.appCurrency}</span><SmartAmountInput value={amountText} onChange={event => setAmountText(maskCurrencyInput(event.target.value, amountText))} placeholder="0.00" aria-label={`${mode === 'deposit' ? 'Amount to invest' : 'Amount to withdraw'} in ${allocation.appCurrency}`} /></div>
+          <div className="mt-1.5 flex items-center gap-2"><span className="shrink-0 text-caption font-semibold">{allocation.appCurrency}</span><SmartAmountInput value={amountText} onChange={event => setAmountText(event.target.value)} placeholder="0.00" aria-label={`${mode === 'deposit' ? 'Amount to invest' : 'Amount to withdraw'} in ${allocation.appCurrency}`} /></div>
         </label>
 
         {!canPlan && <p className="rounded-control inset-group p-3 text-caption text-muted-foreground">{!valuesKnown || !cashKnown ? 'Update the missing market or cash exchange rate before using this planner.' : mode === 'deposit' ? 'Classify at least one investment into a plan basket first.' : 'There is nothing to withdraw yet.'}</p>}

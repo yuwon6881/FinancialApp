@@ -346,7 +346,7 @@ describe('investment forms', () => {
     expect(onSave).not.toHaveBeenCalled()
   })
 
-  it('keeps the 0.00 default in fees and taxes however much is deleted', () => {
+  it('restores the 0.00 default in fees and taxes on blur when left empty', () => {
     render(
       <ActivityForm
         portfolio={portfolio('USD')}
@@ -362,20 +362,18 @@ describe('investment forms', () => {
     for (const label of ['Fees (EUR)', 'Taxes (EUR)']) {
       const input = inputFor(label)
       expect(input.value).toBe('0.00')
-      // Backspace on the default, then select-all and delete.
-      fireEvent.change(input, { target: { value: '0.0' } })
-      expect(input.value).toBe('0.00')
       fireEvent.change(input, { target: { value: '' } })
+      fireEvent.blur(input)
       expect(input.value).toBe('0.00')
-      // Typing still works from the kept default, and clearing a real amount returns to it.
-      fireEvent.change(input, { target: { value: '0.005' } })
-      expect(input.value).toBe('0.05')
+      fireEvent.change(input, { target: { value: '12.50' } })
+      expect(input.value).toBe('12.50')
       fireEvent.change(input, { target: { value: '' } })
+      fireEvent.blur(input)
       expect(input.value).toBe('0.00')
     }
   })
 
-  it('formats currency inputs using ATM-style decimal entry in ActivityForm and CashForm', () => {
+  it('uses direct decimal entry consistently across ActivityForm and CashForm currency inputs', () => {
     render(
       <ActivityForm
         portfolio={portfolio('USD')}
@@ -390,9 +388,9 @@ describe('investment forms', () => {
     )
     const unitPriceInput = screen.getByLabelText('Unit price (EUR)') as HTMLInputElement
     fireEvent.change(unitPriceInput, { target: { value: '5' } })
-    expect(unitPriceInput.value).toBe('0.05')
-    fireEvent.change(unitPriceInput, { target: { value: '0.050' } })
-    expect(unitPriceInput.value).toBe('0.50')
+    expect(unitPriceInput.value).toBe('5')
+    fireEvent.change(unitPriceInput, { target: { value: '5.25' } })
+    expect(unitPriceInput.value).toBe('5.25')
 
     const cashForm = render(
       <CashForm
@@ -405,9 +403,9 @@ describe('investment forms', () => {
     )
     const amountInput = cashForm.container.querySelector('input[type="text"]') as HTMLInputElement
     fireEvent.change(amountInput, { target: { value: '2' } })
-    expect(amountInput.value).toBe('0.02')
-    fireEvent.change(amountInput, { target: { value: '0.025' } })
-    expect(amountInput.value).toBe('0.25')
+    expect(amountInput.value).toBe('2')
+    fireEvent.change(amountInput, { target: { value: '250.75' } })
+    expect(amountInput.value).toBe('250.75')
   })
 
   it('makes the worked out trade field uneditable until one field is cleared', () => {

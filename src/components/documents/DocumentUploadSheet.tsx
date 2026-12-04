@@ -14,6 +14,7 @@ import { cn, formatCurrencyVal } from '../../lib/utils'
 import { formatBytes } from './view/formatters'
 import type { TaxReliefCategoryDefinition } from '../../types'
 import { FormField } from '../ui/FormField'
+import { AlertBanner } from '../ui/AlertBanner'
 import { ModalActions } from '../ui/ModalActions'
 import { mapServerErrorToField, type ServerFieldRule } from '../../lib/formErrors'
 import { focusFirstInvalidField } from '../ui/formValidation'
@@ -67,6 +68,7 @@ export function DocumentUploadSheet({ isOpen, onClose, onSuccess, initialTaxYear
   const [isUploading, setIsUploading] = useState(false)
   const [results, setResults] = useState<api.BulkDocumentResult[] | null>(null)
   const [validationErrors, setValidationErrors] = useState<UploadValidationErrors>({})
+  const [selectionNotice, setSelectionNotice] = useState<string | null>(null)
   const [isDragging, setIsDragging] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const sheetBodyRef = useRef<HTMLDivElement>(null)
@@ -79,6 +81,7 @@ export function DocumentUploadSheet({ isOpen, onClose, onSuccess, initialTaxYear
     setReliefCategory('')
     setResults(null)
     setValidationErrors({})
+    setSelectionNotice(null)
     api.getDocumentConstraints()
       // Normalized, not taken as-is: a response missing `maxDocumentBytes` made every
       // `file.size > max` comparison false, so the size guard below silently passed everything.
@@ -117,6 +120,8 @@ export function DocumentUploadSheet({ isOpen, onClose, onSuccess, initialTaxYear
   const chooseFiles = async (selected: File[]) => {
     setResults(null)
     setValidationErrors({})
+    setValidationErrors({})
+    setSelectionNotice(null)
     const unsupported = selected.find(file => !isSupportedDocumentUpload(file, constraints.acceptedUploadTypes))
     if (unsupported) {
       setValidationErrors({ files: UNSUPPORTED_DOCUMENT_TYPE_MESSAGE })
@@ -132,7 +137,7 @@ export function DocumentUploadSheet({ isOpen, onClose, onSuccess, initialTaxYear
           : Promise.resolve(file)))
       setFiles(prepared)
       if (selected.length > constraints.maxBulkDocuments) {
-        showToast(`Only the first ${constraints.maxBulkDocuments} documents were selected.`, 'Bulk Limit', 'info')
+        setSelectionNotice(`You selected ${selected.length} files, so only the first ${constraints.maxBulkDocuments} were kept.`)
       }
     } finally {
       setIsPreparing(false)
@@ -300,8 +305,15 @@ export function DocumentUploadSheet({ isOpen, onClose, onSuccess, initialTaxYear
             </div>
             <Input ref={inputRef} type="file" multiple={!defaultTransactionId} className="hidden"
               accept={buildDocumentAcceptAttribute(constraints.acceptedUploadTypes)}
-              onChange={event => void chooseFiles(Array.from(event.target.files ?? []))} />
+              onChange={event => {
+                const picked = Array.from(event.target.files ?? [])
+                event.target.value = ''
+                void chooseFiles(picked)
+              }} />
           </FormField>
+          {selectionNotice && (
+            <AlertBanner variant="warning">{selectionNotice}</AlertBanner>
+          )}
           {files.length > 0 && <ul aria-label="Files to upload" className="max-h-56 divide-y divide-foreground/10 overflow-y-auto rounded-control bg-surface-2/50 ring-1 ring-border/60 dark:bg-surface-2/70">
             {files.map((file, index) => {
               const tooLarge = file.size > constraints.maxDocumentBytes
@@ -351,7 +363,7 @@ export function DocumentUploadSheet({ isOpen, onClose, onSuccess, initialTaxYear
             <p className="-mt-2 text-caption leading-relaxed text-muted-foreground">
               {categoryLoadFailed
                 ? 'Tax relief categories could not be loaded. Try again before uploading.'
-                : 'Add a tax relief category in the Document Vault tracker before uploading.'}
+                : 'Add a tax relief category in Tax relief → Manage limits before uploading.'}
             </p>
           )}
         </>}

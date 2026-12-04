@@ -1,7 +1,7 @@
 import { useId, useState, type ReactNode } from 'react'
 import { ChevronDown } from 'lucide-react'
 import type { InvestmentCurrencySummary, InvestmentPortfolio } from '../../types'
-import { investmentMarketValue } from '../../lib/investmentMarketValue'
+import { hasOnlyManualUnpricedHoldings, investmentMarketValue } from '../../lib/investmentMarketValue'
 import { InfoHint } from '../ui/InfoHint'
 import { AmountText } from '../ui/AmountText'
 import { Button } from '../ui/Button'
@@ -151,7 +151,13 @@ export const SummaryCards = ({ portfolio, masked, actions }: {
             )}
           </dl>
         )}
-        {totalValue === undefined && <p className="mt-2 text-label text-muted-foreground">Waiting on prices or today’s exchange rate</p>}
+        {totalValue === undefined && (
+          <p className="mt-2 text-label text-muted-foreground">
+            {hasOnlyManualUnpricedHoldings(portfolio.holdings, portfolio.instruments)
+              ? 'Total worth unavailable for manual investments without price history'
+              : 'Waiting on prices or today’s exchange rate'}
+          </p>
+        )}
         <ForeignCurrencies currencies={portfolio.summary.currencies ?? []} appCurrency={currency} masked={masked} tone={tone} />
 
         <dl className="mt-5 grid grid-cols-1 divide-y divide-foreground/10 rounded-control inset-group px-3.5 @md:grid-cols-3 @md:divide-x @md:divide-y-0 @md:px-0 @md:py-3">

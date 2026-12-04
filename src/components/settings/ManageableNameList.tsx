@@ -79,6 +79,7 @@ export function ManageableNameList<T extends ManageableNameItem>({
   const [newName, setNewName] = useState('')
   const [search, setSearch] = useState('')
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [emptyError, setEmptyError] = useState(false)
   // Adding is occasional; searching and scanning the list is what this panel is opened for. The
   // add form was permanently expanded above the search box, so the first thing on screen was a
   // form for something the user was usually not doing, and the three controls read as three
@@ -107,7 +108,12 @@ export function ManageableNameList<T extends ManageableNameItem>({
   }
 
   const add = async () => {
-    if (!trimmedName || duplicate || validationError || disabled || busyId) return
+    if (!trimmedName) {
+      setEmptyError(true)
+      return
+    }
+    if (duplicate || validationError || disabled || busyId) return
+    setEmptyError(false)
     setBusyId('new')
     try {
       await onAdd(trimmedName)
@@ -120,6 +126,7 @@ export function ManageableNameList<T extends ManageableNameItem>({
   // Leaving the panel discards the half-typed name, so the way out and the way in are the same
   // control rather than a second one appearing beside it.
   const toggleAdd = () => {
+    setEmptyError(false)
     setIsAddOpen(open => {
       if (open) setNewName('')
       return !open
@@ -194,10 +201,14 @@ export function ManageableNameList<T extends ManageableNameItem>({
                   id={addInputId}
                   type="text"
                   value={newName}
-                  onChange={event => setNewName(event.target.value)}
+                  onChange={event => {
+                    setNewName(event.target.value)
+                    if (emptyError) setEmptyError(false)
+                  }}
                   onKeyDown={event => { if (event.key === 'Enter') void add() }}
                   placeholder={addPlaceholder}
                   aria-label={`New ${lowerItemLabel} name`}
+                  aria-invalid={Boolean(duplicate || validationError || emptyError) || undefined}
                   disabled={disabled}
                   maxLength={40}
                   controlSize="sm"
@@ -206,7 +217,7 @@ export function ManageableNameList<T extends ManageableNameItem>({
                 <Button size="icon" variant="tertiary"
                   type="button"
                   onClick={() => void add()}
-                  disabled={!trimmedName || duplicate || Boolean(validationError) || disabled || busyId !== null}
+                  disabled={duplicate || Boolean(validationError) || disabled || busyId !== null}
                   aria-label={`Add ${itemLabel}`}
                   aria-busy={busyId === 'new'}
                   className="shrink-0 rounded-full bg-foreground text-background hover:bg-foreground/90 disabled:bg-surface-3 disabled:text-muted-foreground"
@@ -216,6 +227,7 @@ export function ManageableNameList<T extends ManageableNameItem>({
                 </Button>
               </div>
             </div>
+            {emptyError && <p role="alert" className="text-caption font-medium text-destructive">{itemLabel} name is required.</p>}
             {duplicate && <p className="text-caption font-medium text-destructive">{itemLabel} already exists.</p>}
             {validationError && <p className="text-caption font-medium text-destructive">{validationError}</p>}
           </div>

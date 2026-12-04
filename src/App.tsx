@@ -418,7 +418,7 @@ function App() {
           quickAddTriggerRef={fabTriggerRef}
           onNewTransaction={() => nav.handleQuickAction('transaction')}
           newTransactionDisabled={!canOpenTransactionForm(prefs.hideSensitive, prefs.sensitivePreferenceStatus)}
-          onAskAI={() => setIsAiOpen(true)}
+          onAskAI={financial.aiConfigured ? () => setIsAiOpen(true) : undefined}
           onOpenSearch={() => dialogs.setShowSearch(true)}
           hideSensitive={prefs.hideSensitive}
           sensitivePreferenceStatus={prefs.sensitivePreferenceStatus}
@@ -449,7 +449,7 @@ function App() {
           cycleDay={financial.optimisticDashboardData?.setting?.cycleDay}
         />
 
-        <Suspense fallback={null}>
+        {financial.aiConfigured && <Suspense fallback={null}>
           <AiAssistantPanel
             isOpen={isAiOpen}
             onClose={() => setIsAiOpen(false)}
@@ -461,7 +461,7 @@ function App() {
             surface={prefs.activeTab}
             accounts={financial.allAccounts}
           />
-        </Suspense>
+        </Suspense>}
 
         {syncIssue && (
           <SyncPendingBanner
@@ -519,7 +519,7 @@ function App() {
           handleToggleHideSensitive={handleToggleHideSensitive}
           handleToggleBalanceAmounts={handleToggleBalanceAmounts}
           alert={alert}
-          onExplainWithAi={launchAiExplanation}
+          onExplainWithAi={financial.aiConfigured ? launchAiExplanation : undefined}
         />
 
         <Suspense fallback={null}>
@@ -534,6 +534,7 @@ function App() {
             fabTriggerRef={fabTriggerRef}
             todayDashboardData={todayDashboardData}
             currentPendingNotifications={currentPendingNotifications}
+            aiConfigured={financial.aiConfigured}
             setIsAiOpen={setIsAiOpen}
             onQuickAddInvestment={() => {
               prefs.setActiveTab('investments')

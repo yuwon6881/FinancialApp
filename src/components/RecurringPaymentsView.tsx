@@ -117,7 +117,7 @@ export const RecurringPaymentsView: React.FC<RecurringPaymentsViewProps> = ({
   loanLoadStatus = 'idle',
   hasLoadedLoans = false,
   onLoadLoans = async () => [],
-  onExplainLoan = () => {},
+  onExplainLoan,
   onAdvanceRepayment,
   onFullSettlement,
   onUndoRepayment,

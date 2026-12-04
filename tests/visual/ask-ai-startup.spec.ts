@@ -72,3 +72,12 @@ test('an explicitly sent startup message waits for history and then opens its tr
   expect(requests[0]).toMatchObject({ message: 'Badminton 20', conversationId: 'saved-chat', conversationVersion: 4 })
   await page.screenshot({ path: test.info().outputPath('startup-transaction-draft.png') })
 })
+
+test('hides Ask AI entry points when the server reports AI is not configured', async ({ page }) => {
+  await establishSession(page)
+  await mockApi(page, { aiConfigured: false })
+  await page.goto('/ledger', { waitUntil: 'domcontentloaded' })
+  await expect(page.getByText('Neighbourhood Grocer', { exact: true })).toBeVisible({ timeout: 25_000 })
+  await expect(page.getByRole('button', { name: /Ask AI/i })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /Explain/i })).toHaveCount(0)
+})

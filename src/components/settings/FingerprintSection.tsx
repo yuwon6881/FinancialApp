@@ -261,7 +261,7 @@ export function FingerprintSection() {
                         )}
                       </div>
                       <div className="mt-0.5 flex items-center gap-1.5 text-caption text-muted-foreground">
-                        <span>Added {new Date(c.createdAt).toLocaleDateString()}</span>
+                        <span>Added {new Date(c.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}</span>
                       </div>
                     </div>
                   </div>

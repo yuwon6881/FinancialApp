@@ -179,4 +179,20 @@ describe('DocumentUploadSheet validation', () => {
     expect(await screen.findByText('Upload a photo or a PDF. Other kinds of file cannot be kept as tax evidence.')).toBeTruthy()
     expect(screen.queryByText('export.xml')).toBeNull()
   })
+
+  it('explains inside the sheet when selecting more than the bulk file limit', async () => {
+    getTaxReliefCategories.mockResolvedValueOnce([])
+    renderSheet()
+    await waitFor(() => expect(getTaxReliefCategories).toHaveBeenCalled())
+
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement
+    const selected = Array.from({ length: 12 }, (_, idx) => new File(['pdf'], `doc-${idx + 1}.pdf`, { type: 'application/pdf' }))
+    Object.defineProperty(input, 'files', { value: selected, configurable: true })
+    fireEvent.change(input)
+
+    expect(await screen.findByText('You selected 12 files, so only the first 10 were kept.')).toBeTruthy()
+    expect(screen.getByText('doc-10.pdf')).toBeTruthy()
+    expect(screen.queryByText('doc-11.pdf')).toBeNull()
+    expect(screen.getByText(/Add a tax relief category in Tax relief → Manage limits before uploading\./)).toBeTruthy()
+  })
 })

@@ -22,7 +22,7 @@ interface LoanCardProps {
   isSyncing: boolean
   onEdit: () => void
   onDelete: () => void
-  onExplain: () => void
+  onExplain?: () => void
   onRepay?: () => void
   onUndoSettlement?: () => void
   onUndoAdvanceRepayment?: (actionId: string) => void
@@ -127,13 +127,18 @@ export function LoanCard({
 
   const scheduleRows = (loadedSchedule?.key === scheduleKey ? loadedSchedule.rows : loan.snapshot.futureSchedule)
     .map(payment => ({ ...payment, kind: 'Planned' as const }))
+  const isSettled = Boolean(loan.settlementActionId) || loan.snapshot.outstandingBalance === 0
   const canRepay = loan.snapshot.outstandingBalance > 0 && !scheduleUnavailable && Boolean(onRepay)
   const actionsDisabled = hideSensitive || loan.isPendingSync || loan.isRecalculating
   const payoffLine = interestOnlyBalanceRemains
     ? 'No automatic payoff'
-    : loan.snapshot.payoffDate
-      ? `Paid off by ${formatOccurrenceDate(loan.snapshot.payoffDate, { month: 'short', year: 'numeric' })}`
-      : null
+    : isSettled
+      ? loan.snapshot.payoffDate
+        ? `Paid off ${formatOccurrenceDate(loan.snapshot.payoffDate, { month: 'short', day: 'numeric', year: 'numeric' })}`
+        : 'Settled in full'
+      : loan.snapshot.payoffDate
+        ? `Paid off by ${formatOccurrenceDate(loan.snapshot.payoffDate, { month: 'short', year: 'numeric' })}`
+        : null
   const panelId = `loan-${loan.id}-panel`
 
   return (
@@ -238,14 +243,16 @@ export function LoanCard({
             <span>Make payment</span>
           </Button>
         )}
-        <AskAiButton
-          collapse="full"
-          label="Explain this loan"
-          ariaLabel={`Explain ${loan.name} with Ask AI`}
-          title={hideSensitive ? 'Unhide balances to explain this loan' : 'Explain this loan with Ask AI'}
-          onClick={onExplain}
-          disabled={actionsDisabled}
-        />
+        {onExplain && (
+          <AskAiButton
+            collapse="full"
+            label="Explain this loan"
+            ariaLabel={`Explain ${loan.name} with Ask AI`}
+            title={hideSensitive ? 'Unhide balances to explain this loan' : 'Explain this loan with Ask AI'}
+            onClick={onExplain}
+            disabled={actionsDisabled}
+          />
+        )}
         {loan.settlementActionId && onUndoSettlement && (
           <Button
             variant="secondary"
@@ -279,6 +286,7 @@ export function LoanCard({
           {section === 'details' && (
             <LoanCardDetails
               loan={loan}
+              isSettled={isSettled}
               hideSensitive={hideSensitive}
               formatSensitive={formatSensitive}
               scheduleUnavailable={scheduleUnavailable}

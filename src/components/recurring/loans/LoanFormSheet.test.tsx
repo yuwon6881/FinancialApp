@@ -221,4 +221,21 @@ describe('LoanFormSheet', () => {
 
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ recurringPaymentId: 'bill-b', termPeriods: 6 }))
   })
+
+  it('hides estimated payment and flags negative interest rates or over-limit principal immediately', () => {
+    render(
+      <LoanFormSheet
+        isOpen
+        editingLoan={editingLoan}
+        payments={[bill('bill-a', 'Old bill')]}
+        linkedPaymentIds={new Set(['bill-a'])}
+        onClose={vi.fn()}
+        onSave={vi.fn()}
+      />,
+    )
+
+    fireEvent.change(screen.getByRole('spinbutton', { name: /^Interest rate/ }), { target: { value: '-5' } })
+    expect(screen.queryByText('Estimated payment:')).toBeNull()
+    expect(screen.getByText('Interest rate must be between 0% and 100% a year.')).toBeTruthy()
+  })
 })

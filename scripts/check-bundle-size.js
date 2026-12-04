@@ -174,7 +174,10 @@ if (!fs.existsSync(distAssetsPath)) {
 // stay in a lazy chunk. The same seven chunks remain eager, and the limit restores the ~1.5 kB margin.
 // 230.0: the catch-up hook and its outbox-aware load tracking add 0.32 kB (228.55 measured).
 // The lifecycle coordinator and Neon SDK remain lazy. Keep roughly 1.5 kB of gzip variance margin.
-const CRITICAL_PATH_LIMIT_KB = 230.0
+// 231.75: raised from 230.0 (229.94 measured prior to adding bootstrap aiConfigured gating across the
+// shell/nav, savings-goal completedAmount wire mapping, online/offline row-sync announcements, and
+// optimistic loan settlement payoffDate, 230.13 measured after). Same 7 eager chunks; restores the ~1.5 kB variance margin.
+const CRITICAL_PATH_LIMIT_KB = 231.75
 const PRECACHE_RAW_LIMIT_KB = 3 * 1024
 
 function criticalPathChunks(files) {

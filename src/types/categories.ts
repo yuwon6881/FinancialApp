@@ -70,6 +70,7 @@ export interface SavingsGoal {
   cycleFundedAmount: number
   createdAt: string
   completedAt?: string | null
+  completedAmount?: number | null
   isPendingSync?: boolean
   // Set locally while a delete op for this record is still queued/in-flight in the outbox.
   isPendingDelete?: boolean

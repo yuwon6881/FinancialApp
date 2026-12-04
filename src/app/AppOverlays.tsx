@@ -37,6 +37,7 @@ interface AppOverlaysProps {
   fabTriggerRef: RefObject<HTMLButtonElement | null>
   todayDashboardData: DashboardData | null
   currentPendingNotifications: PendingNotification[]
+  aiConfigured?: boolean
   setIsAiOpen: Dispatch<SetStateAction<boolean>>
   /** Opens Investments with the activity form, for the quick-add sheet. */
   onQuickAddInvestment: () => void
@@ -54,6 +55,7 @@ export function AppOverlays({
   fabTriggerRef,
   todayDashboardData,
   currentPendingNotifications,
+  aiConfigured = true,
   setIsAiOpen,
   onQuickAddInvestment,
   apiClient,
@@ -284,6 +286,7 @@ export function AppOverlays({
             isOpen={fabMenu.isOpen}
             onClose={closeQuickAdd}
             onAction={runQuickAdd}
+            aiConfigured={aiConfigured}
             transactionsDisabled={!canOpenTransactionForm(prefs.hideSensitive, prefs.sensitivePreferenceStatus)}
             mutationsDisabled={!canOpenBlankMutationForm(prefs.hideSensitive, prefs.sensitivePreferenceStatus)}
             mutationsDisabledReason={prefs.hideSensitive && prefs.sensitivePreferenceStatus === 'pending'

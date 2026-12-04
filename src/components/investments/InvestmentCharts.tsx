@@ -4,6 +4,7 @@ import { Loader2 } from 'lucide-react'
 import type { InvestmentPortfolio, InvestmentRange } from '../../types'
 import { datedChartX, nearestDatedChartIndex, seriesBounds, seriesPaths, yAt } from '../../lib/chartSeries'
 import { chartRanges } from '../../lib/investmentChartRanges'
+import { hasOnlyManualUnpricedHoldings } from '../../lib/investmentMarketValue'
 import { cn, formatCurrencyVal } from '../../lib/utils'
 import { Button } from '../ui/Button'
 import { ChartPointReadout, ResponsiveChartFrame } from '../ui/ResponsiveChartFrame'
@@ -42,6 +43,7 @@ export function ValueChart({ portfolio, masked, range, isFetching, onRangeChange
     ...(portfolio.summary.currencies ?? []).map(value => value.currency),
   ].some(value => value.toUpperCase() !== home)
   const hasAnyMarketValue = portfolio.chart.some(point => point.totalValue !== undefined)
+  const manualOnlyUnpriced = hasOnlyManualUnpricedHoldings(portfolio.holdings, portfolio.instruments)
   const selectNearest = (clientX: number) => {
     if (!svgRef.current || portfolio.chart.length === 0 || masked) return
     setHoveredIndex(nearestDatedChartIndex(svgRef.current, clientX, positions))
@@ -77,7 +79,11 @@ export function ValueChart({ portfolio, masked, range, isFetching, onRangeChange
       ) : !hasAnyMarketValue ? (
         <div className="mt-4 flex min-h-32 flex-col items-center justify-center gap-1 rounded-control inset-group px-4 py-5 text-center">
           <span className="text-label font-medium text-foreground">Chart unavailable</span>
-          <span className="max-w-xs text-caption text-muted-foreground">Some prices are missing. Try "Update prices" or check the investment's market-data mapping.</span>
+          <span className="max-w-xs text-caption text-muted-foreground">
+            {manualOnlyUnpriced
+              ? 'Manual investments do not receive automatic price updates.'
+              : 'Some prices are missing. Try "Update prices" or check the investment\'s market-data mapping.'}
+          </span>
         </div>
       ) : (
         <div className="relative mt-5">

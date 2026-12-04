@@ -7,6 +7,7 @@ import { canOpenBlankMutationForm } from '../../lib/quickAddAvailability'
 import { buildRecurringYearProjection, computeOccurrenceOnOrAfter, normalizeRecurringFrequency } from '../../lib/recurringPayments'
 import { financialDate } from '../../lib/financialDate'
 import { formatSensitiveAmount, formatCurrencyAmount } from './formatters'
+import { MAX_MONEY_AMOUNT, MAX_MONEY_AMOUNT_LABEL } from '../../lib/moneyLimits'
 import { focusFirstInvalidField } from '../ui/formValidation'
 import type { SensitivePreferenceStatus } from '../../app/useAppPreferences'
 import { isRecurringLedgerCategory, type RecurringLedgerCategory } from '../../lib/ledgerCategories'
@@ -258,6 +259,8 @@ export function useRecurringPaymentsView(options: UseRecurringPaymentsViewOption
       newErrors.amount = 'Billing amount is required.'
     } else if (isNaN(parsedAmount) || parsedAmount <= 0) {
       newErrors.amount = 'Please enter a valid amount greater than 0.'
+    } else if (parsedAmount > MAX_MONEY_AMOUNT) {
+      newErrors.amount = `Amount cannot exceed ${MAX_MONEY_AMOUNT_LABEL}.`
     }
     if (!startDateInput) {
       newErrors.startDate = 'Start billing date is required.'

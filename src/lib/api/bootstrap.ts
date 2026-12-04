@@ -50,6 +50,7 @@ export interface BootstrapPayload {
   accounts: LedgerAccount[]
   autocomplete: AutocompleteSuggestion[]
   walletBalance: number
+  aiConfigured?: boolean
 }
 
 interface WireBootstrapPayload {
@@ -67,6 +68,7 @@ interface WireBootstrapPayload {
   accounts?: WireLedgerAccount[] | null
   autocomplete: AutocompleteSuggestion[] | null
   walletBalance: { totalBalance: string | number }
+  aiConfigured?: boolean
 }
 
 interface WireBootstrapRefreshPayload {
@@ -192,6 +194,7 @@ export async function fetchBootstrap(
     accounts: (data.accounts || []).map(deobfuscateLedgerAccount),
     autocomplete: data.autocomplete || [],
     walletBalance: deobfuscateAmount(data.walletBalance?.totalBalance),
+    aiConfigured: data.aiConfigured ?? true,
   }
 }
 

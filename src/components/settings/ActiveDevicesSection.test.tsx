@@ -160,6 +160,7 @@ describe('ActiveDevicesSection', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     await screen.findByText('Pixel phone')
+    expect(screen.getByText(/Logged in: Jul 20, 2026/)).toBeTruthy()
     expect(screen.queryByText(/could not load your devices/i)).toBeNull()
   })
 })

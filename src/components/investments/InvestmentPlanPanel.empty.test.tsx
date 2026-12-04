@@ -96,4 +96,23 @@ describe('InvestmentPlanPanel with a known empty basket', () => {
     expect(basketRow('Bonds').textContent).toMatch(ZERO)
     expect(screen.getAllByText('Waiting on prices').length).toBe(2)
   })
+
+  it('does not say Waiting on prices when the only unpriced holding is manual', () => {
+    const manualInstruments: InvestmentPortfolio['instruments'] = [
+      { id: 'man', symbol: 'PRIV', name: 'Private fund', type: 'MutualFund', currency: 'MYR', allocationSleeve: SHARES, isCustom: true, isArchived: false },
+    ]
+    const manualOverview: InvestmentAllocationOverview = {
+      ...base,
+      status: 'Incomplete',
+      sleeves: [
+        { sleeve: SHARES, label: 'Shares', targetPercentage: 70, status: 'Incomplete' },
+        { sleeve: BONDS, label: 'Bonds', targetPercentage: 30, value: 0, status: 'Incomplete' },
+      ],
+    }
+    render(<InvestmentPlanPanel allocation={manualOverview} holdings={[holding('man', 'PRIV')]} instruments={manualInstruments}
+      masked={false} onNavigate={vi.fn()} />)
+
+    expect(screen.queryByText('Waiting on prices')).toBeNull()
+    expect(screen.getAllByText('No live price (manual)').length).toBe(2)
+  })
 })

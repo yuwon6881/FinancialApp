@@ -6,6 +6,7 @@ import { Badge } from '../../ui/Badge'
 import { useAppPrefs, useAppUi } from '../../../contexts/AppContext'
 import { getErrorMessage } from '../../../lib/errors'
 import { cn, formatCurrencyVal, SENSITIVE_AMOUNT_MASK } from '../../../lib/utils'
+import { MAX_MONEY_AMOUNT } from '../../../lib/moneyLimits'
 import { orderTaxReliefCategories } from '../../../lib/taxReliefOrdering'
 import { mapServerErrorToField, type ServerFieldRule } from '../../../lib/formErrors'
 import { focusFirstInvalidField } from '../../ui/formValidation'
@@ -20,7 +21,7 @@ type CategoryValidationErrors = { name?: string; limit?: string; form?: string }
 
 const EMPTY_CATEGORY_DRAFT: CategoryDraft = { name: '', limit: '' }
 const MAX_CATEGORY_NAME_LENGTH = 120
-const MAX_CATEGORY_LIMIT = 1e15
+const MAX_CATEGORY_LIMIT = MAX_MONEY_AMOUNT
 const TAX_YEAR_LOOKBACK = 7
 
 const SAVE_ERROR_RULES: ServerFieldRule<'name' | 'limit'>[] = [
@@ -154,7 +155,7 @@ export function TaxReliefOverview({
 
     const rawLimit = input.limit.trim()
     const limit = Number(rawLimit)
-    if (!rawLimit || !Number.isFinite(limit) || limit < 0) errors.limit = 'Enter a non-negative limit.'
+    if (!rawLimit || !Number.isFinite(limit) || limit <= 0) errors.limit = 'Enter a limit greater than zero.'
     else if (limit > MAX_CATEGORY_LIMIT) errors.limit = 'That limit is larger than this tracker supports.'
 
     if (!isEditableTaxYear) {

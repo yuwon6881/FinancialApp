@@ -29,6 +29,7 @@ export function SleeveCard({
   masked,
   money,
   color,
+  manualOnlyUnpriced = false,
 }: {
   sleeve: SleeveSummary
   displayPercentage?: string
@@ -37,11 +38,13 @@ export function SleeveCard({
   money: (value?: number) => string
   /** The basket's colour as a CSS value; shared with the planner and the target bars. */
   color: string
+  manualOnlyUnpriced?: boolean
 }) {
   const isPlannedBasket = 'sleeve' in sleeve
   const target = isPlannedBasket ? sleeve.targetPercentage ?? undefined : undefined
   const tone = STATUS_TONES[sleeve.status]
   const known = isPlannedBasket && sleeve.currentPercentage !== undefined
+  const unpricedLabel = manualOnlyUnpriced ? 'No live price (manual)' : 'Waiting on prices'
 
   return (
     <li className="min-w-0 px-5 py-3.5 sm:px-6">
@@ -71,7 +74,7 @@ export function SleeveCard({
           <div className="mt-1.5 flex min-w-0 items-center justify-between gap-2">
             <p className="min-w-0 truncate text-caption text-muted-foreground">
               {/* A basket with nothing in it is a known $0; only an unknown value waits on prices. */}
-              {known || sleeve.value != null ? money(sleeve.value) : 'Waiting on prices'}
+              {known || sleeve.value != null ? money(sleeve.value) : unpricedLabel}
               {sleeve.driftPercentagePoints !== undefined
                 ? ` · ${Math.abs(sleeve.driftPercentagePoints) < 0.05 ? 'on target' : `${Math.abs(sleeve.driftPercentagePoints).toFixed(1)} percentage points ${sleeve.driftPercentagePoints > 0 ? 'above' : 'below'} target`}`
                 : ''}
@@ -80,7 +83,7 @@ export function SleeveCard({
           </div>
         </>
       ) : (
-        <p className="mt-1 text-caption text-muted-foreground">{sleeve.value === undefined ? 'Waiting on prices' : money(sleeve.value)}</p>
+        <p className="mt-1 text-caption text-muted-foreground">{sleeve.value === undefined ? unpricedLabel : money(sleeve.value)}</p>
       )}
 
       {constituents.length > 0 && (

@@ -369,18 +369,20 @@ export function InvestmentPlanSection({ initialOverview: providedOverview }: Inv
         plan={plan} savedPlan={overview?.plan} setPlan={setPlan} disabled={planBusy} dirty={draft !== null}
         onEnabledChange={changeTargets} onGroupsChange={changeGroups} />
 
-      <div className="flex flex-wrap items-center justify-end gap-3 xl:col-span-2">
-        {(validation || error) && <p role="alert" className="mr-auto flex gap-2 text-caption text-destructive"><AlertCircle className="size-4 shrink-0" />{validation || error}</p>}
-        {draft && !validation && !error && <p role="status" className="mr-auto text-caption text-muted-foreground">You have unsaved changes.</p>}
-        <Button variant="tertiary" disabled={planBusy || !draft} onClick={() => setDraft(null)}>
-          <RotateCcw className="size-4" aria-hidden="true" /> Discard changes
-        </Button>
-        <Button variant="primary" disabled={planBusy || Boolean(validation) || !draft} aria-busy={planSyncing} onClick={save}>
-          <MutationButtonContent state={planSyncing ? 'syncing' : planPending ? 'pending' : null}
-            entityLabel="investment plan" idleLabel="Save investment plan"
-            busyLabel={planSyncing ? 'Saving…' : 'Pending'} idleIcon={<Save className="size-4" />} />
-        </Button>
-      </div>
+      {(draft !== null || validation || error || planSyncing || planPending) && (
+        <div className="flex flex-wrap items-center justify-end gap-3 xl:col-span-2">
+          {(validation || error) && <p role="alert" className="mr-auto flex gap-2 text-caption text-destructive"><AlertCircle className="size-4 shrink-0" />{validation || error}</p>}
+          {draft && !validation && !error && <p role="status" className="mr-auto text-caption text-muted-foreground">You have unsaved changes.</p>}
+          <Button variant="tertiary" disabled={planBusy || !draft} onClick={() => setDraft(null)}>
+            <RotateCcw className="size-4" aria-hidden="true" /> Discard changes
+          </Button>
+          <Button variant="primary" disabled={planBusy || Boolean(validation) || !draft} aria-busy={planSyncing} onClick={save}>
+            <MutationButtonContent state={planSyncing ? 'syncing' : planPending ? 'pending' : null}
+              entityLabel="investment plan" idleLabel="Save investment plan"
+              busyLabel={planSyncing ? 'Saving…' : 'Pending'} idleIcon={<Save className="size-4" />} />
+          </Button>
+        </div>
+      )}
     </div>
   )
 }

@@ -5,6 +5,7 @@ import { Button } from '../ui/Button'
 import { SmartAmountInput } from '../ui/SmartAmountInput'
 import { FormField } from '../ui/FormField'
 import { focusFirstInvalidField } from '../ui/formValidation'
+import { MAX_MONEY_AMOUNT, MAX_MONEY_AMOUNT_LABEL } from '../../lib/moneyLimits'
 import { ModalActions } from '../ui/ModalActions'
 
 export type ContributeMode = 'topUp' | 'release'
@@ -77,6 +78,11 @@ export const SavingsGoalContributeSheet: React.FC<SavingsGoalContributeSheetProp
     const form = event.currentTarget
     if (!Number.isFinite(parsed) || parsed <= 0) {
       setError('Amount is required.')
+      focusFirstInvalidField(event.currentTarget)
+      return
+    }
+    if (parsed > MAX_MONEY_AMOUNT) {
+      setError(`Amount cannot exceed ${MAX_MONEY_AMOUNT_LABEL}.`)
       focusFirstInvalidField(event.currentTarget)
       return
     }

@@ -52,8 +52,16 @@ export function mutationBusyLabel(state: MutationBusyState): string {
   return MUTATION_BUSY_LABELS[state]
 }
 
-export function mutationStatusAnnouncement(state: MutationBusyState, entityLabel: string): string {
-  if (state === 'pending') return `Pending sync for ${entityLabel} (offline)`
+export function mutationStatusAnnouncement(
+  state: MutationBusyState,
+  entityLabel: string,
+  isOffline = typeof navigator !== 'undefined' && navigator.onLine === false,
+): string {
+  if (state === 'pending') {
+    return isOffline
+      ? `Pending sync for ${entityLabel} (offline)`
+      : `Pending sync for ${entityLabel}`
+  }
   if (state === 'failed') return `${entityLabel} sync failed; open Sync issues to retry`
   if (state === 'deleting') return `Deleting ${entityLabel}…`
   if (state === 'saving') return `Saving ${entityLabel}…`

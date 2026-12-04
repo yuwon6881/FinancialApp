@@ -121,7 +121,7 @@ describe('InvestmentPlanPanel contribution split', () => {
   it('plans only the entered total and leaves unused broker cash out', () => {
     render(<InvestmentPlanPanel allocation={{ ...withPlan, availableCash: 1500 }} holdings={[]} instruments={plannedInstruments} fxRates={usdFx} masked={false} onNavigate={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: /Plan money in or out/ }))
-    fireEvent.change(screen.getByLabelText('Amount to invest in MYR'), { target: { value: '100000' } })
+    fireEvent.change(screen.getByLabelText('Amount to invest in MYR'), { target: { value: '1000' } })
 
     expect(screen.getByText(/RM\s+1,000\.00 from spare broker cash/)).toBeTruthy()
     expect(screen.getByText(/RM\s+500\.00 broker cash remaining/)).toBeTruthy()
@@ -132,7 +132,7 @@ describe('InvestmentPlanPanel contribution split', () => {
   it('shows the precise new funds needed beyond broker cash', () => {
     render(<InvestmentPlanPanel allocation={{ ...withPlan, availableCash: 5.92 }} holdings={[]} instruments={plannedInstruments} fxRates={usdFx} masked={false} onNavigate={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: /Plan money in or out/ }))
-    fireEvent.change(screen.getByLabelText('Amount to invest in MYR'), { target: { value: '100000' } })
+    fireEvent.change(screen.getByLabelText('Amount to invest in MYR'), { target: { value: '1000' } })
 
     expect(screen.getByText(/RM\s+5\.92 from spare broker cash/)).toBeTruthy()
     expect(screen.getByText(/RM\s+994\.08 new funds required/)).toBeTruthy()

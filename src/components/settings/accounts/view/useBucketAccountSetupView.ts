@@ -8,6 +8,7 @@ import {
   type BucketAccountReconciliation,
 } from '../../../../lib/accountReconciliation'
 import { roundMoney } from '../../../../lib/money'
+import { MAX_MONEY_AMOUNT, MAX_MONEY_AMOUNT_LABEL } from '../../../../lib/moneyLimits'
 import { isCreditCardKind } from '../../../../lib/creditCards'
 
 export interface BucketSetupPrefill {
@@ -93,12 +94,15 @@ const NEGATIVE_BALANCE_ERROR = 'Account balance cannot be negative.'
 // zero or above.
 const isNegativeBalanceAllowed = (kind: LedgerAccountKind) => isCreditCardKind(kind)
 const isInvalidTarget = (value: number, kind: LedgerAccountKind) =>
-  Number.isNaN(value) || (value < 0 && !isNegativeBalanceAllowed(kind))
+  Number.isNaN(value) || Math.abs(value) > MAX_MONEY_AMOUNT || (value < 0 && !isNegativeBalanceAllowed(kind))
 
 // Review stays disabled while a balance is negative, so the reason must appear
 // as the user types. A half-entered calculator expression is not flagged here.
-const liveTargetError = (value: string, kind: LedgerAccountKind) =>
-  parseAmount(value) < 0 && !isNegativeBalanceAllowed(kind) ? NEGATIVE_BALANCE_ERROR : ''
+const liveTargetError = (value: string, kind: LedgerAccountKind) => {
+  const parsed = parseAmount(value)
+  if (Math.abs(parsed) > MAX_MONEY_AMOUNT) return `Account balance cannot exceed ${MAX_MONEY_AMOUNT_LABEL}.`
+  return parsed < 0 && !isNegativeBalanceAllowed(kind) ? NEGATIVE_BALANCE_ERROR : ''
+}
 
 // A card row is typed as the amount owed, a positive number, while its stored balance sits below
 // zero by that amount. The flip happens only here, at the input boundary.
@@ -242,11 +246,13 @@ export function useBucketAccountSetupView({
       else names.add(name.toLowerCase())
       const draftTarget = fromBalanceInput(draft.target, draft.kind)
       if (Number.isNaN(draftTarget)) nextErrors[`${draft.id}-target`] = 'Enter a valid balance.'
+      else if (Math.abs(draftTarget) > MAX_MONEY_AMOUNT) nextErrors[`${draft.id}-target`] = `Account balance cannot exceed ${MAX_MONEY_AMOUNT_LABEL}.`
       else if (draftTarget < 0 && !isNegativeBalanceAllowed(draft.kind)) nextErrors[`${draft.id}-target`] = NEGATIVE_BALANCE_ERROR
     }
     for (const account of parsedExistingTargets) {
       if (!account.isArchived) {
         if (Number.isNaN(account.target)) nextErrors[account.id] = 'Enter a valid balance.'
+        else if (Math.abs(account.target) > MAX_MONEY_AMOUNT) nextErrors[account.id] = `Account balance cannot exceed ${MAX_MONEY_AMOUNT_LABEL}.`
         else if (account.target < 0 && !isNegativeBalanceAllowed(account.kind)) nextErrors[account.id] = NEGATIVE_BALANCE_ERROR
       }
     }

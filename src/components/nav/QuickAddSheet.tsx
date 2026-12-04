@@ -33,6 +33,7 @@ interface QuickAddSheetProps {
   mutationsDisabled: boolean
   mutationsDisabledReason?: string
   transactionsDisabled?: boolean
+  aiConfigured?: boolean
 }
 
 interface ActionSpec {
@@ -69,6 +70,7 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
   mutationsDisabled,
   mutationsDisabledReason,
   transactionsDisabled = false,
+  aiConfigured = true,
 }) => (
   <BottomSheet
     isOpen={isOpen}
@@ -78,7 +80,7 @@ export const QuickAddSheet: React.FC<QuickAddSheetProps> = ({
     maxWidthClassName="max-w-lg"
   >
     <div role="menu" aria-label="Quick actions" className="grid grid-cols-3 gap-2.5">
-      {ACTIONS.map(action => {
+      {ACTIONS.filter(action => aiConfigured || action.id !== 'ask-ai').map(action => {
         const disabled = action.scope === 'mutation'
           ? mutationsDisabled
           : action.scope === 'transaction'

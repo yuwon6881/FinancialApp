@@ -117,4 +117,24 @@ describe('ManageableNameList', () => {
     expect(screen.queryByRole('button', { name: 'Edit Receipt' })).toBeNull()
     expect(screen.getByRole('img', { name: 'Receipt is managed by FinancialApp' })).toBeTruthy()
   })
+
+  it('shows an inline message when submitting a blank or whitespace category name', () => {
+    const onAdd = vi.fn()
+    render(
+      <ManageableNameList
+        items={items}
+        itemLabel="Category"
+        addPlaceholder="New Category Name"
+        onAdd={onAdd}
+        onDelete={vi.fn()}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    fireEvent.change(screen.getByPlaceholderText('New Category Name'), { target: { value: '   ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add Category' }))
+
+    expect(screen.getByText('Category name is required.')).toBeTruthy()
+    expect(onAdd).not.toHaveBeenCalled()
+  })
 })

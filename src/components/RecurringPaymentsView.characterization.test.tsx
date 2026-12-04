@@ -2,6 +2,7 @@ import React from 'react'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { RecurringPaymentsView } from './RecurringPaymentsView'
+import { formatOccurrenceDate } from './recurring/formatters'
 import type { RecurringPayment } from '../types'
 
 // The bill detail sits beside the list from 1280px; below that it opens as a sheet.
@@ -168,7 +169,7 @@ describe('RecurringPaymentsView characterization', () => {
       const netflix = getCard('Netflix')
       expect(within(netflix).getByText('$15.99')).toBeTruthy()
       expect(within(netflix).getByText('/mo')).toBeTruthy()
-      expect(within(netflix).getByText('2026-07-15')).toBeTruthy()
+      expect(within(netflix).getByText(formatOccurrenceDate('2026-07-15'))).toBeTruthy()
       expect(within(netflix).getByText('Every month on the 15th')).toBeTruthy()
       expect(within(netflix).getByText('Rewards')).toBeTruthy()
       expect(within(netflix).getByText('Entertainment')).toBeTruthy()
@@ -180,7 +181,7 @@ describe('RecurringPaymentsView characterization', () => {
       expect(within(insurance).getByText('/yr')).toBeTruthy()
       expect(within(insurance).getByText('Every year on January 1st')).toBeTruthy()
       expect(within(insurance).getByText('Ends')).toBeTruthy()
-      expect(within(insurance).getByText('2027-01-01')).toBeTruthy()
+      expect(within(insurance).getByText(formatOccurrenceDate('2027-01-01'))).toBeTruthy()
 
       const cloud = getCard('Cloud Storage')
       expect(within(cloud).getByText('Every month on the 22nd')).toBeTruthy()

@@ -148,10 +148,22 @@ describe('GlobalSearch', () => {
     expect(onRetryLoans).toHaveBeenCalled()
   })
 
-  it('labels a record that is still waiting to be saved', () => {
+  it('labels a record that is still waiting to be saved when online or offline', () => {
     setup({ data: { accounts: [{ ...account, isPendingSync: true }] } })
     type('coffee')
-    expect(screen.getByTitle('Pending sync for account (offline)')).toBeTruthy()
+    expect(screen.getByTitle('Pending sync for account')).toBeTruthy()
+    cleanup()
+
+    const onLineDescriptor = Object.getOwnPropertyDescriptor(window.navigator, 'onLine')
+    Object.defineProperty(window.navigator, 'onLine', { value: false, configurable: true })
+    try {
+      setup({ data: { accounts: [{ ...account, isPendingSync: true }] } })
+      type('coffee')
+      expect(screen.getByTitle('Pending sync for account (offline)')).toBeTruthy()
+    } finally {
+      if (onLineDescriptor) Object.defineProperty(window.navigator, 'onLine', onLineDescriptor)
+      else Object.defineProperty(window.navigator, 'onLine', { value: true, configurable: true })
+    }
   })
 
   it('returns focus to whatever opened it', () => {

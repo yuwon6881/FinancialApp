@@ -62,7 +62,7 @@ interface AuthenticatedViewProps {
   handleToggleHideSensitive: () => void
   handleToggleBalanceAmounts: () => void
   alert: (message: string) => void
-  onExplainWithAi: (context: AiInvocationContext, prompt: string) => void
+  onExplainWithAi?: (context: AiInvocationContext, prompt: string) => void
 }
 
 export function AuthenticatedView({

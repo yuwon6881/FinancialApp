@@ -354,4 +354,20 @@ describe('projectLoanStates', () => {
     expect(projected.snapshot.payments.map(payment => payment.transactionId)).toEqual(['tx-part-2'])
     expect(projected.snapshot.outstandingBalance).toBe(980)
   })
+
+  it('replaces the future scheduled payoff date when an optimistic full settlement is queued', () => {
+    const server = loan()
+    server.snapshot.payoffDate = '2030-11-15'
+    const createdAt = Date.UTC(2026, 11, 5, 12, 0, 0)
+    const projected = projectLoanStates([server], [op({
+      entity: 'loan',
+      type: 'fullSettlement',
+      targetId: server.id,
+      createdAt,
+      payload: { amount: 900, accountId: 'acct-1', name: server.name },
+    })])[0]
+
+    expect(projected.snapshot.outstandingBalance).toBe(0)
+    expect(projected.snapshot.payoffDate).not.toBe('2030-11-15')
+  })
 })

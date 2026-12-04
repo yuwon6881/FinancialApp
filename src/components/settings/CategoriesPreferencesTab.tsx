@@ -111,7 +111,7 @@ export const CategoriesPreferencesTab: React.FC<CategoriesPreferencesTabProps> =
 
   const usageSummary = isCategoryListLoading
     ? 'Loading categories…'
-    : `${view.visibleCategories.length} active`
+    : `${view.visibleCategories.length} total`
 
   // Limits lead: they are the plan. The category list beside them is housekeeping -- names, which
   // way money may flow, and what is no longer used. Side by side once the tab is wide enough for

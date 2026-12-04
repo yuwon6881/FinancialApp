@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Loan, LoanInterestMethod, LoanRateBasis, RecurringPayment } from '../../../types'
 import { formatCurrencyVal } from '../../../lib/utils'
+import { MAX_MONEY_AMOUNT, MAX_MONEY_AMOUNT_LABEL } from '../../../lib/moneyLimits'
 import { financialDate } from '../../../lib/financialDate'
 import { scheduledPayment } from '../../../lib/loanAmortization'
 import {
@@ -84,7 +85,19 @@ export function LoanFormSheet({ isOpen, editingLoan, payments, currency = 'MYR',
     ? editingLoan.scheduleFrequency
     : selectedPayment?.frequency
   const term = termPeriodsFromDuration(Number(termLength), termUnit, previewFrequency)
-  const preview = principal > 0 && Number.isFinite(annualRatePercent) && term !== null
+  const rateProvided = rateEntry.trim() !== ''
+  const rateValid = rateProvided && Number.isFinite(enteredRate) && enteredRate >= 0
+    && Number.isFinite(annualRatePercent) && annualRatePercent >= 0 && annualRatePercent <= 100
+  const principalTooLarge = Number.isFinite(principal) && principal > MAX_MONEY_AMOUNT
+  const rateError = rateProvided && !rateValid
+    ? rateBasis === 'Monthly'
+      ? 'Interest rate must be between 0% and 8.3333% a month.'
+      : 'Interest rate must be between 0% and 100% a year.'
+    : undefined
+  const principalError = principalTooLarge
+    ? `Starting amount owed cannot exceed ${MAX_MONEY_AMOUNT_LABEL}.`
+    : undefined
+  const preview = principal > 0 && !principalTooLarge && rateValid && term !== null
     && Boolean(previewFrequency)
     ? scheduledPayment({ openingPrincipal: principal, annualRatePercent, termPeriods: term, interestMethod }, previewFrequency)
     : null
@@ -128,7 +141,17 @@ export function LoanFormSheet({ isOpen, editingLoan, payments, currency = 'MYR',
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault()
-    if (!rateEntry.trim() || !Number.isFinite(enteredRate) || enteredRate < 0 || !Number.isFinite(annualRatePercent) || annualRatePercent < 0 || annualRatePercent > 100) {
+    if (principalTooLarge) {
+      setError(null)
+      document.getElementById('loan-opening-principal')?.focus()
+      return
+    }
+    if (rateProvided && !rateValid) {
+      setError(null)
+      document.getElementById('loan-rate-entry')?.focus()
+      return
+    }
+    if (!rateProvided) {
       setError(rateBasis === 'Monthly'
         ? 'Interest rate must be between 0% and 8.3333% a month.'
         : 'Interest rate must be between 0% and 100% a year.')
@@ -183,8 +206,8 @@ export function LoanFormSheet({ isOpen, editingLoan, payments, currency = 'MYR',
               className="w-full"
             />
           </FormField>
-          <FormField label="Starting amount owed" required>
-            <SmartAmountInput value={openingPrincipal} onChange={event => setOpeningPrincipal(event.target.value)} placeholder="0.00" className="w-full" />
+          <FormField id="loan-opening-principal" label="Starting amount owed" required error={principalError}>
+            <SmartAmountInput id="loan-opening-principal" value={openingPrincipal} onChange={event => setOpeningPrincipal(event.target.value)} placeholder="0.00" className="w-full" />
           </FormField>
           <FormField label="Include payments from" required>
             <DatePicker value={trackingStartDate} onChange={setTrackingStartDate} className="w-full" required />
@@ -192,7 +215,8 @@ export function LoanFormSheet({ isOpen, editingLoan, payments, currency = 'MYR',
           <FormField
             id="loan-rate-entry"
             label="Interest rate"
-            hint={rateBasis === 'Monthly' && Number.isFinite(annualRatePercent) ? `That's ${formatRatePercent(annualRatePercent)} a year.` : undefined}
+            hint={!rateError && rateBasis === 'Monthly' && Number.isFinite(annualRatePercent) ? `That's ${formatRatePercent(annualRatePercent)} a year.` : undefined}
+            error={rateError}
             required
           >
             <div className="flex min-w-0 gap-2">

@@ -109,7 +109,7 @@ describe('TaxReliefOverview category validation', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Category name is required.')).toBeTruthy()
-      expect(screen.getByText('Enter a non-negative limit.')).toBeTruthy()
+      expect(screen.getByText('Enter a limit greater than zero.')).toBeTruthy()
     })
   })
 

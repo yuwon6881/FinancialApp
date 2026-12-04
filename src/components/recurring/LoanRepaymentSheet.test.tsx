@@ -98,4 +98,44 @@ describe('LoanRepaymentSheet', () => {
     await waitFor(() => expect(previewAdvanceRepayment).toHaveBeenCalledTimes(1))
     expect(screen.getByRole('combobox', { name: 'Pay from account' }).textContent).toContain('Growth account')
   })
+
+  it('disables payment and shows Calculating… while preview is pending, and syncs input to open instalments', async () => {
+    let resolvePreview!: (value: unknown) => void
+    previewAdvanceRepayment.mockImplementationOnce(() => new Promise(resolve => { resolvePreview = resolve }))
+
+    render(
+      <LoanRepaymentSheet
+        isOpen loan={{ ...loan, termPeriods: 60 }} payment={payment} accounts={accounts} currency="MYR"
+        onClose={vi.fn()} onAdvanceRepayment={vi.fn()} onFullSettlement={vi.fn()}
+      />,
+    )
+
+    const calculatingBtn = screen.getByRole('button', { name: 'Calculating…' }) as HTMLButtonElement
+    expect(calculatingBtn.disabled).toBe(true)
+    expect(screen.queryByRole('button', { name: /Pay 1 cycle \(\$0\.00\)/ })).toBeNull()
+
+    await waitFor(() => expect(previewAdvanceRepayment).toHaveBeenCalledTimes(1))
+
+    resolvePreview({
+      cyclesCount: 1,
+      previewFingerprint: 'fp-1',
+      totalAmount: 100,
+      occurrences: [{ occurrenceDate: '2026-01-01', payment: 100, interest: 0, principal: 100, balanceAfter: 900 }],
+    })
+    await screen.findByRole('button', { name: /Pay 1 cycle/ })
+
+    const input = screen.getByRole('spinbutton', { name: 'Number of instalments to pay' }) as HTMLInputElement
+    fireEvent.change(input, { target: { value: '500' } })
+    expect(input.value).toBe('60')
+
+    previewAdvanceRepayment.mockResolvedValueOnce({
+      cyclesCount: 48,
+      previewFingerprint: 'fp-48',
+      totalAmount: 4800,
+      occurrences: [{ occurrenceDate: '2026-01-01', payment: 100, interest: 0, principal: 100, balanceAfter: 900 }],
+    })
+
+    await waitFor(() => expect(input.value).toBe('48'))
+    expect(screen.getByRole('button', { name: /Pay 48 cycles/ })).toBeTruthy()
+  })
 })

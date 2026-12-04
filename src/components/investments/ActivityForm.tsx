@@ -7,11 +7,11 @@ import type {
 import type { InvestmentActivityScanResult } from '../../lib/api'
 import * as api from '../../lib/api'
 import {
+  MAX_INVESTMENT_AMOUNT,
   type PendingInvestmentActivity,
   validateActivityBalances,
 } from '../../lib/investmentValidation'
 import { getErrorMessage } from '../../lib/errors'
-import { maskCurrencyInput, maskCurrencyInputWithZeroFloor } from '../../lib/utils'
 import { Button } from '../ui/Button'
 import { CustomSelect } from '../ui/CustomSelect'
 import { DatePicker } from '../ui/DatePicker'
@@ -338,6 +338,14 @@ export const ActivityForm = ({ portfolio, initial, pendingActivities, busy, scan
     }
     const feeAmount = showsFeesAndTaxes(type) ? Number(fees || 0) : 0
     const taxAmount = showsFeesAndTaxes(type) ? Number(taxes || 0) : 0
+    if ((positiveUnits !== undefined && positiveUnits > MAX_INVESTMENT_AMOUNT)
+      || (positivePrice !== undefined && positivePrice > MAX_INVESTMENT_AMOUNT)
+      || (positiveGross !== undefined && positiveGross > MAX_INVESTMENT_AMOUNT)
+      || feeAmount > MAX_INVESTMENT_AMOUNT || taxAmount > MAX_INVESTMENT_AMOUNT) {
+      setErrors({ cashAmount: 'Amount exceeds the maximum allowed.' })
+      focusFirstInvalidField(event.currentTarget)
+      return
+    }
     if ((type === 'Dividend' && positiveGross === undefined)
       || (type === 'FeeTax' && (positiveGross ?? 0) + feeAmount + taxAmount <= 0)) {
       setErrors({ cashAmount: type === 'Dividend' ? 'Enter a positive gross dividend.' : 'Enter a positive fee or tax charge.' })
@@ -432,7 +440,7 @@ export const ActivityForm = ({ portfolio, initial, pendingActivities, busy, scan
             value={unitPrice}
             readOnly={workedOutField === 'price'}
             tabIndex={workedOutField === 'price' ? -1 : undefined}
-            onChange={event => handleUnitPriceChange(maskCurrencyInput(event.target.value, unitPrice))}
+            onChange={event => handleUnitPriceChange(event.target.value)}
           />
         </Field>
       )}
@@ -448,12 +456,12 @@ export const ActivityForm = ({ portfolio, initial, pendingActivities, busy, scan
           value={cashAmount}
           readOnly={trade && workedOutField === 'gross'}
           tabIndex={trade && workedOutField === 'gross' ? -1 : undefined}
-          onChange={event => handleCashAmountChange(maskCurrencyInput(event.target.value, cashAmount))}
+          onChange={event => handleCashAmountChange(event.target.value)}
         />
       </Field>
       {type !== 'FeeTax' && <>
-        <Field label={`Fees${feesLabelSuffix}`}><SmartAmountInput min="0" value={fees} onChange={event => setFees(maskCurrencyInputWithZeroFloor(event.target.value, fees))} /></Field>
-        <Field className={type === 'Dividend' ? 'sm:col-span-2' : ''} label={`Taxes${feesLabelSuffix}`}><SmartAmountInput min="0" value={taxes} onChange={event => setTaxes(maskCurrencyInputWithZeroFloor(event.target.value, taxes))} /></Field>
+        <Field label={`Fees${feesLabelSuffix}`}><SmartAmountInput min="0" value={fees} onChange={event => setFees(event.target.value)} onBlur={() => { if (!fees.trim()) setFees('0.00') }} /></Field>
+        <Field className={type === 'Dividend' ? 'sm:col-span-2' : ''} label={`Taxes${feesLabelSuffix}`}><SmartAmountInput min="0" value={taxes} onChange={event => setTaxes(event.target.value)} onBlur={() => { if (!taxes.trim()) setTaxes('0.00') }} /></Field>
       </>}
     </div>
     {selectedInstrument && selectedInstrument.currency !== portfolio?.appCurrency && <p className="text-xs text-muted-foreground">Amounts use {selectedInstrument.currency}. Reports show {portfolio?.appCurrency} at today’s rate. Convert cash in “Manage cash” before trading.</p>}

@@ -29,4 +29,19 @@ describe('QuickAddSheet', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: /^Expense/ }))
     expect(onAction).toHaveBeenCalledWith('expense')
   })
+
+  it('hides Ask AI when AI is not configured on the server', () => {
+    render(
+      <QuickAddSheet
+        isOpen
+        onClose={vi.fn()}
+        onAction={vi.fn()}
+        mutationsDisabled={false}
+        aiConfigured={false}
+      />,
+    )
+
+    expect(screen.queryByRole('menuitem', { name: /^Ask AI/ })).toBeNull()
+    expect(screen.getByRole('menuitem', { name: /^Search/ })).toBeTruthy()
+  })
 })

@@ -4,6 +4,7 @@ import { isSavingsGoalFundingBucket } from '../../lib/ledgerCategories'
 import { useFormDraft } from '../../lib/useFormDraft'
 import { focusFirstInvalidField } from '../ui/formValidation'
 import { financialCalendarDate, financialDate } from '../../lib/financialDate'
+import { MAX_MONEY_AMOUNT, MAX_MONEY_AMOUNT_LABEL } from '../../lib/moneyLimits'
 
 interface UseSavingsGoalFormOptions {
   goals: SavingsGoal[]
@@ -207,6 +208,7 @@ export function useSavingsGoalForm(options: UseSavingsGoalFormOptions) {
     const target = Number.parseFloat(targetInput)
     if (!targetInput.trim()) nextErrors.target = 'Target amount is required.'
     else if (!Number.isFinite(target) || target <= 0) nextErrors.target = 'Please enter a valid amount greater than 0.'
+    else if (target > MAX_MONEY_AMOUNT) nextErrors.target = `Target amount cannot exceed ${MAX_MONEY_AMOUNT_LABEL}.`
 
     if (!dateInput.trim()) {
       nextErrors.date = 'Target date is required.'

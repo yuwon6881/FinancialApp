@@ -5,6 +5,7 @@ import { useFormDraft } from '../../lib/useFormDraft'
 import { focusFirstInvalidField } from '../ui/formValidation'
 import type { SensitivePreferenceStatus } from '../../app/useAppPreferences'
 import { canOpenBlankMutationForm } from '../../lib/quickAddAvailability'
+import { MAX_MONEY_AMOUNT, MAX_MONEY_AMOUNT_LABEL } from '../../lib/moneyLimits'
 
 interface UseWishlistFormOptions {
   wishlist: WishlistItem[]
@@ -138,6 +139,7 @@ export function useWishlistForm(options: UseWishlistFormOptions) {
     const price = Number.parseFloat(priceInput)
     if (!priceInput.trim()) nextErrors.price = 'Price is required.'
     else if (!Number.isFinite(price) || price <= 0) nextErrors.price = 'Please enter a valid price greater than 0.'
+    else if (price > MAX_MONEY_AMOUNT) nextErrors.price = `Price cannot exceed ${MAX_MONEY_AMOUNT_LABEL}.`
     setErrors(nextErrors)
     return Object.keys(nextErrors).length === 0 ? price : null
   }

@@ -14,6 +14,7 @@ import type { LedgerAccountInput } from '../../../app/financialData/accountActio
 import { getCategoryBadgeClass } from '../../../lib/categoryColors'
 import { cardOwed, isCreditCardKind } from '../../../lib/creditCards'
 import { roundMoney } from '../../../lib/money'
+import { MAX_MONEY_AMOUNT, MAX_MONEY_AMOUNT_LABEL } from '../../../lib/moneyLimits'
 import { formatCurrencyVal, maskCurrencyInput } from '../../../lib/utils'
 import { ACCOUNT_KIND_ICONS, ACCOUNT_KIND_LABELS, accountBucketOptionsFor, accountKindOptionsFor } from './accountOptions'
 import { RewardsBalanceSplitSection, type RewardsCommitmentBreakdown } from './RewardsBalanceSplitSection'
@@ -143,8 +144,11 @@ export function AccountFormSheet({
     isRewardsEdit && account && !isFreeEdited && !isCard && account.remaining < 0,
   )
   const isBalanceValid = isRewardsEdit
-    ? Number.isFinite(parsedBalanceField) && parsedBalanceField >= 0 && (isCard || parsedBalance >= 0)
-    : Number.isFinite(parsedBalanceField) && (isCard || parsedBalanceField >= 0)
+    ? Number.isFinite(parsedBalanceField) && parsedBalanceField >= 0 && parsedBalanceField <= MAX_MONEY_AMOUNT
+      && (isCard ? parsedBalance >= -MAX_MONEY_AMOUNT : parsedBalance >= 0)
+      && parsedBalance <= MAX_MONEY_AMOUNT
+    : Number.isFinite(parsedBalanceField) && parsedBalanceField <= MAX_MONEY_AMOUNT
+      && (isCard ? parsedBalanceField >= 0 : parsedBalanceField >= 0)
   const balanceDiff = isBalanceValid && account ? roundMoney(parsedBalance - account.remaining) : 0
   const isBalanceDirty = isEditing && !account?.isArchived && isBalanceValid && Math.abs(balanceDiff) >= 0.005
   const owesOnCard = Boolean(account && !account.isArchived && cardOwed(account) > 0)
@@ -182,10 +186,12 @@ export function AccountFormSheet({
     }
 
     const parsedOpeningField = openingAmount.trim() ? Number(openingAmount) : 0
-    if (!isEditing && (!Number.isFinite(parsedOpeningField) || parsedOpeningField < 0)) {
+    if (!isEditing && (!Number.isFinite(parsedOpeningField) || parsedOpeningField < 0 || parsedOpeningField > MAX_MONEY_AMOUNT)) {
       setOpeningError(parsedOpeningField < 0
         ? (isCard ? 'Amount owed cannot be negative.' : 'Starting amount cannot be negative.')
-        : 'Enter a valid starting amount.')
+        : parsedOpeningField > MAX_MONEY_AMOUNT
+          ? `${isCard ? 'Amount owed' : 'Starting amount'} cannot exceed ${MAX_MONEY_AMOUNT_LABEL}.`
+          : 'Enter a valid starting amount.')
       focusFirstInvalidField(form)
       return
     }
@@ -197,18 +203,22 @@ export function AccountFormSheet({
     }
 
     if (isEditing && !account?.isArchived && (!isRewardsEdit || canEditRewardsBalance) && !isBalanceValid) {
-      setBalanceError(isRewardsEdit
-        ? Number.isFinite(parsedBalanceField) && parsedBalanceField >= 0
-          ? 'This account does not hold enough to make that correction. Edit another Rewards account or enter a higher amount.'
-          : 'Enter a free-to-spend amount of zero or more.'
-        : Number.isFinite(parsedBalanceField) ? 'Account balance cannot be negative.' : 'Enter a valid balance.')
+      setBalanceError(parsedBalanceField > MAX_MONEY_AMOUNT || parsedBalance > MAX_MONEY_AMOUNT
+        ? `Account balance cannot exceed ${MAX_MONEY_AMOUNT_LABEL}.`
+        : isRewardsEdit
+          ? Number.isFinite(parsedBalanceField) && parsedBalanceField >= 0
+            ? 'This account does not hold enough to make that correction. Edit another Rewards account or enter a higher amount.'
+            : 'Enter a free-to-spend amount of zero or more.'
+          : Number.isFinite(parsedBalanceField) ? 'Account balance cannot be negative.' : 'Enter a valid balance.')
       focusFirstInvalidField(form)
       return
     }
 
     const parsedLimit = creditLimitAmount.trim() ? Number(creditLimitAmount) : null
-    if (isCard && parsedLimit !== null && (!Number.isFinite(parsedLimit) || roundMoney(parsedLimit) <= 0 || parsedLimit > 9999999999.99)) {
-      setCreditLimitError('Enter a credit limit above zero, or leave it blank.')
+    if (isCard && parsedLimit !== null && (!Number.isFinite(parsedLimit) || roundMoney(parsedLimit) <= 0 || parsedLimit > MAX_MONEY_AMOUNT)) {
+      setCreditLimitError(Number.isFinite(parsedLimit) && parsedLimit > MAX_MONEY_AMOUNT
+        ? `Credit limit cannot exceed ${MAX_MONEY_AMOUNT_LABEL}.`
+        : 'Enter a credit limit above zero, or leave it blank.')
       focusFirstInvalidField(form)
       return
     }

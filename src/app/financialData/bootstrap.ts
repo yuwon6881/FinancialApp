@@ -21,6 +21,7 @@ export type LoadAllTuple = readonly [
   api.BootstrapPayload['insights'],
   SavingsGoal[] | null,
   LedgerAccount[] | null,
+  boolean,
 ]
 
 /**
@@ -45,6 +46,7 @@ export async function fetchBootstrapPayload(
       payload.insights,
       Array.isArray(payload.savingsGoals) ? payload.savingsGoals : null,
       Array.isArray(payload.accounts) ? payload.accounts : null,
+      payload.aiConfigured ?? true,
     ] as const
   } catch (bootstrapError: unknown) {
     if (!hasHttpStatus(bootstrapError, 404)) throw bootstrapError
