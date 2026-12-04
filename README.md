@@ -71,3 +71,12 @@ export default defineConfig([
   },
 ])
 ```
+
+
+## Personal API
+
+In **Settings → Security & devices → Personal API tokens**, create a named token and confirm your account password. Choose whether the agent can add investment activity. Copy the token into the agent’s credential store when it appears. The Settings card lists active tokens, their permissions, expiry, and last use, and lets you revoke them individually.
+
+Use **Copy specification URL** to give the agent the **Agent API specification** (`/api/personal-api/openapi.json`) and authenticate calls with `Authorization: Bearer <token>`. In Meta Muse, ask Muse to create a Custom Connector from that specification, then enter the token through the credential setup. Ledger amounts use readable decimal strings. The API covers balances, spending and income, cash-flow forecasts, bills, loans, savings and rewards, and portfolio and investment reporting.
+
+A token with **Allow adding investment activity** can record completed trades, dividends, fees, taxes, and investment cash movements. Get the saved account and instrument IDs from the portfolio response. Use a unique activity UUID for each event and reuse it on retries. Enter a dividend’s gross amount and any withholding separately, in the instrument’s currency.

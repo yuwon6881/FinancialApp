@@ -30,6 +30,7 @@ import { CategoriesPreferencesTab } from './settings/CategoriesPreferencesTab'
 import { TwoFactorSection } from './TwoFactorSection'
 import { ChangePasswordSection } from './ChangePasswordSection'
 import { ActiveDevicesSection } from './settings/ActiveDevicesSection'
+import { PersonalApiTokensSection } from './settings/PersonalApiTokensSection'
 import { FingerprintSection } from './settings/FingerprintSection'
 import { InvestmentPlanSection } from './settings/InvestmentPlanSection'
 import { useIsDenseContent } from '../lib/breakpoints'
@@ -320,7 +321,7 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => {
         </React.Suspense>
       )}
 
-      {/* Four disclosures in two columns that grow on their own. In one grid, a row took the
+      {/* Disclosures in two columns that grow on their own. In one grid, a row took the
           height of its taller card, so opening Active Devices stretched a closed Two-Factor card
           beside it into a tall empty panel. Closed, every header is the same height, so the two
           columns still line up; open, only the column holding the open panel grows. Sign-in (devices,
@@ -330,6 +331,7 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => {
           <div className="flex min-w-0 flex-col gap-6">
             <ActiveDevicesSection />
             <ChangePasswordSection hideSensitive={hideSensitive} />
+            <PersonalApiTokensSection hideSensitive={hideSensitive} />
           </div>
           <div className="flex min-w-0 flex-col gap-6">
             <TwoFactorSection hideSensitive={hideSensitive} />
