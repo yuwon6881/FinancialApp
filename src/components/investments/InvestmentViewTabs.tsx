@@ -10,8 +10,8 @@ const investmentViews = [
   { value: 'activity', label: 'Activity', panelId: 'investment-view-activity-panel' },
 ] as const satisfies ReadonlyArray<{ value: InvestmentView; label: string; panelId: string }>
 
-const viewScope: Record<InvestmentView, string> = {
-  portfolio: 'Your plan, what you hold, charts and tools, as of today.',
+// Portfolio is the default view and needs no caption; the other two name what they hold.
+const viewScope: Partial<Record<InvestmentView, string>> = {
   history: 'How your portfolio has grown over time.',
   activity: 'Every trade and cash movement you have recorded.',
 }
@@ -36,7 +36,7 @@ export function InvestmentViewTabs({ value, onValueChange, stickyRef }: {
       >
         <Tabs value={value} onValueChange={onValueChange} options={investmentViews} label="Investment views" idPrefix="investment-view" />
       </div>
-      <p className="-mt-3 text-caption text-muted-foreground">{viewScope[value]}</p>
+      {viewScope[value] && <p className="-mt-3 text-caption text-muted-foreground">{viewScope[value]}</p>}
     </>
   )
 }

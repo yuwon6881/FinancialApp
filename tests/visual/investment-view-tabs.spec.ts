@@ -24,7 +24,7 @@ test('the investment view tabs stay pinned over every card they switch', async (
   await waitForStableLayout(page)
 
   const tabs = page.getByRole('tablist', { name: 'Investment views' })
-  await expect(page.getByText('Your plan, what you hold, charts and tools, as of today.')).toBeVisible()
+  await expect(page.getByText('Your plan, what you hold, charts and tools, as of today.')).toHaveCount(0)
 
   // Deep inside What you hold, the switch for it is still on screen and not covered.
   await page.getByRole('heading', { name: 'What you hold', exact: true }).evaluate(element => element.scrollIntoView({ block: 'start' }))

@@ -418,17 +418,21 @@ export const PagedActivityTable = ({
         </div>
 
         {expanded ? (
+          // One grid for the filters and their actions, with column counts chosen so the actions
+          // take the last cell of a full row (or a row of their own on the trailing edge). A
+          // wrapping filter grid beside a separate action group left the buttons floating
+          // mid-height next to a half-empty second row.
           <div
             className={cn(
-              'flex flex-col gap-2',
-              mode === 'investments' ? '@[64rem]:flex-row @[64rem]:items-center' : '@[54rem]:flex-row @[54rem]:items-center',
+              'grid grid-cols-1 items-center gap-2 @md:grid-cols-2',
+              mode === 'investments'
+                ? '@3xl:grid-cols-3 @[68rem]:grid-cols-[repeat(5,minmax(0,1fr))_auto]'
+                : '@[54rem]:grid-cols-[repeat(4,minmax(0,1fr))_auto]',
             )}
             onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); applySearch() } }}
           >
-            <div className="grid min-w-0 flex-1 grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] items-center gap-2">
-              {filterControls}
-            </div>
-            <div className="flex shrink-0 items-center justify-end gap-2">
+            {filterControls}
+            <div className={cn('flex items-center justify-end gap-2', mode === 'cash' && '@md:col-span-2 @[54rem]:col-span-1')}>
               <Button variant="primary" size="sm" className="shrink-0 whitespace-nowrap" onClick={applySearch}>
                 <Search className="size-3.5 shrink-0" aria-hidden="true" /> Search
               </Button>

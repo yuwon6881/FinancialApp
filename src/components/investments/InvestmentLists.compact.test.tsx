@@ -122,7 +122,9 @@ describe('investment lists on a phone', () => {
     expect(onDelete).toHaveBeenCalledWith(buy)
   })
 
-  it('keeps Search and Clear all single-line and aligned outside the filter grid at desktop widths', async () => {
+  // Geometry (trailing edge, never beside a half-empty row) is checked in a real browser by
+  // tests/visual/investment-activity-filters.spec.ts; jsdom can only check the structure.
+  it('keeps Search and Clear all single-line, together, as the last trailing cell of the filter grid', async () => {
     setWidth(1280)
     render(<PagedActivityTable portfolio={portfolio} masked={false} refreshToken={0} operations={[]} activeSyncId={null} onEdit={vi.fn()} onDelete={vi.fn()} onEditCashFlow={vi.fn()} onDeleteCashFlow={vi.fn()} />)
     await screen.findByText('VOO')
@@ -135,9 +137,11 @@ describe('investment lists on a phone', () => {
     expect(clearButton.className).toContain('whitespace-nowrap')
     expect(clearButton.className).toContain('shrink-0')
     expect(searchButton.parentElement).toBe(clearButton.parentElement)
-    expect(searchButton.parentElement?.className).toContain('items-center')
-    expect(searchButton.parentElement?.className).toContain('shrink-0')
-    expect(searchButton.parentElement?.parentElement?.className).not.toContain('grid-cols-')
+    const actions = searchButton.parentElement!
+    expect(actions.className).toContain('items-center')
+    expect(actions.className).toContain('justify-end')
+    expect(actions.parentElement?.className).toContain('grid-cols-[repeat(5,minmax(0,1fr))_auto]')
+    expect(actions.parentElement?.lastElementChild).toBe(actions)
   })
 })
 
