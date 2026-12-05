@@ -23,6 +23,8 @@ export interface ForecastScenario {
   everydaySpendingPerCycle: number | null
   items: ForecastScenarioItem[]
   skippedBills: string[]
+  /** The day each skip was made, so a bill skipped while upcoming returns once overdue; client-only. */
+  skippedOn: Record<string, string>
 }
 
 export type ForecastBucketAmounts = Record<ForecastBucket, number>
@@ -34,6 +36,8 @@ export interface ForecastLine {
   amount: number
   kind: 'Bill' | 'Scenario'
   sourceId: string | null
+  /** Shared by the per-bucket shares of one income split; absent or null on every other line. */
+  incomeGroup?: string | null
 }
 
 export interface ForecastCycle {

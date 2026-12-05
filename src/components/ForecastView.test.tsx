@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CashFlowForecast, ForecastCycle, ForecastScenario } from '../types'
 
@@ -150,6 +150,57 @@ describe('ForecastView', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('says when income or everyday spending is left out of the forecast', async () => {
+    renderView()
+    expect(await screen.findByText(/Income and everyday spending aren’t included/)).toBeTruthy()
+  })
+
+  it('names only what is missing, and nothing once both are included', async () => {
+    fetchCashFlowForecast.mockResolvedValue(response({
+      forecast: { cycles: [cycle()], incomeKnown: false, everydaySpendingIncluded: true, stabilityTargetReachedOn: null },
+    }))
+    const { unmount } = renderView()
+    expect(await screen.findByText(/Income isn’t included/)).toBeTruthy()
+    unmount()
+
+    fetchCashFlowForecast.mockResolvedValue(response({
+      forecast: { cycles: [cycle()], incomeKnown: true, everydaySpendingIncluded: true, stabilityTargetReachedOn: null },
+    }))
+    renderView()
+    await screen.findByRole('heading', { name: 'Dec 2026' })
+    expect(screen.queryByText(/isn’t included|aren’t included/)).toBeNull()
+  })
+
+  it('shows one income split as a single line and keeps same-name moves apart', async () => {
+    const split = (bucket: 'Essentials' | 'Growth' | 'Stability' | 'Rewards', amount: number) => ({
+      date: '2026-11-28', label: 'Income', bucket, amount, kind: 'Scenario' as const, sourceId: null, incomeGroup: 'income-1',
+    })
+    const move = (bucket: 'Essentials' | 'Rewards', amount: number) => ({
+      date: '2026-11-28', label: 'Move', bucket, amount, kind: 'Scenario' as const, sourceId: null, incomeGroup: null,
+    })
+    fetchCashFlowForecast.mockResolvedValue(response({
+      forecast: {
+        cycles: [cycle({
+          lines: [
+            split('Essentials', 2400), split('Growth', 1200), split('Stability', 720), split('Rewards', 480),
+            move('Rewards', -100), move('Essentials', 100), move('Rewards', -50), move('Essentials', 50),
+          ],
+        })],
+        incomeKnown: true,
+        everydaySpendingIncluded: false,
+        stabilityTargetReachedOn: null,
+      },
+    }))
+    renderView()
+
+    fireEvent.click(await screen.findByRole('button', { name: /Activity · 5/ }))
+    const dialog = screen.getByRole('dialog', { name: 'Cycle activity' })
+    expect(within(dialog).getAllByText('Income')).toHaveLength(1)
+    expect(within(dialog).getByText(/Split across buckets/)).toBeTruthy()
+    expect(within(dialog).getAllByText('Move')).toHaveLength(4)
+    expect(within(dialog).getAllByText(/· Essentials/)).toHaveLength(2)
   })
 
   it('marks a shortfall on the cycle card without summary prose', async () => {

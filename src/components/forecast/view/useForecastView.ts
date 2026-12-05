@@ -10,14 +10,24 @@ import {
   resetScenarioAdjustments,
   resetWhatIfs,
   saveScenarioDraft,
-  toggleSkippedBill,
 } from '../../../lib/forecastScenario'
+import { pruneSkippedBills, toggleSkippedBill } from '../../../lib/forecastSkippedBills'
+import { financialDate } from '../../../lib/financialDate'
 
 /** Typing in an amount should not fire a request per keystroke. */
 const REFRESH_DELAY_MS = 350
 
+type Draft = { scenario: ForecastScenario; debounce: boolean }
+
+/** Once a forecast lands for the scenario still on screen, drop the skips it shows are stale. */
+const pruneAfter = (built: ForecastScenario, result: CashFlowForecast) => (draft: Draft): Draft => {
+  if (draft.scenario !== built) return draft
+  const scenario = pruneSkippedBills(draft.scenario, result)
+  return scenario === draft.scenario ? draft : { scenario, debounce: false }
+}
+
 export function useForecastView(account: string, currency: string) {
-  const [{ scenario, debounce }, setDraft] = useState(() => ({
+  const [{ scenario, debounce }, setDraft] = useState<Draft>(() => ({
     scenario: loadScenarioDraft(account, currency),
     debounce: false,
   }))
@@ -37,6 +47,7 @@ export function useForecastView(account: string, currency: string) {
           if (controller.signal.aborted) return
           setForecast(result)
           setSettled({ scenario, reloadKey, error: null })
+          setDraft(pruneAfter(scenario, result))
         })
         .catch((reason: unknown) => {
           if (controller.signal.aborted) return
@@ -64,6 +75,7 @@ export function useForecastView(account: string, currency: string) {
         setForecast(result)
         // A forecast that failed to load earlier is now current; drop its error.
         setSettled(previous => previous?.error && previous.scenario === scenario ? { ...previous, error: null } : previous)
+        setDraft(pruneAfter(scenario, result))
       })
       .catch(() => undefined)
   })
@@ -90,7 +102,7 @@ export function useForecastView(account: string, currency: string) {
     addItems: (items: ForecastScenarioItem[]) => changeScenario(previous => addScenarioItems(previous, items, 'what-if')),
     addAdjustments: (items: ForecastScenarioItem[]) => changeScenario(previous => addScenarioItems(previous, items, 'adjust')),
     removeItem: (id: string) => changeScenario(previous => removeScenarioItem(previous, id)),
-    toggleBill: (billKey: string) => changeScenario(previous => toggleSkippedBill(previous, billKey)),
+    toggleBill: (billKey: string) => changeScenario(previous => toggleSkippedBill(previous, billKey, forecast?.today ?? financialDate())),
     reset: () => changeScenario(resetWhatIfs),
     resetAdjustments: () => changeScenario(resetScenarioAdjustments),
     retry: () => {

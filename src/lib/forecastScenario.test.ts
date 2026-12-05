@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { ForecastScenarioItem } from '../types'
+import type { CashFlowForecast, ForecastCycle, ForecastScenario, ForecastScenarioItem } from '../types'
+import { FORECAST_MAX_SKIPPED_BILLS, pruneSkippedBills, toggleSkippedBill } from './forecastSkippedBills'
 import {
   addScenarioItem,
   addScenarioItems,
@@ -19,7 +20,6 @@ import {
   resetWhatIfs,
   saveScenarioDraft,
   scenarioChangeRows,
-  toggleSkippedBill,
 } from './forecastScenario'
 
 describe('buildScenarioItem', () => {
@@ -63,9 +63,75 @@ describe('scenario edits', () => {
   })
 
   it('toggles a skipped bill on and off', () => {
-    const skipped = toggleSkippedBill(emptyScenario(), 'gym:2026-12-05')
+    const skipped = toggleSkippedBill(emptyScenario(), 'gym:2026-12-05', '2026-11-23')
     expect(skipped.skippedBills).toEqual(['gym:2026-12-05'])
-    expect(toggleSkippedBill(skipped, 'gym:2026-12-05').skippedBills).toEqual([])
+    expect(skipped.skippedOn).toEqual({ 'gym:2026-12-05': '2026-11-23' })
+    const included = toggleSkippedBill(skipped, 'gym:2026-12-05', '2026-11-23')
+    expect(included.skippedBills).toEqual([])
+    expect(included.skippedOn).toEqual({})
+  })
+
+  it('stops skipping at the limit the server accepts', () => {
+    let scenario = emptyScenario()
+    for (let index = 0; index < FORECAST_MAX_SKIPPED_BILLS + 2; index++) {
+      scenario = toggleSkippedBill(scenario, `bill-${index}:2026-12-05`, '2026-11-23')
+    }
+    expect(scenario.skippedBills).toHaveLength(FORECAST_MAX_SKIPPED_BILLS)
+    const stored = JSON.stringify({ ...emptyScenario(), skippedBills: Array.from({ length: 250 }, (_, index) => `b${index}:2026-12-05`) })
+    expect(parseScenarioDraft(stored).skippedBills).toHaveLength(FORECAST_MAX_SKIPPED_BILLS)
+  })
+})
+
+describe('pruneSkippedBills', () => {
+  const forecastFor = (today: string, horizonEnd: string, skipped: string[]): CashFlowForecast => ({
+    today,
+    stabilityTarget: 0,
+    skippedBills: skipped.map(sourceId => ({ date: today, amount: -10, bucket: 'Essentials', label: 'Bill', sourceId })),
+    forecast: {
+      cycles: [{ end: horizonEnd } as ForecastCycle],
+      incomeKnown: false,
+      everydaySpendingIncluded: false,
+      stabilityTargetReachedOn: null,
+    },
+  })
+  const skipping = (keys: string[], skippedOn: Record<string, string> = {}): ForecastScenario =>
+    ({ ...emptyScenario(), skippedBills: keys, skippedOn })
+
+  it('drops skips the forecast no longer has, such as a bill since paid or deleted', () => {
+    const scenario = skipping(['gym:2026-12-05', 'old:2026-12-01'], { 'gym:2026-12-05': '2026-11-23', 'old:2026-12-01': '2026-11-20' })
+
+    const pruned = pruneSkippedBills(scenario, forecastFor('2026-11-23', '2027-03-27', ['gym:2026-12-05']))
+
+    expect(pruned.skippedBills).toEqual(['gym:2026-12-05'])
+    expect(pruned.skippedOn).toEqual({ 'gym:2026-12-05': '2026-11-23' })
+  })
+
+  it('keeps skips beyond a shorter horizon, so changing the cycle count loses nothing', () => {
+    const scenario = skipping(['gym:2027-06-05'], { 'gym:2027-06-05': '2026-11-23' })
+
+    expect(pruneSkippedBills(scenario, forecastFor('2026-11-23', '2027-03-27', []))).toBe(scenario)
+  })
+
+  it('brings back a bill skipped while upcoming once it falls overdue', () => {
+    const scenario = skipping(['rent:2026-12-01'], { 'rent:2026-12-01': '2026-11-23' })
+
+    // Unpaid on 2 December, so the server still reports the overdue bill as skipped.
+    const pruned = pruneSkippedBills(scenario, forecastFor('2026-12-02', '2027-03-27', ['rent:2026-12-01']))
+
+    expect(pruned.skippedBills).toEqual([])
+  })
+
+  it('keeps a bill that was already overdue when it was skipped', () => {
+    const scenario = skipping(['rent:2026-11-01'], { 'rent:2026-11-01': '2026-11-23' })
+
+    expect(pruneSkippedBills(scenario, forecastFor('2026-12-02', '2027-03-27', ['rent:2026-11-01']))).toBe(scenario)
+  })
+
+  it('keeps an interest-only loan’s final balance skip under the same date rules', () => {
+    const key = 'loan:2027-01-01~final'
+    const scenario = skipping([key], { [key]: '2026-11-23' })
+
+    expect(pruneSkippedBills(scenario, forecastFor('2026-11-23', '2027-03-27', [key]))).toBe(scenario)
   })
 })
 
@@ -107,6 +173,7 @@ describe('parseScenarioDraft', () => {
       everydaySpendingPerCycle: null,
       items: [{ id: 'a', label: 'Crown', date: '2026-12-10', amount: -1800, bucket: 'Essentials' }],
       skippedBills: ['gym:2026-12-05'],
+      skippedOn: {},
     })
   })
 
@@ -160,7 +227,7 @@ describe('moving money between buckets', () => {
     const whatIf = { id: 'w1', label: 'Crown', date: '2026-12-10', amount: -1800, bucket: 'Essentials' as const }
     const adjustItems = buildScenarioChange(move, ids()) as ForecastScenarioItem[]
     let scenario = addScenarioItems(emptyScenario(), [whatIf], 'what-if')
-    scenario = toggleSkippedBill(scenario, 'gym:2026-12-05')
+    scenario = toggleSkippedBill(scenario, 'gym:2026-12-05', '2026-11-23')
     scenario = addScenarioItems(scenario, adjustItems, 'adjust')
 
     expect(hasWhatIfChanges(scenario)).toBe(true)

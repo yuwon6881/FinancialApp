@@ -12,27 +12,24 @@ import { Panel } from '../ui/Panel'
 
 /** Show split income as one total and keep each scheduled payment or expense visible. */
 function toTimelineLines(lines: readonly ForecastLine[]): ForecastLine[] {
-  // Income split by the allocation settings arrives as one positive line per bucket under the
-  // same name and date. Only those are combined; money moved or added into a single bucket keeps
-  // its bucket, so a move reads as "out of Rewards" and "into Essentials".
-  const keyOf = (line: ForecastLine) => JSON.stringify([line.date, line.label])
-  const isIncomePart = (line: ForecastLine) => line.kind === 'Scenario' && line.amount > 0
-  const parts = new Map<string, number>()
-  for (const line of lines) if (isIncomePart(line)) parts.set(keyOf(line), (parts.get(keyOf(line)) ?? 0) + 1)
+  // Income split by the allocation settings arrives as one line per bucket, tagged by the server
+  // with a shared income group. Only those combine: a name and date cannot tell a split from two
+  // moves, so money moved or added into a single bucket keeps its bucket.
   const result: ForecastLine[] = []
   const income = new Map<string, ForecastLine>()
   for (const line of lines) {
-    const key = keyOf(line)
-    if (!isIncomePart(line) || (parts.get(key) ?? 0) < 2) {
+    const group = line.incomeGroup
+    if (!group) {
       result.push(line)
       continue
     }
-    const existing = income.get(key)
+    const existing = income.get(group)
     if (existing) {
       existing.amount = Math.round((existing.amount + line.amount) * 100) / 100
+      if (existing.bucket !== line.bucket) existing.bucket = null
     } else {
-      const total = { ...line, bucket: null }
-      income.set(key, total)
+      const total = { ...line }
+      income.set(group, total)
       result.push(total)
     }
   }

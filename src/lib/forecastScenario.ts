@@ -4,6 +4,7 @@
 
 import type { ForecastBucket, ForecastScenario, ForecastScenarioItem, ForecastScenarioItemOrigin } from '../types'
 import { FORECAST_BUCKETS } from '../types'
+import { parseSkippedBills } from './forecastSkippedBills'
 import { evaluateMathString } from './math'
 
 export const FORECAST_MIN_CYCLES = 1
@@ -41,6 +42,7 @@ export const emptyScenario = (): ForecastScenario => ({
   everydaySpendingPerCycle: null,
   items: [],
   skippedBills: [],
+  skippedOn: {},
 })
 
 export interface ScenarioItemDraft {
@@ -169,13 +171,6 @@ export function scenarioChangeRows(items: readonly ForecastScenarioItem[]): Scen
   return rows
 }
 
-export function toggleSkippedBill(scenario: ForecastScenario, billKey: string): ForecastScenario {
-  const skipped = scenario.skippedBills.includes(billKey)
-    ? scenario.skippedBills.filter(key => key !== billKey)
-    : [...scenario.skippedBills, billKey]
-  return { ...scenario, skippedBills: skipped }
-}
-
 function parseArithmeticAmount(value: string): number | null {
   const trimmed = value.trim()
   if (!trimmed || !/^[0-9.()+\-*/×÷−\s]+$/.test(trimmed)) return null
@@ -213,6 +208,7 @@ export function resetWhatIfs(scenario: ForecastScenario): ForecastScenario {
     ...scenario,
     items: scenario.items.filter(item => item.origin === 'adjust'),
     skippedBills: [],
+    skippedOn: {},
   }
 }
 
@@ -253,9 +249,7 @@ export function parseScenarioDraft(raw: string | null): ForecastScenario {
       incomePerCycle: optionalAmount(value.incomePerCycle),
       everydaySpendingPerCycle: optionalAmount(value.everydaySpendingPerCycle),
       items: Array.isArray(value.items) ? completeMoves(value.items.filter(isScenarioItem).slice(0, FORECAST_MAX_ITEMS)) : [],
-      skippedBills: Array.isArray(value.skippedBills)
-        ? value.skippedBills.filter((key): key is string => typeof key === 'string')
-        : [],
+      ...parseSkippedBills(value.skippedBills, value.skippedOn),
     }
   } catch {
     return emptyScenario()

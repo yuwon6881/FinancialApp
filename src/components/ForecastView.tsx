@@ -28,6 +28,25 @@ export function ForecastView({ account }: { account: string }) {
   return <ForecastWorkspace key={JSON.stringify([account, currency])} account={account} currency={currency} masked={masked} />
 }
 
+/** Blank income or spending is unknown, not zero, so the balances must say what they leave out. */
+function MissingInputsNotice({ incomeKnown, everydaySpendingIncluded, canEdit }: {
+  incomeKnown: boolean
+  everydaySpendingIncluded: boolean
+  canEdit: boolean
+}) {
+  if (incomeKnown && everydaySpendingIncluded) return null
+  const message = !incomeKnown && !everydaySpendingIncluded
+    ? 'Income and everyday spending aren’t included, so later cycles show only bills and what-ifs.'
+    : !incomeKnown
+      ? 'Income isn’t included, so later cycles receive no salary.'
+      : 'Everyday spending isn’t included, so later cycles take out only bills and what-ifs.'
+  return (
+    <AlertBanner variant="info">
+      {message}{canEdit && ' Add the missing amounts under Scenario to project them.'}
+    </AlertBanner>
+  )
+}
+
 function ForecastWorkspace({ account, currency, masked }: { account: string; currency: string; masked: boolean }) {
   const view = useForecastView(account, currency)
   const [assumptionsOpen, setAssumptionsOpen] = useState(false)
@@ -86,6 +105,9 @@ function ForecastWorkspace({ account, currency, masked }: { account: string; cur
           </div>
         </div>
 
+        {projection && <MissingInputsNotice incomeKnown={projection.incomeKnown}
+          everydaySpendingIncluded={projection.everydaySpendingIncluded} canEdit={!masked} />}
+
         <div aria-busy={view.isLoading}>
           {forecast && projection
             ? <ForecastTimeline key={masked ? 'hidden' : 'visible'} cycles={projection.cycles} currency={currency} masked={masked}
@@ -100,6 +122,7 @@ function ForecastWorkspace({ account, currency, masked }: { account: string; cur
             className="border-t border-border [&>summary]:min-h-11 lg:[&>summary]:min-h-9">
             <ul className="list-disc space-y-1.5 pb-2 pl-5 text-body text-muted-foreground">
               <li>Unpaid bills and loan instalments are included. Overdue amounts count today. Paused bills are excluded.</li>
+              <li>Each loan stops once it’s repaid, and an interest-only loan’s remaining balance is due with its last instalment.</li>
               <li>Starting next cycle, income follows your allocation settings and everyday spending comes out of Essentials once per cycle.</li>
               <li>Stability repayment instalments are excluded.</li>
               {forecast.stabilityTarget > 0 && !masked && (
