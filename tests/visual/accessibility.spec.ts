@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test } from '@playwright/test'
-import { establishSession, mockApi, seedDraftTransaction, waitForStableLayout } from './visualTestSupport'
+import { establishSession, mockApi, seedDraftTransaction, disableTransitions, waitForStableLayout } from './visualTestSupport'
 
 const routes = [
   '/dashboard',
@@ -28,6 +28,7 @@ test('all primary routes have no serious or critical axe violations', async ({ p
   const findings: string[] = []
   for (const route of routes) {
     await page.goto(route, { waitUntil: 'domcontentloaded' })
+    await disableTransitions(page)
     await expect(page.locator('main')).toBeVisible()
     await waitForStableLayout(page)
 

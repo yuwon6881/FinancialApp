@@ -391,6 +391,16 @@ export async function waitForStableLayout(page: Page) {
   }, { timeout: 10_000 }).toBeGreaterThan(0)
 }
 
+/**
+ * Turns CSS transitions off for the current document. A control enabled when its data arrives
+ * fades up from its disabled opacity, and that can start after any wait, so a contrast check could
+ * sample a working control at 40% opacity. Without transitions it is either disabled, which axe
+ * skips, or fully drawn.
+ */
+export async function disableTransitions(page: Page) {
+  await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; }' })
+}
+
 export async function establishSession(page: Page) {
   await page.addInitScript(({ dark }) => {
     localStorage.setItem('auth_session', '1')
