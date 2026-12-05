@@ -171,4 +171,35 @@ describe('PayEarlySheet', () => {
 
     expect(screen.getByText(/This bill is deducted automatically/i)).toBeDefined()
   })
+
+  it('preserves partial payment input when background refresh updates the payment object', () => {
+    const { rerender } = render(
+      <PayEarlySheet
+        isOpen={true}
+        payment={samplePayment}
+        accounts={sampleAccounts}
+        currency="MYR"
+        onClose={vi.fn()}
+        onPayEarly={vi.fn()}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pay part amount' }))
+    const input = screen.getByPlaceholderText('0.00') as HTMLInputElement
+    fireEvent.change(input, { target: { value: '75' } })
+
+    rerender(
+      <PayEarlySheet
+        isOpen={true}
+        payment={{ ...samplePayment, amount: 250 }}
+        accounts={[...sampleAccounts]}
+        currency="MYR"
+        onClose={vi.fn()}
+        onPayEarly={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByPlaceholderText('0.00')).toBe(input)
+    expect((screen.getByPlaceholderText('0.00') as HTMLInputElement).value).toBe('75')
+  })
 })

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ActiveRecurringPayment, LedgerAccount, RecurringPayment } from '../../types'
 import { formatCurrencyVal } from '../../lib/utils'
 import { BottomSheet } from '../ui/BottomSheet'
@@ -47,15 +47,20 @@ export function PayEarlySheet({
   const finalAmount = variable ? Number(raw) : outstandingAmount
   const alreadyPaidAmount = Math.max(0, scheduledAmount - outstandingAmount)
   const isAutoDeduct = payment?.paymentMode !== 'Manual'
+  const initializedPaymentIdRef = useRef<string | null>(null)
 
   useEffect(() => {
-    if (isOpen && payment) {
-      setMode('full')
-      setActual(undefined)
-      setPartialAmount('')
-      setSelectedAccountId(payment.accountId || '')
-      setError(null)
+    if (!isOpen || !payment) {
+      initializedPaymentIdRef.current = null
+      return
     }
+    if (initializedPaymentIdRef.current === payment.id) return
+    initializedPaymentIdRef.current = payment.id
+    setMode('full')
+    setActual(undefined)
+    setPartialAmount('')
+    setSelectedAccountId(payment.accountId || '')
+    setError(null)
   }, [isOpen, payment])
 
   // Only open accounts in the bill's own bucket. Offering every account in every bucket made the

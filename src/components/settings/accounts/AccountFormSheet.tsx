@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Archive, CircleHelp } from 'lucide-react'
 import { BottomSheet } from '../../ui/BottomSheet'
 import { Button } from '../../ui/Button'
@@ -93,9 +93,25 @@ export function AccountFormSheet({
   const isEditing = Boolean(account)
   const isRewardsEdit = account?.bucket === 'Rewards'
   const isCard = isCreditCardKind(kind)
+  const initializedSessionKeyRef = useRef<string | null>(null)
+  const hydratedRewardsBalanceRef = useRef(false)
 
   useEffect(() => {
-    if (!isOpen) return
+    if (!isOpen) {
+      initializedSessionKeyRef.current = null
+      hydratedRewardsBalanceRef.current = false
+      return
+    }
+    const sessionKey = account ? `edit:${account.id}` : `create:${defaultBucket}:${defaultKind}`
+    if (initializedSessionKeyRef.current === sessionKey) {
+      if (isRewardsEdit && rewardsAvailability && !hydratedRewardsBalanceRef.current) {
+        hydratedRewardsBalanceRef.current = true
+        setBalanceAmount(previous => (previous === '' ? rewardsAvailability.freeToSpend.toFixed(2) : previous))
+      }
+      return
+    }
+    initializedSessionKeyRef.current = sessionKey
+    hydratedRewardsBalanceRef.current = Boolean(isRewardsEdit && rewardsAvailability)
     const initialKind = account?.kind ?? defaultKind
     setName(account?.name ?? '')
     setBucket(account?.bucket ?? defaultBucket)

@@ -482,5 +482,44 @@ describe('AccountFormSheet', () => {
       expect(screen.getByText('Pay off what is owed on this card before changing its account type.')).toBeDefined()
       expect(onSave).not.toHaveBeenCalled()
     })
+
+    it('keeps typed edits intact when background sync refreshes the open account or Rewards availability', () => {
+      const { rerender } = render(
+        <AccountFormSheet
+          isOpen={true}
+          account={mockRewardsBank}
+          bucketAccounts={[mockRewardsBank, mockRewardsCash]}
+          bucketTotal={1152.43}
+          rewardsAvailability={{ committed: 487.25, freeToSpend: 665.18 }}
+          rewardsBreakdown={{ goals: 400, bills: 87.25 }}
+          currency="MYR"
+          onClose={vi.fn()}
+          onSave={vi.fn()}
+        />,
+      )
+
+      const nameInput = screen.getByPlaceholderText('Name this account') as HTMLInputElement
+      const freeInput = screen.getByRole('textbox', { name: /^Free to spend/ }) as HTMLInputElement
+      fireEvent.change(nameInput, { target: { value: 'Renamed Rewards' } })
+      fireEvent.change(freeInput, { target: { value: '700.00' } })
+
+      // Simulate background sync supplying fresh object identities with the same account id.
+      rerender(
+        <AccountFormSheet
+          isOpen={true}
+          account={{ ...mockRewardsBank, updatedAt: '2026-08-02T00:00:00.000Z' }}
+          bucketAccounts={[{ ...mockRewardsBank }, { ...mockRewardsCash }]}
+          bucketTotal={1152.43}
+          rewardsAvailability={{ committed: 487.25, freeToSpend: 665.18 }}
+          rewardsBreakdown={{ goals: 400, bills: 87.25 }}
+          currency="MYR"
+          onClose={vi.fn()}
+          onSave={vi.fn()}
+        />,
+      )
+
+      expect(nameInput.value).toBe('Renamed Rewards')
+      expect(freeInput.value).toBe('700.00')
+    })
   })
 })
