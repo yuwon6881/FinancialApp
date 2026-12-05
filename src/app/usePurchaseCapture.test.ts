@@ -150,4 +150,14 @@ describe('purchase capture routing', () => {
     expect(enqueue).toHaveBeenCalledWith('transaction', transaction)
     expect(mocks.update).toHaveBeenCalledWith({ owner: 'one', id: 'capture', action: 'complete' })
   })
+  it('exposes discard on purchase capture actions and refreshes after discarding', async () => {
+    mocks.state.mockResolvedValue({ ...snapshot, tapId: undefined })
+    mocks.update.mockResolvedValue({ ...candidate, status: 'discarded' })
+    const { result } = renderHook(() => usePurchaseCapture({ owner: 'one', eligible: true, hidden: false, formOpen: false, currency: 'MYR', categories: [], reveal: vi.fn(), open: vi.fn(), enqueue: vi.fn() }))
+    await waitFor(() => expect(result.current.state).not.toBeNull())
+    let ok = false
+    await act(async () => { ok = await result.current.actions.discard!('capture') })
+    expect(ok).toBe(true)
+    expect(mocks.update).toHaveBeenCalledWith({ owner: 'one', id: 'capture', action: 'discard' })
+  })
 })

@@ -24,6 +24,7 @@ import { useTransactionOutflowWarning } from './useTransactionOutflowWarning'
 import { useTransactionFormLifecycle } from './useTransactionFormLifecycle'
 import { useTransactionFormSubmit } from './useTransactionFormSubmit'
 import { useCapturedPurchaseForm } from './useCapturedPurchaseForm'
+import { usePurchaseCaptureActions } from '../../../contexts/PurchaseCaptureContext'
 import { rememberedAccountForDescription } from '../../../lib/transactionAccountMemory'
 
 export type { UseTransactionFormOptions } from './useTransactionFormOptions'
@@ -88,13 +89,16 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
 
   const [state, dispatch] = useReducer(transactionFormReducer, getInitialState(todayDate, ''))
 
+  const capture = usePurchaseCaptureActions()
   const firstInputRef = useRef<HTMLInputElement>(null)
   const descriptionRef = useRef('')
   const autocompletedDescriptionRef = useRef<string | null>(null)
+  const generatedTransferDescription = useRef('')
   const documentsFieldRef = useRef<TransactionDocumentsFieldRef>(null)
   const [existingDocuments, setExistingDocuments] = useState<VaultDocument[]>([])
   const [initialDocumentChanges, setInitialDocumentChanges] = useState<TransactionDocumentChanges>({ pending: [], unlinkIds: [] })
   const [documentFieldRevision, setDocumentFieldRevision] = useState(0)
+  const [isDiscarding, setIsDiscarding] = useState(false)
 
   useEffect(() => {
     descriptionRef.current = state.description
@@ -215,6 +219,8 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
 
   const scanner = useReceiptScanDraft({
     autoOpenAddForm,
+    hasExplicitOpenTarget: Boolean(autoOpenTxType || autoOpenPrefill),
+    isBlockedByActiveForm: Boolean(state.showAddForm && (state.captureId || state.mode === 'edit')),
     canOpenForm: canOpenBlankMutationForm(Boolean(hideSensitive), sensitivePreferenceStatus),
     receiptScanDraft,
     activeScanJobIds,
@@ -301,11 +307,11 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
     }
   }, [state.transactionType, state.editingId])
 
-  const generatedTransferDescription = useRef('')
   useEffect(() => {
     if (state.transactionType !== 'transfer' || state.editingId || state.captureId) return
     const { transferSource, transferTarget } = state
-    if (descriptionRef.current && descriptionRef.current !== generatedTransferDescription.current) return
+    const currentDescription = defaultsStateRef.current.description || descriptionRef.current
+    if (currentDescription && currentDescription !== generatedTransferDescription.current) return
     let description = ''
     if (transferSource && transferTarget) {
       description = transferSource === transferTarget
@@ -314,7 +320,7 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
     }
     generatedTransferDescription.current = description
     dispatch({ type: 'SET_FIELD', field: 'description', value: description })
-  }, [state.transactionType, state.transferSource, state.transferTarget, state.editingId, state.captureId])
+  }, [state.transactionType, state.transferSource, state.transferTarget, state.editingId, state.captureId, state.sessionNonce])
 
   useTransactionFormAccountEffects(state, accounts, dispatch)
 
@@ -336,6 +342,7 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
     onShowAlert,
     descriptionRef,
     autocompletedDescriptionRef,
+    generatedTransferDescriptionRef: generatedTransferDescription,
     documentsFieldRef,
     suggestions,
     scanner,
@@ -361,20 +368,23 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
   )
 
   const changeTransactionType = (type: 'inflow' | 'outflow' | 'transfer') => {
+    if (state.mode === 'edit' || type === state.transactionType) return
     suggestions.clearSuggestions()
-    if (state.mode === 'create') {
-      dispatch({ type: 'RESET', todayDate, defaultCategory: '' })
-      dispatch({ type: 'SET_FIELD', field: 'showAddForm', value: true })
-    }
-    // Attachments clear with the rest of the form. Create mode relied on the field unmounting when
-    // the type stopped being an outflow, so re-picking the type it already had blanked every other
-    // field and left the attached files behind.
-    if (state.mode === 'create' || state.mode === 'draft') {
+    // Documents only belong on outflows; clear attached files when leaving outflow.
+    if ((state.mode === 'create' || state.mode === 'draft') && state.transactionType === 'outflow' && type !== 'outflow') {
       documentsFieldRef.current?.reset()
       setInitialDocumentChanges({ pending: [], unlinkIds: [] })
       setDocumentFieldRevision(revision => revision + 1)
     }
-    dispatch({ type: 'SET_FIELD', field: 'transactionType', value: type })
+    const clearGeneratedDescription = state.transactionType === 'transfer'
+      && Boolean(generatedTransferDescription.current)
+      && state.description === generatedTransferDescription.current
+    if (clearGeneratedDescription) {
+      generatedTransferDescription.current = ''
+      descriptionRef.current = ''
+      autocompletedDescriptionRef.current = null
+    }
+    dispatch({ type: 'CHANGE_TYPE', transactionType: type, clearGeneratedDescription })
   }
 
   const sessionSafeDraftIds = useSessionSafeDraftIds()
@@ -398,6 +408,7 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
     if (date) dispatch({ type: 'SET_FIELD', field: 'date', value: date })
     descriptionRef.current = ''
     autocompletedDescriptionRef.current = null
+    generatedTransferDescription.current = ''
     window.setTimeout(() => firstInputRef.current?.focus(), 0)
   }
 
@@ -438,6 +449,29 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
     reopenForAnother,
   })
 
+  const canDiscardCapture = state.mode === 'create' && Boolean(state.captureId && capture?.discard)
+
+  const handleDiscardCapture = useCallback(async () => {
+    if (!state.captureId || !capture?.discard || isSubmitting || isDiscarding) return
+    setIsDiscarding(true)
+    try {
+      const discarded = await capture.discard(state.captureId)
+      if (!discarded) {
+        dispatch({ type: 'SET_ERRORS', errors: { submit: 'This detected transaction could not be discarded. Try again.' } })
+        return
+      }
+      documentsFieldRef.current?.reset()
+      setExistingDocuments([])
+      setInitialDocumentChanges({ pending: [], unlinkIds: [] })
+      dispatch({ type: 'CLOSE' })
+      clearFormDraft()
+      suggestions.clearSuggestions()
+      generatedTransferDescription.current = ''
+    } finally {
+      setIsDiscarding(false)
+    }
+  }, [capture, clearFormDraft, isDiscarding, isSubmitting, suggestions, state.captureId])
+
   const { bucketOutflowWarning, bucketImpact } = useTransactionOutflowWarning(state, transactions, options)
 
   return {
@@ -450,6 +484,9 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
     openWithDraft: lifecycle.openWithDraft,
     applyPrefill: lifecycle.applyPrefill,
     handleCloseForm: lifecycle.handleCloseForm,
+    handleDiscardCapture,
+    canDiscardCapture,
+    isDiscarding,
     handleStartEdit: lifecycle.handleStartEdit,
     handleStartDraft: lifecycle.handleStartDraft,
     handleSubmit,

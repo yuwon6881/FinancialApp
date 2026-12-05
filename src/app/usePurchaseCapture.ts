@@ -129,19 +129,27 @@ export function usePurchaseCapture(options: PurchaseCaptureOptions) {
     if (options.eligible) void refresh()
   }, [options.eligible, options.formOpen, refresh])
 
-  const perform = async (operation: () => Promise<unknown>, failure = 'Could not update transaction detection. Try again.') => {
+  const perform = useCallback(async (operation: () => Promise<unknown>, failure = 'Could not update transaction detection. Try again.') => {
     setBusy(true)
     try { await operation(); await refresh(); return true }
     catch { setError(failure); return false }
     finally { setBusy(false) }
-  }
+  }, [refresh])
   const edit = useCallback(async (id: string, fields: Record<string, unknown>) => {
     const latest = current.current
     if (!latest.owner || !latest.eligible) return
     await PurchaseCapturePlugin.update({ owner: latest.owner, id, action: 'edit', data: fields })
   }, [])
+  const discard = useCallback((id: string) => perform(async () => {
+    if (!current.current.owner || !current.current.eligible) throw new Error('Unlock first')
+    await PurchaseCapturePlugin.update({ owner: current.current.owner, id, action: 'discard' })
+  }, 'This detected transaction could not be discarded. Try again.'), [perform])
 
-  const actions = useMemo(() => ({ save: (id: string, transaction: Omit<Transaction, 'id'>) => save(id, transaction), edit }), [save, edit])
+  const actions = useMemo(() => ({
+    save: (id: string, transaction: Omit<Transaction, 'id'>) => save(id, transaction),
+    edit,
+    discard,
+  }), [save, edit, discard])
   return {
     supported, state, applications, applicationsLoading, error, busy, refresh, actions,
     loadApplications: async () => {
@@ -181,9 +189,6 @@ export function usePurchaseCapture(options: PurchaseCaptureOptions) {
       if (!current.current.eligible || current.current.formOpen) return
       current.current.open(capturePrefill(candidate, current.current.currency))
     },
-    discard: (id: string) => perform(async () => {
-      if (!current.current.owner || !current.current.eligible) throw new Error('Unlock first')
-      await PurchaseCapturePlugin.update({ owner: current.current.owner, id, action: 'discard' })
-    }, 'This detected transaction could not be discarded. Try again.'),
+    discard,
   }
 }

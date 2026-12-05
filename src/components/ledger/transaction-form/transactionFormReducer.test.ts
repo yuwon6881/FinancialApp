@@ -204,4 +204,71 @@ describe('transactionFormReducer stabilityTopUpAccepted', () => {
     expect(state.errors.accountId).toBe('')
     expect(state.errors.transferTarget).toBe('')
   })
+
+  it('preserves capture context, amount, date and description across CHANGE_TYPE without preselecting transfer buckets', () => {
+    const initial = {
+      ...getInitialState('2026-07-09', 'Other'),
+      showAddForm: true,
+      mode: 'create' as const,
+      captureId: 'cap-1',
+      captureSource: 'Example bank',
+      captureNotices: ['Date inferred'],
+      captureExcerpt: 'Payment 48.00',
+      description: 'Transfer to buddy',
+      amount: '48.00',
+      date: '2026-07-08',
+      category: 'Food',
+      ledgerCategory: 'Essentials' as const,
+      accountId: 'acc-ess-1',
+      postsNextStatement: true,
+    }
+
+    const switched = transactionFormReducer(initial, { type: 'CHANGE_TYPE', transactionType: 'transfer' })
+
+    expect(switched.showAddForm).toBe(true)
+    expect(switched.mode).toBe('create')
+    expect(switched.captureId).toBe('cap-1')
+    expect(switched.captureSource).toBe('Example bank')
+    expect(switched.captureNotices).toEqual(['Date inferred'])
+    expect(switched.captureExcerpt).toBe('Payment 48.00')
+    expect(switched.description).toBe('Transfer to buddy')
+    expect(switched.amount).toBe('48.00')
+    expect(switched.date).toBe('2026-07-08')
+    expect(switched.transactionType).toBe('transfer')
+    expect(switched.transferSource).toBe('')
+    expect(switched.transferTarget).toBe('')
+    expect(switched.ledgerCategory).toBe('')
+    expect(switched.category).toBe('')
+    expect(switched.accountId).toBeNull()
+    expect(switched.counterAccountId).toBeNull()
+    expect(switched.postsNextStatement).toBe(false)
+
+    // Re-clicking the active type leaves everything untouched.
+    expect(transactionFormReducer(switched, { type: 'CHANGE_TYPE', transactionType: 'transfer' })).toBe(switched)
+  })
+
+  it('preserves user fields across CHANGE_TYPE in normal create mode and clears generated transfer descriptions when requested', () => {
+    const initial = {
+      ...getInitialState('2026-07-09', 'Other'),
+      showAddForm: true,
+      mode: 'create' as const,
+      transactionType: 'transfer' as const,
+      description: 'Transfer from Essentials to Rewards',
+      amount: '125.00',
+      date: '2026-07-07',
+    }
+
+    const next = transactionFormReducer(initial, {
+      type: 'CHANGE_TYPE',
+      transactionType: 'outflow',
+      clearGeneratedDescription: true,
+    })
+
+    expect(next.transactionType).toBe('outflow')
+    expect(next.amount).toBe('125.00')
+    expect(next.date).toBe('2026-07-07')
+    expect(next.description).toBe('')
+    expect(next.transferSource).toBe('Essentials')
+    expect(next.transferTarget).toBe('Rewards')
+  })
 })

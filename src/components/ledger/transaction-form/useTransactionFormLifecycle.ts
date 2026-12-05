@@ -25,6 +25,7 @@ export interface UseTransactionFormLifecycleOptions {
   onShowAlert?: (message: string, title?: string) => void
   descriptionRef: MutableRefObject<string>
   autocompletedDescriptionRef: MutableRefObject<string | null>
+  generatedTransferDescriptionRef?: MutableRefObject<string>
   documentsFieldRef: RefObject<TransactionDocumentsFieldRef | null>
   suggestions: { clearSuggestions: () => void }
   scanner: { clearScan: () => void }
@@ -56,6 +57,7 @@ export function useTransactionFormLifecycle(options: UseTransactionFormLifecycle
     onShowAlert,
     descriptionRef,
     autocompletedDescriptionRef,
+    generatedTransferDescriptionRef,
     documentsFieldRef,
     suggestions,
     scanner,
@@ -178,6 +180,7 @@ export function useTransactionFormLifecycle(options: UseTransactionFormLifecycle
     })
     descriptionRef.current = draft.description
     autocompletedDescriptionRef.current = null
+    if (generatedTransferDescriptionRef) generatedTransferDescriptionRef.current = ''
     suggestions.clearSuggestions()
     openTransactionForm()
   }, [accounts, deriveIncomeSplitAccountIds, hideSensitive, onLoadDraftDocumentChanges, openTransactionForm, suggestions, setExistingDocuments, setInitialDocumentChanges, setDocumentFieldRevision, dispatch, descriptionRef, autocompletedDescriptionRef])
@@ -225,12 +228,13 @@ export function useTransactionFormLifecycle(options: UseTransactionFormLifecycle
         todayDate,
       },
     })
-    const targetTxType = initialTxType || autoOpenTxType
+    const targetTxType = initialTxType || autoOpenTxType || autoOpenPrefill?.transactionType
     if (targetTxType) {
       dispatch({ type: 'SET_FIELD', field: 'transactionType', value: targetTxType })
     }
     descriptionRef.current = ''
     autocompletedDescriptionRef.current = null
+    if (generatedTransferDescriptionRef) generatedTransferDescriptionRef.current = ''
     if (autoOpenPrefill) {
       if (autoOpenPrefill.captureId) {
         dispatch({ type: 'SET_FIELD', field: 'captureId', value: autoOpenPrefill.captureId })
@@ -243,6 +247,9 @@ export function useTransactionFormLifecycle(options: UseTransactionFormLifecycle
         dispatch({ type: 'SET_FIELD', field: 'ledgerCategory', value: autoOpenPrefill.ledgerCategory ?? '' })
         dispatch({ type: 'SET_FIELD', field: 'amount', value: autoOpenPrefill.amount ?? '' })
         dispatch({ type: 'SET_FIELD', field: 'date', value: autoOpenPrefill.date ?? '' })
+        if (autoOpenPrefill.postsNextStatement !== undefined) {
+          dispatch({ type: 'SET_FIELD', field: 'postsNextStatement', value: Boolean(autoOpenPrefill.postsNextStatement) })
+        }
         if (autoOpenPrefill.transferSource !== undefined) {
           dispatch({ type: 'SET_FIELD', field: 'transferSource', value: autoOpenPrefill.transferSource })
         }
@@ -269,7 +276,7 @@ export function useTransactionFormLifecycle(options: UseTransactionFormLifecycle
     }
     suggestions.clearSuggestions()
     openTransactionForm()
-  }, [todayDate, autoOpenTxType, autoOpenPrefill, suggestions, openTransactionForm, setExistingDocuments, setInitialDocumentChanges, setDocumentFieldRevision, documentsFieldRef, dispatch, descriptionRef, autocompletedDescriptionRef])
+  }, [todayDate, autoOpenTxType, autoOpenPrefill, suggestions, openTransactionForm, setExistingDocuments, setInitialDocumentChanges, setDocumentFieldRevision, documentsFieldRef, dispatch, descriptionRef, autocompletedDescriptionRef, generatedTransferDescriptionRef])
 
   const openWithDraft = (draft: TransactionPrefillDraft) => {
     documentLookupRef.current += 1
@@ -303,6 +310,7 @@ export function useTransactionFormLifecycle(options: UseTransactionFormLifecycle
     }
     descriptionRef.current = draft.description
     autocompletedDescriptionRef.current = null
+    if (generatedTransferDescriptionRef) generatedTransferDescriptionRef.current = ''
     suggestions.clearSuggestions()
     openTransactionForm()
   }
@@ -352,11 +360,12 @@ export function useTransactionFormLifecycle(options: UseTransactionFormLifecycle
     dispatch({ type: 'CLOSE' })
     clearFormDraft()
     suggestions.clearSuggestions()
-    scanner.clearScan()
+    if (generatedTransferDescriptionRef) generatedTransferDescriptionRef.current = ''
+    if (!state.captureId) scanner.clearScan()
     if (state.editingId && onStartEditPending) {
       onStartEditPending(null)
     }
-  }, [capture, onShowAlert, clearFormDraft, dispatch, documentsFieldRef, onStartEditPending, scanner, setExistingDocuments, setInitialDocumentChanges, state, suggestions])
+  }, [capture, onShowAlert, clearFormDraft, dispatch, documentsFieldRef, generatedTransferDescriptionRef, onStartEditPending, scanner, setExistingDocuments, setInitialDocumentChanges, state, suggestions])
 
   return {
     handleStartEdit,

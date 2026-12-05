@@ -51,6 +51,7 @@ export interface TransactionFormState {
   postsNextStatement: boolean
   /** True when category was explicitly supplied by an OCR scan or AI draft. */
   categoryFromReceipt: boolean
+  sessionNonce: number
   errors: Record<string, string>
 }
 
@@ -63,6 +64,7 @@ export type TransactionFormAction =
   | { type: 'SWAP_TRANSFER' }
   | { type: 'APPLY_RECEIPT'; payload: { description?: string; amount?: string | number | null; date?: string | null; txType?: TransactionType; ledgerCategory?: SelectableLedgerCategory; category?: string }; todayDate: string }
   | { type: 'APPLY_AI_DRAFT'; payload: Record<string, any>; todayDate: string }
+  | { type: 'CHANGE_TYPE'; transactionType: TransactionType; clearGeneratedDescription?: boolean }
   | { type: 'RESET'; todayDate: string; defaultCategory: string }
   | { type: 'SET_ERRORS'; errors: Record<string, string> }
   | { type: 'CLOSE' }
@@ -93,6 +95,7 @@ export const getInitialState = (todayDate: string, defaultCategory: string): Tra
   stabilityTopUpAmount: '',
   stabilityReloadIntent: 'Unanswered',
   postsNextStatement: false,
+  sessionNonce: 0,
   errors: {},
 })
 
@@ -140,6 +143,7 @@ export function transactionFormReducer(state: TransactionFormState, action: Tran
         stabilityRepaymentCycles: undefined,
         stabilityReloadIntent: 'Unanswered',
         postsNextStatement: false,
+        sessionNonce: state.sessionNonce + 1,
         errors: {},
       }
     case 'OPEN_EDIT':
@@ -148,6 +152,7 @@ export function transactionFormReducer(state: TransactionFormState, action: Tran
         ...state,
         showAddForm: true,
         mode: action.type === 'OPEN_DRAFT' ? 'draft' : 'edit',
+        sessionNonce: state.sessionNonce + 1,
         editingId: action.payload.id,
         captureId: null,
         captureSource: undefined,
@@ -299,8 +304,36 @@ export function transactionFormReducer(state: TransactionFormState, action: Tran
         errors: {},
       }
     }
+    case 'CHANGE_TYPE': {
+      if (state.mode === 'edit' || action.transactionType === state.transactionType) {
+        return state
+      }
+      // Detected alerts and saved drafts never preselect transfer buckets behind the user's back.
+      const preserveTransferBuckets = !state.captureId && state.mode === 'create'
+      return {
+        ...state,
+        transactionType: action.transactionType,
+        description: action.clearGeneratedDescription ? '' : state.description,
+        category: '',
+        categoryFromReceipt: false,
+        ledgerCategory: '',
+        transferSource: preserveTransferBuckets ? 'Essentials' : '',
+        transferTarget: preserveTransferBuckets ? 'Rewards' : '',
+        accountId: state.mode === 'create' && !state.captureId ? '' : null,
+        counterAccountId: null,
+        stabilityTopUpAccepted: false,
+        stabilityTopUpAmount: '',
+        stabilityRepaymentCycles: undefined,
+        stabilityReloadIntent: 'Unanswered',
+        postsNextStatement: false,
+        errors: {},
+      }
+    }
     case 'RESET':
-      return getInitialState(action.todayDate, action.defaultCategory)
+      return {
+        ...getInitialState(action.todayDate, action.defaultCategory),
+        sessionNonce: state.sessionNonce + 1,
+      }
     case 'SET_ERRORS':
       return {
         ...state,

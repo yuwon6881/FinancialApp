@@ -23,7 +23,7 @@ export function useTransactionFormAccountEffects(
       }
     }
     if (state.transactionType === 'transfer') {
-      const isSameBucket = state.transferSource === state.transferTarget
+      const isSameBucket = Boolean(state.transferSource) && state.transferSource === state.transferTarget
       const selectedTarget = state.counterAccountId ? accounts.find(account => account.id === state.counterAccountId) : undefined
       if (isSameBucket) {
         const otherAccounts = accounts.filter(account => account.bucket === state.transferTarget && !account.isArchived && account.id !== state.accountId)

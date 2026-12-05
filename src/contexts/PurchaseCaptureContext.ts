@@ -5,6 +5,7 @@ import type { usePurchaseCapture } from '../app/usePurchaseCapture'
 export interface PurchaseCaptureActions {
   save: (id: string, transaction: Omit<Transaction, 'id'>) => Promise<void>
   edit: (id: string, fields: Record<string, unknown>) => Promise<void>
+  discard?: (id: string) => Promise<boolean>
 }
 
 export const PurchaseCaptureContext = createContext<PurchaseCaptureActions | null>(null)

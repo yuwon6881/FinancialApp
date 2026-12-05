@@ -185,6 +185,7 @@ export const TransactionFormSheet = forwardRef<TransactionFormSheetRef, Transact
   // Only a typed new entry can chain into the next one; edits, drafts and detected purchases each
   // belong to one row.
   const offersAddAnother = form.state.mode === 'create' && !form.state.captureId
+  const hasSecondaryActionRow = offersAddAnother || form.canDiscardCapture
 
   const title = form.state.mode === 'edit'
     ? 'Edit Transaction'
@@ -311,8 +312,8 @@ export const TransactionFormSheet = forwardRef<TransactionFormSheetRef, Transact
           'bottom-[calc(-1.25rem-env(safe-area-inset-bottom,0px))] mb-[calc(-1.25rem-env(safe-area-inset-bottom,0px))] pb-[calc(1rem+env(safe-area-inset-bottom,0px))]',
           'sm:-bottom-6 sm:-mb-6 sm:-mx-6 sm:px-6 sm:py-5',
           // Three stacked full-width buttons would pin a third of a phone screen; Cancel and
-          // "add another" share a row under the primary action instead.
-          offersAddAnother ? 'max-sm:flex-row max-sm:flex-wrap' : 'max-sm:flex-col',
+          // the secondary action share a row under the primary action instead.
+          hasSecondaryActionRow ? 'max-sm:flex-row max-sm:flex-wrap' : 'max-sm:flex-col',
         )}>
           {form.state.errors.submit && (
             <p className="basis-full text-body text-destructive" role="alert">{form.state.errors.submit}</p>
@@ -320,8 +321,8 @@ export const TransactionFormSheet = forwardRef<TransactionFormSheetRef, Transact
           {/* The first submit button is the browser's default when Enter is pressed in a field. */}
           <Button
             type="submit"
-            className={cn('sm:order-last', offersAddAnother && 'max-sm:basis-full')}
-            disabled={saveDisabled}
+            className={cn('sm:order-last', hasSecondaryActionRow && 'max-sm:basis-full')}
+            disabled={saveDisabled || form.isDiscarding}
             title={isEdit && securityPending
               ? 'Finishing security check…'
               : (isEdit || isRestrictedDraft) && props.hideSensitive ? 'Reveal sensitive data before saving'
@@ -331,11 +332,22 @@ export const TransactionFormSheet = forwardRef<TransactionFormSheetRef, Transact
               ? 'Saving…'
               : form.state.mode === 'edit' ? 'Save Changes' : form.state.mode === 'draft' ? 'Save Draft' : 'Add Transaction'}
           </Button>
+          {form.canDiscardCapture && (
+            <Button
+              variant="tertiary"
+              type="button"
+              onClick={form.handleDiscardCapture}
+              disabled={form.isSubmitting || form.isDiscarding}
+              className="max-sm:flex-1 sm:mr-auto"
+            >
+              {form.isDiscarding ? 'Discarding…' : 'Discard'}
+            </Button>
+          )}
           <Button
             variant="secondary"
             type="button"
             onClick={form.handleCloseForm}
-            className={offersAddAnother ? 'max-sm:flex-1' : undefined}
+            className={hasSecondaryActionRow ? 'max-sm:flex-1' : undefined}
           >
             Cancel
           </Button>

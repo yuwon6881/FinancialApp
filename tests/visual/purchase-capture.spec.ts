@@ -249,6 +249,47 @@ test('transfer notification opens as an outflow purchase draft', async ({ page }
   await expect(form.getByRole('radiogroup', { name: 'From bucket' }).getByRole('radio', { checked: true })).toHaveCount(0)
 })
 
+test('switching a detected notification to Transfer completes it and removes it from review', async ({ page }) => {
+  await openNative(page, true, 'ledger', true, 'transfer')
+  const form = page.getByRole('dialog').filter({ has: page.getByText('Detected from Example bank') })
+  await expect(form).toBeVisible()
+
+  await form.getByRole('radio', { name: /Transfer/ }).click()
+  await expect(form.getByText('Detected from Example bank')).toBeVisible()
+  await expect(form.getByRole('combobox', { name: 'Transfer source category' })).toHaveText('Choose a source category')
+  await expect(form.getByRole('combobox', { name: 'Transfer target category' })).toHaveText('Choose a target category')
+
+  await form.getByPlaceholder('0.00', { exact: true }).fill('48.00')
+  await form.getByRole('combobox', { name: 'Transfer source category' }).click()
+  await page.getByRole('option', { name: 'Essentials', exact: true }).click()
+  await form.getByRole('combobox', { name: 'Transfer target category' }).click()
+  await page.getByRole('option', { name: 'Rewards', exact: true }).click()
+  await form.getByRole('combobox', { name: 'Source account' }).click()
+  await page.getByRole('option', { name: 'Everyday bank', exact: true }).click()
+  await form.getByRole('combobox', { name: 'Destination account' }).click()
+  await page.getByRole('option', { name: 'Fun money', exact: true }).click()
+  await form.getByRole('button', { name: 'Add Transaction', exact: true }).click()
+
+  await expect(form).toBeHidden()
+  await expect(page.getByText('All caught up')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Review 0 detected transactions', exact: true })).toBeVisible()
+})
+
+test('detected transaction can be discarded directly from the review form', async ({ page }) => {
+  await openNative(page, true, 'ledger', true, 'outflow')
+  const form = page.getByRole('dialog').filter({ has: page.getByText('Detected from Example bank') })
+  await expect(form).toBeVisible()
+
+  const discard = form.getByRole('button', { name: 'Discard', exact: true })
+  await discard.click({ trial: true })
+  await page.screenshot({ path: test.info().outputPath('review-detected-transaction-actions.png') })
+  await discard.click()
+
+  await expect(form).toBeHidden()
+  await expect(page.getByText('All caught up')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Review 0 detected transactions', exact: true })).toBeVisible()
+})
+
 test('Android settings select notification source apps with usable controls', async ({ page }) => {
   await openNative(page, false, 'settings')
   await expect(page.getByRole('switch', { name: 'Detect transactions on this device' })).toBeChecked()

@@ -1,6 +1,8 @@
+import { createElement, type ReactNode } from 'react'
 import { act, renderHook } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { useTransactionForm, type UseTransactionFormOptions } from './useTransactionForm'
+import { PurchaseCaptureContext, type PurchaseCaptureActions } from '../../../contexts/PurchaseCaptureContext'
 import type { Transaction } from '../../../types'
 
 vi.mock('../../../lib/api/documents', () => ({
@@ -282,5 +284,129 @@ describe('saving and adding another', () => {
 
     expect(onAddTransaction).toHaveBeenCalledTimes(1)
     expect(result.current.state.showAddForm).toBe(false)
+  })
+})
+
+describe('captured notification type switches and direct discard', () => {
+  const accounts = [
+    { id: 'acc-a', name: 'Bank A', bucket: 'Essentials', isArchived: false } as any,
+    { id: 'acc-b', name: 'Bank B', bucket: 'Essentials', isArchived: false } as any,
+    { id: 'acc-r', name: 'Rewards Vault', bucket: 'Rewards', isArchived: false } as any,
+  ]
+  const submitEvent = { preventDefault: vi.fn(), currentTarget: document.createElement('form'), nativeEvent: {} } as any
+  const wrapWithCapture = (actions: PurchaseCaptureActions) => ({ children }: { children: ReactNode }) =>
+    createElement(PurchaseCaptureContext.Provider, { value: actions }, children)
+
+  it('completes a detected notification via capture.save when switched from outflow to an Account A -> Account B transfer', async () => {
+    const save = vi.fn().mockResolvedValue(undefined)
+    const edit = vi.fn().mockResolvedValue(undefined)
+    const discard = vi.fn().mockResolvedValue(true)
+    const onAddTransaction = vi.fn()
+
+    const { result } = renderHook(
+      () => useTransactionForm(createOptions({
+        accounts,
+        onAddTransaction,
+        autoOpenPrefill: {
+          captureId: 'cap-transfer-1',
+          captureSource: 'Example bank',
+          captureNotices: ['Date taken from alert'],
+          captureExcerpt: 'Transfer RM 88.50',
+          description: 'Internal transfer',
+          amount: '88.50',
+          date: '2026-08-22',
+          transactionType: 'outflow',
+        },
+      })),
+      { wrapper: wrapWithCapture({ save, edit, discard }) },
+    )
+
+    await act(async () => result.current.openFresh())
+    expect(result.current.state.captureId).toBe('cap-transfer-1')
+
+    act(() => result.current.changeTransactionType('transfer'))
+    expect(result.current.state.captureId).toBe('cap-transfer-1')
+    expect(result.current.state.description).toBe('Internal transfer')
+    expect(result.current.state.amount).toBe('88.50')
+    expect(result.current.state.date).toBe('2026-08-22')
+    expect(result.current.state.transferSource).toBe('')
+    expect(result.current.state.transferTarget).toBe('')
+
+    act(() => {
+      result.current.dispatch({ type: 'SET_FIELD', field: 'transferSource', value: 'Essentials' })
+      result.current.dispatch({ type: 'SET_FIELD', field: 'transferTarget', value: 'Essentials' })
+      result.current.dispatch({ type: 'SET_FIELD', field: 'accountId', value: 'acc-a' })
+      result.current.dispatch({ type: 'SET_FIELD', field: 'counterAccountId', value: 'acc-b' })
+    })
+
+    await act(async () => result.current.handleSubmit(submitEvent))
+
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(save).toHaveBeenCalledWith('cap-transfer-1', expect.objectContaining({
+      description: 'Internal transfer',
+      amount: 88.5,
+      date: '2026-08-22',
+      category: 'Transfer',
+      ledgerCategory: 'AccountMove',
+      accountId: 'acc-a',
+      counterAccountId: 'acc-b',
+    }))
+    expect(onAddTransaction).not.toHaveBeenCalled()
+    expect(result.current.state.showAddForm).toBe(false)
+  })
+
+  it('discards a detected notification directly from the review form without saving stale edits', async () => {
+    const save = vi.fn().mockResolvedValue(undefined)
+    const edit = vi.fn().mockResolvedValue(undefined)
+    const discard = vi.fn().mockResolvedValue(true)
+
+    const { result } = renderHook(
+      () => useTransactionForm(createOptions({
+        accounts,
+        autoOpenPrefill: {
+          captureId: 'cap-discard-1',
+          description: 'Duplicate alert',
+          transactionType: 'outflow',
+        },
+      })),
+      { wrapper: wrapWithCapture({ save, edit, discard }) },
+    )
+
+    await act(async () => result.current.openFresh())
+    expect(result.current.canDiscardCapture).toBe(true)
+
+    await act(async () => result.current.handleDiscardCapture())
+
+    expect(discard).toHaveBeenCalledWith('cap-discard-1')
+    expect(edit).not.toHaveBeenCalled()
+    expect(result.current.state.showAddForm).toBe(false)
+  })
+
+  it('keeps entered fields across create type switches while clearing untouched generated transfer descriptions', async () => {
+    const { result } = renderHook(() => useTransactionForm(createOptions({ accounts })))
+
+    await act(async () => result.current.openFresh())
+    act(() => {
+      result.current.dispatch({ type: 'SET_FIELD', field: 'amount', value: '42.00' })
+      result.current.dispatch({ type: 'SET_FIELD', field: 'date', value: '2026-08-15' })
+      result.current.dispatch({ type: 'SET_FIELD', field: 'description', value: 'Airport shuttle' })
+    })
+
+    // Re-clicking active Outflow does not wipe the form.
+    act(() => result.current.changeTransactionType('outflow'))
+    expect(result.current.state.amount).toBe('42.00')
+    expect(result.current.state.description).toBe('Airport shuttle')
+
+    // Switching Outflow -> Transfer keeps typed amount, date, and description.
+    act(() => result.current.changeTransactionType('transfer'))
+    expect(result.current.state.amount).toBe('42.00')
+    expect(result.current.state.date).toBe('2026-08-15')
+    expect(result.current.state.description).toBe('Airport shuttle')
+
+    // Starting blank Transfer -> generates description -> switching to Outflow clears only the generated description.
+    await act(async () => result.current.openFresh('transfer'))
+    expect(result.current.state.description).toBe('Transfer from Essentials to Rewards')
+    act(() => result.current.changeTransactionType('outflow'))
+    expect(result.current.state.description).toBe('')
   })
 })

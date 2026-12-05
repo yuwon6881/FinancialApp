@@ -182,7 +182,7 @@ export function useTransactionFormSubmit(options: UseTransactionFormSubmitOption
       }
       dispatch({ type: 'RESET', todayDate, defaultCategory: '' })
       clearFormDraft()
-      scanner.clearScan()
+      if (!state.captureId) scanner.clearScan()
       if (addAnother) reopenForAnother?.(state.date, state.transactionType)
     } catch (error) {
       dispatch({

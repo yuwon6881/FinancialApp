@@ -103,4 +103,59 @@ describe('useReceiptScanDraft', () => {
     expect(result.current.activeReceiptScanJobId).toBeNull()
     expect(onReceiptScanCleared).not.toHaveBeenCalled()
   })
+
+  it('leaves an unreviewed scan untouched when another explicit auto-open target opens the form', async () => {
+    apiMocks.startReceiptScan.mockResolvedValue({ scanId: 'scan-local', status: 'queued' })
+    const onReceiptScanCleared = vi.fn()
+    const applyReceiptScanResult = vi.fn()
+    const openTransactionForm = vi.fn()
+
+    const { result, rerender } = renderHook(
+      (options) => useReceiptScanDraft(options),
+      {
+        initialProps: createOptions({
+          autoOpenAddForm: false,
+          hasExplicitOpenTarget: false,
+          onReceiptScanCleared,
+          applyReceiptScanResult,
+          openTransactionForm,
+        }),
+      },
+    )
+
+    await act(async () => {
+      await result.current.handleScanReceipt(new File(['receipt'], 'receipt.jpg', { type: 'image/jpeg' }))
+    })
+
+    // User taps a detected-transaction notification while their background scan completes.
+    rerender(createOptions({
+      autoOpenAddForm: true,
+      hasExplicitOpenTarget: true,
+      isBlockedByActiveForm: true,
+      receiptScanDraft: {
+        jobId: 'scan-local',
+        result: {
+          description: 'Dinner',
+          amount: 45,
+          date: '2026-08-01',
+          category: 'Food',
+          ledgerCategory: 'Essentials',
+          txType: 'outflow',
+          confidence: 0.9,
+        },
+      },
+      onReceiptScanCleared,
+      applyReceiptScanResult,
+      openTransactionForm,
+    }))
+
+    expect(applyReceiptScanResult).not.toHaveBeenCalled()
+    expect(openTransactionForm).not.toHaveBeenCalled()
+
+    // Dismissing the notification review does not delete the unreviewed completed scan.
+    act(() => {
+      result.current.clearScan()
+    })
+    expect(onReceiptScanCleared).not.toHaveBeenCalledWith('scan-local')
+  })
 })

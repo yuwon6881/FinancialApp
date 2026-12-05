@@ -26,6 +26,7 @@ export interface LedgerAddPrefill {
   captureExcerpt?: string
   stabilityReloadIntent?: Transaction['stabilityReloadIntent']
   stabilityRepaymentCycles?: number
+  postsNextStatement?: boolean
   category?: string
   ledgerCategory?: 'Essentials' | 'Growth' | 'Stability' | 'Rewards'
   accountId?: string

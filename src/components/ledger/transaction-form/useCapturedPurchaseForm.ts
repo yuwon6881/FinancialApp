@@ -7,7 +7,7 @@ export function capturedPurchaseEdits(state: TransactionFormState): Record<strin
     category: state.category, ledgerCategory: state.ledgerCategory, transactionType: state.transactionType,
     transferSource: state.transferSource, transferTarget: state.transferTarget, accountId: state.accountId,
     counterAccountId: state.counterAccountId, stabilityReloadIntent: state.stabilityReloadIntent,
-    stabilityRepaymentCycles: state.stabilityRepaymentCycles }
+    stabilityRepaymentCycles: state.stabilityRepaymentCycles, postsNextStatement: state.postsNextStatement }
 }
 
 /**
