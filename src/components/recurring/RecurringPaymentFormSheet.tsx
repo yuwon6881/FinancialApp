@@ -21,6 +21,8 @@ interface RecurringPaymentFormSheetProps {
   editingPayment: RecurringPayment | null
   errors: Record<string, string>
   name: string
+  amountMode: NonNullable<RecurringPayment['amountMode']>
+  onAmountModeChange: (value: NonNullable<RecurringPayment['amountMode']>) => void
   amount: string
   category: string
   ledgerCategory: RecurringLedgerCategory
@@ -54,6 +56,7 @@ export const RecurringPaymentFormSheet: React.FC<RecurringPaymentFormSheetProps>
   editingPayment,
   errors,
   name,
+  amountMode, onAmountModeChange,
   amount,
   category,
   ledgerCategory,
@@ -115,7 +118,19 @@ export const RecurringPaymentFormSheet: React.FC<RecurringPaymentFormSheetProps>
           />
         </FormField>
 
-        <FormField label={`Billing amount (${getCurrencySymbol(currency)})`} required error={errors.amount}>
+        {!editingPayment?.linkedLoanId && <FormField label="Bill amount">
+          <CustomSelect ariaLabel="Bill amount" value={amountMode} onChange={onAmountModeChange}
+            options={[
+              { value: 'Fixed', label: 'Fixed amount' },
+              { value: 'Manual', label: 'Variable · My estimate' },
+              { value: 'Last', label: 'Variable · Last paid bill' },
+              { value: 'Average', label: 'Variable · Average of last 3 paid bills' },
+            ]} />
+          {amountMode !== 'Fixed' && <p className="text-xs text-muted-foreground">
+            Confirm the actual amount when paying. {amountMode !== 'Manual' && 'Until you have paid bills, your estimate is used. Then it updates from available bills.'}
+          </p>}
+        </FormField>}
+        <FormField label={`${amountMode === 'Fixed' ? 'Billing amount' : 'Estimated amount'} (${getCurrencySymbol(currency)})`} required error={errors.amount}>
           <SmartAmountInput
             leadingAdornment={(
               <span aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 z-10 -translate-y-1/2 select-none text-xs font-semibold text-muted-foreground">

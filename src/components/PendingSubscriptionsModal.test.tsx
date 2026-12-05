@@ -58,6 +58,20 @@ describe('PendingSubscriptionsModal', () => {
     return props
   }
 
+  it('compares and closes a lower variable bill even for automatic deductions', () => {
+    const due = { ...notification, paymentMode: 'AutoDeduct' as const }
+    const { onConfirmSubscription } = renderModal({ pendingNotifications: [due], bills: [{
+      ...due, id: due.recurringPaymentId, amountMode: 'Average', frequency: 'Monthly', active: true,
+      accountId: 'main', nextDueDate: due.billingDate, dueDate: 28, startDate: '2026-01-28',
+      recentBills: { '2026-06-28': 900, '2026-05-28': 800 },
+    }] })
+    fireEvent.change(screen.getByLabelText('Actual bill amount'), { target: { value: '750' } })
+    expect(screen.getByText(/150.00 lower/)).toBeTruthy()
+    expect(screen.getByText(/100.00 lower/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm Paid' }))
+    expect(onConfirmSubscription).toHaveBeenCalledWith(due, due.billingDate, 750, true)
+  })
+
   it('shows confirmation progress and prevents duplicate actions', () => {
     const { onConfirmSubscription } = renderModal()
     expect(screen.queryByRole('status')).toBeNull()

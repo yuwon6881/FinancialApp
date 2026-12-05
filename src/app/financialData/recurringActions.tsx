@@ -44,7 +44,7 @@ export function createRecurringActions(deps: RecurringActionDependencies) {
     return computeNextOccurrenceDate(payment) ?? undefined
   }
 
-  const handleConfirmSubscription = (noti: PendingNotification, paidDate: string, amount?: number) => {
+  const handleConfirmSubscription = (noti: PendingNotification, paidDate: string, amount?: number, confirmVariable = false) => {
     if (!guardSensitive()) return
     const transactionId = createFinalId('transaction')
     const postedAt = new Date().toISOString()
@@ -59,12 +59,13 @@ export function createRecurringActions(deps: RecurringActionDependencies) {
     // account review could repair. Left undefined it is a missing account, which the outbox's
     // pre-flight placement pass fills in or asks the user about.
     const settlementAccountId = noti.accountId || payment?.accountId || undefined
-    const isPartial = typeof amount === 'number' && amount > 0 && amount < Math.abs(noti.amount)
+    const isPartial = !confirmVariable && typeof amount === 'number' && amount > 0 && amount < Math.abs(noti.amount)
     const settleAmount = (amount != null && amount > 0) ? amount : noti.amount
     mutateQueue(prev => enqueue(prev, 'recurringOccurrence', 'settle', noti.id, {
       name: noti.name,
       recurringPaymentId: noti.recurringPaymentId,
       occurrenceDate: noti.billingDate,
+      ...(confirmVariable ? { confirmVariable, confirmedTotal: (noti.paidAmount ?? 0) + Math.abs(settleAmount) } : {}),
       amount: (amount != null && amount > 0) ? amount : undefined,
       status: 'Paid',
       paidDate,
@@ -196,7 +197,7 @@ export function createRecurringActions(deps: RecurringActionDependencies) {
     }))
   }
 
-  const handlePayEarly = (id: string, amount?: number, accountId?: string, settlesOccurrence?: boolean) => {
+  const handlePayEarly = (id: string, amount?: number, accountId?: string, settlesOccurrence?: boolean, previousPaid?: number) => {
     if (!guardSensitive()) return
     const payment = allRecurringPayments.find(p => p.id === id)
     if (!payment?.nextDueDate) return
@@ -228,7 +229,9 @@ export function createRecurringActions(deps: RecurringActionDependencies) {
       status: isPartial ? 'PartiallyPaid' : 'Paid',
       paidDate: financialDate(),
       accountId: targetAccountId,
-      amount: isPartial ? amount : undefined,
+      amount: isPartial || (payment.amountMode && payment.amountMode !== 'Fixed') ? amount : undefined,
+      confirmedTotal: (previousPaid ?? 0) + paidAmount,
+      confirmVariable: !!payment.amountMode && payment.amountMode !== 'Fixed' && !isPartial,
       optimisticNextOccurrenceDate: isPartial ? undefined : (computeNextOccurrenceDate(payment) ?? undefined),
       optimisticTransaction: pendingTransaction,
     }))

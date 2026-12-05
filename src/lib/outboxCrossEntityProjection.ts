@@ -1,3 +1,15 @@
+import type { RecurringPayment } from '../types'
+
+function projectBillHistory(bill: RecurringPayment, payload?: Record<string, unknown> | null) {
+  if (!payload?.confirmVariable || typeof payload.occurrenceDate !== 'string' || typeof payload.confirmedTotal !== 'number') return {}
+  const samples = Object.entries({ ...bill.recentBills, [payload.occurrenceDate]: Math.round(payload.confirmedTotal * 100) / 100 })
+    .sort(([a], [b]) => b.localeCompare(a)).slice(0, 3)
+  const cents = samples.reduce((sum, [, value]) => sum + Math.round(value * 100), 0)
+  const estimate = bill.amountMode === 'Last' ? samples[0][1] : Math.round(cents / samples.length) / 100
+  return { recentBills: Object.fromEntries(samples),
+    amount: bill.amountMode === 'Manual' ? bill.amount : Math.sign(bill.amount) * estimate }
+}
+
 import { buildAccountReconcileTransactions } from './accountReconcileTransactionProjection'
 import { financialDate } from './financialDate'
 import type { EntityKind, QueuedOp } from './outboxTypes'
@@ -172,6 +184,7 @@ export function applyCrossEntityOp<T extends ProjectionRow>(
         const keepCurrent = !op.isCompleted && op.payload?.optimisticNextOccurrenceDate === undefined
         rows.rows[existingIndex] = {
           ...rows.rows[existingIndex],
+          ...projectBillHistory(rows.rows[existingIndex] as unknown as RecurringPayment, op.payload),
           nextDueDate: keepCurrent ? current : typeof nextDate === 'string' ? nextDate : null,
           isPendingSync: !op.isCompleted,
           pendingSyncOperationId: op.isCompleted ? undefined : op.id,

@@ -61,7 +61,7 @@ interface RecurringPaymentsViewProps {
   globalPushEnabled?: boolean
   thisDevicePushEnabled?: boolean
   onUpdateReminder?: (id: string, settings: RecurringReminderSettings) => void
-  onPayEarly?: (id: string, amount?: number, accountId?: string, settlesOccurrence?: boolean) => Promise<void> | void
+  onPayEarly?: (id: string, amount?: number, accountId?: string, settlesOccurrence?: boolean, previousPaid?: number) => Promise<void> | void
   loans?: Loan[]
   onNavigateToLoan?: (loanId: string) => void
   onAddLoan?: (loan: Partial<Loan>) => void
@@ -296,6 +296,9 @@ export const RecurringPaymentsView: React.FC<RecurringPaymentsViewProps> = ({
         onToggleForm={view.toggleAddForm}
         onAddLoan={() => setIsLoanFormOpen(true)}
       />
+      {activeTab === 'recurring' && payments.some(p => p.active && p.amountMode && p.amountMode !== 'Fixed') && (
+        <p className="text-sm text-muted-foreground">Projected totals include estimates for variable bills.</p>
+      )}
 
 
       {activeTab === 'recurring' && (
@@ -397,6 +400,7 @@ export const RecurringPaymentsView: React.FC<RecurringPaymentsViewProps> = ({
         frequency={view.frequency}
         startDateInput={view.startDateInput}
         endDateInput={view.endDateInput}
+        amountMode={view.amountMode} onAmountModeChange={view.setAmountMode}
         paymentMode={view.paymentMode}
         categories={categories}
         currency={currency}

@@ -87,6 +87,7 @@ export function useRecurringPaymentsView(options: UseRecurringPaymentsViewOption
   const [frequency, setFrequency] = useState<RecurringFrequency>('Monthly')
   const [startDateInput, setStartDateInput] = useState('')
   const [endDateInput, setEndDateInput] = useState('')
+  const [amountMode, setAmountMode] = useState<NonNullable<RecurringPayment['amountMode']>>('Fixed')
   const [paymentMode, setPaymentMode] = useState<RecurringPaymentModeSelection>('')
   const [accountId, setAccountId] = useState('')
 
@@ -141,6 +142,7 @@ export function useRecurringPaymentsView(options: UseRecurringPaymentsViewOption
     setFrequency('Monthly')
     setStartDateInput('')
     setEndDateInput('')
+    setAmountMode('Fixed')
     setPaymentMode('')
     setAccountId('')
     applyAiRecurringFields(aiDraft.fields)
@@ -159,6 +161,7 @@ export function useRecurringPaymentsView(options: UseRecurringPaymentsViewOption
     setFrequency('Monthly')
     setStartDateInput('')
     setEndDateInput('')
+    setAmountMode('Fixed')
     setPaymentMode('')
     setAccountId('')
     setErrors({})
@@ -182,6 +185,7 @@ export function useRecurringPaymentsView(options: UseRecurringPaymentsViewOption
     setFrequency(normalizeRecurringFrequency(payment.frequency))
     setStartDateInput(payment.startDate)
     setEndDateInput(payment.endDate || '')
+    setAmountMode(payment.amountMode ?? 'Fixed')
     setPaymentMode(payment.paymentMode)
     setAccountId(payment.accountId)
     setEditingPayment(payment)
@@ -307,6 +311,7 @@ export function useRecurringPaymentsView(options: UseRecurringPaymentsViewOption
       startDate: startDateInput,
       endDate: endDateInput || undefined,
       // Narrowed by the validation above: an empty selection never reaches here.
+      ...(amountMode === 'Fixed' && !editingPayment?.amountMode ? {} : { amountMode }),
       paymentMode,
       accountId,
     }
@@ -332,6 +337,7 @@ export function useRecurringPaymentsView(options: UseRecurringPaymentsViewOption
     setLedgerCategory('Essentials')
     setFrequency('Monthly')
     setCategory(defaultBillCategory)
+    setAmountMode('Fixed')
     setPaymentMode('')
     setAccountId('')
     setEditingPayment(null)
@@ -347,6 +353,7 @@ export function useRecurringPaymentsView(options: UseRecurringPaymentsViewOption
     setLedgerCategory('Essentials')
     setFrequency('Monthly')
     setCategory(defaultBillCategory)
+    setAmountMode('Fixed')
     setPaymentMode('')
     setAccountId('')
     setEditingPayment(null)
@@ -374,6 +381,7 @@ export function useRecurringPaymentsView(options: UseRecurringPaymentsViewOption
     setFrequency(normalizeRecurringFrequency(rp.frequency))
     setStartDateInput(rp.startDate)
     setEndDateInput(rp.endDate || '')
+    setAmountMode(rp.amountMode ?? 'Fixed')
     setPaymentMode(rp.paymentMode)
     setAccountId(rp.accountId)
     setEditingPayment(rp)
@@ -452,6 +460,7 @@ export function useRecurringPaymentsView(options: UseRecurringPaymentsViewOption
     handleNameChange,
     handleAmountFieldChange,
     handleStartDateChange,
+    amountMode, setAmountMode,
     handlePaymentModeChange,
     setCategory,
     setLedgerCategory: handleLedgerCategoryChange,

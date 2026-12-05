@@ -56,6 +56,7 @@ const HANDLERS: Record<string, (op: QueuedOp) => Promise<DispatchResult>> = {
       ? String(op.payload.optimisticTransaction.postedAt)
       : undefined,
     typeof op.payload?.amount === 'number' ? op.payload.amount : undefined,
+    ...(op.payload?.confirmVariable ? [true] : []),
   ),
 
   'wishlistItem:add': (op) => api.addWishlistItem(op.payload as Partial<WishlistItem>, op.id),

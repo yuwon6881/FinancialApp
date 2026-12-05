@@ -90,7 +90,7 @@ export const BillDetail: React.FC<BillDetailProps> = ({
 
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <div className="flex items-baseline gap-1">
-          <span className="text-title text-foreground tabular-nums">{formatSensitive(Math.abs(rp.amount))}</span>
+          <span className="text-title text-foreground tabular-nums">{rp.amountMode && rp.amountMode !== 'Fixed' && 'Est. '}{formatSensitive(Math.abs(rp.amount))}</span>
           <span className="text-label text-muted-foreground">{isAnnual ? '/yr' : '/mo'}</span>
         </div>
         {rp.active && !isEnded && (
@@ -99,6 +99,17 @@ export const BillDetail: React.FC<BillDetailProps> = ({
           </span>
         )}
       </div>
+
+      {rp.amountMode && rp.amountMode !== 'Fixed' && Object.keys(rp.recentBills ?? {}).length > 0 && (
+        <section className="rounded-control inset-group p-3.5 space-y-2">
+          <h4 className="text-label">Recent paid bills</h4>
+          {Object.entries(rp.recentBills ?? {}).sort(([a], [b]) => b.localeCompare(a)).map(([date, value]) => (
+            <div key={date} className="flex justify-between gap-3 text-sm tabular-nums">
+              <span>{shortDate(date)}</span><span>{formatSensitive(value)}</span>
+            </div>
+          ))}
+        </section>
+      )}
 
       {occurrence && (
         <section aria-label="This cycle" className="rounded-control inset-group p-3.5">

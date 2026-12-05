@@ -13,6 +13,8 @@ export type RecurringReminderMode = 'Once' | 'Daily'
 export type RecurringPaymentMode = 'AutoDeduct' | 'Manual'
 
 export interface RecurringPayment {
+  amountMode?: 'Fixed' | 'Manual' | 'Last' | 'Average'
+  recentBills?: Record<string, number>
   id: string
   name: string
   amount: number

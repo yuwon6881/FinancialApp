@@ -5,6 +5,8 @@ import { BottomSheet } from '../ui/BottomSheet'
 import { Button } from '../ui/Button'
 import { CustomSelect } from '../ui/CustomSelect'
 import { FormField } from '../ui/FormField'
+import { validPayment } from '../../lib/variableBills'
+import { VariableAmount } from './VariableAmount'
 import { SmartAmountInput } from '../ui/SmartAmountInput'
 import { AlertBanner } from '../ui/AlertBanner'
 import { InfoHint } from '../ui/InfoHint'
@@ -17,7 +19,7 @@ interface PayEarlySheetProps {
   accounts: LedgerAccount[]
   currency: string
   onClose: () => void
-  onPayEarly: (id: string, amount?: number, accountId?: string, settlesOccurrence?: boolean) => Promise<void> | void
+  onPayEarly: (id: string, amount?: number, accountId?: string, settlesOccurrence?: boolean, previousPaid?: number) => Promise<void> | void
 }
 
 type PayEarlyMode = 'full' | 'partial'
@@ -39,12 +41,17 @@ export function PayEarlySheet({
 
   const scheduledAmount = Math.abs(occurrence?.scheduledAmount ?? payment?.amount ?? 0)
   const outstandingAmount = Math.abs(occurrence?.remainingAmount ?? occurrence?.amount ?? payment?.amount ?? 0)
+  const [actual, setActual] = useState<string>()
+  const variable = payment?.amountMode && payment.amountMode !== 'Fixed' && mode === 'full'
+  const raw = actual ?? outstandingAmount.toFixed(2)
+  const finalAmount = variable ? Number(raw) : outstandingAmount
   const alreadyPaidAmount = Math.max(0, scheduledAmount - outstandingAmount)
   const isAutoDeduct = payment?.paymentMode !== 'Manual'
 
   useEffect(() => {
     if (isOpen && payment) {
       setMode('full')
+      setActual(undefined)
       setPartialAmount('')
       setSelectedAccountId(payment.accountId || '')
       setError(null)
@@ -111,9 +118,10 @@ export function PayEarlySheet({
     try {
       await onPayEarly(
         payment.id,
-        mode === 'partial' ? parsedPartialAmount : outstandingAmount,
+        mode === 'partial' ? parsedPartialAmount : finalAmount,
         (assignedAccount?.id ?? selectedAccountId) || undefined,
         mode === 'full',
+        ...(variable ? [alreadyPaidAmount] : []),
       )
       onClose()
     } catch (err: unknown) {
@@ -179,10 +187,12 @@ export function PayEarlySheet({
               </AlertBanner>
             )}
 
+            {variable && payment && <VariableAmount bill={payment} date={payment.nextDueDate ?? ''}
+              paid={alreadyPaidAmount} value={raw} change={setActual} currency={currency} id="early-actual" />}
             {mode === 'full' ? (
               <div className="rounded-control inset-group p-4 space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs text-muted-foreground">Amount still due</span>
+                  <span className="text-xs text-muted-foreground">{variable ? 'Estimated amount due' : 'Amount still due'}</span>
                   <span className="text-sm font-semibold text-foreground">
                     {formatCurrencyVal(outstandingAmount, currency)}
                   </span>
@@ -268,13 +278,13 @@ export function PayEarlySheet({
                 variant="primary"
                 type="button"
                 onClick={handleSubmit}
-                disabled={submitting || isAutoDeduct || isAccountMissing || (mode === 'partial' && (parsedPartialAmount == null || parsedPartialAmount <= 0))}
+                disabled={Boolean(variable && !validPayment(raw)) || submitting || isAutoDeduct || isAccountMissing || (mode === 'partial' && (parsedPartialAmount == null || parsedPartialAmount <= 0))}
               >
                 {submitting ? (
                   <span className="flex items-center gap-1.5"><Loader2 className="size-3.5 animate-spin" /> Recording…</span>
                 ) : (
                   <span>
-                    Pay now ({formatCurrencyVal(mode === 'partial' ? (parsedPartialAmount ?? 0) : outstandingAmount, currency)})
+                    Pay now ({formatCurrencyVal(mode === 'partial' ? (parsedPartialAmount ?? 0) : finalAmount, currency)})
                   </span>
                 )}
               </Button>

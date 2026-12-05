@@ -57,7 +57,8 @@ export type WireTransaction = Omit<Transaction, 'amount' | 'stabilityRecoveryTop
   stabilityRecoveryTopUpAmount?: WireAmount | null
 }
 
-export type WireRecurringPayment = Omit<RecurringPayment, 'amount'> & {
+export type WireRecurringPayment = Omit<RecurringPayment, 'amount' | 'recentBills'> & {
+  recentBills?: Record<string, string> | null
   amount: WireAmount
 }
 

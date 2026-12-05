@@ -1,6 +1,8 @@
 import { Z_LAYERS } from '../lib/zLayers'
 import { useEffect, useRef, useState } from 'react'
-import type { PendingNotification } from '../types'
+import { validPayment } from '../lib/variableBills'
+import { VariableAmount } from './recurring/VariableAmount'
+import type { PendingNotification, RecurringPayment } from '../types'
 import { cn, formatCurrencyVal } from '../lib/utils'
 import { BottomSheet } from './ui/BottomSheet'
 import { ToggleButton } from './ui/ToggleButton'
@@ -21,12 +23,13 @@ const QUICK_FRACTIONS = [0.25, 0.5, 0.75] as const
 const quickFractionAmount = (due: number, fraction: number) => (Math.round(due * fraction * 100) / 100).toFixed(2)
 
 interface PendingSubscriptionsModalProps {
+  bills?: RecurringPayment[]
   isOpen: boolean
   pendingNotifications: PendingNotification[]
   currency: string
   hideSensitive: boolean
   onClose: () => void
-  onConfirmSubscription: (noti: PendingNotification, paidDate: string, amount?: number) => void
+  onConfirmSubscription: (noti: PendingNotification, paidDate: string, amount?: number, confirmVariable?: boolean) => void
   onDiscardSubscription: (noti: PendingNotification) => void
   onRemoveSubscription: (recurringPaymentId: string) => void
 }
@@ -37,6 +40,7 @@ type PaymentAmountState =
   | { kind: 'invalid'; error: string; due: number }
 
 export function PendingSubscriptionsModal({
+  bills = [],
   isOpen,
   pendingNotifications,
   currency,
@@ -161,7 +165,7 @@ export function PendingSubscriptionsModal({
     const isPartial = action === 'confirm' && partialAmountFor(noti) !== undefined
     if (isPartial) {
       callback()
-      setPaidAmounts(prev => ({ ...prev, [noti.id]: '' }))
+      setPaidAmounts(prev => Object.fromEntries(Object.entries(prev).filter(([id]) => id !== noti.id)))
       setPartialModes(prev => ({ ...prev, [noti.id]: false }))
       setPendingActions(current => {
         const next = { ...current }
@@ -235,6 +239,9 @@ export function PendingSubscriptionsModal({
           const canPayPartially = noti.paymentMode !== 'AutoDeduct'
           const hasPartPayment = noti.status === 'PartiallyPaid' || (noti.paidAmount ?? 0) > 0
           const isPartial = canPayPartially && Boolean(partialModes[noti.id])
+          const bill = bills.find(item => item.id === noti.recurringPaymentId)
+          const variable = bill?.amountMode && bill.amountMode !== 'Fixed' && !isPartial
+          const actual = paidAmounts[noti.id] ?? Math.abs(noti.amount).toFixed(2)
           const paidPercent = amountState.kind === 'partial' ? (amountState.amount / amountState.due) * 100 : 0
           return (
           <article
@@ -251,7 +258,7 @@ export function PendingSubscriptionsModal({
                 <div className="flex items-start justify-between gap-3">
                   <h3 className="min-w-0 break-words text-subsection text-foreground">{noti.name}</h3>
                   <span className="shrink-0 text-subsection tabular-nums text-foreground">
-                    {hideSensitive ? <SensitiveMask /> : formatCurrencyVal(Math.abs(noti.amount), currency)}
+                    {bill?.amountMode && bill.amountMode !== 'Fixed' && 'Est. '}{hideSensitive ? <SensitiveMask /> : formatCurrencyVal(Math.abs(noti.amount), currency)}
                   </span>
                 </div>
                 <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-caption text-muted-foreground">
@@ -287,7 +294,7 @@ export function PendingSubscriptionsModal({
                     const checked = !partialModes[noti.id]
                     setPartialModes(prev => ({ ...prev, [noti.id]: checked }))
                     if (!checked) {
-                      setPaidAmounts(prev => ({ ...prev, [noti.id]: '' }))
+                      setPaidAmounts(prev => Object.fromEntries(Object.entries(prev).filter(([id]) => id !== noti.id)))
                     }
                   }}
                   disabled={hideSensitive || isPending}
@@ -296,6 +303,9 @@ export function PendingSubscriptionsModal({
               </div>}
             </div>
 
+            {variable && bill && !hideSensitive && <VariableAmount bill={bill} date={noti.billingDate}
+              paid={noti.paidAmount ?? 0} value={actual} currency={currency} id={`actual-${noti.id}`}
+              change={value => setPaidAmounts(prev => ({ ...prev, [noti.id]: value }))} />}
             {isPartial && (
               <div className={cn('space-y-3 rounded-control bg-muted dark:bg-card/70 p-3 sm:p-4', isPending && 'pointer-events-none opacity-70')}>
                 <div className="flex items-center justify-between gap-2">
@@ -394,13 +404,13 @@ export function PendingSubscriptionsModal({
                 onClick={() => runSubscriptionAction(
                   noti,
                   'confirm',
-                  () => onConfirmSubscription(
-                    noti,
-                    paidDates[noti.id] ?? noti.billingDate,
-                    partialAmountFor(noti),
-                  ),
+                  () => {
+                    const date = paidDates[noti.id] ?? noti.billingDate
+                    if (variable) onConfirmSubscription(noti, date, Number(actual), true)
+                    else onConfirmSubscription(noti, date, partialAmountFor(noti))
+                  },
                 )}
-                disabled={hideSensitive || isPending || amountState.kind === 'invalid'}
+                disabled={hideSensitive || isPending || Boolean(variable && !validPayment(actual)) || amountState.kind === 'invalid'}
                 title={hideSensitive ? 'Show sensitive information to change bills' : undefined}
                 size="sm"
                 className="col-span-2 min-w-0 justify-center whitespace-nowrap px-5 disabled:cursor-wait disabled:opacity-70 sm:order-3 sm:min-w-36"

@@ -35,6 +35,13 @@ describe('recurring settlement account attribution', () => {
     ledgerCategory: 'Essentials',
   } as PendingNotification
 
+  it('closes a cheaper variable bill without leaving a false remainder', () => {
+    const { actions, queued } = createHarness([{ ...legacyBill, amountMode: 'Average' }])
+    actions.handleConfirmSubscription(notification, '2026-09-01', 65, true)
+    expect(queued[0].payload).toMatchObject({ confirmVariable: true, amount: 65,
+      optimisticNextOccurrenceDate: '2026-10-01', optimisticTransaction: { amount: -65 } })
+  })
+
   function createHarness(payments: RecurringPayment[]) {
     const queued: QueuedOp[] = []
     const actions = createRecurringActions({

@@ -133,6 +133,7 @@ export function AppOverlays({
   return (
     <>
       <PendingSubscriptionsModal
+        bills={financial.allRecurringPayments}
         isOpen={dialogs.showLoginModal}
         pendingNotifications={currentPendingNotifications}
         currency={todayDashboardData?.setting.currency || financial.optimisticDashboardData?.setting?.currency || 'USD'}

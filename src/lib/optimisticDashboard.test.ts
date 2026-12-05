@@ -203,7 +203,7 @@ describe('computeOptimisticDashboard', () => {
     expect(result.trendPoints.map(point => point.balance)).toEqual([125, 145])
   })
 
-  it('projects a selected-cycle recurring settlement and clears its alert', () => {
+  it.each([false, true])('projects a selected-cycle recurring settlement and clears its alert (variable %s)', variable => {
     const source = dashboard()
     source.activeRecurringPayments = [{
       id: 'occ', recurringPaymentId: 'rent', name: 'Rent', amount: 50, category: 'Bills',
@@ -218,14 +218,16 @@ describe('computeOptimisticDashboard', () => {
         entity: 'recurringOccurrence', type: 'settle', targetId: 'occ',
         payload: {
           recurringPaymentId: 'rent', occurrenceDate: '2026-08-12', status: 'Paid',
-          optimisticTransaction: transaction({ id: 'rent-tx', amount: -50, category: 'Bills', recurringPaymentId: 'rent' }),
+          ...(variable ? { confirmVariable: true, amount: 35 } : {}),
+          optimisticTransaction: transaction({ id: 'rent-tx', amount: variable ? -35 : -50, category: 'Bills', recurringPaymentId: 'rent' }),
         },
       })],
       transactions: baseTransactions(),
     })!
     expect(result.activeRecurringPayments[0].status).toBe('Paid')
     expect(result.pendingNotifications).toEqual([])
-    expect(result.stats.monthlyExpenses).toBe(70)
+    if (variable) expect(result.activeRecurringPayments[0]).toMatchObject({ scheduledAmount: 35, paidAmount: 35, remainingAmount: 0 })
+    expect(result.stats.monthlyExpenses).toBe(variable ? 55 : 70)
   })
 
   it('reports the cumulative paid amount and zero remainder when a queued payment closes a partial bill', () => {

@@ -242,7 +242,7 @@ function BillListRow({
       </div>
       <div className="pointer-events-none relative flex shrink-0 flex-col items-end gap-0.5">
         <span className={cn('text-body font-semibold text-foreground tabular-nums', state.group === 'paused' && 'text-muted-foreground')}>
-          {formatSensitive(Math.abs(rp.amount))}
+          {rp.amountMode && rp.amountMode !== 'Fixed' && 'Est. '}{formatSensitive(Math.abs(rp.amount))}
           <span className="ml-0.5 text-caption font-normal text-muted-foreground">{isAnnual ? '/yr' : '/mo'}</span>
         </span>
         {partPaid && <BillStatusChip status="PartiallyPaid" />}

@@ -53,7 +53,9 @@ export function deobfuscateLedgerAccount(account: WireLedgerAccount): LedgerAcco
 }
 
 export function deobfuscateRecurringPayment(payment: WireRecurringPayment): RecurringPayment {
-  return { ...payment, amount: deobfuscateAmount(payment.amount) }
+  return { ...payment, amount: deobfuscateAmount(payment.amount),
+    recentBills: payment.recentBills ? Object.fromEntries(Object.entries(payment.recentBills)
+      .map(([date, amount]) => [date, deobfuscateAmount(amount)])) : undefined }
 }
 
 // An occurrence carries four obfuscated money fields. `amount` stays nullable because "no

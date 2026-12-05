@@ -15,7 +15,7 @@ export function fetchRecurringPayments(signal?: AbortSignal): Promise<RecurringP
 export async function addRecurringPayment(payment: Omit<RecurringPayment, 'id'> & { id?: string }): Promise<RecurringPayment> {
   const data = await request<WireRecurringPayment>('/recurring-payments', {
     method: 'POST',
-    ...jsonBody({ ...payment, amount: obfuscateAmount(payment.amount) }),
+    ...jsonBody({ ...payment, recentBills: undefined, amount: obfuscateAmount(payment.amount) }),
     errorMessage: 'Failed to add recurring payment',
   })
   invalidateCache()
@@ -38,7 +38,7 @@ export async function toggleRecurringPayment(id: string, active?: boolean): Prom
 export async function updateRecurringPayment(id: string, payment: RecurringPayment): Promise<RecurringPayment> {
   const data = await request<WireRecurringPayment>(`/recurring-payments/${id}`, {
     method: 'PUT',
-    ...jsonBody({ ...payment, amount: obfuscateAmount(payment.amount) }),
+    ...jsonBody({ ...payment, recentBills: undefined, amount: obfuscateAmount(payment.amount) }),
     errorMessage: 'Failed to update recurring payment',
   })
   invalidateCache()
@@ -86,6 +86,7 @@ export async function settleRecurringOccurrence(
   transactionId?: string,
   postedAt?: string,
   amount?: number,
+  confirmVariable?: boolean,
 ): Promise<RecurringSettlementResult> {
   const data = await request<WireRecurringSettlementResult>(
     `/recurring-payments/${id}/occurrences/${occurrenceDate}/settle`,
@@ -93,6 +94,7 @@ export async function settleRecurringOccurrence(
       method: 'POST',
       ...jsonBody({
         status,
+        confirmVariable,
         paidDate,
         accountId,
         clientKey,

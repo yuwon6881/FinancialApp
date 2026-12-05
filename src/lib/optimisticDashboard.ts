@@ -276,7 +276,8 @@ export function computeOptimisticDashboard(
       ? Math.abs(existing.scheduledAmount ?? existing.amount ?? 0)
       : noti ? notiPaid + Math.abs(noti.amount) : 0
     const alreadyPaid = existing ? existing.paidAmount ?? 0 : notiPaid
-    const coversRemainder = requestedAmount == null
+    const variableFinal = operation.payload?.confirmVariable === true && requestedAmount != null
+    const coversRemainder = variableFinal || requestedAmount == null
       || scheduled <= 0
       || alreadyPaid + requestedAmount >= scheduled - 0.005
     const status = operation.payload?.status === 'Discarded'
@@ -284,9 +285,9 @@ export function computeOptimisticDashboard(
       : coversRemainder ? 'Paid' : 'PartiallyPaid'
 
     if (index >= 0 && existing) {
-      const scheduledAmount = existing.scheduledAmount ?? existing.amount
       const paymentAmount = requestedAmount ?? Math.abs(existing.remainingAmount ?? existing.amount ?? 0)
       const paidAmount = status === 'Discarded' ? alreadyPaid : alreadyPaid + paymentAmount
+      const scheduledAmount = variableFinal ? Math.round(paidAmount * 100) / 100 : existing.scheduledAmount ?? existing.amount
       const remainingAmount = scheduledAmount == null
         ? undefined
         : Math.max(0, Math.abs(scheduledAmount) - paidAmount)
