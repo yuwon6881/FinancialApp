@@ -57,6 +57,7 @@ export interface TransactionFormSheetProps {
   /** Current-cycle balances and recovery state; eligibility follows the transaction posting date. */
   stabilityTopUpContext?: StabilityTopUpContext
   savingsGoals?: SavingsGoal[]
+  reservedBills?: Record<'Essentials' | 'Rewards', number>
   activeRecurringPayments?: ActiveRecurringPayment[]
   ledgerSummaries?: CategorySummary[]
   ledgerSummariesLoading?: boolean

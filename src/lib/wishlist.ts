@@ -2,12 +2,35 @@
 // verbatim between DashboardView and WishlistView.
 
 import type { WishlistItem } from '../types'
-import { priorityRank } from './savingsGoals'
+import { priorityRank, type GoalPace } from './savingsGoals'
 
-export function estimateRewardDate(today: Date, remaining: number, freeInflowPerCycle: number) {
-  if (remaining <= 0 || freeInflowPerCycle <= 0) return null
+type ForecastGoal = Pick<GoalPace, 'remaining' | 'outstandingThisCycle' | 'cyclesRemaining'>
 
-  const days = Math.ceil(remaining * 30 / freeInflowPerCycle)
+// Reserve this cycle's unpaid share first. Reprice later shares from the cents still
+// needed, then jump directly to the purchase date once all known targets are covered.
+export function estimateRewardDate(today: Date, remaining: number, income: number, goals: ForecastGoal[] = []) {
+  if (remaining <= 0 || !(income > 0)) return null
+  const plans = goals.map(goal => ({
+    left: Math.round(goal.remaining * 100),
+    due: Math.round(goal.outstandingThisCycle * 100),
+    cycles: goal.cyclesRemaining,
+  }))
+  let needed = Math.round(remaining * 100)
+  const inflow = income * 100
+  let elapsed = 0
+  while (plans.some(plan => plan.left > 0)) {
+    if (elapsed > (10000 - today.getFullYear()) * 366) return null
+    for (const plan of plans) {
+      const due = elapsed === 0 ? plan.due : Math.ceil(plan.left / Math.max(1, plan.cycles))
+      needed += due
+      plan.left -= due
+      plan.cycles--
+    }
+    if (needed <= inflow) break
+    needed -= inflow
+    elapsed += 30
+  }
+  const days = elapsed + Math.max(1, Math.ceil(needed * 30 / inflow - 1e-9))
   const targetDate = new Date(today)
   targetDate.setDate(targetDate.getDate() + days)
   const year = targetDate.getFullYear()

@@ -15,6 +15,13 @@ function cat(name: string, remaining: number): CategorySummary {
   }
 }
 
+it('reserves earlier unpaid Rewards bills on transfer', () => {
+  expect(getBucketOutflowWarning({
+    bucket: 'Rewards', amount: 750,
+    context: { categories: [cat('Rewards', 1000)], reservedBills: { Rewards: 300, Essentials: 0 } },
+  })?.shortfall).toBe(50)
+})
+
 function goal(overrides: Partial<SavingsGoal> = {}): SavingsGoal {
   return {
     id: 1,

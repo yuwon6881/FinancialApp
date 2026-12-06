@@ -87,6 +87,7 @@ interface LedgerViewProps {
   transactionFormLedgerSummaries?: CategorySummary[]
   transactionFormLedgerSummariesLoading?: boolean
   savingsGoals?: SavingsGoal[]
+  reservedBills?: Record<'Essentials' | 'Rewards', number>
   activeRecurringPayments?: ActiveRecurringPayment[]
   currency?: string
   autoOpenAddForm?: boolean
@@ -376,6 +377,7 @@ export const LedgerView: React.FC<LedgerViewProps> = (props) => {
         stabilityOverflowRedirect={props.stabilityOverflowRedirect || ''}
         stabilityTopUpContext={props.stabilityTopUpContext}
         savingsGoals={props.savingsGoals}
+        reservedBills={props.reservedBills}
         activeRecurringPayments={props.activeRecurringPayments}
         ledgerSummaries={props.transactionFormLedgerSummaries ?? (props.isCurrentCycle ? props.ledgerSummaries : undefined)}
         ledgerSummariesLoading={props.transactionFormLedgerSummariesLoading}

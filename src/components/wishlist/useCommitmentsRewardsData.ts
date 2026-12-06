@@ -57,14 +57,8 @@ export function useCommitmentsRewardsData(options: Options) {
   ), [options.goalTargetInput, options.editingGoal, options.goalDateInput, today, options.cycleDay])
   const claimableBalance = rewardsPool.unassigned
   const freeAfterGoalPace = Math.round((claimableBalance - rewardsPool.outstandingThisCycleTotal) * 100) / 100
-  const freeInflowPerCycle = useMemo(() => {
-    let unfinishedPace = 0
-    for (const pace of rewardsPool.paces.values()) {
-      if (!pace.isFunded) unfinishedPace += pace.requiredPerCycle
-    }
-    const inflow = options.hasRewardsHistory ? options.pastThreeMonthsRewardsAverage : options.rewardsTarget
-    return Math.max(0, inflow - Math.round(unfinishedPace * 100) / 100)
-  }, [options.rewardsTarget, options.pastThreeMonthsRewardsAverage, options.hasRewardsHistory, rewardsPool.paces])
+  const inflow = options.hasRewardsHistory ? options.pastThreeMonthsRewardsAverage : options.rewardsTarget
+  const deficit = Math.max(0, rewardsPool.totalEarmarked + options.pendingRewardsDeduction - options.rewardsBalance)
   const activeItem = useMemo(() => getActiveWishlistItem(options.wishlist), [options.wishlist])
   const rewardItems = useMemo(() => orderRewardsForRail(options.wishlist, activeItem), [options.wishlist, activeItem])
   const affordableCount = useMemo(
@@ -75,7 +69,7 @@ export function useCommitmentsRewardsData(options: Options) {
   const rewardTimeline = (itemPrice: number) => {
     const remaining = itemPrice - claimableBalance
     if (remaining <= 0) return 'Available now'
-    const estimate = estimateRewardDate(today, remaining, freeInflowPerCycle)
+    const estimate = estimateRewardDate(today, remaining + deficit, inflow, [...rewardsPool.paces.values()])
     if (!estimate) return 'No estimate available'
     const { days, targetDate } = estimate
     const date = targetDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })

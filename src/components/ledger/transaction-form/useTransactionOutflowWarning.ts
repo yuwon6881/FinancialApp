@@ -20,11 +20,11 @@ function getOutflowBucket(state: TransactionFormState): OutflowBucket | null {
 export function useTransactionOutflowWarning(
   state: TransactionFormState,
   transactions: Transaction[],
-  options: Pick<UseTransactionFormOptions, 'cycleDay' | 'ledgerSummaries' | 'savingsGoals' | 'activeRecurringPayments' | 'stabilityTarget' | 'hideSensitive'>,
+  options: Pick<UseTransactionFormOptions, 'cycleDay' | 'ledgerSummaries' | 'savingsGoals' | 'activeRecurringPayments' | 'reservedBills' | 'stabilityTarget' | 'hideSensitive'>,
 ) {
   const nextBucket = getOutflowBucket(state)
   const { originalTransaction, editingId, mode, date, transactionType, transferSource, transferTarget } = state
-  const { cycleDay, ledgerSummaries, savingsGoals, activeRecurringPayments, stabilityTarget, hideSensitive } = options
+  const { cycleDay, ledgerSummaries, savingsGoals, reservedBills, activeRecurringPayments, stabilityTarget, hideSensitive } = options
   const currentCycle = getCurrentCycleYearAndMonth(cycleDay)
   const amount = parseFloat(state.amount)
   return useMemo(() => {
@@ -56,6 +56,7 @@ export function useTransactionOutflowWarning(
       context: {
         categories: ledgerSummaries,
         savingsGoals,
+        reservedBills,
         activeRecurringPayments,
         targetStabilityFund: stabilityTarget,
       },
@@ -67,6 +68,6 @@ export function useTransactionOutflowWarning(
   }, [
     nextBucket, amount, date, mode, editingId, originalTransaction, transactions, transactionType, transferSource, transferTarget,
     currentCycle.year, currentCycle.monthIndex, cycleDay, ledgerSummaries,
-    savingsGoals, activeRecurringPayments, stabilityTarget, hideSensitive,
+    savingsGoals, reservedBills, activeRecurringPayments, stabilityTarget, hideSensitive,
   ])
 }

@@ -83,7 +83,7 @@ interface SettingsViewProps {
   onRequestDeleteAccount?: (id: string) => void
   onReconcileAccounts?: (input: LedgerAccountReconcileInput) => Promise<void> | void
   onSettleCard?: (transactions: Array<Omit<Transaction, 'id'>>) => void
-  accountActiveRecurringPayments?: DashboardData['activeRecurringPayments']
+  rewardsPending?: number
   activeSyncId?: string | null
   activeSyncIds?: string[]
   deletingId?: string | null
@@ -300,7 +300,7 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => {
           <AccountsSection
             accounts={props.accounts ?? []}
             savingsGoals={props.savingsGoals}
-            activeRecurringPayments={props.accountActiveRecurringPayments}
+            rewardsPending={props.rewardsPending}
             recurringPayments={props.recurringPayments}
             currency={view.activeSettings.currency || 'USD'}
             cycleDay={view.activeSettings.cycleDay}

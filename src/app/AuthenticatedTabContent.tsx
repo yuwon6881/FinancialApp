@@ -283,7 +283,7 @@ export function AuthenticatedTabContent({
           session={session}
           dialogs={dialogs}
           push={push}
-          accountActiveRecurringPayments={isWishlistCycleStale ? undefined : todayDashboardData?.activeRecurringPayments}
+          rewardsPending={isWishlistCycleStale || !todayDashboardData?.activeRecurringPayments ? undefined : wishlistPendingRewardsDeduction}
           handleToggleDarkMode={handleToggleDarkMode}
           handleToggleHideSensitive={handleToggleHideSensitive}
           hasPendingLocalChanges={hasPendingLocalChanges}
@@ -394,6 +394,7 @@ export function AuthenticatedTabContent({
           transactionFormLedgerSummaries={todayDashboardData?.categories}
           transactionFormLedgerSummariesLoading={isCurrentCycleLoading}
           savingsGoals={financial.allSavingsGoals}
+          reservedBills={{ Rewards: wishlistPendingRewardsDeduction, Essentials: wishlistPendingEssentialsDeduction }}
           activeRecurringPayments={todayDashboardData?.activeRecurringPayments}
           autoOpenAddForm={nav.autoOpenLedgerAdd}
           autoOpenTxType={nav.autoOpenLedgerTxType}

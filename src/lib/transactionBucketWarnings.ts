@@ -5,6 +5,7 @@ import { isActiveGoal, pendingRecurringAmount } from './freeRewards'
 export type OutflowBucket = 'Essentials' | 'Growth' | 'Stability' | 'Rewards'
 
 interface BucketWarningContext {
+  reservedBills?: Record<'Essentials' | 'Rewards', number>
   categories?: readonly CategorySummary[]
   savingsGoals?: readonly SavingsGoal[]
   activeRecurringPayments?: readonly Pick<ActiveRecurringPayment, 'status' | 'amount' | 'remainingAmount' | 'ledgerCategory'>[]
@@ -68,7 +69,8 @@ export function getBucketOutflowWarning({
   if (!category) return null
 
   const baselineRemaining = roundMoney(category.remaining - previousBucketDelta)
-  const pendingRecurring = roundMoney(pendingRecurringAmount(context.activeRecurringPayments, bucket))
+  const reserved = bucket === 'Essentials' || bucket === 'Rewards' ? context.reservedBills?.[bucket] : undefined
+  const pendingRecurring = roundMoney(reserved ?? pendingRecurringAmount(context.activeRecurringPayments, bucket))
 
   const earmarkedGoals = roundMoney(
     (context.savingsGoals ?? []).reduce((sum, goal) => {

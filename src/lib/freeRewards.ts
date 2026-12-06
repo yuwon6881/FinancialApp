@@ -1,4 +1,4 @@
-import type { ActiveRecurringPayment, SavingsGoal } from '../types'
+import type { ActiveRecurringPayment, PendingNotification, SavingsGoal } from '../types'
 
 /**
  * A goal that still holds a claim on the pool. A row queued for deletion has already released its
@@ -78,6 +78,29 @@ export function pendingRecurringAmount(
     return payment.ledgerCategory?.toLowerCase() === fundingBucket.toLowerCase()
       ? sum + Math.abs(outstanding)
       : sum
+  }, 0)
+  return Math.round(total * 100) / 100
+}
+
+/**
+ * Bills left unpaid in an earlier cycle, which are still owed from the bucket. The current cycle's
+ * list stops at its first day, so without these the pool handed arrears back as free money — the
+ * server's `GetPendingBucketRecurringAsync` holds them aside, and this keeps the page in step.
+ * The due list carries every unresolved occurrence up to today; one already in the current cycle's
+ * list is counted there, so it is skipped here by its schedule and date.
+ */
+export function priorCycleUnpaidAmount(
+  dueBills: readonly Pick<PendingNotification, 'recurringPaymentId' | 'billingDate' | 'amount' | 'ledgerCategory' | 'status'>[] | undefined,
+  currentCycleBills: readonly Pick<ActiveRecurringPayment, 'recurringPaymentId' | 'dueDate'>[] | undefined,
+  fundingBucket: string,
+): number {
+  const inCurrentCycle = new Set((currentCycleBills ?? []).map(bill => `${bill.recurringPaymentId}|${bill.dueDate.slice(0, 10)}`))
+  const total = (dueBills ?? []).reduce((sum, bill) => {
+    if (bill.status !== undefined && bill.status !== 'Pending' && bill.status !== 'PartiallyPaid') return sum
+    if (bill.ledgerCategory?.toLowerCase() !== fundingBucket.toLowerCase()) return sum
+    if (inCurrentCycle.has(`${bill.recurringPaymentId}|${bill.billingDate.slice(0, 10)}`)) return sum
+    // The server already narrows a part-paid bill's amount to what is still owed.
+    return Number.isFinite(bill.amount) ? sum + Math.abs(bill.amount) : sum
   }, 0)
   return Math.round(total * 100) / 100
 }

@@ -30,7 +30,7 @@ import { prefetchFingerprintAssertOptions } from './lib/fingerprintOptionsCache'
 import { readAppLocation, updateAppSearch } from './lib/appLocation'
 import { mutationBusyLabel } from './components/ui/rowSyncState'
 import type { AiInvocationContext } from './lib/api/ai'
-import { calculateFreeRewardsBalance, pendingRecurringAmount, pendingRewardsAmount } from './lib/freeRewards'
+import { calculateFreeRewardsBalance, pendingRecurringAmount, pendingRewardsAmount, priorCycleUnpaidAmount } from './lib/freeRewards'
 import { canOpenTransactionForm } from './lib/quickAddAvailability'
 import { clearSessionSafeDrafts } from './lib/sessionSafeDrafts'
 import { AppGateways } from './app/AppGateways'
@@ -276,8 +276,11 @@ function App() {
 
   const wishlistDashboardData = todayDashboardData || financial.optimisticDashboardData
   const isWishlistCycleStale = isCurrentCycleLoading || isCurrentCycleStale || !todayDashboardData
+  // This cycle's unsettled bills plus any left unpaid from earlier cycles: both are still owed.
   const wishlistPendingRewardsDeduction = pendingRewardsAmount(wishlistDashboardData?.activeRecurringPayments)
+    + priorCycleUnpaidAmount(wishlistDashboardData?.pendingNotifications, wishlistDashboardData?.activeRecurringPayments, 'Rewards')
   const wishlistPendingEssentialsDeduction = pendingRecurringAmount(wishlistDashboardData?.activeRecurringPayments, 'Essentials')
+    + priorCycleUnpaidAmount(wishlistDashboardData?.pendingNotifications, wishlistDashboardData?.activeRecurringPayments, 'Essentials')
   const wishlistRewardsBalance = wishlistDashboardData?.categories?.find(c => c.name === 'Rewards')?.remaining ?? 0
   const wishlistFreeRewardsBalance = calculateFreeRewardsBalance(
     wishlistRewardsBalance,

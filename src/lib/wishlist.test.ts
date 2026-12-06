@@ -10,6 +10,11 @@ it.each(rewardForecast.cases)('estimates a reward date for $id', ({ today, remai
   expect(estimate ? formatDateForApi(estimate.targetDate) : null).toBe(date)
 })
 
+it.each(rewardForecast.commitmentCases)('stops reserving completed targets after $cycles cycles', row => {
+  const goals = [{ remaining: row.remaining, outstandingThisCycle: row.due, cyclesRemaining: row.cycles }]
+  expect(estimateRewardDate(new Date(2026, 6, 1), row.needed, row.income, goals)?.days).toBe(row.days)
+})
+
 function item(partial: Partial<WishlistItem>): WishlistItem {
   return {
     id: 0,

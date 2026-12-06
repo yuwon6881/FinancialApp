@@ -189,7 +189,7 @@ export async function fundGoalsForCycle(deps: SavingsGoalActionDeps, bucket: Sav
       if (undoAction) deps.showToast(copy.message, copy.title, copy.tone, undoAction)
       else deps.showToast(copy.message, copy.title, copy.tone)
     } else {
-      deps.showToast(`Your ${bucketLabel.toLowerCase()} goals are already funded for this cycle. ${formatCurrencyVal(freeToSpend, deps.currency)} remains free.`, 'Nothing to fund', 'info')
+      deps.showToast(`${formatCurrencyVal(freeToSpend, deps.currency)} remains free in ${bucketLabel}.`, 'Nothing set aside', 'info')
     }
   } catch (error: unknown) {
     deps.showToast(getErrorMessage(error), 'Could not fund your goals', 'error')

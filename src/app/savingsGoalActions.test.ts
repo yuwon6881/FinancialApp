@@ -180,6 +180,18 @@ describe('completeGoal', () => {
 })
 
 describe('fundGoalsForCycle', () => {
+  it('reports the available balance without claiming every commitment is funded when nothing was granted', async () => {
+    vi.mocked(fundSavingsGoalsForCycle).mockResolvedValue({
+      goals: [goal], totalGranted: 0, freeToSpend: 0, rewardsFreeToSpend: 0, essentialsFreeToSpend: 0,
+    })
+    const showToast = vi.fn()
+    await fundGoalsForCycle({
+      currency: 'MYR', commitGoals: vi.fn(), commitGoal: vi.fn(), getGoalName: vi.fn(),
+      refreshAll: vi.fn().mockResolvedValue(undefined), showToast,
+    })
+    expect(showToast).toHaveBeenCalledWith(expect.stringContaining('0.00 remains free in Rewards'), 'Nothing set aside', 'info')
+  })
+
   it('passes the selected bucket to the authoritative funding request', async () => {
     const committedGoals = [{ ...goal, fundingBucket: 'Essentials' as const }]
     vi.mocked(fundSavingsGoalsForCycle).mockResolvedValue({

@@ -51,7 +51,7 @@ describe('AccountsSection', () => {
         status: 'active', priority: 'Medium', targetDate: '2027-03-01',
         isRecurring: false, recurrenceMonths: 12, cycleFundedAmount: 0, createdAt: '',
       }]}
-      activeRecurringPayments={[]}
+      rewardsPending={100}
       currency="MYR"
       hideSensitive={false}
       onAddAccount={vi.fn()}
@@ -63,7 +63,7 @@ describe('AccountsSection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit Rewards bank' }))
     const editor = screen.getByRole('dialog', { name: 'Edit Rewards account' })
     const free = within(editor).getByRole('textbox', { name: /^Free to spend/ }) as HTMLInputElement
-    expect(free.value).toBe('665.18')
+    expect(free.value).toBe('565.18')
     expect(within(editor).getByText('Committed')).toBeTruthy()
     expect(within(editor).queryByRole('textbox', { name: /^Balance today/ })).toBeNull()
 
@@ -75,9 +75,9 @@ describe('AccountsSection', () => {
 
     await waitFor(() => expect(onReconcileAccounts).toHaveBeenCalledWith(expect.objectContaining({
       expectedBucketTotal: 1152.43,
-      expectedRewardsCommitted: 487.25,
+      expectedRewardsCommitted: 587.25,
       targets: expect.arrayContaining([
-        expect.objectContaining({ id: 'main', target: 687.25 }),
+        expect.objectContaining({ id: 'main', target: 787.25 }),
         expect.objectContaining({ id: 'other', target: 100 }),
       ]),
     })))

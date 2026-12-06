@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SavingsGoal } from '../types'
-import { calculateFreeRewardsBalance, getRewardsAvailability, pendingRewardsAmount, rewardFundingProgress } from './freeRewards'
+import { calculateFreeRewardsBalance, getRewardsAvailability, pendingRewardsAmount, priorCycleUnpaidAmount, rewardFundingProgress } from './freeRewards'
 
 function goal(overrides: Partial<SavingsGoal> = {}): SavingsGoal {
   return {
@@ -57,5 +57,28 @@ describe('rewardFundingProgress', () => {
     for (const price of [0, -10, Number.NaN, undefined as unknown as number]) {
       expect(rewardFundingProgress(0, price)).toEqual({ pct: 0, canAfford: false })
     }
+  })
+})
+
+describe('priorCycleUnpaidAmount', () => {
+  const due = (recurringPaymentId: string, billingDate: string, amount: number, ledgerCategory = 'Rewards', status = 'Pending') =>
+    ({ recurringPaymentId, billingDate, amount, ledgerCategory, status })
+
+  it('holds back bills left unpaid in earlier cycles, skipping ones the current cycle already counts', () => {
+    const dueBills = [
+      due('streaming', '2026-06-10', 300, 'Rewards', 'PartiallyPaid'),
+      due('streaming', '2026-07-10', 400),
+      due('gym', '2026-05-20', 120),
+      due('rent', '2026-06-01', 1500, 'Essentials'),
+    ]
+    const currentCycle = [{ recurringPaymentId: 'streaming', dueDate: '2026-07-10' }]
+
+    expect(priorCycleUnpaidAmount(dueBills, currentCycle, 'Rewards')).toBe(420)
+    expect(priorCycleUnpaidAmount(dueBills, currentCycle, 'essentials')).toBe(1500)
+  })
+
+  it('ignores settled bills and missing data', () => {
+    expect(priorCycleUnpaidAmount([due('gym', '2026-05-20', 120, 'Rewards', 'Paid')], [], 'Rewards')).toBe(0)
+    expect(priorCycleUnpaidAmount(undefined, undefined, 'Rewards')).toBe(0)
   })
 })

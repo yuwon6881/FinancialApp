@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ActiveRecurringPayment, LedgerAccount, RecurringPayment, SavingsGoal, Transaction, TransactionCategory } from '../../../types'
+import type { LedgerAccount, RecurringPayment, SavingsGoal, Transaction, TransactionCategory } from '../../../types'
 import type { LedgerAccountInput } from '../../../app/financialData/accountActions'
 import type { LedgerAccountReconcileInput } from '../../../lib/api/accounts'
 import { formatCurrencyVal } from '../../../lib/utils'
-import { getRewardsAvailability, getRewardsBreakdown, pendingRewardsAmount } from '../../../lib/freeRewards'
+import { getRewardsAvailability, getRewardsBreakdown } from '../../../lib/freeRewards'
 import { roundMoney } from '../../../lib/money'
 import { CustomConfirmModal } from '../../ui/CustomConfirmModal'
 import { Input } from '../../ui/Input'
@@ -26,7 +26,7 @@ import { useAccountsView } from './view/useAccountsView'
 
 interface AccountsSectionProps {
   savingsGoals?: SavingsGoal[]
-  activeRecurringPayments?: ActiveRecurringPayment[]
+  rewardsPending?: number
   accounts: LedgerAccount[]
   recurringPayments?: readonly RecurringPayment[]
   currency: string
@@ -75,7 +75,7 @@ function SignedAmount({ value, currency, hideSensitive }: { value: number; curre
 export function AccountsSection({
   accounts,
   savingsGoals = [],
-  activeRecurringPayments,
+  rewardsPending,
   recurringPayments,
   currency,
   cycleDay = 1,
@@ -132,7 +132,6 @@ export function AccountsSection({
   const [editingRewardsAvailability, setEditingRewardsAvailability] = useState<ReturnType<typeof getRewardsAvailability>>()
   const [editingRewardsBreakdown, setEditingRewardsBreakdown] = useState<{ goals: number; bills: number }>()
   const rewardsGroup = bucketGroups.find(group => group.bucket === 'Rewards')
-  const rewardsPending = activeRecurringPayments !== undefined ? pendingRewardsAmount(activeRecurringPayments) : undefined
   const rewardsAvailability = rewardsGroup && rewardsPending !== undefined
     ? getRewardsAvailability(rewardsGroup.balance, savingsGoals, rewardsPending)
     : undefined

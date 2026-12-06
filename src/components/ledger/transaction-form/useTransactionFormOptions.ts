@@ -53,6 +53,7 @@ export interface UseTransactionFormOptions {
   stabilityOverflowRedirect: string
   stabilityTopUpContext?: StabilityTopUpContext
   savingsGoals?: SavingsGoal[]
+  reservedBills?: Record<'Essentials' | 'Rewards', number>
   activeRecurringPayments?: ActiveRecurringPayment[]
   ledgerSummaries?: CategorySummary[]
   onAddTransaction: (
