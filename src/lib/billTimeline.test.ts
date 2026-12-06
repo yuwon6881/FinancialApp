@@ -25,6 +25,11 @@ const baseOptions = {
 }
 
 describe('buildBillTimelineModel', () => {
+  it('keeps separate historical occurrences of one bill', () => {
+    const transactions = [{ id: 'old', recurringPaymentId: 'bill-1', recurringOccurrenceDate: '2026-08-02', date: '2026-08-02', amount: -20, description: 'Internet', category: 'Utilities', ledgerCategory: 'Essentials', accountId: 'a' }]
+    expect(buildBillTimelineModel({ ...baseOptions, transactions }).processedPayments).toHaveLength(2)
+  })
+
   it('parses ISO-only due dates as local calendar dates', () => {
     const date = parseBillTimelineDate('2026-08-01')
 

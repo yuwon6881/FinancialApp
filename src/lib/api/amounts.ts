@@ -54,6 +54,7 @@ export function deobfuscateLedgerAccount(account: WireLedgerAccount): LedgerAcco
 
 export function deobfuscateRecurringPayment(payment: WireRecurringPayment): RecurringPayment {
   return { ...payment, amount: deobfuscateAmount(payment.amount),
+    nextScheduledAmount: payment.nextScheduledAmount == null ? undefined : deobfuscateAmount(payment.nextScheduledAmount),
     recentBills: payment.recentBills ? Object.fromEntries(Object.entries(payment.recentBills)
       .map(([date, amount]) => [date, deobfuscateAmount(amount)])) : undefined }
 }
@@ -96,8 +97,8 @@ function deobfuscateLoanPayment(payment: WireLoanPaymentSplit): LoanPaymentSplit
   return {
     ...payment,
     payment: deobfuscateAmount(payment.payment),
-    interest: deobfuscateAmount(payment.interest),
-    principal: deobfuscateAmount(payment.principal),
+    interest: payment.interest == null ? null : deobfuscateAmount(payment.interest),
+    principal: payment.principal == null ? null : deobfuscateAmount(payment.principal),
     balanceBefore: deobfuscateAmount(payment.balanceBefore),
     balanceAfter: deobfuscateAmount(payment.balanceAfter),
     surplus: deobfuscateAmount(payment.surplus),

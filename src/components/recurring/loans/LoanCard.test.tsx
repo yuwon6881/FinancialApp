@@ -47,6 +47,16 @@ const props = (loan: Loan) => ({
 })
 
 describe('LoanCard headline', () => {
+  it('shows the actual payoff date and leaves the lender split undisclosed', () => {
+    const payment = { occurrenceDate: '2026-03-01', paidDate: '2026-02-10', isSettlement: true,
+      payment: 950, interest: null, principal: null, balanceBefore: 1000, balanceAfter: 0, surplus: 0, paymentDidNotCoverInterest: false }
+    render(<LoanCard {...props({ ...baseLoan, snapshot: { ...baseLoan.snapshot, payments: [payment] } })} />)
+    fireEvent.click(screen.getByRole('tab', { name: /History/ }))
+    expect(screen.getAllByText('Full settlement').length).toBeGreaterThan(0)
+    expect(screen.getAllByText(formatOccurrenceDate(payment.paidDate)).length).toBeGreaterThan(0)
+    expect(screen.getByText(/breakdown was not recorded/i)).toBeTruthy()
+  })
+
   it('leads with what is still owed and how much of the tracked principal is cleared', () => {
     render(<LoanCard {...props({ ...baseLoan, snapshot: { ...baseLoan.snapshot, outstandingBalance: 620 } })} />)
 

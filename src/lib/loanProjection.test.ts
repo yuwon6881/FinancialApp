@@ -109,6 +109,9 @@ describe('loan repayment projection', () => {
     expect(projected.snapshot.outstandingBalance).toBe(0)
     expect(projected.snapshot.futureSchedule).toHaveLength(0)
     expect(projected.snapshot.nextPayment).toBeNull()
+    expect(projected.snapshot.payments.at(-1)).toMatchObject({
+      isSettlement: true, payment: 950, interest: null, principal: null, balanceAfter: 0,
+    })
     // The bill becomes inactive but remains linked, so undo and history keep their relationship.
     expect(projected.recurringPaymentExists).toBe(true)
     expect(projected.isPendingSync).toBe(true)

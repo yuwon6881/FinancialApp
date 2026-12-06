@@ -22,6 +22,7 @@ export interface RecurringPayment {
   category: string
   ledgerCategory: string
   accountId: string
+  nextScheduledAmount?: number
   nextDueDate: string | null
   dueDate: number // Day of month (1-31)
   startDate: string // Date (yyyy-MM-dd)
@@ -49,10 +50,12 @@ export type LoanRateBasis = 'Yearly' | 'Monthly'
 type LoanScheduleStatus = 'Complete' | 'Incomplete'
 
 export interface LoanPaymentSplit {
+  paidDate?: string | null
+  isSettlement?: boolean
   occurrenceDate: string
   payment: number
-  interest: number
-  principal: number
+  interest: number | null
+  principal: number | null
   balanceBefore: number
   balanceAfter: number
   surplus: number
@@ -184,6 +187,7 @@ export interface RecurringSettlementResult {
 }
 
 export interface ActiveRecurringPayment {
+  reconstructed?: boolean
   id: string
   recurringPaymentId: string
   name: string

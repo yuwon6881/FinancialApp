@@ -5,6 +5,7 @@ import { compareIdsOrdinal } from './ordinalCompare'
 
 export interface LoanPaymentInput {
   occurrenceDate: string
+  paidDate?: string | null
   postedAt?: string
   amount: number
   isDiscarded?: boolean
@@ -71,7 +72,7 @@ export function applyPayment(
   previousAccrualDate: string,
   transactionId?: string | null,
   interestDueOverride?: number,
-): LoanPaymentSplit {
+): LoanPaymentSplit & { interest: number; principal: number } {
   const actualPayment = roundMoney(Math.max(0, payment))
   const balance = roundMoney(Math.max(0, balanceBefore))
   if (balance <= 0) {
@@ -112,12 +113,19 @@ function applyScheduledPayment(
   interestDueOverride?: number,
 ): LoanScheduleEntry {
   const split = applyPayment(loan, frequency, occurrenceDate, balanceBefore, scheduledPayment(loan, frequency), paymentNumber, flatInterestPaidBefore, previousAccrualDate, undefined, interestDueOverride)
-  if (loan.interestMethod !== 'InterestOnly' && paymentNumber === loan.termPeriods && split.balanceAfter === 0.01) {
+  if (loan.interestMethod !== 'InterestOnly' && paymentNumber === loan.termPeriods && split.balanceAfter > 0 && !split.paymentDidNotCoverInterest) {
+    // Mirror the server's accumulated cent bound. Larger shortfalls remain outstanding.
+    const rate = annualRate(loan.annualRatePercent) / periodsPerYear(frequency)
+    let bound = 0
+    for (let i = 0; i < loan.termPeriods && bound < split.payment; i++) bound = bound * (1 + rate) + 0.01
+    if (split.balanceAfter > Math.min(split.payment, roundMoney(bound))) {
+      return { occurrenceDate, payment: split.payment, interest: split.interest, principal: split.principal, balanceAfter: split.balanceAfter }
+    }
     return {
       occurrenceDate,
-      payment: roundMoney(split.payment + 0.01),
+      payment: roundMoney(split.payment + split.balanceAfter),
       interest: split.interest,
-      principal: roundMoney(split.principal + 0.01),
+      principal: roundMoney(split.principal + split.balanceAfter),
       balanceAfter: 0,
     }
   }
@@ -202,6 +210,7 @@ export function replayLoan(
         remainingInterestForPeriod,
       )
 
+      if (input.paidDate) split.paidDate = input.paidDate
       payments.push(split)
       balance = split.balanceAfter
       flatInterestPaid = roundMoney(flatInterestPaid + split.interest)

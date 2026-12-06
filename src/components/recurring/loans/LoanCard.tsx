@@ -11,6 +11,7 @@ import { cn } from '../../../lib/utils'
 import { panelClass } from '../../ui/panelStyles'
 import { RowSyncStatus } from '../../ui/RowSyncBadge'
 import { formatOccurrenceDate } from '../formatters'
+import { LoanHistory } from './LoanHistory'
 import { LoanCardDetails } from './LoanCardDetails'
 import { IconButton } from '../../ui/IconButton'
 import { Tabs } from '../../ui/Tabs'
@@ -49,8 +50,10 @@ export function LoanCard({
     : `${formatRatePercent(loan.annualRatePercent)} a year`
   const interestOnlyBalanceRemains = loan.interestMethod === 'InterestOnly' && loan.snapshot.outstandingBalance > 0
   const finalBalanceDueNow = interestOnlyBalanceRemains && next === null
-  const actualRows = loan.snapshot.payments.map(payment => ({ ...payment, kind: 'Paid' as const }))
-  const replayRevision = JSON.stringify([loan.snapshot.payments, loan.snapshot.futureSchedule, loan.snapshot.nextPayment])
+  const actualRows = loan.snapshot.payments
+  const replayRevision = useMemo(() => JSON.stringify([
+    loan.snapshot.payments, loan.snapshot.futureSchedule, loan.snapshot.nextPayment,
+  ]), [loan.snapshot.payments, loan.snapshot.futureSchedule, loan.snapshot.nextPayment])
   const scheduleKey = useMemo(() => [
     loan.id,
     loan.recurringPaymentId,
@@ -154,6 +157,7 @@ export function LoanCard({
               isPending={loan.isPendingSync === true}
             />
           </div>
+          <p className="text-caption text-muted-foreground">Current loan figures across all cycles</p>
           <p className="mt-0.5 truncate text-label text-muted-foreground">
             {loan.recurringPaymentExists
               ? `Linked bill: ${loan.recurringPaymentName || 'Recurring bill'}`
@@ -341,12 +345,14 @@ export function LoanCard({
             </ul>
           )}
           {section === 'history' && (
-            <LoanScheduleList
-              rows={actualRows}
-              caption={`Payment history for ${loan.name}`}
-              empty="No payments recorded yet."
-              formatSensitive={formatSensitive}
-            />
+            <LoanHistory payments={actualRows} money={formatSensitive}>
+              {rows => <LoanScheduleList
+                rows={rows.map(row => ({ ...row, kind: 'Paid' as const }))}
+                caption={`Payment history for ${loan.name}`}
+                empty="No payments recorded yet."
+                formatSensitive={formatSensitive}
+              />}
+            </LoanHistory>
           )}
         </div>
       </div>
@@ -356,7 +362,11 @@ export function LoanCard({
 
 type LoanSection = 'details' | 'schedule' | 'history'
 
-interface LoanScheduleRow extends LoanScheduleEntry {
+interface LoanScheduleRow extends Omit<LoanScheduleEntry, 'interest' | 'principal'> {
+  interest: number | null
+  principal: number | null
+  paidDate?: string | null
+  isSettlement?: boolean
   kind: 'Paid' | 'Planned'
 }
 
@@ -380,14 +390,14 @@ function LoanScheduleList({ rows, caption, empty, formatSensitive }: {
           <li key={`${row.occurrenceDate}-${row.kind}-${index}`} className="px-3.5 py-2.5 text-label">
             <div className="flex items-center justify-between gap-3">
               <span className="flex min-w-0 items-center gap-2">
-                <span className="truncate font-medium text-foreground">{formatOccurrenceDate(row.occurrenceDate)}</span>
-                <LoanRowStatus kind={row.kind} />
+                <span className="font-medium text-foreground"><PaymentDate row={row} /></span>
+                <LoanRowStatus kind={row.kind} settlement={row.isSettlement} />
               </span>
               <span className="shrink-0 font-semibold text-foreground tabular-nums">{formatSensitive(row.payment)}</span>
             </div>
             <p className="mt-0.5 flex flex-wrap gap-x-3 text-caption text-muted-foreground tabular-nums">
-              <span>Interest {formatSensitive(row.interest)}</span>
-              <span>Clears {formatSensitive(row.principal)}</span>
+              <span>Interest {row.isSettlement || row.interest == null ? '—' : formatSensitive(row.interest)}</span>
+              <span>Clears {row.isSettlement || row.principal == null ? '—' : formatSensitive(row.principal)}</span>
               <span>Owed after {formatSensitive(row.balanceAfter)}</span>
             </p>
           </li>
@@ -408,11 +418,11 @@ function LoanScheduleList({ rows, caption, empty, formatSensitive }: {
         <tbody className="divide-y divide-border/50 tabular-nums">
           {rows.map((row, index) => (
             <tr key={`${row.occurrenceDate}-${row.kind}-${index}`}>
-              <td className="px-3.5 py-2 font-medium text-foreground">{formatOccurrenceDate(row.occurrenceDate)}</td>
-              <td className="px-3.5 py-2"><LoanRowStatus kind={row.kind} /></td>
+              <td className="px-3.5 py-2 font-medium text-foreground"><PaymentDate row={row} /></td>
+              <td className="px-3.5 py-2"><LoanRowStatus kind={row.kind} settlement={row.isSettlement} /></td>
               <td className="px-3.5 py-2 text-right font-semibold text-foreground">{formatSensitive(row.payment)}</td>
-              <td className="px-3.5 py-2 text-right text-muted-foreground">{formatSensitive(row.interest)}</td>
-              <td className="px-3.5 py-2 text-right text-foreground">{formatSensitive(row.principal)}</td>
+              <td className="px-3.5 py-2 text-right text-muted-foreground">{row.isSettlement || row.interest == null ? '—' : formatSensitive(row.interest)}</td>
+              <td className="px-3.5 py-2 text-right text-foreground">{row.isSettlement || row.principal == null ? '—' : formatSensitive(row.principal)}</td>
               <td className="px-3.5 py-2 text-right font-semibold text-foreground">{formatSensitive(row.balanceAfter)}</td>
             </tr>
           ))}
@@ -422,13 +432,22 @@ function LoanScheduleList({ rows, caption, empty, formatSensitive }: {
   )
 }
 
-function LoanRowStatus({ kind }: { kind: LoanScheduleRow['kind'] }) {
+function PaymentDate({ row }: { row: LoanScheduleRow }) {
+  return <>
+    <span>{formatOccurrenceDate(row.paidDate ?? row.occurrenceDate)}</span>
+    {row.paidDate && row.paidDate !== row.occurrenceDate && (
+      <span className="block text-caption text-muted-foreground">Due {formatOccurrenceDate(row.occurrenceDate)}</span>
+    )}
+  </>
+}
+
+function LoanRowStatus({ kind, settlement }: { kind: LoanScheduleRow['kind']; settlement?: boolean }) {
   return (
     <span className={cn(
       'inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-caption font-medium',
       kind === 'Paid' ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300' : 'bg-muted text-muted-foreground',
     )}>
-      {kind === 'Paid' ? 'Recorded' : 'Planned'}
+      {settlement ? 'Full settlement' : kind === 'Paid' ? 'Recorded' : 'Planned'}
     </span>
   )
 }

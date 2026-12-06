@@ -57,7 +57,8 @@ export type WireTransaction = Omit<Transaction, 'amount' | 'stabilityRecoveryTop
   stabilityRecoveryTopUpAmount?: WireAmount | null
 }
 
-export type WireRecurringPayment = Omit<RecurringPayment, 'amount' | 'recentBills'> & {
+export type WireRecurringPayment = Omit<RecurringPayment, 'amount' | 'recentBills' | 'nextScheduledAmount'> & {
+  nextScheduledAmount?: WireAmount | null
   recentBills?: Record<string, string> | null
   amount: WireAmount
 }
@@ -220,8 +221,8 @@ type WireStabilityRecovery = Omit<
 
 export type WireLoanPaymentSplit = Omit<LoanPaymentSplit, 'payment' | 'interest' | 'principal' | 'balanceBefore' | 'balanceAfter' | 'surplus'> & {
   payment: WireAmount
-  interest: WireAmount
-  principal: WireAmount
+  interest: WireAmount | null
+  principal: WireAmount | null
   balanceBefore: WireAmount
   balanceAfter: WireAmount
   surplus: WireAmount

@@ -4,6 +4,7 @@ import { CycleSkeleton } from './ui/CycleSkeleton'
 import { LoansSectionSkeleton } from './ui/skeletons/FeatureSkeletons'
 import { useAppContext } from '../contexts/AppContext'
 import { RecurringPaymentsHeader } from './recurring/RecurringPaymentsHeader'
+import { HistoricalBills } from './recurring/HistoricalBills'
 import { BillDayStrip } from './recurring/BillDayStrip'
 import { RecurringPaymentFormSheet } from './recurring/RecurringPaymentFormSheet'
 import { RecurringFilterBar } from './recurring/RecurringFilterBar'
@@ -148,7 +149,7 @@ export const RecurringPaymentsView: React.FC<RecurringPaymentsViewProps> = ({
       && occurrence.dueDate === payEarlyPayment.nextDueDate)
     if (dueOccurrence) return dueOccurrence
 
-    const scheduledAmount = Math.abs(payEarlyPayment.amount)
+    const scheduledAmount = Math.abs(payEarlyPayment.nextScheduledAmount ?? payEarlyPayment.amount)
     const paidAmount = occurrencePaidSoFar(transactions, payEarlyPayment.id, payEarlyPayment.nextDueDate)
     // Nothing recorded yet: leave it to the sheet's own fallback rather than inventing an occurrence
     // the ledger has no rows for.
@@ -314,6 +315,7 @@ export const RecurringPaymentsView: React.FC<RecurringPaymentsViewProps> = ({
             onSelectDay={setDayFilter}
           />
 
+          <HistoricalBills model={cycleModel} day={dayFilter} money={formatPassive} />
           <RecurringFilterBar
             selectedCategories={view.selectedCategories}
             sortOrder={view.sortOrder}

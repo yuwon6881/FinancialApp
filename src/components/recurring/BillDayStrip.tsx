@@ -14,9 +14,10 @@ interface BillDayStripProps {
   onSelectDay: (day: string | null) => void
 }
 
-type DayTone = 'paid' | 'part' | 'overdue' | 'upcoming' | 'skipped'
+type DayTone = 'recorded' | 'paid' | 'part' | 'overdue' | 'upcoming' | 'skipped'
 
 const DOT: Record<DayTone, string> = {
+  recorded: 'bg-muted-foreground',
   paid: 'bg-emerald-500',
   part: 'bg-primary',
   overdue: 'bg-red-500',
@@ -25,6 +26,7 @@ const DOT: Record<DayTone, string> = {
 }
 
 const TONE_LABEL: Record<DayTone, string> = {
+  recorded: 'payment recorded, original bill unavailable',
   paid: 'paid',
   part: 'part paid',
   overdue: 'overdue',
@@ -39,6 +41,7 @@ const isoOf = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 
 
 function billTone(bill: ActiveRecurringPayment, iso: string, todayIso: string): DayTone {
   if (bill.status === 'Discarded') return 'skipped'
+  if (bill.reconstructed) return 'recorded'
   if (bill.status === 'Paid' || bill.status === 'SettledByLoanPayoff') return 'paid'
   if (bill.status === 'PartiallyPaid') return 'part'
   return iso < todayIso ? 'overdue' : 'upcoming'

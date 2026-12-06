@@ -90,12 +90,14 @@ function projectLoan(
 
   const inputs: LoanPaymentInput[] = loan.snapshot.payments.map(payment => ({
     occurrenceDate: payment.occurrenceDate,
+    paidDate: payment.paidDate,
     postedAt: '',
     amount: payment.payment,
     transactionId: payment.transactionId,
   }))
   let hadPendingEffect = false
   let firstPendingEffectId: string | undefined
+  let quote: { amount: number; id: string } | undefined
   let settledByPayoff = Boolean(loan.settlementActionId)
   let settledPayoffDate: string | null = loan.snapshot.payoffDate ?? null
 
@@ -123,6 +125,7 @@ function projectLoan(
       if (op.type === 'fullSettlement') {
         settledByPayoff = true
         if (!loan.settlementActionId) {
+          if (typeof op.payload?.amount === 'number') quote = { amount: op.payload.amount, id: op.id }
           settledPayoffDate = financialDate(new Date(op.createdAt))
         }
       } else if (op.type === 'advanceRepayment') {
@@ -141,6 +144,7 @@ function projectLoan(
           inputs.push({
             occurrenceDate: entry.occurrenceDate,
             postedAt: new Date(op.createdAt).toISOString(),
+            paidDate: financialDate(new Date(op.createdAt)),
             amount: entry.payment,
             transactionId,
           })
@@ -198,8 +202,21 @@ function projectLoan(
   const replayed = replayLoan(
     projectedLoan,
     undefined,
-    billAmount === undefined ? inputs : inputs.map(input => ({ ...input, billScheduledAmount: Math.abs(billAmount) })),
+    billAmount === undefined ? inputs : inputs.map(input => ({
+      ...input,
+      billScheduledAmount: input.occurrenceDate === linkedPayment?.nextDueDate
+        ? linkedPayment.nextScheduledAmount ?? Math.abs(billAmount)
+        : Math.abs(billAmount),
+    })),
   )
+  if (quote && settledPayoffDate) {
+    replayed.payments.push({
+      occurrenceDate: replayed.nextPayment?.occurrenceDate ?? settledPayoffDate,
+      paidDate: settledPayoffDate, payment: quote.amount, transactionId: quote.id,
+      interest: null, principal: null, balanceBefore: replayed.outstandingBalance,
+      balanceAfter: 0, surplus: 0, paymentDidNotCoverInterest: false, isSettlement: true,
+    })
+  }
   // Applied after the replay: a payoff is not a scheduled payment, so no replay of recorded
   // instalments can produce it. The bill stops with the loan, so the card must also stop advertising
   // a next due date.
@@ -386,6 +403,7 @@ function addInput(
   const rawAmount = typeof snapshot?.amount === 'number' ? snapshot.amount : Number(snapshot?.amount ?? 0)
   inputs.push({
     occurrenceDate,
+    paidDate: typeof snapshot?.date === 'string' ? snapshot.date.slice(0, 10) : financialDate(new Date(op.createdAt)),
     postedAt: typeof snapshot?.postedAt === 'string' ? snapshot.postedAt : new Date(op.createdAt).toISOString(),
     amount: isDiscarded ? 0 : Math.abs(Number.isFinite(rawAmount) ? rawAmount : 0),
     isDiscarded,

@@ -36,7 +36,7 @@ export const SubscriptionsTimelineCard: React.FC<SubscriptionsTimelineCardProps>
   onNavigateToRecurring,
 }) => {
   const payable = activeRecurring.filter(rp => !rp.isDiscarded)
-  const paidCount = payable.filter(rp => rp.isPaid).length
+  const paidCount = payable.filter(rp => rp.isPaid && !rp.reconstructed).length
 
   return (
     <section
@@ -48,7 +48,7 @@ export const SubscriptionsTimelineCard: React.FC<SubscriptionsTimelineCardProps>
       <SectionHeader
         titleId="report-subscriptions-heading"
         title="Subscriptions"
-        description={payable.length > 0 ? `${paidCount} of ${payable.length} paid this cycle` : 'Bills due in this cycle'}
+        description={payable.length > 0 ? `${paidCount} of ${payable.length} paid this cycle${payable.some(rp => rp.reconstructed) ? ' · Some payment statuses are unknown' : ''}` : 'Bills due in this cycle'}
         actions={(
           <Button variant="tertiary" size="sm" onClick={() => onNavigate('recurring')} aria-label="Manage subscriptions" className="-mr-2 text-accent-ink">
             Manage
@@ -62,7 +62,7 @@ export const SubscriptionsTimelineCard: React.FC<SubscriptionsTimelineCardProps>
         ) : (
           <ul>
             {activeRecurring.map(rp => {
-              const status = rp.isDiscarded ? 'Discarded' : rp.isPaid ? 'Paid' : rp.status === 'PartiallyPaid' ? 'Partially paid' : 'Pending'
+              const status = rp.isDiscarded ? 'Discarded' : rp.reconstructed ? 'Payment recorded · Original bill unavailable' : rp.isPaid ? 'Paid' : rp.status === 'PartiallyPaid' ? 'Partially paid' : 'Pending'
               return (
                 <li key={rp.id}>
                   <InteractiveCard

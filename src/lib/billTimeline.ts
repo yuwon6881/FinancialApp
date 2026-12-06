@@ -128,7 +128,7 @@ function applyOccurrenceStatuses(
     return Boolean(iso) && iso >= startIso && iso <= endIso
   }
   const matchedTransactionIds = new Set<string>()
-  const representedPaymentIds = new Set(rawList.map(payment => payment.recurringPaymentId).filter(Boolean))
+  const represented = new Set(rawList.map(payment => payment.recurringPaymentId + "|" + payment.dueDate))
 
   const mapped = rawList.map(payment => {
     if (payment.isDiscarded || payment.status === 'Discarded') {
@@ -145,6 +145,7 @@ function applyOccurrenceStatuses(
     const matchingTransaction = hasAuthoritativeStatus ? undefined : transactions.find(transaction => {
       if (transaction.recurringPaymentId === payment.recurringPaymentId &&
           transaction.recurringOccurrenceDate === payment.dueDate) return true
+      if (transaction.recurringOccurrenceDate) return false
       if (!isInCycle(transaction.date)) return false
       if (!isServerPaid && transaction.recurringPaymentId === payment.recurringPaymentId) {
         const transactionDate = toIsoDate(transaction.date)
@@ -179,14 +180,14 @@ function applyOccurrenceStatuses(
 
   const historicalGroups = new Map<string, { dueDate: string; transactions: Transaction[] }>()
   for (const transaction of transactions) {
-    if (matchedTransactionIds.has(String(transaction.id)) || !transaction.recurringPaymentId ||
-        representedPaymentIds.has(transaction.recurringPaymentId)) continue
+    if (matchedTransactionIds.has(String(transaction.id)) || !transaction.recurringPaymentId) continue
     // A pay-early row is posted today but belongs to the occurrence it names. Historical cycle
     // views therefore use RecurringOccurrenceDate first, with posting date only as a legacy
     // fallback for old tagged transactions.
     const dueDate = toIsoDate(transaction.recurringOccurrenceDate || transaction.date)
     if (!isInCycle(dueDate)) continue
     const key = `${transaction.recurringPaymentId}|${dueDate}`
+    if (represented.has(key)) continue
     const group = historicalGroups.get(key)
     if (group) group.transactions.push(transaction)
     else historicalGroups.set(key, { dueDate, transactions: [transaction] })
@@ -198,6 +199,7 @@ function applyOccurrenceStatuses(
     const representative = active[0] ?? group[0]
     const day = Number.parseInt(dueDate.split('-')[2] || '', 10) || 1
     return {
+      reconstructed: true,
       id: `hist-${representative.recurringPaymentId}-${dueDate}`,
       recurringPaymentId: representative.recurringPaymentId!,
       name: representative.description || 'Subscription',
