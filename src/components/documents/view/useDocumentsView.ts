@@ -15,6 +15,7 @@ export function useDocumentsView(showToast?: (message: string, title?: string, t
   const [documents, setDocuments] = useState<VaultDocument[]>([])
   const [totalCount, setTotalCount] = useState(0)
   const [usage, setUsage] = useState<DocumentVaultUsage | null>(null)
+  const [currentTaxYear, setCurrentTaxYear] = useState(new Date().getFullYear())
   const [availableYears, setAvailableYears] = useState<number[]>([])
   const [summary, setSummary] = useState<TaxYearReliefSummary | null>(null)
   const [retentionReview, setRetentionReview] = useState<DocumentRetentionReview>(EMPTY_RETENTION_REVIEW)
@@ -51,9 +52,10 @@ export function useDocumentsView(showToast?: (message: string, title?: string, t
     if (initialize || matchesRequestedYear) {
       overviewYearRef.current = initialize ? initialListYear : requestedTaxYear
     }
+    if (overview.currentTaxYear) setCurrentTaxYear(overview.currentTaxYear)
     setUsage(overview.usage)
     setAvailableYears(overview.availableYears)
-    if (!initialize && requestedTaxYear !== undefined && !overview.availableYears.includes(requestedTaxYear)) {
+    if (!initialize && requestedTaxYear !== undefined && !matchesRequestedYear && !overview.availableYears.includes(requestedTaxYear)) {
       setTaxYear(overview.availableYears[0])
     }
     setRetentionReview(overview.retention)
@@ -190,14 +192,22 @@ export function useDocumentsView(showToast?: (message: string, title?: string, t
     return () => window.removeEventListener('documents-sync', refreshAfterSync)
   }, [applyOverview, loadDocuments, loadOverview, taxYear])
 
-  // Fills in the relief categories for the other tax years on screen. Each year is asked for once
-  // and the answers are cached for an hour, so an all-years list costs one request per distinct
-  // year rather than one per page.
+  // Fetch only years visible on this page, batching mixed-year results.
   useEffect(() => {
     const missingYears = [...new Set(documents.map(document => document.taxYear))]
       .filter(year => !requestedCategoryYearsRef.current.has(year))
     if (missingYears.length === 0) return
 
+    if (missingYears.length > 1) {
+      missingYears.forEach(year => requestedCategoryYearsRef.current.add(year))
+      void api.getTaxReliefCategoryBatch(missingYears)
+        .then(batch => setReliefCategoriesByTaxYear(current => ({ ...current, ...batch })))
+        .catch(error => {
+          missingYears.forEach(year => requestedCategoryYearsRef.current.delete(year))
+          console.error('Failed to load relief categories', error)
+        })
+      return
+    }
     for (const year of missingYears) {
       requestedCategoryYearsRef.current.add(year)
       void api.getTaxReliefCategories(year)
@@ -315,6 +325,7 @@ export function useDocumentsView(showToast?: (message: string, title?: string, t
     documents,
     totalCount,
     usage,
+    currentTaxYear,
     availableYears,
     summary,
     retentionReview,

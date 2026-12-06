@@ -1,3 +1,4 @@
+import { CustomSelect } from './ui/CustomSelect'
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { Download, Loader2, ScanSearch, Sparkles, UploadCloud } from 'lucide-react'
 import { DocumentUploadSheet } from './documents/DocumentUploadSheet'
@@ -40,6 +41,7 @@ export function DocumentsView({ onNavigateToTransaction }: DocumentsViewProps) {
   const {
     documents: serverDocuments,
     usage,
+    currentTaxYear,
     availableYears,
     summary,
     retentionReview,
@@ -130,7 +132,7 @@ export function DocumentsView({ onNavigateToTransaction }: DocumentsViewProps) {
   }
   const [reviewRequest, setReviewRequest] = useState<DocumentReviewRequest | null>(null)
 
-  const selectedReliefYear = taxYear ?? reliefTaxYear ?? availableYears[0]
+  const selectedReliefYear = taxYear ?? currentTaxYear
   const taxReliefOperations = useMemo(() => operations.filter(operation =>
     operation.entity === 'taxReliefCategory'
     && operation.payload?.taxYear === selectedReliefYear,
@@ -180,7 +182,7 @@ export function DocumentsView({ onNavigateToTransaction }: DocumentsViewProps) {
   }
   const downloadLabel = isDownloadingArchive ? 'Preparing ZIP…' : taxYear ? `Download ${taxYear}` : 'Download all'
   const isFiltered = taxYear !== undefined || selectedReliefCategories.length > 0
-  const isEmptyVault = !isInitialLoading && availableYears.length === 0 && totalCount === 0 && !isFiltered
+  const isEmptyVault = !isInitialLoading && usage?.documentCount === 0 && totalCount === 0 && !isFiltered
   // Counts come from the tracker's summary, which describes one tax year, so they are only shown
   // when the list is showing that same year.
   const countsByCategory = summary && summary.taxYear === taxYear
@@ -222,7 +224,7 @@ export function DocumentsView({ onNavigateToTransaction }: DocumentsViewProps) {
           <Button
             variant="secondary"
             type="button"
-            disabled={hideSensitive || isInitialLoading || isDownloadingArchive || availableYears.length === 0}
+            disabled={hideSensitive || isInitialLoading || isDownloadingArchive || !usage?.documentCount || (taxYear !== undefined && totalCount === 0 && selectedReliefCategories.length === 0)}
             onClick={() => {
               if (!guardSensitive()) return
               setIsDownloadingArchive(true)
@@ -271,10 +273,31 @@ export function DocumentsView({ onNavigateToTransaction }: DocumentsViewProps) {
     <div data-testid={isInitialLoading ? 'documents-skeleton' : undefined} className="space-y-5" aria-busy={isInitialLoading}>
       {header}
 
+      <section aria-label="Vault tax year" className={cn(panelClass, 'flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between')}>
+        <div>
+          <h2 className="font-semibold">Tax year</h2>
+          <p className="text-caption text-muted-foreground">
+            {taxYear === undefined
+              ? 'Documents span all years. Relief limits and totals apply to ' + currentTaxYear + '.'
+              : 'Relief limits, totals and documents for ' + taxYear + '.'}
+          </p>
+          {optimisticReliefCategories.some(category => category.isInherited) && (
+            <p className="text-caption text-muted-foreground">Limits carried forward. Review them in Manage limits for this tax year.</p>
+          )}
+        </div>
+        <CustomSelect ariaLabel="Vault tax year" className="sm:w-48" align="right"
+          value={String(taxYear ?? 'all')}
+          onChange={value => setTaxYear(value === 'all' ? undefined : Number(value))}
+          options={[{ value: 'all', label: 'All years' }, ...Array.from(new Set([
+            ...availableYears, ...Array.from({ length: 8 }, (_, index) => currentTaxYear - index),
+          ])).sort((left, right) => right - left).map(year => ({ value: String(year), label: String(year) }))]}
+        />
+      </section>
+
       <VaultRetentionNotice review={retentionReview} />
 
       {/* One compact row: what needs a look, and the way to it on the trailing edge. */}
-      {pendingReviewCount > 0 && summary && !hideSensitive && (
+      {pendingReviewCount > 0 && summary?.taxYear === selectedReliefYear && !hideSensitive && (
         <section aria-labelledby="vault-review-notice" className={cn(panelClass, 'flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:gap-4')}>
           <div className="flex min-w-0 flex-1 items-start gap-3 sm:items-center">
             <span className="grid size-10 shrink-0 place-items-center rounded-full bg-amber-500/12 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400">
@@ -298,8 +321,8 @@ export function DocumentsView({ onNavigateToTransaction }: DocumentsViewProps) {
 
       {/* Always shown once a year is known, even for an empty vault: an upload needs a relief
           category, and this tracker's Manage limits is where the first one is set up. */}
-      {selectedReliefYear !== undefined && (
-        <TaxReliefOverview
+      {reliefTaxYear === selectedReliefYear && (
+        <TaxReliefOverview key={selectedReliefYear} currentYear={currentTaxYear}
           summary={summary}
           categories={optimisticReliefCategories}
           taxYear={selectedReliefYear}
@@ -354,9 +377,6 @@ export function DocumentsView({ onNavigateToTransaction }: DocumentsViewProps) {
 
         {((!isEmptyVault && (!isInitialLoading || availableYears.length > 0)) || loadError) && (
           <DocumentFilterBar
-            taxYear={taxYear}
-            setTaxYear={setTaxYear}
-            availableYears={availableYears}
             sortOrder={sortOrder}
             setSortOrder={setSortOrder}
             reliefOptions={reliefOptions}
@@ -467,6 +487,7 @@ export function DocumentsView({ onNavigateToTransaction }: DocumentsViewProps) {
       <DocumentUploadSheet
         isOpen={isUploadSheetOpen}
         onClose={() => setIsUploadSheetOpen(false)}
+        currentYear={currentTaxYear}
         initialTaxYear={taxYear}
         onSuccess={() => {
           void loadDocuments(true)

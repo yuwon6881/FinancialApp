@@ -66,6 +66,7 @@ export function InvestmentPageSkeleton() {
 export function VaultBodySkeleton() {
   return (
     <>
+      <Skeleton className="h-28 w-full rounded-xl sm:h-20" />
       <div className={cn(panelClass, '@container p-4 sm:p-5')}>
         <div className="flex items-center justify-between gap-3"><Skeleton className="h-5 w-36" /><Skeleton className="h-9 w-24 rounded-full" /></div>
         <Skeleton className="mt-0.5 h-4 w-40" />

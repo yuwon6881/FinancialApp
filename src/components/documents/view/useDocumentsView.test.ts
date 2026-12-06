@@ -7,6 +7,7 @@ const api = vi.hoisted(() => ({
   listDocuments: vi.fn(),
   getDocumentOverview: vi.fn(),
   getTaxReliefCategories: vi.fn(),
+  getTaxReliefCategoryBatch: vi.fn(),
   addTaxReliefCategory: vi.fn(),
   updateTaxReliefCategory: vi.fn(),
   deleteTaxReliefCategory: vi.fn(),
@@ -93,6 +94,15 @@ describe('useDocumentsView', () => {
     expect(result.current.overviewError).toBeNull()
     expect(result.current.usage).toEqual(documentOverview.usage)
     expect(result.current.summary).toEqual(documentOverview.summary)
+  })
+
+  it('batches distinct historical years on a mixed page', async () => {
+    const items = [2024, 2023, 2024].map((taxYear, id) => ({ ...document, taxYear, id }))
+    api.listDocuments.mockResolvedValue({ items, totalCount: items.length })
+    api.getTaxReliefCategoryBatch.mockResolvedValue({ 2024: [], 2023: [] })
+    const { result } = renderHook(() => useDocumentsView())
+    await waitFor(() => expect(result.current.reliefCategoriesByTaxYear[2023]).toEqual([]))
+    expect(api.getTaxReliefCategoryBatch).toHaveBeenCalledWith([2024, 2023])
   })
 
   it('keeps a relief category list for every tax year on screen, not just the overview year', async () => {

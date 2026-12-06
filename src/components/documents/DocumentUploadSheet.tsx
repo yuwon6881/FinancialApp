@@ -29,6 +29,7 @@ import {
 } from '../../lib/documentUploadTypes'
 
 interface Props {
+  currentYear?: number
   isOpen: boolean
   onClose: () => void
   onSuccess: () => void
@@ -51,8 +52,7 @@ const UPLOAD_ERROR_RULES: ServerFieldRule<'taxYear' | 'reliefCategory' | 'files'
   { field: 'files', match: ['exceeds the maximum allowed size', 'unsupported file type', 'storage quota exceeded', 'upload a photo or a pdf'] },
 ]
 
-export function DocumentUploadSheet({ isOpen, onClose, onSuccess, initialTaxYear, defaultTransactionId, onReviewUploaded }: Props) {
-  const currentYear = new Date().getFullYear()
+export function DocumentUploadSheet({ currentYear = new Date().getFullYear(), isOpen, onClose, onSuccess, initialTaxYear, defaultTransactionId, onReviewUploaded }: Props) {
   const minimumTaxYear = currentYear - TAX_YEAR_LOOKBACK
   const safeInitialTaxYear = initialTaxYear !== undefined && Number.isInteger(initialTaxYear) && initialTaxYear >= minimumTaxYear && initialTaxYear <= currentYear
     ? initialTaxYear

@@ -74,6 +74,7 @@ export interface BulkDocumentCategoryUpdateResult {
 }
 
 export interface DocumentOverview {
+  currentTaxYear?: number
   usage: DocumentVaultUsage
   availableYears: number[]
   retention: DocumentRetentionReview
@@ -225,6 +226,15 @@ export function getTaxReliefCategories(taxYear: number, refresh = false): Promis
     method: 'GET',
     errorMessage: 'Failed to load tax relief categories',
   }), { staleTime: DOCUMENT_CACHE_TTL.reference })
+}
+
+export function getTaxReliefCategoryBatch(years: number[]) {
+  const query = new URLSearchParams()
+  for (const year of years) query.append('years', String(year))
+  return request<Record<number, TaxReliefCategoryDefinition[]>>('/documents/relief-categories/batch?' + query, {
+    method: 'GET',
+    errorMessage: 'Failed to load tax relief categories',
+  })
 }
 
 export interface TaxReliefCategoryInput {

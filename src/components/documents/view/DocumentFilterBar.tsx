@@ -16,9 +16,6 @@ export interface ReliefFilterOption {
 }
 
 interface DocumentFilterBarProps {
-  taxYear: number | undefined
-  setTaxYear: (year: number | undefined) => void
-  availableYears: number[]
   sortOrder: DocumentSort
   setSortOrder: (sort: DocumentSort) => void
   /** Every relief category the documents can be narrowed to. */
@@ -31,7 +28,7 @@ interface DocumentFilterBarProps {
 }
 
 /**
- * Everything that narrows the document list, in one place above it: the tax year as chips, a
+ * Everything that narrows the document list, in one place above it: a
  * Relief filter that says what it does, and the sort. The active relief filters repeat beneath as
  * removable chips, so what is hiding documents is always on screen next to them.
  *
@@ -39,9 +36,6 @@ interface DocumentFilterBarProps {
  * nothing on screen announced once the tracker became a plain list.
  */
 export function DocumentFilterBar({
-  taxYear,
-  setTaxYear,
-  availableYears,
   sortOrder,
   setSortOrder,
   reliefOptions = [],
@@ -57,13 +51,6 @@ export function DocumentFilterBar({
     .map(id => reliefOptions.find(option => option.id === id))
     .filter((option): option is ReliefFilterOption => Boolean(option))
   const activeCount = selectedOptions.length
-
-  const chip = (selected: boolean) => cn(
-    'shrink-0 whitespace-nowrap border px-3.5 tabular-nums',
-    selected
-      ? 'border-foreground/80 bg-card font-semibold text-foreground hover:bg-card'
-      : 'border-border/70 font-medium text-muted-foreground hover:text-foreground',
-  )
 
   const closeRelief = (restoreFocus: boolean) => {
     setIsReliefOpen(false)
@@ -108,33 +95,8 @@ export function DocumentFilterBar({
 
   return (
     <div data-testid="document-filter-bar" className="@container mb-3">
-      <div className="flex flex-col gap-2 @2xl:flex-row @2xl:items-center @2xl:justify-between">
-        {/* Years as chips, newest first: a handful of years never needed a dropdown to hide in. */}
-        <div role="group" aria-label="Filter by tax year" className="no-scrollbar -mx-1 flex min-w-0 items-center gap-1.5 overflow-x-auto px-1 py-0.5">
-          {[...availableYears].sort((left, right) => right - left).map(year => (
-            <Button
-              key={year}
-              variant="tertiary"
-              size="sm"
-              aria-pressed={taxYear === year}
-              onClick={() => setTaxYear(year)}
-              className={chip(taxYear === year)}
-            >
-              {year}
-            </Button>
-          ))}
-          <Button
-            variant="tertiary"
-            size="sm"
-            aria-pressed={taxYear === undefined}
-            onClick={() => setTaxYear(undefined)}
-            className={chip(taxYear === undefined)}
-          >
-            All years
-          </Button>
-        </div>
-
-        <div className="flex min-w-0 items-center gap-2">
+      <div className="flex flex-col gap-2 @2xl:flex-row @2xl:items-center @2xl:justify-end">
+        <div className="flex min-w-0 items-center justify-end gap-2">
           {reliefOptions.length > 0 && (
             <Button
               ref={reliefButtonRef}

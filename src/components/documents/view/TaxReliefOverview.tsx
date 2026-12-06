@@ -35,6 +35,7 @@ const DELETE_ERROR_RULES: ServerFieldRule<'category'>[] = [
 ]
 
 interface TaxReliefOverviewProps {
+  currentYear?: number
   summary: TaxYearReliefSummary | null
   categories: TaxReliefCategoryDefinition[]
   taxYear?: number
@@ -75,6 +76,7 @@ function zeroSummary(category: TaxReliefCategoryDefinition): TaxReliefCategorySu
 }
 
 export function TaxReliefOverview({
+  currentYear = new Date().getFullYear(),
   summary,
   categories,
   taxYear,
@@ -117,7 +119,7 @@ export function TaxReliefOverview({
   }, [hideSensitive])
 
   const selectedYear = summary?.taxYear ?? taxYear
-  const currentYear = new Date().getFullYear()
+
   const isEditableTaxYear = selectedYear !== undefined
     && selectedYear <= currentYear
     && selectedYear >= currentYear - TAX_YEAR_LOOKBACK

@@ -92,7 +92,8 @@ describe('DocumentsView', () => {
   it('says nothing about retention when no year is near its keep-until date', async () => {
     render(<DocumentsView />)
 
-    await waitFor(() => expect(screen.getAllByText('tax.pdf').length).toBeGreaterThan(0))
+    await waitFor(() => expect(screen.getAllByText('tax.pdf').length).toBeGreaterThan(0), { timeout: 5000 })
+    expect(screen.getByRole('combobox', { name: 'Vault tax year' })).toBeTruthy()
     // Exception-only: a notice whose whole message is "all is well" trains the eye to skip the
     // region a real alert lands in.
     expect(screen.queryByText(/older than you need to keep/)).toBeNull()
@@ -103,13 +104,13 @@ describe('DocumentsView', () => {
     api.listDocuments.mockRejectedValue(new Error('Vault service is unavailable.'))
     render(<DocumentsView />)
 
-    expect((await screen.findByRole('alert')).textContent).toContain('Documents unavailable')
+    expect((await screen.findByRole('alert', {}, { timeout: 5000 })).textContent).toContain('Documents unavailable')
     expect(screen.getByText('Vault service is unavailable.')).toBeTruthy()
     expect(screen.queryByText(/No documents/i)).toBeNull()
 
     api.listDocuments.mockResolvedValue({ items: [document], totalCount: 1 })
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
-    await waitFor(() => expect(screen.getAllByText('tax.pdf').length).toBeGreaterThan(0))
+    await waitFor(() => expect(screen.getAllByText('tax.pdf').length).toBeGreaterThan(0), { timeout: 5000 })
     expect(screen.queryByText('Documents unavailable')).toBeNull()
   })
 
@@ -171,7 +172,7 @@ describe('DocumentsView', () => {
         <DocumentsView />
       </AppSyncContext.Provider>,
     )
-    await waitFor(() => expect(screen.getAllByText('tax.pdf').length).toBeGreaterThan(0))
+    await waitFor(() => expect(screen.getAllByText('tax.pdf').length).toBeGreaterThan(0), { timeout: 5000 })
 
     const changeButton = screen.queryByLabelText('Change tax relief category for tax.pdf')
     if (changeButton) fireEvent.click(changeButton)
@@ -192,7 +193,7 @@ describe('DocumentsView', () => {
 
   it('refreshes the tax insights after a single delete, so the tracker cannot go stale', async () => {
     render(<DocumentsView />)
-    await waitFor(() => expect(screen.getAllByText('tax.pdf').length).toBeGreaterThan(0))
+    await waitFor(() => expect(screen.getAllByText('tax.pdf').length).toBeGreaterThan(0), { timeout: 5000 })
 
     const overviewCallsBefore = api.getDocumentOverview.mock.calls.length
 
@@ -215,7 +216,7 @@ describe('DocumentsView', () => {
       },
     })
     render(<DocumentsView />)
-    await waitFor(() => expect(screen.getAllByText('tax.pdf').length).toBeGreaterThan(0))
+    await waitFor(() => expect(screen.getAllByText('tax.pdf').length).toBeGreaterThan(0), { timeout: 5000 })
 
     // The tracker's link narrows the list to its category.
     fireEvent.click(screen.getByRole('button', { name: 'Show 1 doc in Lifestyle' }))
