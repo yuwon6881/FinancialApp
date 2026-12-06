@@ -564,4 +564,189 @@ describe('useLedgerView mode parity', () => {
 
     expect(result.current.displayTransactions.map(t => t.id)).toEqual(['tx-putback'])
   })
+
+  it('carries active filters both ways when switching between this cycle and all cycles', async () => {
+    const onFetchPagedTransactions = vi.fn().mockResolvedValue({
+      items: [], total: 0, page: 1, pageSize: 10,
+    })
+    const foodTx: Transaction = {
+      id: 'tx-food',
+      date: '2026-08-29',
+      description: 'Coffee',
+      category: 'Food',
+      ledgerCategory: 'Essentials',
+      amount: -15,
+      accountId: 'acc-1',
+    }
+    const otherTx: Transaction = {
+      id: 'tx-other',
+      date: '2026-08-30',
+      description: 'Coffee beans',
+      category: 'Food',
+      ledgerCategory: 'Essentials',
+      amount: -45,
+      accountId: 'acc-2',
+    }
+
+    const { result, rerender } = renderHook(
+      ({ showAllCycles }) => useLedgerView({
+        transactions: [foodTx, otherTx],
+        categories: [{ id: 'cat-1', name: 'Food', type: 'outflow' }, { id: 'cat-2', name: 'Transport', type: 'outflow' }],
+        selectedMonth: 'Aug',
+        selectedYear: 2026,
+        cycleDay: 28,
+        isMobile: false,
+        showAllCycles,
+        onFetchPagedTransactions,
+        onDeleteTransaction: vi.fn(),
+        hideSensitive: false,
+        formRef: { current: null },
+      }),
+      { initialProps: { showAllCycles: false } },
+    )
+
+    // Configure filters in this-cycle mode
+    act(() => {
+      result.current.handleToggleFilter('Food')
+      result.current.handleToggleAccount('acc-1')
+      result.current.setSearchTerm('Coffee')
+      result.current.setSearchMode('exact')
+      result.current.setSelectedMinAmount('10')
+    })
+    expect(result.current.displayTransactions.map(t => t.id)).toEqual(['tx-food'])
+
+    // Switch to all-cycles mode: active filters must carry into server fetch
+    rerender({ showAllCycles: true })
+    await waitFor(() => expect(onFetchPagedTransactions).toHaveBeenCalledTimes(1))
+    expect(onFetchPagedTransactions).toHaveBeenLastCalledWith(expect.objectContaining({
+      categories: ['Food'],
+      accountIds: ['acc-1'],
+      search: 'Coffee',
+      searchMode: 'exact',
+      minAmount: 10,
+    }))
+
+    // Modify and apply filters in all-cycles mode, then return to this-cycle mode
+    act(() => {
+      result.current.handleToggleAccount('acc-1')
+      result.current.handleToggleAccount('acc-2')
+      result.current.setPendingMinAmount('40')
+    })
+    act(() => {
+      result.current.handleApplyFilters()
+      result.current.handlePendingSearchModeChange('contains')
+    })
+    await waitFor(() => expect(onFetchPagedTransactions).toHaveBeenLastCalledWith(expect.objectContaining({
+      accountIds: ['acc-2'],
+      minAmount: 40,
+      searchMode: 'contains',
+    })))
+
+    rerender({ showAllCycles: false })
+    expect(result.current.selectedAccountIds).toEqual(['acc-2'])
+    expect(result.current.selectedMinAmount).toBe('40')
+    expect(result.current.searchMode).toBe('contains')
+    expect(result.current.displayTransactions.map(t => t.id)).toEqual(['tx-other'])
+  })
+
+  it('reverts unapplied popover drafts on close in all-cycles mode and keeps search drafts when applying', async () => {
+    const onFetchPagedTransactions = vi.fn().mockResolvedValue({
+      items: [], total: 0, page: 1, pageSize: 10,
+    })
+    const { result, rerender } = renderHook(
+      ({ incomingFilters }: { incomingFilters: string[] }) => useLedgerView({
+        transactions: [],
+        categories: [{ id: 'cat-1', name: 'Food', type: 'outflow' }, { id: 'cat-2', name: 'Health', type: 'outflow' }],
+        incomingFilters,
+        selectedMonth: 'Aug',
+        selectedYear: 2026,
+        cycleDay: 28,
+        isMobile: false,
+        showAllCycles: true,
+        onFetchPagedTransactions,
+        onDeleteTransaction: vi.fn(),
+        hideSensitive: false,
+        formRef: { current: null },
+      }),
+      { initialProps: { incomingFilters: [] as string[] } },
+    )
+
+    await waitFor(() => expect(onFetchPagedTransactions).toHaveBeenCalledTimes(1))
+
+    // Draft a category filter, then close the dropdown without applying -> must revert
+    act(() => {
+      result.current.handleFilterDropdownOpenChange(true)
+      result.current.handleToggleFilter('Health')
+    })
+    expect(result.current.pendingFilters).toEqual(['Health'])
+    act(() => result.current.handleFilterDropdownOpenChange(false))
+    expect(result.current.pendingFilters).toEqual([])
+
+    // Type a draft search term, then apply a category filter and echo route state back -> draft search survives
+    act(() => {
+      result.current.setPendingSearchTerm('unsubmitted query')
+      result.current.handleToggleFilter('Food')
+    })
+    act(() => result.current.handleApplyFilters())
+    rerender({ incomingFilters: ['Food'] })
+    expect(result.current.appliedFilters).toEqual(['Food'])
+    expect(result.current.pendingSearchTerm).toBe('unsubmitted query')
+  })
+
+  it('updates pending syncing rows when exact searchMode toggles in all-cycles mode and allows lone category filtering', async () => {
+    const onFetchPagedTransactions = vi.fn().mockResolvedValue({
+      items: [], total: 0, page: 1, pageSize: 10,
+    })
+    const exactPending: Transaction = {
+      id: 'pending-exact',
+      date: '2026-08-20',
+      description: 'Badminton',
+      category: 'Sports',
+      ledgerCategory: 'Essentials',
+      amount: -20,
+      isPendingSync: true,
+    }
+    const partialPending: Transaction = {
+      id: 'pending-partial',
+      date: '2026-08-20',
+      description: 'Badminton String',
+      category: 'Sports',
+      ledgerCategory: 'Essentials',
+      amount: -35,
+      isPendingSync: true,
+    }
+
+    const { result } = renderHook(() => useLedgerView({
+      transactions: [exactPending, partialPending],
+      categories: [{ id: 'cat-only', name: 'Sports', type: 'outflow' }],
+      incomingFilters: ['stability'],
+      selectedMonth: 'Aug',
+      selectedYear: 2026,
+      cycleDay: 28,
+      isMobile: false,
+      showAllCycles: true,
+      onFetchPagedTransactions,
+      onDeleteTransaction: vi.fn(),
+      hideSensitive: false,
+      formRef: { current: null },
+    }))
+
+    // Deep-linked lowercase bucket is canonicalized for UI matching
+    expect(result.current.appliedFilters).toEqual(['Stability'])
+
+    // Lone category can still be selected without auto-clearing
+    act(() => result.current.handleToggleFilter('Sports'))
+    expect(result.current.pendingFilters).toEqual(['Stability', 'Sports'])
+
+    // Clear bucket filter, search 'Badminton', then switch searchMode to 'exact'
+    act(() => {
+      result.current.handleClearFilters()
+      result.current.setPendingSearchTerm('Badminton')
+    })
+    act(() => result.current.handleServerSearch())
+    expect(result.current.syncingTransactions.map(t => t.id).sort()).toEqual(['pending-exact', 'pending-partial'])
+
+    act(() => result.current.handlePendingSearchModeChange('exact'))
+    expect(result.current.syncingTransactions.map(t => t.id)).toEqual(['pending-exact'])
+  })
 })

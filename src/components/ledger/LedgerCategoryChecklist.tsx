@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Checkbox } from '../ui/Checkbox'
+import { Check } from 'lucide-react'
+import { Button } from '../ui/Button'
 import type { TransactionCategory } from '../../types'
 import { getCategoryDotClass, getCategoryFilterClass } from '../../lib/categoryColors'
 import { LEDGER_BUCKETS as LEDGER_BUCKET_VALUES } from '../../lib/transactionFilters'
@@ -46,9 +47,9 @@ export const LedgerCategoryChecklist: React.FC<LedgerCategoryChecklistProps> = (
     return () => observer.disconnect()
   }, [availableCategories])
 
-  const track = isMobile ? '' : 'relative min-h-56 flex-1'
+  const track = isMobile ? '' : 'relative min-h-48 flex-1'
   const list = cn(
-    'flex flex-col gap-1.5 overflow-y-auto pr-1',
+    'flex flex-wrap content-start gap-1.5 overflow-y-auto pr-1',
     isMobile ? 'max-h-56' : 'absolute inset-0',
     listOverflows ? 'overscroll-contain' : 'overscroll-auto',
   )
@@ -60,22 +61,27 @@ export const LedgerCategoryChecklist: React.FC<LedgerCategoryChecklistProps> = (
         <span className="text-label font-medium text-muted-foreground block">
           Ledger Categories
         </span>
-        <div className="flex flex-col gap-1.5">
+        <div role="group" aria-label="Ledger Categories" className="flex flex-wrap gap-1.5">
           {LEDGER_BUCKETS.map(bucket => {
-            const isChecked = checkboxFilters.includes(bucket)
+            const isSelected = checkboxFilters.includes(bucket)
             return (
-              <label
+              <Button
                 key={bucket}
-                className={`flex w-full items-center gap-2 px-2.5 py-2 rounded-lg border text-xs cursor-pointer select-none transition active:scale-[0.99] ${getCategoryFilterClass(bucket, isChecked)}`}
+                type="button"
+                variant="tertiary"
+                size="sm"
+                aria-pressed={isSelected}
+                onClick={() => onToggleFilter(bucket)}
+                className={cn(
+                  'max-w-full justify-start border px-3 py-1.5 text-xs',
+                  getCategoryFilterClass(bucket, isSelected),
+                  !isSelected && 'hover:text-foreground',
+                )}
               >
-                <Checkbox
-                  checked={isChecked}
-                  onChange={() => onToggleFilter(bucket)}
-                  className="rounded border-border text-accent-ink focus:ring-ring size-3.5"
-                />
-                <span className={`size-2 shrink-0 rounded-full ${getCategoryDotClass(bucket)}`} />
-                <span className="min-w-0 flex-1 truncate font-semibold">{bucket}</span>
-              </label>
+                <span className={`size-2 shrink-0 rounded-full ${getCategoryDotClass(bucket)}`} aria-hidden="true" />
+                <span className="truncate">{bucket}</span>
+                {isSelected && <Check className="size-3.5 shrink-0" aria-hidden="true" />}
+              </Button>
             )
           })}
         </div>
@@ -87,22 +93,27 @@ export const LedgerCategoryChecklist: React.FC<LedgerCategoryChecklistProps> = (
           Categories
         </span>
         <div className={track}>
-          <div ref={listRef} className={list}>
+          <div ref={listRef} role="group" aria-label="Categories" className={list}>
             {availableCategories.map(c => {
-              const isChecked = checkboxFilters.includes(c.name)
+              const isSelected = checkboxFilters.includes(c.name)
               return (
-                <label
+                <Button
                   key={c.id}
-                  className={`flex w-full items-center gap-2 px-2.5 py-2 rounded-lg border text-xs cursor-pointer select-none transition active:scale-[0.99] ${getCategoryFilterClass(c.name, isChecked)}`}
+                  type="button"
+                  variant="tertiary"
+                  size="sm"
+                  aria-pressed={isSelected}
+                  onClick={() => onToggleFilter(c.name)}
+                  className={cn(
+                    'max-w-full justify-start border px-3 py-1.5 text-xs',
+                    getCategoryFilterClass(c.name, isSelected),
+                    !isSelected && 'hover:text-foreground',
+                  )}
                 >
-                  <Checkbox
-                    checked={isChecked}
-                    onChange={() => onToggleFilter(c.name)}
-                    className="rounded border-border text-accent-ink focus:ring-ring size-3.5"
-                  />
-                  <span className={`size-2 shrink-0 rounded-full ${getCategoryDotClass(c.name)}`} />
-                  <span className="min-w-0 flex-1 truncate font-semibold">{c.name}</span>
-                </label>
+                  <span className={`size-2 shrink-0 rounded-full ${getCategoryDotClass(c.name)}`} aria-hidden="true" />
+                  <span className="truncate">{c.name}</span>
+                  {isSelected && <Check className="size-3.5 shrink-0" aria-hidden="true" />}
+                </Button>
               )
             })}
           </div>

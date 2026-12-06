@@ -129,27 +129,12 @@ export function useLedgerView(options: UseLedgerViewOptions) {
     selectedMonth,
     selectedYear,
     cycleDay,
-    allCyclesPageSize,
     pageSize,
     currentPage,
-    setCurrentPage,
     sortOrder,
     activeSyncId,
     deletingTxId,
     onFetchPagedTransactions,
-    incomingCategory,
-    incomingFilters,
-    incomingSearch,
-    incomingDate,
-    incomingStartDate,
-    incomingEndDate,
-    incomingMinAmount,
-    incomingMaxAmount,
-    incomingRecurringFilter,
-    incomingWishlistFilter,
-    incomingReloadFilter: options.incomingReloadFilter,
-    incomingAccountIds,
-    incomingTxType,
     appliedSearch: showAllCycles ? filterState.appliedSearch : filterState.searchTerm,
     appliedSearchMode: showAllCycles ? filterState.appliedSearchMode : filterState.searchMode,
     appliedFilters: showAllCycles ? filterState.appliedFilters : filterState.selectedFilters,
@@ -162,28 +147,6 @@ export function useLedgerView(options: UseLedgerViewOptions) {
     appliedReloadFilter: showAllCycles ? filterState.appliedReloadFilter : filterState.selectedReloadFilter,
     appliedAccountIds: showAllCycles ? filterState.appliedAccountIds : filterState.selectedAccountIds,
     appliedTxTypeFilter: showAllCycles ? filterState.appliedTxTypeFilter : filterState.selectedTxTypeFilter,
-    setPendingSearchTerm: filterState.setPendingSearchTerm,
-    setPendingFilters: filterState.setPendingFilters,
-    setPendingStartDate: filterState.setPendingStartDate,
-    setPendingEndDate: filterState.setPendingEndDate,
-    setPendingMinAmount: filterState.setPendingMinAmount,
-    setPendingMaxAmount: filterState.setPendingMaxAmount,
-    setPendingRecurringFilter: filterState.setPendingRecurringFilter,
-    setPendingWishlistFilter: filterState.setPendingWishlistFilter,
-    setPendingReloadFilter: filterState.setPendingReloadFilter,
-    setPendingAccountIds: filterState.setPendingAccountIds,
-    setPendingTxTypeFilter: filterState.setPendingTxTypeFilter,
-    setAppliedSearch: filterState.setAppliedSearch,
-    setAppliedFilters: filterState.setAppliedFilters,
-    setAppliedStartDate: filterState.setAppliedStartDate,
-    setAppliedEndDate: filterState.setAppliedEndDate,
-    setAppliedMinAmount: filterState.setAppliedMinAmount,
-    setAppliedMaxAmount: filterState.setAppliedMaxAmount,
-    setAppliedRecurringFilter: filterState.setAppliedRecurringFilter,
-    setAppliedWishlistFilter: filterState.setAppliedWishlistFilter,
-    setAppliedReloadFilter: filterState.setAppliedReloadFilter,
-    setAppliedAccountIds: filterState.setAppliedAccountIds,
-    setAppliedTxTypeFilter: filterState.setAppliedTxTypeFilter,
   })
 
   const { isDeleting: isTxDeleting, isSyncing: isTxSyncing } = useMemo(() => createLedgerSyncStatus({
@@ -227,7 +190,7 @@ export function useLedgerView(options: UseLedgerViewOptions) {
         wishlistFilter: filterState.appliedWishlistFilter,
       })
     }).sort((a, b) => compareTransactions(a, b, sortOrder))
-  }, [pendingTransactions, showAllCycles, filterState.appliedSearch, filterState.appliedFilters, filterState.appliedTxTypeFilter, filterState.appliedReloadFilter, filterState.appliedAccountIds, serverData.allCyclesRange, filterState.appliedStartDate, filterState.appliedEndDate, filterState.appliedMinAmount, filterState.appliedMaxAmount, filterState.appliedRecurringFilter, filterState.appliedWishlistFilter, sortOrder])
+  }, [pendingTransactions, showAllCycles, filterState.appliedSearch, filterState.appliedSearchMode, filterState.appliedFilters, filterState.appliedTxTypeFilter, filterState.appliedReloadFilter, filterState.appliedAccountIds, serverData.allCyclesRange, filterState.appliedStartDate, filterState.appliedEndDate, filterState.appliedMinAmount, filterState.appliedMaxAmount, filterState.appliedRecurringFilter, filterState.appliedWishlistFilter, sortOrder])
 
   const filteredTransactions = useMemo(() => {
     const { buckets: selectedBuckets, categories: selectedCategories } = splitFilterSelections(filterState.selectedFilters)

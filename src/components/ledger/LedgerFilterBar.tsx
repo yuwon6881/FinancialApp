@@ -18,7 +18,7 @@ import {
   parseTxTypes,
 } from '../../lib/transactionFilters'
 import type { TransactionSort } from '../../lib/transactionOrdering'
-import { hasEffectiveAmountFilter, isUnusableAmountFilter } from './view/ledgerViewTypes'
+import { hasEffectiveAmountFilter, isUnusableAmountFilter, parseAmountFilter } from './view/ledgerViewTypes'
 import { LedgerAdvancedFilterControls } from './LedgerAdvancedFilterControls'
 import { LedgerCategoryChecklist } from './LedgerCategoryChecklist'
 import { Toolbar } from '../ui/Toolbar'
@@ -132,8 +132,8 @@ export function LedgerFilterBar({
   // Names the filter trigger for assistive technology as well as sighted users: the visible
   // label is hidden below the expanded tier, leaving an icon-only button behind.
   const filterButtonLabel = showAllCycles
-    ? (appliedFilters.length === 0 ? 'Filters' : `${appliedFilters.length} filter${appliedFilters.length > 1 ? 's' : ''} applied`)
-    : (selectedFilters.length === 0 ? 'Filters' : `${selectedFilters.length} filter${selectedFilters.length > 1 ? 's' : ''} active`)
+    ? (activeFilterCount === 0 ? 'Filters' : `${activeFilterCount} filter${activeFilterCount > 1 ? 's' : ''} applied`)
+    : (activeFilterCount === 0 ? 'Filters' : `${activeFilterCount} filter${activeFilterCount > 1 ? 's' : ''} active`)
   const draftAdvancedFilterCount =
     (startDate || endDate ? 1 : 0) +
     (hasEffectiveAmountFilter(minAmount, maxAmount) ? 1 : 0) +
@@ -143,8 +143,8 @@ export function LedgerFilterBar({
     (accountIds.length > 0 ? 1 : 0) +
     (activeTxTypes.length > 0 ? 1 : 0)
   const draftFilterCount = checkboxFilters.length + draftAdvancedFilterCount
-  const parsedMin = minAmount === '' ? undefined : Number(minAmount)
-  const parsedMax = maxAmount === '' ? undefined : Number(maxAmount)
+  const parsedMin = parseAmountFilter(minAmount)
+  const parsedMax = parseAmountFilter(maxAmount)
   const hasInvalidAmountRange = parsedMin !== undefined && parsedMax !== undefined && parsedMin > parsedMax
   // A bound the predicate drops has to say so, the same way an inverted range does. Left silent it
   // read as an applied filter that changed nothing.

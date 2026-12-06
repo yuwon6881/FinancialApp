@@ -423,7 +423,7 @@ export const LedgerView: React.FC<LedgerViewProps> = (props) => {
         searchMode={props.showAllCycles ? ledger.pendingSearchMode : ledger.searchMode}
         onSearchModeChange={props.showAllCycles ? ledger.handlePendingSearchModeChange : ledger.setSearchMode}
         isFilterDropdownOpen={ledger.isFilterDropdownOpen}
-        onFilterDropdownOpenChange={ledger.setIsFilterDropdownOpen}
+        onFilterDropdownOpenChange={ledger.handleFilterDropdownOpenChange}
         appliedFilters={ledger.appliedFilters}
         pendingFilters={ledger.pendingFilters}
         selectedFilters={ledger.selectedFilters}

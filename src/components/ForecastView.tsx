@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { RotateCcw } from 'lucide-react'
+import { Info, RotateCcw, X } from 'lucide-react'
 import type { ForecastCycle } from '../types'
 import { useAppPrefs } from '../contexts/AppContext'
 import {
@@ -16,8 +16,9 @@ import { ForecastTimeline } from './forecast/ForecastTimeline'
 import { ForecastWhatIfSheet } from './forecast/ForecastWhatIfSheet'
 import { AlertBanner } from './ui/AlertBanner'
 import { AmountText } from './ui/AmountText'
+import { BottomSheet } from './ui/BottomSheet'
 import { Button } from './ui/Button'
-import { DetailDisclosure } from './ui/DetailDisclosure'
+import { IconButton } from './ui/IconButton'
 import { PageContainer } from './ui/PageContainer'
 import { PageHeader } from './ui/PageHeader'
 import { ForecastCyclesSkeleton } from './ui/skeletons/ForecastPageSkeleton'
@@ -102,6 +103,11 @@ function ForecastWorkspace({ account, currency, masked }: { account: string; cur
                 <RotateCcw className="size-4" aria-hidden="true" /> Reset adjustments
               </Button>
             )}
+            {forecast && projection && (
+              <Button type="button" variant="tertiary" size="sm" aria-haspopup="dialog" onClick={() => setAssumptionsOpen(true)}>
+                <Info className="size-4" aria-hidden="true" /> What’s included
+              </Button>
+            )}
           </div>
         </div>
 
@@ -116,25 +122,33 @@ function ForecastWorkspace({ account, currency, masked }: { account: string; cur
                 onAdjustCycle={scenario.items.length + 2 <= FORECAST_MAX_ITEMS ? setAdjusting : undefined} />
             : !view.error && <div role="status" aria-label="Loading forecast"><ForecastCyclesSkeleton /></div>}
         </div>
-
-        {forecast && projection && (
-          <DetailDisclosure label="What’s included" open={assumptionsOpen} onOpenChange={setAssumptionsOpen}
-            className="border-t border-border [&>summary]:min-h-11 lg:[&>summary]:min-h-9">
-            <ul className="list-disc space-y-1.5 pb-2 pl-5 text-body text-muted-foreground">
-              <li>Unpaid bills and loan instalments are included. Overdue amounts count today. Paused bills are excluded.</li>
-              <li>Each loan stops once it’s repaid, and an interest-only loan’s remaining balance is due with its last instalment.</li>
-              <li>Starting next cycle, income follows your allocation settings and everyday spending comes out of Essentials once per cycle.</li>
-              <li>Stability repayment instalments are excluded.</li>
-              {forecast.stabilityTarget > 0 && !masked && (
-                <li>
-                  Stability’s target is <AmountText value={forecast.stabilityTarget} currency={currency} />.
-                  {projection.stabilityTargetReachedOn && <> It’s first projected to reach that on {formatForecastDate(projection.stabilityTargetReachedOn)}.</>}
-                </li>
-              )}
-            </ul>
-          </DetailDisclosure>
-        )}
       </section>
+      {forecast && projection && assumptionsOpen && (
+        <BottomSheet
+          isOpen
+          title="What’s included"
+          onClose={() => setAssumptionsOpen(false)}
+          maxWidthClassName="max-w-lg"
+          headerActions={(
+            <IconButton label="Close what’s included" onClick={() => setAssumptionsOpen(false)}>
+              <X className="size-4" aria-hidden="true" />
+            </IconButton>
+          )}
+        >
+          <ul className="list-disc space-y-2 pb-1 pl-5 text-body text-muted-foreground">
+            <li>Unpaid bills and loan instalments are included. Overdue amounts count today. Paused bills are excluded.</li>
+            <li>Each loan stops once it’s repaid, and an interest-only loan’s remaining balance is due with its last instalment.</li>
+            <li>Starting next cycle, income follows your allocation settings and everyday spending comes out of Essentials once per cycle.</li>
+            <li>Stability repayment instalments are excluded.</li>
+            {forecast.stabilityTarget > 0 && !masked && (
+              <li>
+                Stability’s target is <AmountText value={forecast.stabilityTarget} currency={currency} />.
+                {projection.stabilityTargetReachedOn && <> It’s first projected to reach that on {formatForecastDate(projection.stabilityTargetReachedOn)}.</>}
+              </li>
+            )}
+          </ul>
+        </BottomSheet>
+      )}
       {adjusting && !masked && (
         // A cycle's change may only fall inside that cycle, and never before today.
         <ForecastWhatIfSheet remainingSlots={FORECAST_MAX_ITEMS - scenario.items.length} key={adjusting.start} initialKind="move" currency={currency}

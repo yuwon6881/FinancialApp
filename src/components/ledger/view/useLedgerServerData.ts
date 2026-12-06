@@ -78,27 +78,12 @@ export interface UseLedgerServerDataOptions {
   selectedMonth: string
   selectedYear: number
   cycleDay: number
-  allCyclesPageSize: number
   pageSize: number
   currentPage: number
-  setCurrentPage: (page: number | ((prev: number) => number)) => void
   sortOrder: TransactionSort
   activeSyncId?: string | null
   deletingTxId?: string | null
   onFetchPagedTransactions?: (params: any) => Promise<PagedTransactionResult>
-  incomingCategory?: string | null
-  incomingFilters?: string[]
-  incomingSearch?: string | null
-  incomingDate?: string | null
-  incomingStartDate?: string | null
-  incomingEndDate?: string | null
-  incomingMinAmount?: string | null
-  incomingMaxAmount?: string | null
-  incomingRecurringFilter?: TransactionLinkFilter
-  incomingWishlistFilter?: TransactionLinkFilter
-  incomingReloadFilter?: LedgerReloadFilter
-  incomingAccountIds?: string[]
-  incomingTxType?: LedgerTxType
   appliedSearch: string
   appliedSearchMode: TransactionSearchMode
   appliedFilters: string[]
@@ -111,28 +96,6 @@ export interface UseLedgerServerDataOptions {
   appliedReloadFilter: LedgerReloadFilter
   appliedAccountIds: string[]
   appliedTxTypeFilter: TransactionTypeFilterOption[]
-  setPendingSearchTerm: (term: string) => void
-  setPendingFilters: (filters: string[]) => void
-  setPendingStartDate: (date: string) => void
-  setPendingEndDate: (date: string) => void
-  setPendingMinAmount: (amount: string) => void
-  setPendingMaxAmount: (amount: string) => void
-  setPendingRecurringFilter: (filter: TransactionLinkFilter) => void
-  setPendingWishlistFilter: (filter: TransactionLinkFilter) => void
-  setPendingReloadFilter: (filter: LedgerReloadFilter) => void
-  setPendingAccountIds: (ids: string[]) => void
-  setPendingTxTypeFilter: (type: TransactionTypeFilterOption[] | ((prev: TransactionTypeFilterOption[]) => TransactionTypeFilterOption[])) => void
-  setAppliedSearch: (term: string) => void
-  setAppliedFilters: (filters: string[]) => void
-  setAppliedStartDate: (date: string) => void
-  setAppliedEndDate: (date: string) => void
-  setAppliedMinAmount: (amount: string) => void
-  setAppliedMaxAmount: (amount: string) => void
-  setAppliedRecurringFilter: (filter: TransactionLinkFilter) => void
-  setAppliedWishlistFilter: (filter: TransactionLinkFilter) => void
-  setAppliedReloadFilter: (filter: LedgerReloadFilter) => void
-  setAppliedAccountIds: (ids: string[]) => void
-  setAppliedTxTypeFilter: (type: TransactionTypeFilterOption[] | ((prev: TransactionTypeFilterOption[]) => TransactionTypeFilterOption[])) => void
 }
 
 export function useLedgerServerData(options: UseLedgerServerDataOptions) {
@@ -142,27 +105,12 @@ export function useLedgerServerData(options: UseLedgerServerDataOptions) {
     selectedMonth,
     selectedYear,
     cycleDay,
-    allCyclesPageSize,
     pageSize,
     currentPage,
-    setCurrentPage,
     sortOrder,
     activeSyncId,
     deletingTxId,
     onFetchPagedTransactions,
-    incomingCategory,
-    incomingFilters,
-    incomingSearch,
-    incomingDate,
-    incomingStartDate,
-    incomingEndDate,
-    incomingMinAmount,
-    incomingMaxAmount,
-    incomingRecurringFilter,
-    incomingWishlistFilter,
-    incomingReloadFilter,
-    incomingAccountIds,
-    incomingTxType,
     appliedSearch,
     appliedSearchMode,
     appliedFilters,
@@ -175,28 +123,6 @@ export function useLedgerServerData(options: UseLedgerServerDataOptions) {
     appliedReloadFilter,
     appliedAccountIds,
     appliedTxTypeFilter,
-    setPendingSearchTerm,
-    setPendingFilters,
-    setPendingStartDate,
-    setPendingEndDate,
-    setPendingMinAmount,
-    setPendingMaxAmount,
-    setPendingRecurringFilter,
-    setPendingWishlistFilter,
-    setPendingReloadFilter,
-    setPendingAccountIds,
-    setPendingTxTypeFilter,
-    setAppliedSearch,
-    setAppliedFilters,
-    setAppliedStartDate,
-    setAppliedEndDate,
-    setAppliedMinAmount,
-    setAppliedMaxAmount,
-    setAppliedRecurringFilter,
-    setAppliedWishlistFilter,
-    setAppliedReloadFilter,
-    setAppliedAccountIds,
-    setAppliedTxTypeFilter,
   } = options
 
   const [serverResult, setServerResult] = useState<PagedTransactionResult | null>(null)
@@ -314,77 +240,26 @@ export function useLedgerServerData(options: UseLedgerServerDataOptions) {
     wasAllCyclesRef.current = false
   }, [])
 
-  // Trigger initial server fetch when entering all-cycles mode
+  // Reset server state when leaving all-cycles mode
   useEffect(() => {
     if (showAllCycles && onFetchPagedTransactions) {
-      if (waitingForPeriod || wasAllCyclesRef.current) return
-      wasAllCyclesRef.current = true
-      const initialFilters = incomingFilters ?? (incomingCategory ? [incomingCategory] : [])
-      const initialTxType = parseTxTypes(incomingTxType)
-      const initialReloadFilter = incomingReloadFilter ?? 'all'
-      const initialAccountIds = incomingAccountIds ?? []
-      const initialSearch = incomingSearch || ''
-      const initialStartDate = incomingStartDate ?? incomingDate ?? ''
-      const initialEndDate = incomingEndDate ?? incomingDate ?? ''
-      const initialMinAmount = incomingMinAmount || ''
-      const initialMaxAmount = incomingMaxAmount || ''
-      const initialRecurringFilter = incomingRecurringFilter ?? 'all'
-      const initialWishlistFilter = incomingWishlistFilter ?? 'all'
-
-      setPendingSearchTerm(initialSearch)
-      setPendingFilters(initialFilters)
-      setPendingStartDate(initialStartDate)
-      setPendingEndDate(initialEndDate)
-      setPendingMinAmount(initialMinAmount)
-      setPendingMaxAmount(initialMaxAmount)
-      setPendingRecurringFilter(initialRecurringFilter)
-      setPendingWishlistFilter(initialWishlistFilter)
-      setPendingReloadFilter(initialReloadFilter)
-      setPendingAccountIds(initialAccountIds)
-      setPendingTxTypeFilter(initialTxType)
-      setAppliedSearch(initialSearch)
-      setAppliedFilters(initialFilters)
-      setAppliedStartDate(initialStartDate)
-      setAppliedEndDate(initialEndDate)
-      setAppliedMinAmount(initialMinAmount)
-      setAppliedMaxAmount(initialMaxAmount)
-      setAppliedRecurringFilter(initialRecurringFilter)
-      setAppliedWishlistFilter(initialWishlistFilter)
-      setAppliedReloadFilter(initialReloadFilter)
-      setAppliedAccountIds(initialAccountIds)
-      setAppliedTxTypeFilter(initialTxType)
-      setCurrentPage(1)
-      runServerFetch({
-        page: 1,
-        search: initialSearch,
-        searchMode: appliedSearchMode,
-        filters: initialFilters,
-        txType: initialTxType,
-        reloadFilter: initialReloadFilter,
-        accountIds: initialAccountIds,
-        startDate: initialStartDate,
-        endDate: initialEndDate,
-        minAmount: initialMinAmount,
-        maxAmount: initialMaxAmount,
-        recurringFilter: initialRecurringFilter,
-        wishlistFilter: initialWishlistFilter,
-        sort: sortOrder,
-        pSize: allCyclesPageSize,
-      })
-    } else {
-      fetchAbortRef.current?.abort()
-      fetchSequenceRef.current += 1
-      wasAllCyclesRef.current = false
-      setServerResult(null)
-      setServerIsFetching(false)
-      setServerError(null)
-      setServerIsReplacingRows(false)
-      lastFetchSignatureRef.current = null
+      if (!waitingForPeriod) {
+        wasAllCyclesRef.current = true
+      }
+      return
     }
-  }, [showAllCycles, onFetchPagedTransactions, runServerFetch, waitingForPeriod, incomingCategory, incomingFilters, incomingTxType, incomingReloadFilter, incomingAccountIds, incomingSearch, incomingDate, incomingStartDate, incomingEndDate, incomingMinAmount, incomingMaxAmount, incomingRecurringFilter, incomingWishlistFilter, sortOrder, allCyclesPageSize, setPendingSearchTerm, setPendingFilters, setPendingStartDate, setPendingEndDate, setPendingMinAmount, setPendingMaxAmount, setPendingRecurringFilter, setPendingWishlistFilter, setPendingReloadFilter, setPendingAccountIds, setPendingTxTypeFilter, setAppliedSearch, setAppliedFilters, setAppliedStartDate, setAppliedEndDate, setAppliedMinAmount, setAppliedMaxAmount, setAppliedRecurringFilter, setAppliedWishlistFilter, setAppliedReloadFilter, setAppliedAccountIds, setAppliedTxTypeFilter, setCurrentPage])
+    fetchAbortRef.current?.abort()
+    fetchSequenceRef.current += 1
+    wasAllCyclesRef.current = false
+    setServerResult(null)
+    setServerIsFetching(false)
+    setServerError(null)
+    setServerIsReplacingRows(false)
+    lastFetchSignatureRef.current = null
+  }, [showAllCycles, onFetchPagedTransactions, waitingForPeriod])
 
   useEffect(() => {
-    if (!showAllCycles || !onFetchPagedTransactions) return
+    if (!showAllCycles || !onFetchPagedTransactions || waitingForPeriod) return
     const criteria = {
       page: currentPage,
       search: appliedSearch,
@@ -405,7 +280,7 @@ export function useLedgerServerData(options: UseLedgerServerDataOptions) {
     if (serverFetchSignature(criteria, allCyclesRange) !== lastFetchSignatureRef.current) {
       runServerFetch(criteria)
     }
-  }, [currentPage, pageSize, showAllCycles, onFetchPagedTransactions, runServerFetch, appliedSearch, appliedSearchMode, appliedFilters, appliedTxTypeFilter, appliedReloadFilter, appliedAccountIds, appliedStartDate, appliedEndDate, appliedMinAmount, appliedMaxAmount, appliedRecurringFilter, appliedWishlistFilter, allCyclesRange, sortOrder])
+  }, [currentPage, pageSize, showAllCycles, onFetchPagedTransactions, waitingForPeriod, runServerFetch, appliedSearch, appliedSearchMode, appliedFilters, appliedTxTypeFilter, appliedReloadFilter, appliedAccountIds, appliedStartDate, appliedEndDate, appliedMinAmount, appliedMaxAmount, appliedRecurringFilter, appliedWishlistFilter, allCyclesRange, sortOrder])
 
   // Re-fetch server result when activeSyncId transitions from non-null to null (sync completed)
   const prevActiveSyncId = useRef<string | null>(null)

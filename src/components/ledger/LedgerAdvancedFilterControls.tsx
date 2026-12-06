@@ -1,12 +1,12 @@
 import React from 'react'
-import { CalendarDays, Banknote, SlidersHorizontal } from 'lucide-react'
+import { CalendarDays, Banknote, Check, SlidersHorizontal } from 'lucide-react'
 import { FormField } from '../ui/FormField'
 import { DatePicker } from '../ui/DatePicker'
 import { Input } from '../ui/Input'
 import { Button } from '../ui/Button'
-import { Checkbox } from '../ui/Checkbox'
 import type { LedgerAccount } from '../../types'
 import { CustomSelect } from '../ui/CustomSelect'
+import { cn } from '../../lib/utils'
 import {
   type TransactionLinkFilter,
   type TransactionTypeFilterOption,
@@ -162,6 +162,7 @@ export const LedgerAdvancedFilterControls: React.FC<LedgerAdvancedFilterControls
                 variant="tertiary"
                 type="button"
                 key={label}
+                aria-pressed={isSelected}
                 onClick={() => onTxTypeChange(value)}
                 className={`min-h-9 px-1 text-center text-label font-medium select-none lg:min-h-8 ${
                   isSelected
@@ -250,20 +251,35 @@ export const LedgerAdvancedFilterControls: React.FC<LedgerAdvancedFilterControls
                 .sort((a, b) => Number(a.isArchived) - Number(b.isArchived) || a.name.localeCompare(b.name))
               if (bucketAccounts.length === 0) return null
               return (
-                <div key={bucket} className="space-y-1">
+                <div key={bucket} className="space-y-1.5">
                   <span className="block px-1 text-label font-medium text-muted-foreground">{bucket}</span>
-                  <div className="space-y-0.5">
-                    {bucketAccounts.map(account => (
-                      <label key={account.id} className="flex min-h-8 cursor-pointer items-center gap-2 rounded-lg px-2 py-1 text-label transition-colors hover:bg-surface-2">
-                        <Checkbox
-                          checked={accountIds.includes(account.id)}
-                          onChange={() => onAccountToggle(account.id)}
+                  <div role="group" aria-label={`${bucket} accounts`} className="flex flex-wrap gap-1.5">
+                    {bucketAccounts.map(account => {
+                      const isSelected = accountIds.includes(account.id)
+                      return (
+                        <Button
+                          key={account.id}
+                          type="button"
+                          variant="tertiary"
+                          size="sm"
+                          aria-pressed={isSelected}
                           aria-label={`Filter by ${account.name}${account.isArchived ? ', closed account' : ''}`}
-                        />
-                        <span className="min-w-0 flex-1 truncate font-medium text-foreground">{account.name}</span>
-                        {account.isArchived && <span className="shrink-0 rounded-full bg-surface-2 px-1.5 text-caption text-muted-foreground">Closed</span>}
-                      </label>
-                    ))}
+                          onClick={() => onAccountToggle(account.id)}
+                          className={cn(
+                            'max-w-full justify-start border px-3 py-1.5 text-xs',
+                            isSelected
+                              ? 'border-primary/40 bg-primary/12 font-semibold text-accent-ink hover:bg-primary/18'
+                              : 'border-border bg-background/50 font-medium text-muted-foreground hover:bg-surface-2 hover:text-foreground',
+                          )}
+                        >
+                          <span className="truncate">{account.name}</span>
+                          {account.isArchived && (
+                            <span className="shrink-0 rounded-full bg-surface-2 px-1.5 text-caption text-muted-foreground">Closed</span>
+                          )}
+                          {isSelected && <Check className="size-3.5 shrink-0" aria-hidden="true" />}
+                        </Button>
+                      )
+                    })}
                   </div>
                 </div>
               )

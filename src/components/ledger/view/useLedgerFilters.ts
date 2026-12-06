@@ -78,7 +78,8 @@ export function useLedgerFilters(options: UseLedgerFiltersOptions) {
     setCurrentPage,
   } = options
 
-  const initialFilters = incomingFilters ?? (incomingCategory ? [incomingCategory] : [])
+  const initialFilters = (incomingFilters ?? (incomingCategory ? [incomingCategory] : []))
+    .map(filter => canonicalBucket(filter) ?? filter)
   const initialStartDate = incomingStartDate ?? incomingDate ?? ''
   const initialEndDate = incomingEndDate ?? incomingDate ?? ''
   const initialRecurringFilter: TransactionLinkFilter = incomingRecurringFilter ?? 'all'
@@ -127,52 +128,115 @@ export function useLedgerFilters(options: UseLedgerFiltersOptions) {
   const [appliedAccountIds, setAppliedAccountIds] = useState<string[]>(initialAccountIds)
   const [appliedTxTypeFilter, setAppliedTxTypeFilter] = useState<TransactionTypeFilterOption[]>(initialTxType)
 
+  const [prevShowAllCycles, setPrevShowAllCycles] = useState(showAllCycles)
+  if (prevShowAllCycles !== showAllCycles) {
+    setPrevShowAllCycles(showAllCycles)
+    if (showAllCycles) {
+      const trimmedSearch = searchTerm.trim()
+      setPendingSearchTerm(trimmedSearch)
+      setPendingSearchMode(searchMode)
+      setPendingFilters(selectedFilters)
+      setPendingStartDate(selectedStartDate)
+      setPendingEndDate(selectedEndDate)
+      setPendingMinAmount(selectedMinAmount)
+      setPendingMaxAmount(selectedMaxAmount)
+      setPendingRecurringFilter(selectedRecurringFilter)
+      setPendingWishlistFilter(selectedWishlistFilter)
+      setPendingReloadFilter(selectedReloadFilter)
+      setPendingAccountIds(selectedAccountIds)
+      setPendingTxTypeFilter(selectedTxTypeFilter)
+      setAppliedSearch(trimmedSearch)
+      setAppliedSearchMode(searchMode)
+      setAppliedFilters(selectedFilters)
+      setAppliedStartDate(selectedStartDate)
+      setAppliedEndDate(selectedEndDate)
+      setAppliedMinAmount(selectedMinAmount)
+      setAppliedMaxAmount(selectedMaxAmount)
+      setAppliedRecurringFilter(selectedRecurringFilter)
+      setAppliedWishlistFilter(selectedWishlistFilter)
+      setAppliedReloadFilter(selectedReloadFilter)
+      setAppliedAccountIds(selectedAccountIds)
+      setAppliedTxTypeFilter(selectedTxTypeFilter)
+    } else {
+      setSearchTerm(appliedSearch)
+      setSearchMode(appliedSearchMode)
+      setSelectedFilters(appliedFilters)
+      setSelectedStartDate(appliedStartDate)
+      setSelectedEndDate(appliedEndDate)
+      setSelectedMinAmount(appliedMinAmount)
+      setSelectedMaxAmount(appliedMaxAmount)
+      setSelectedRecurringFilter(appliedRecurringFilter)
+      setSelectedWishlistFilter(appliedWishlistFilter)
+      setSelectedReloadFilter(appliedReloadFilter)
+      setSelectedAccountIds(appliedAccountIds)
+      setSelectedTxTypeFilter(appliedTxTypeFilter)
+    }
+    if (!highlightedTxId) {
+      setCurrentPage(1)
+    }
+  }
+
   const incomingFilterSignature = JSON.stringify([
     initialFilters, incomingSearch || '', incomingSearchMode, initialStartDate, initialEndDate,
     incomingMinAmount || '', incomingMaxAmount || '',
     initialRecurringFilter, initialWishlistFilter, initialReloadFilter, initialAccountIds, initialTxType,
   ])
+  const activeFilterSignature = showAllCycles
+    ? JSON.stringify([
+        appliedFilters, appliedSearch, appliedSearchMode, appliedStartDate, appliedEndDate,
+        appliedMinAmount, appliedMaxAmount,
+        appliedRecurringFilter, appliedWishlistFilter, appliedReloadFilter, appliedAccountIds, appliedTxTypeFilter,
+      ])
+    : JSON.stringify([
+        selectedFilters, searchTerm, searchMode, selectedStartDate, selectedEndDate,
+        selectedMinAmount, selectedMaxAmount,
+        selectedRecurringFilter, selectedWishlistFilter, selectedReloadFilter, selectedAccountIds, selectedTxTypeFilter,
+      ])
   const [appliedIncomingSignature, setAppliedIncomingSignature] = useState(incomingFilterSignature)
   if (appliedIncomingSignature !== incomingFilterSignature) {
     setAppliedIncomingSignature(incomingFilterSignature)
-    setSearchTerm(incomingSearch || '')
-    setSearchMode(incomingSearchMode)
-    setSelectedFilters(initialFilters)
-    setSelectedStartDate(initialStartDate)
-    setSelectedEndDate(initialEndDate)
-    setSelectedMinAmount(incomingMinAmount || '')
-    setSelectedMaxAmount(incomingMaxAmount || '')
-    setSelectedRecurringFilter(initialRecurringFilter)
-    setSelectedWishlistFilter(initialWishlistFilter)
-    setSelectedReloadFilter(initialReloadFilter)
-    setSelectedAccountIds(initialAccountIds)
-    setSelectedTxTypeFilter(initialTxType)
-    setPendingSearchTerm(incomingSearch || '')
-    setPendingSearchMode(incomingSearchMode)
-    setPendingFilters(initialFilters)
-    setPendingStartDate(initialStartDate)
-    setPendingEndDate(initialEndDate)
-    setPendingMinAmount(incomingMinAmount || '')
-    setPendingMaxAmount(incomingMaxAmount || '')
-    setPendingRecurringFilter(initialRecurringFilter)
-    setPendingWishlistFilter(initialWishlistFilter)
-    setPendingReloadFilter(initialReloadFilter)
-    setPendingAccountIds(initialAccountIds)
-    setPendingTxTypeFilter(initialTxType)
-    setAppliedSearch(incomingSearch || '')
-    setAppliedSearchMode(incomingSearchMode)
-    setAppliedFilters(initialFilters)
-    setAppliedStartDate(initialStartDate)
-    setAppliedEndDate(initialEndDate)
-    setAppliedMinAmount(incomingMinAmount || '')
-    setAppliedMaxAmount(incomingMaxAmount || '')
-    setAppliedRecurringFilter(initialRecurringFilter)
-    setAppliedWishlistFilter(initialWishlistFilter)
-    setAppliedReloadFilter(initialReloadFilter)
-    setAppliedAccountIds(initialAccountIds)
-    setAppliedTxTypeFilter(initialTxType)
-    if (!highlightedTxId) {
-      setCurrentPage(1)
+    // Ignore route echoes of our own active filters so submitting search or applying popover
+    // filters in all-cycles mode never wipes unrelated pending draft edits.
+    if (incomingFilterSignature !== activeFilterSignature) {
+      setSearchTerm(incomingSearch || '')
+      setSearchMode(incomingSearchMode)
+      setSelectedFilters(initialFilters)
+      setSelectedStartDate(initialStartDate)
+      setSelectedEndDate(initialEndDate)
+      setSelectedMinAmount(incomingMinAmount || '')
+      setSelectedMaxAmount(incomingMaxAmount || '')
+      setSelectedRecurringFilter(initialRecurringFilter)
+      setSelectedWishlistFilter(initialWishlistFilter)
+      setSelectedReloadFilter(initialReloadFilter)
+      setSelectedAccountIds(initialAccountIds)
+      setSelectedTxTypeFilter(initialTxType)
+      setPendingSearchTerm(incomingSearch || '')
+      setPendingSearchMode(incomingSearchMode)
+      setPendingFilters(initialFilters)
+      setPendingStartDate(initialStartDate)
+      setPendingEndDate(initialEndDate)
+      setPendingMinAmount(incomingMinAmount || '')
+      setPendingMaxAmount(incomingMaxAmount || '')
+      setPendingRecurringFilter(initialRecurringFilter)
+      setPendingWishlistFilter(initialWishlistFilter)
+      setPendingReloadFilter(initialReloadFilter)
+      setPendingAccountIds(initialAccountIds)
+      setPendingTxTypeFilter(initialTxType)
+      setAppliedSearch(incomingSearch || '')
+      setAppliedSearchMode(incomingSearchMode)
+      setAppliedFilters(initialFilters)
+      setAppliedStartDate(initialStartDate)
+      setAppliedEndDate(initialEndDate)
+      setAppliedMinAmount(incomingMinAmount || '')
+      setAppliedMaxAmount(incomingMaxAmount || '')
+      setAppliedRecurringFilter(initialRecurringFilter)
+      setAppliedWishlistFilter(initialWishlistFilter)
+      setAppliedReloadFilter(initialReloadFilter)
+      setAppliedAccountIds(initialAccountIds)
+      setAppliedTxTypeFilter(initialTxType)
+      if (!highlightedTxId) {
+        setCurrentPage(1)
+      }
     }
   }
 
@@ -230,7 +294,7 @@ export function useLedgerFilters(options: UseLedgerFiltersOptions) {
     const isLedgerCategory = canonicalBucket(filterName) != null
     const groupFilters = isLedgerCategory
       ? LEDGER_BUCKETS
-      : categories.map(c => c.name)
+      : categories.filter(c => !c.isPendingDelete).map(c => c.name)
 
     const updateFilterList = (prev: string[]) => {
       let next
@@ -241,7 +305,7 @@ export function useLedgerFilters(options: UseLedgerFiltersOptions) {
       }
 
       const groupSelectedCount = next.filter(f => groupFilters.includes(f)).length
-      if (groupSelectedCount === groupFilters.length) {
+      if (groupFilters.length > 1 && groupSelectedCount === groupFilters.length) {
         next = next.filter(f => !groupFilters.includes(f))
       }
       return next
@@ -407,19 +471,50 @@ export function useLedgerFilters(options: UseLedgerFiltersOptions) {
     setCurrentPage(1)
   }, [onClearIncomingFilters, setCurrentPage])
 
+  const revertPendingPopoverFilters = useCallback(() => {
+    setPendingFilters(appliedFilters)
+    setPendingStartDate(appliedStartDate)
+    setPendingEndDate(appliedEndDate)
+    setPendingMinAmount(appliedMinAmount)
+    setPendingMaxAmount(appliedMaxAmount)
+    setPendingRecurringFilter(appliedRecurringFilter)
+    setPendingWishlistFilter(appliedWishlistFilter)
+    setPendingReloadFilter(appliedReloadFilter)
+    setPendingAccountIds(appliedAccountIds)
+    setPendingTxTypeFilter(appliedTxTypeFilter)
+  }, [
+    appliedFilters,
+    appliedStartDate,
+    appliedEndDate,
+    appliedMinAmount,
+    appliedMaxAmount,
+    appliedRecurringFilter,
+    appliedWishlistFilter,
+    appliedReloadFilter,
+    appliedAccountIds,
+    appliedTxTypeFilter,
+  ])
+
+  const handleFilterDropdownOpenChange = useCallback((open: boolean) => {
+    if (!open && showAllCycles) {
+      revertPendingPopoverFilters()
+    }
+    setIsFilterDropdownOpen(open)
+  }, [showAllCycles, revertPendingPopoverFilters])
+
   useEffect(() => {
     if (!isFilterDropdownOpen) return
     const handleClick = (e: MouseEvent) => {
       const target = e.target as HTMLElement
       if (!target.closest('.ledger-filter-dropdown, [data-floating-overlay]')) {
-        setIsFilterDropdownOpen(false)
+        handleFilterDropdownOpenChange(false)
       }
     }
     document.addEventListener('click', handleClick)
     return () => {
       document.removeEventListener('click', handleClick)
     }
-  }, [isFilterDropdownOpen])
+  }, [isFilterDropdownOpen, handleFilterDropdownOpenChange])
 
   return {
     searchTerm, setSearchTerm, searchMode, setSearchMode,
@@ -433,7 +528,7 @@ export function useLedgerFilters(options: UseLedgerFiltersOptions) {
     selectedReloadFilter, setSelectedReloadFilter,
     selectedAccountIds, setSelectedAccountIds,
     selectedTxTypeFilter, setSelectedTxTypeFilter,
-    isFilterDropdownOpen, setIsFilterDropdownOpen,
+    isFilterDropdownOpen, setIsFilterDropdownOpen, handleFilterDropdownOpenChange,
     pendingSearchTerm, setPendingSearchTerm, pendingSearchMode, setPendingSearchMode,
     pendingFilters, setPendingFilters,
     pendingStartDate, setPendingStartDate,
