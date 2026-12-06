@@ -88,7 +88,7 @@ export function DoughnutChart({ dashboardData, selectedYear, onNavigateToLedger 
             formatValue={formatSensitive}
             masked={hideSensitive}
             chartClassName="size-48 @sm:size-44 @2xl:size-48"
-            legendClassName="grid max-h-56 w-full min-w-0 flex-1 @sm:max-w-sm content-start gap-y-0.5 overflow-y-auto no-scrollbar [&>button]:min-h-11 lg:[&>button]:min-h-9"
+            legendClassName="grid max-h-56 w-full min-w-0 flex-1 content-start gap-y-0.5 overflow-y-auto no-scrollbar [&>button]:min-h-11 lg:[&>button]:min-h-9"
             onActivate={slice => onNavigateToLedger?.({ category: slice.label, range: chartView })}
           />
         </div>

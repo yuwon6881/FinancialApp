@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ArrowDownToLine, ArrowUpFromLine, ChevronDown, WalletCards } from 'lucide-react'
+import { ArrowDownToLine, ArrowUpFromLine, ChevronRight, WalletCards } from 'lucide-react'
 import type { InvestmentAllocationOverview, InvestmentPortfolio } from '../../types'
 import { formatCurrencyVal } from '../../lib/utils'
 import { planDeposit, splitDepositFunding } from '../../lib/investmentDeposit'
@@ -10,6 +10,7 @@ import { Button } from '../ui/Button'
 import { CustomSelect } from '../ui/CustomSelect'
 import { SmartAmountInput } from '../ui/SmartAmountInput'
 import { Badge } from '../ui/Badge'
+import { BottomSheet } from '../ui/BottomSheet'
 
 interface Props {
   allocation: InvestmentAllocationOverview
@@ -85,12 +86,13 @@ export function InvestmentMovementPlanner({ allocation, holdings, instruments, f
 
   return (
     <section className="border-t border-border/60">
-      {/* A full-width row flush with the panel: the panel clips it, so its hover has no corners. */}
+      {/* A full-width row flush with the panel: the panel clips it, so its hover has no corners. The
+          planner itself opens in a sheet, so working a figure out never reflows the page beneath. */}
       <Button
         type="button"
         variant="tertiary"
-        onClick={() => setOpen(value => !value)}
-        aria-expanded={open}
+        onClick={() => setOpen(true)}
+        aria-haspopup="dialog"
         className="group flex min-h-16 w-full items-center justify-between gap-3 rounded-none px-5 py-3 text-left hover:bg-surface-2/60 active:scale-100 active:bg-surface-3 transition-colors duration-120 ease-fluid sm:px-6"
       >
         <span className="flex min-w-0 items-center gap-3">
@@ -100,10 +102,17 @@ export function InvestmentMovementPlanner({ allocation, holdings, instruments, f
             <span className="block truncate text-caption font-normal text-muted-foreground">Split a deposit or withdrawal across your baskets</span>
           </span>
         </span>
-        <ChevronDown className={`size-4 shrink-0 text-muted-foreground transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+        <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       </Button>
 
-      {open && <div className="space-y-4 px-5 pb-5 sm:px-6">
+      <BottomSheet
+        isOpen={open}
+        onClose={() => setOpen(false)}
+        title="Plan money in or out"
+        description="Split a deposit or withdrawal across your baskets."
+        maxWidthClassName="max-w-2xl"
+      >
+      <div className="space-y-4">
         <div role="group" aria-label="Investment movement type" className="grid grid-cols-2 gap-1 rounded-full bg-surface-2 p-1">
           {(['deposit', 'withdrawal'] as const).map(value => (
             <Button
@@ -137,7 +146,7 @@ export function InvestmentMovementPlanner({ allocation, holdings, instruments, f
             {mode === 'withdrawal' && plan.fromHoldings > 0 && <Badge tone="neutral">{money(plan.fromHoldings)} raised by selling</Badge>}
           </div>
           {plan.shortfall > 0 && <p className="rounded-control bg-orange-500/8 p-2.5 text-caption text-orange-700 dark:text-orange-300">{money(plan.shortfall)} short.</p>}
-          <ul className="grid gap-2 lg:grid-cols-3">
+          <ul className="grid gap-2 sm:grid-cols-3">
             {plan.sleeves.map((sleeve, index) => {
               const etfPlan = etfPlans.find(item => item.sleeve === sleeve.sleeve)
               return <li key={sleeve.sleeve} className="rounded-control inset-group p-3">
@@ -150,7 +159,8 @@ export function InvestmentMovementPlanner({ allocation, holdings, instruments, f
             })}
           </ul>
         </>}
-      </div>}
+      </div>
+      </BottomSheet>
     </section>
   )
 }

@@ -1,10 +1,12 @@
-import { useId, useState, type ReactNode } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { ChevronRight } from 'lucide-react'
 import type { InvestmentCurrencySummary, InvestmentPortfolio } from '../../types'
 import { hasOnlyManualUnpricedHoldings, investmentMarketValue } from '../../lib/investmentMarketValue'
 import { InfoHint } from '../ui/InfoHint'
 import { AmountText } from '../ui/AmountText'
 import { Button } from '../ui/Button'
+import { BottomSheet } from '../ui/BottomSheet'
+import { useIsExpanded } from '../../lib/breakpoints'
 import { formatCurrencyVal } from '../../lib/utils'
 import { cn } from '../../lib/utils'
 import { panelClass } from '../ui/panelStyles'
@@ -34,7 +36,7 @@ export const SummaryCards = ({ portfolio, masked, actions }: {
   actions?: ReactNode
 }) => {
   const [breakdownOpen, setBreakdownOpen] = useState(false)
-  const breakdownId = useId()
+  const isExpanded = useIsExpanded()
   const currency = portfolio.appCurrency
   const format = (value?: number) => value === undefined ? 'Not available yet' : masked ? '••••' : money(value, currency)
   const signed = (value?: number) => value === undefined
@@ -60,7 +62,7 @@ export const SummaryCards = ({ portfolio, masked, actions }: {
   const sentToBroker = portfolio.summary.netDeposits
   const undeployed = sentToBroker === undefined ? undefined : earmarked - sentToBroker
 
-  const groups: Array<{ label: string; hint: string; rows: SummaryMetric[] }> = [
+  const groups: BreakdownGroup[] = [
     {
       label: 'Money in',
       hint: 'What your budget set aside for investing, and how much of it has reached your broker.',
@@ -165,7 +167,9 @@ export const SummaryCards = ({ portfolio, masked, actions }: {
             <div key={fact.label} className="flex min-h-10 min-w-0 items-center justify-between gap-3 py-2 @md:block @md:min-h-0 @md:px-4 @md:py-0">
               <dt className="flex min-w-0 items-center gap-0.5 text-label text-muted-foreground @md:text-caption">
                 <span className="truncate">{fact.label}</span>
-                <span className="hidden @md:inline-flex"><InfoHint label={fact.label} text={fact.hint} /></span>
+                {/* Below the expanded tier every button keeps a 44px floor (index.css); the negative margin
+                    lets that target overhang the line instead of making the label row 44px tall. */}
+                <span className="hidden -my-3.5 @md:inline-flex lg:my-0"><InfoHint label={fact.label} text={fact.hint} /></span>
               </dt>
               <dd className="min-w-0 shrink-0 text-label font-semibold text-foreground @md:mt-0.5 @md:truncate @md:text-body">
                 {fact.value === undefined
@@ -178,48 +182,65 @@ export const SummaryCards = ({ portfolio, masked, actions }: {
 
       </div>
 
-      {/* Below the expanded tier the breakdown is one tap away; at it there is room to leave it open. */}
-      <Button
-        variant="tertiary"
-        aria-expanded={breakdownOpen}
-        aria-controls={breakdownId}
-        onClick={() => setBreakdownOpen(value => !value)}
-        className="flex w-full justify-between rounded-none border-x-0 border-b-0 border-t border-t-border/60 px-5 text-muted-foreground hover:bg-surface-2/60 hover:text-foreground active:scale-100 active:bg-surface-3 transition-colors duration-120 ease-fluid sm:px-6 lg:hidden"
-      >
-        <span>{breakdownOpen ? 'Hide breakdown' : 'Show breakdown'}</span>
-        <ChevronDown className={cn('size-4 transition-transform duration-200', breakdownOpen && 'rotate-180')} aria-hidden="true" />
-      </Button>
-      <div
-        id={breakdownId}
-        className={cn(
-          'gap-x-10 gap-y-5 border-t border-border/60 px-5 py-4 sm:px-6 lg:grid lg:grid-cols-2 lg:py-5',
-          breakdownOpen ? 'grid' : 'hidden',
-        )}
-      >
-        {groups.map(({ label, hint, rows }) => (
-          <div key={label} className="min-w-0">
-            <div className="flex items-center gap-1">
-              <h3 className="text-label font-medium text-foreground">{label}</h3>
-              <InfoHint label={label} text={hint} />
+      {/* At the expanded tier the breakdown stays open below the facts; narrower, it is one tap away
+          in a sheet rather than a fold that pushes the page's actions down. */}
+      {isExpanded ? (
+        <div className="grid grid-cols-2 gap-x-10 gap-y-5 border-t border-border/60 px-6 py-5">
+          <BreakdownGroups groups={groups} />
+        </div>
+      ) : (
+        <>
+          <Button
+            variant="tertiary"
+            aria-haspopup="dialog"
+            onClick={() => setBreakdownOpen(true)}
+            className="flex w-full justify-between rounded-none border-x-0 border-b-0 border-t border-t-border/60 px-5 text-muted-foreground hover:bg-surface-2/60 hover:text-foreground active:scale-100 active:bg-surface-3 transition-colors duration-120 ease-fluid sm:px-6"
+          >
+            <span>Show breakdown</span>
+            <ChevronRight className="size-4" aria-hidden="true" />
+          </Button>
+          <BottomSheet
+            isOpen={breakdownOpen}
+            onClose={() => setBreakdownOpen(false)}
+            title="Portfolio breakdown"
+            description="Money you put in, and what it has earned so far."
+            maxWidthClassName="max-w-lg"
+          >
+            <div className="space-y-5">
+              <BreakdownGroups groups={groups} />
             </div>
-            <dl className="mt-1 divide-y divide-border/50">
-              {rows.map(row => (
-                <div key={row.label} className="flex min-h-10 items-center justify-between gap-3 py-0.5">
-                  <dt className="flex min-w-0 items-center gap-0.5 text-label text-muted-foreground">
-                    <span className="truncate">{row.label}</span>
-                    <InfoHint label={row.label} text={row.hint} />
-                  </dt>
-                  <dd className={cn('shrink-0 text-right text-label font-semibold tabular-nums', row.color ?? 'text-foreground')}>{row.value}</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-        ))}
-      </div>
+          </BottomSheet>
+        </>
+      )}
 
       {actions && <div className="border-t border-border/60 px-5 py-4 sm:px-6">{actions}</div>}
     </section>
   )
+}
+
+type BreakdownGroup = { label: string; hint: string; rows: SummaryMetric[] }
+
+/** "Money in" and "Earned so far": shared by the inline breakdown and its sheet. */
+function BreakdownGroups({ groups }: { groups: BreakdownGroup[] }) {
+  return groups.map(({ label, hint, rows }) => (
+    <div key={label} className="min-w-0">
+      <div className="flex items-center gap-1">
+        <h3 className="text-label font-medium text-foreground">{label}</h3>
+        <InfoHint label={label} text={hint} />
+      </div>
+      <dl className="mt-1 divide-y divide-border/50">
+        {rows.map(row => (
+          <div key={row.label} className="flex min-h-10 items-center justify-between gap-3 py-0.5">
+            <dt className="flex min-w-0 items-center gap-0.5 text-label text-muted-foreground">
+              <span className="truncate">{row.label}</span>
+              <InfoHint label={row.label} text={row.hint} />
+            </dt>
+            <dd className={cn('shrink-0 text-right text-label font-semibold tabular-nums', row.color ?? 'text-foreground')}>{row.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  ))
 }
 
 /**

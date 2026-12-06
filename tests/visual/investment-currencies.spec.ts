@@ -74,11 +74,19 @@ test('foreign holdings read in their own currency, converted only at today’s r
   await expect(page.getByRole('tooltip')).toContainText('the same rate converts both the value and cost')
   await page.keyboard.press('Escape')
 
+  // Below the expanded tier the breakdown opens as a sheet; at it the breakdown sits open in the hero.
   const breakdown = hero.getByRole('button', { name: 'Show breakdown' })
-  if (await breakdown.isVisible()) await breakdown.click()
-  await hero.getByRole('button', { name: 'What is Yearly return?' }).click()
+  const breakdownSheet = page.getByRole('dialog', { name: 'Portfolio breakdown' })
+  const opensSheet = await breakdown.isVisible()
+  if (opensSheet) await breakdown.click()
+  const breakdownScope = opensSheet ? breakdownSheet : hero
+  await breakdownScope.getByRole('button', { name: 'What is Yearly return?' }).click()
   await expect(page.getByRole('tooltip')).toContainText('the same current exchange rates for every date')
   await page.keyboard.press('Escape')
+  if (opensSheet) {
+    if (await breakdownSheet.isVisible()) await page.keyboard.press('Escape')
+    await expect(breakdownSheet).toBeHidden()
+  }
 
   const allocation = page.getByRole('region', { name: 'Where your money sits' })
   await allocation.getByRole('button', { name: /^Cash:/ }).and(allocation.locator('[aria-pressed]')).click()

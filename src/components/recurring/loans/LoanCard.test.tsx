@@ -199,7 +199,10 @@ describe('LoanCard', () => {
 
     expect(fetchLoanSchedule).toHaveBeenCalledWith('loan-card')
     expect(schedule.getAttribute('aria-selected')).toBe('true')
-    expect(screen.getByRole('status').textContent).toContain('Loading full planned schedule')
+    const loading = screen.getByRole('status')
+    expect(loading.textContent).toContain('Loading full planned schedule')
+    // The placeholder keeps the loaded list's unfilled frame rather than a shaded block.
+    expect(loading.className).not.toMatch(/(^|\s)bg-/)
     expect(screen.queryByText('Planned', { exact: true })).toBeNull()
   })
 

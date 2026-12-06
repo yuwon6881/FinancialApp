@@ -1,4 +1,4 @@
-import { Loader2, Pencil, Trash2 } from 'lucide-react'
+import { Pencil, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { fetchLoanSchedule } from '../../../lib/api/loans'
 import { entryRateFromAnnual, formatRatePercent, loanPayoffProgress } from '../../../lib/loanTerms'
@@ -15,6 +15,7 @@ import { LoanHistory } from './LoanHistory'
 import { LoanCardDetails } from './LoanCardDetails'
 import { IconButton } from '../../ui/IconButton'
 import { Tabs } from '../../ui/Tabs'
+import { Skeleton } from '../../ui/Skeleton'
 
 interface LoanCardProps {
   loan: Loan
@@ -302,10 +303,7 @@ export function LoanCard({
           )}
           {section === 'schedule' && (
             scheduleLoadingKey === scheduleKey ? (
-              <div className="flex min-h-28 items-center justify-center gap-2 rounded-control bg-inset text-label text-muted-foreground" role="status">
-                <Loader2 className="size-4 animate-spin text-accent-ink" aria-hidden="true" />
-                Loading full planned schedule…
-              </div>
+              <LoanScheduleSkeleton />
             ) : (
               <>
                 {scheduleErrorKey === scheduleKey && (
@@ -428,6 +426,26 @@ function LoanScheduleList({ rows, caption, empty, formatSensitive }: {
           ))}
         </tbody>
       </table>
+    </div>
+  )
+}
+
+/** The schedule list's own frame and rows, unfilled, so the loaded list lands in the same place. */
+function LoanScheduleSkeleton() {
+  return (
+    <div role="status" className="overflow-hidden rounded-control border border-border/60">
+      <span className="sr-only">Loading full planned schedule…</span>
+      <ul aria-hidden="true" className="divide-y divide-border/50">
+        {[0, 1, 2, 3].map(index => (
+          <li key={index} className="space-y-2 px-3.5 py-2.5">
+            <div className="flex items-center justify-between gap-3">
+              <span className="flex items-center gap-2"><Skeleton className="h-4 w-24" /><Skeleton className="h-5 w-16 rounded-full" /></span>
+              <Skeleton className="h-4 w-20" />
+            </div>
+            <Skeleton className="h-3 w-56 max-w-full" />
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }

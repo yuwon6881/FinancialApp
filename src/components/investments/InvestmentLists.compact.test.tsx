@@ -148,16 +148,23 @@ describe('investment lists on a phone', () => {
 describe('investments hero', () => {
   afterEach(() => setWidth(originalWidth))
 
-  it('keeps the breakdown one tap away below the expanded tier', () => {
-    setWidth(390)
+  it('opens the breakdown in a sheet below the expanded tier', async () => {
+    setWidth(820)
     render(<SummaryCards portfolio={portfolio} masked={false} />)
-    const toggle = screen.getByRole('button', { name: 'Show breakdown' })
-    const breakdown = document.getElementById(toggle.getAttribute('aria-controls')!)!
-    expect(breakdown.className).toContain('hidden')
-    fireEvent.click(toggle)
-    expect(toggle.getAttribute('aria-expanded')).toBe('true')
-    expect(breakdown.className).not.toMatch(/(^|\s)hidden(\s|$)/)
-    expect(screen.getByRole('button', { name: 'Hide breakdown' })).toBeTruthy()
+    expect(screen.queryByText('Money in')).toBeNull()
+    const trigger = screen.getByRole('button', { name: 'Show breakdown' })
+    expect(trigger.getAttribute('aria-haspopup')).toBe('dialog')
+    fireEvent.click(trigger)
+    const dialog = await screen.findByRole('dialog', { name: 'Portfolio breakdown' })
+    expect(within(dialog).getByText('Money in')).toBeTruthy()
+    expect(within(dialog).getByText('Earned so far')).toBeTruthy()
+  })
+
+  it('leaves the breakdown open inline at the expanded tier', () => {
+    setWidth(1280)
+    render(<SummaryCards portfolio={portfolio} masked={false} />)
+    expect(screen.queryByRole('button', { name: 'Show breakdown' })).toBeNull()
+    expect(screen.getByText('Money in')).toBeTruthy()
   })
 
   it('masks the hero figure and the facts in sensitive mode', () => {

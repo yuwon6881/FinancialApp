@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { CheckCircle2, ChevronRight, Filter, Loader2, Pencil } from 'lucide-react'
+import { CheckCircle2, ChevronRight, Filter, Pencil } from 'lucide-react'
 import type { TaxReliefCategoryDefinition, TaxReliefCategorySummary, TaxYearReliefSummary } from '../../../types'
 import { Button } from '../../ui/Button'
 import { Badge } from '../../ui/Badge'
@@ -13,6 +13,7 @@ import { focusFirstInvalidField } from '../../ui/formValidation'
 import { useSyncStatus } from '../../../lib/useOptimisticList'
 import { TaxReliefLimitsSheet } from './TaxReliefLimitsSheet'
 import { Meter } from '../../ui/Meter'
+import { Skeleton } from '../../ui/Skeleton'
 import { panelClass } from '../../ui/panelStyles'
 
 type CategoryInput = { name: string; limit: number }
@@ -285,9 +286,22 @@ export function TaxReliefOverview({
 
       <div className="mt-3" aria-busy={isLoading}>
         {isLoading ? (
-          <div className="flex min-h-24 items-center justify-center gap-2 rounded-control bg-inset text-caption font-semibold text-muted-foreground" role="status">
-            <Loader2 className="size-4 animate-spin text-accent-ink" aria-hidden="true" />
-            Loading tax relief tracker…
+          // The tracker's own rows, unfilled: a shaded block here was a surface the loaded list
+          // never has.
+          <div role="status">
+            <span className="sr-only">Loading tax relief tracker…</span>
+            <ul aria-hidden="true" className="divide-y divide-border/60">
+              {[0, 1, 2].map(index => (
+                <li key={index} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 py-2.5 @2xl:grid-cols-[minmax(8rem,12rem)_minmax(0,1fr)_6.5rem] @2xl:gap-x-5">
+                  <Skeleton className="h-4 w-32 max-w-full" />
+                  <Skeleton className="h-4 w-20 justify-self-end @2xl:order-3" />
+                  <div className="col-span-2 space-y-1.5 @2xl:order-2 @2xl:col-span-1">
+                    <Skeleton className="h-1.5 w-full rounded-full" />
+                    <Skeleton className="h-3 w-28" />
+                  </div>
+                </li>
+              ))}
+            </ul>
           </div>
         ) : trackerCategories.length === 0 ? (
           <p className="rounded-control inset-group px-3.5 py-3 text-label text-muted-foreground">
