@@ -10,6 +10,7 @@ import { CategoryIcon } from '../ui/CategoryIcon'
 import { InteractiveCard } from '../ui/InteractiveCard'
 import { SegmentedMeter } from '../ui/SegmentedMeter'
 import { useAppPrefs } from '../../contexts/AppContext'
+import { CATEGORY_LIMIT_STATUS_RANK } from '../../lib/categoryLimitProjection'
 
 interface CategoryLimitPerformanceProps {
   items: CategoryLimitProgress[]
@@ -23,10 +24,11 @@ interface CategoryLimitPerformanceProps {
 /** Rows a compact list shows before the rest wait behind "Show all". */
 const COMPACT_ROWS = 4
 
-const statusRank = { Exceeded: 0, Watch: 1, OnTrack: 2 } as const
+const statusRank = CATEGORY_LIMIT_STATUS_RANK
 
 const STATUS = {
   Exceeded: { label: 'Over', text: 'text-red-600 dark:text-red-400', fill: 'var(--color-red-500)' },
+  LimitReached: { label: 'Limit reached', text: 'text-amber-700 dark:text-amber-300', fill: 'var(--color-amber-500)' },
   Watch: { label: 'Pacing over', text: 'text-amber-700 dark:text-amber-300', fill: 'var(--color-amber-500)' },
   OnTrack: { label: 'On track', text: 'text-muted-foreground', fill: 'color-mix(in srgb, var(--foreground) 40%, transparent)' },
 } as const
@@ -85,7 +87,7 @@ export function CategoryLimitPerformance({
   const compactCount = Math.max(COMPACT_ROWS, exceptionCount)
   const hiddenCount = showAll ? 0 : Math.max(0, sorted.length - compactCount)
   const anyProjectionMarker = items.some(item =>
-    item.status !== 'Exceeded' && item.limit > 0 && item.projectedSpend / item.limit > Math.max(0, item.percentUsed))
+    item.status !== 'Exceeded' && item.confidence !== 'Low' && item.limit > 0 && item.projectedSpend / item.limit > Math.max(0, item.percentUsed))
 
   return (
     <div className="min-w-0">
@@ -110,7 +112,9 @@ export function CategoryLimitPerformance({
           const watch = item.status === 'Watch'
           const usedPct = Math.max(0, item.percentUsed * 100)
           const projectedPct = item.limit > 0 ? Math.max(0, item.projectedSpend / item.limit * 100) : 0
-          const showMarker = !exceeded && projectedPct > usedPct
+          // Too little of the cycle seen to trust the pace: no marker pretending to know the end.
+          const early = item.confidence === 'Low' && !exceeded
+          const showMarker = !exceeded && !early && projectedPct > usedPct
           return (
             <li key={item.category} className={cn('min-w-0', hiddenCount > 0 && index >= compactCount && 'hidden lg:block')}>
               <InteractiveCard
@@ -149,9 +153,12 @@ export function CategoryLimitPerformance({
                       <span className="min-w-0 truncate tabular-nums text-muted-foreground">
                         {exceeded
                           ? <span className="font-medium text-red-600 dark:text-red-400">{formatSensitive(Math.abs(item.remaining))} over</span>
-                          : <>{formatSensitive(item.remaining)} left</>}
-                        {watch && <> · projects {formatSensitive(item.projectedSpend)}</>}
-                        {!watch && item.pendingCommitted > 0 && <> · {formatSensitive(item.pendingCommitted)} committed</>}
+                          : item.status === 'LimitReached'
+                            ? <>Nothing left</>
+                            : <>{formatSensitive(item.remaining)} left</>}
+                        {watch && !early && <> · projects {formatSensitive(item.projectedSpend)}</>}
+                        {(watch ? early : true) && item.pendingCommitted > 0 && <> · {formatSensitive(item.pendingCommitted)} committed</>}
+                        {early && <> · too early to project</>}
                       </span>
                       <span className={cn('shrink-0 font-medium', status.text)}>{status.label}</span>
                     </span>

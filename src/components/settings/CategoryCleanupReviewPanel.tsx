@@ -12,6 +12,18 @@ const flowLabel = (flow?: CategoryFlowType | null) => flow === 'inflow'
   ? 'Money in'
   : flow === 'outflow' ? 'Money out' : 'Money in & out'
 
+/** What applying a suggestion touches across all history, not just the recent sample. */
+function impactSentence(suggestion: CategoryCleanupSuggestion): string | null {
+  if (suggestion.type !== 'merge' && suggestion.type !== 'consolidate') return null
+  const entries = suggestion.affectedTransactionCount
+  const bills = suggestion.affectedRecurringPaymentCount ?? 0
+  const recent = suggestion.recentTransactionCount
+  const parts = [`${entries} ledger ${entries === 1 ? 'entry' : 'entries'}`]
+  if (bills > 0) parts.push(`${bills} recurring ${bills === 1 ? 'payment' : 'payments'}`)
+  const lead = recent != null && recent !== entries ? `Used ${recent} ${recent === 1 ? 'time' : 'times'} recently. ` : ''
+  return `${lead}Applying it moves ${parts.join(' and ')}.`
+}
+
 interface Props {
   open: boolean
   error: string | null
@@ -24,6 +36,7 @@ interface Props {
   canApply: boolean
   onClose: () => void
   onApply: (suggestion: CategoryCleanupSuggestion) => void
+  onDismiss?: (suggestion: CategoryCleanupSuggestion) => void
   onNavigateToLedger?: (options: { category?: string; txType?: 'inflow' | 'outflow'; showAllCycles?: boolean }) => void
 }
 
@@ -39,6 +52,7 @@ export function CategoryCleanupReviewPanel({
   canApply,
   onClose,
   onApply,
+  onDismiss,
   onNavigateToLedger,
 }: Props) {
   if (!open && !error) return null
@@ -63,8 +77,15 @@ export function CategoryCleanupReviewPanel({
 
       {!reviewing && suggestions.map(suggestion => {
         const confidence = Math.round(Math.max(0, Math.min(1, suggestion.confidence)) * 100)
+        const sourceFlow = editableCategories.find(category =>
+          category.name.toLowerCase() === suggestion.categories[0]?.toLowerCase())?.type
+        // A destination must accept the side of the ledger the entries sit on. A mixed source
+        // stays open to every destination; the server checks its actual entries and explains.
         const consolidateOptions = editableCategories.filter(category =>
-          !suggestion.categories.some(name => name.toLowerCase() === category.name.toLowerCase()))
+          !suggestion.categories.some(name => name.toLowerCase() === category.name.toLowerCase()) &&
+          (category.type === 'both' || !sourceFlow || sourceFlow === 'both' || category.type === sourceFlow))
+        const moves = suggestion.type === 'merge' || suggestion.type === 'consolidate'
+        const impact = impactSentence(suggestion)
         const target = consolidateTargets[suggestion.id] || ''
         const disabled = suggestion.type === 'consolidate' && !target
         const incompatibleType = suggestion.type === 'changeFlow'
@@ -82,6 +103,12 @@ export function CategoryCleanupReviewPanel({
               <div>
                 <h5 className="text-caption font-semibold text-foreground">{suggestion.title}</h5>
                 <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{suggestion.summary}</p>
+                {impact && <p className="mt-1 text-xs leading-relaxed text-foreground">{impact}</p>}
+                {(suggestion.spendingGuideCategories?.length ?? 0) > 0 && (
+                  <p className="mt-1 text-xs leading-relaxed text-amber-700 dark:text-amber-300">
+                    {suggestion.spendingGuideCategories!.join(', ')} {suggestion.spendingGuideCategories!.length === 1 ? 'has' : 'have'} a spending limit that stops being tracked.
+                  </p>
+                )}
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
                 {suggestion.categories.map(name => <Button variant="tertiary" key={name} type="button" onClick={() => onNavigateToLedger?.({ category: name, showAllCycles: true })} className={`press-scale inline-flex min-h-8 items-center rounded-md border px-2 text-xs font-semibold ${getCategoryBadgeClass(name)}`}>{name}</Button>)}
@@ -91,11 +118,20 @@ export function CategoryCleanupReviewPanel({
             </div>
             <footer className="flex items-center justify-between gap-2 border-t border-foreground/10 px-3 py-2.5">
               <Button variant="tertiary" type="button" disabled={suggestion.affectedTransactionCount === 0 || !onNavigateToLedger} onClick={() => onNavigateToLedger?.({ category: suggestion.categories[0], txType: incompatibleType, showAllCycles: true })} className="min-h-11 min-w-0 rounded-lg px-2 justify-start text-left text-label font-medium text-orange-600 disabled:text-muted-foreground sm:min-h-8">
-                {suggestion.affectedTransactionCount > 0 ? `${suggestion.affectedTransactionCount} ledger ${suggestion.affectedTransactionCount === 1 ? 'entry' : 'entries'} need validation` : 'No ledger entries affected'}
+                {suggestion.affectedTransactionCount > 0
+                  ? `${suggestion.affectedTransactionCount} ledger ${suggestion.affectedTransactionCount === 1 ? 'entry' : 'entries'} ${moves ? (suggestion.affectedTransactionCount === 1 ? 'moves' : 'move') : 'need validation'}`
+                  : 'No ledger entries affected'}
               </Button>
+              <span className="flex shrink-0 items-center gap-1.5">
+              {onDismiss && (
+                <Button variant="tertiary" size="sm" type="button" onClick={() => onDismiss(suggestion)} disabled={applyingId === suggestion.id}>
+                  Not now
+                </Button>
+              )}
               <Button variant="secondary" size="sm" type="button" onClick={() => onApply(suggestion)} disabled={!canApply || applyingId !== null || disabled} title={disabled ? 'Choose a category first' : 'Accept suggestion'} className="w-20 shrink-0">
                 {applyingId === suggestion.id ? <Loader2 className="size-3 animate-spin" /> : 'Accept'}
               </Button>
+              </span>
             </footer>
           </article>
         )

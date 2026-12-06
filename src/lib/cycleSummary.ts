@@ -3,6 +3,7 @@ import { formatDateForApi, getCycleRangeDates } from './cycle'
 import { calendarBillStatus } from './cycleCalendar'
 import { financialDate } from './financialDate'
 import { isReportableOutflow } from './transactionReportSemantics'
+import { CATEGORY_LIMIT_STATUS_RANK } from './categoryLimitProjection'
 
 const ENVELOPES = ['Essentials', 'Growth', 'Stability', 'Rewards'] as const
 const EPSILON = 0.005
@@ -187,7 +188,7 @@ export function buildCycleSummary(
   const insights = data.cycleSummaryInsights
   const categoryLimits = [...(data.categoryLimitProgress || [])]
     .sort((a, b) => {
-      const rank = { Exceeded: 0, Watch: 1, OnTrack: 2 } as const
+      const rank = CATEGORY_LIMIT_STATUS_RANK
       return rank[a.status] - rank[b.status] || b.percentUsed - a.percentUsed
     })
 

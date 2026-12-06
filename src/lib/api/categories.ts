@@ -29,10 +29,15 @@ export interface CategoryCleanupSuggestion {
   confidence: number
   sourceFlow?: CategoryFlowType | null
   targetFlow?: CategoryFlowType | null
+  /** affectedTransactionCount is lifetime; this is how many of those are recent. */
+  recentTransactionCount?: number
+  affectedRecurringPaymentCount?: number
+  /** Categories whose spending limit stops being tracked if this is applied. */
+  spendingGuideCategories?: string[] | null
 }
 
 export interface CategoryCleanupAction {
-  type: 'add' | 'delete' | 'deleteByName' | 'merge' | 'restoreTransactions' | 'restoreRecurringPayments'
+  type: 'add' | 'delete' | 'deleteByName' | 'merge' | 'restoreTransactions' | 'restoreRecurringPayments' | 'restoreGuides'
   categories?: string[]
   targetCategory?: string | null
   newCategoryName?: string | null
@@ -41,6 +46,9 @@ export interface CategoryCleanupAction {
   categoryId?: string | null
   categoryType?: CategoryFlowType | null
   cycleLimit?: number | null
+  /** restoreGuides only: the past-cycle limits a merge restated, echoed back untouched on Undo. */
+  cycleKey?: string | null
+  guides?: { id: string; categoryName: string; effectiveFromCycleKey: string; limitAmount: number | null }[] | null
 }
 
 export interface CategoryCleanupApplyResult {
@@ -131,7 +139,9 @@ export function fetchCategories(signal?: AbortSignal): Promise<TransactionCatego
 export async function addCategory(category: Omit<TransactionCategory, 'id'> & { id?: string }): Promise<TransactionCategory> {
   const result = await request<WireTransactionCategory>('/categories', {
     method: 'POST',
-    ...jsonBody(category),
+    // Amounts travel obfuscated. Undo of a deletion sends the old limit back, and the server reopens
+    // its spending guide from it; a raw number here was silently dropped.
+    ...jsonBody({ ...category, cycleLimit: category.cycleLimit == null ? undefined : obfuscateAmount(category.cycleLimit) }),
     errorMessage: 'Failed to add custom category',
   })
   invalidateCache()

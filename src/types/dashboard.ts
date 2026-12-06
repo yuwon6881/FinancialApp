@@ -126,7 +126,8 @@ export interface TodayPlanInsights {
   projectedEssentialsEndingBalance: number
 }
 
-type CategoryLimitStatus = 'OnTrack' | 'Watch' | 'Exceeded'
+// Watch: projected to go over. LimitReached: spent exactly the limit, nothing left.
+type CategoryLimitStatus = 'OnTrack' | 'Watch' | 'LimitReached' | 'Exceeded'
 
 export interface CategoryLimitProgress {
   category: string
@@ -137,6 +138,8 @@ export interface CategoryLimitProgress {
   projectedSpend: number
   percentUsed: number
   status: CategoryLimitStatus
+  /** Low while too little of the cycle (or too few purchases) has been seen to trust the pace. */
+  confidence?: 'Normal' | 'Low'
 }
 
 interface CycleSummaryInsights {

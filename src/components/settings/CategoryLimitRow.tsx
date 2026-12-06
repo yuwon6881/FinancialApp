@@ -9,9 +9,11 @@ import { SensitiveMask } from '../ui/SensitiveAmount'
 import { AmountText } from '../ui/AmountText'
 import { CategoryIcon } from '../ui/CategoryIcon'
 import { Meter } from '../ui/Meter'
+import { statusForLimit } from '../../lib/categoryLimitProjection'
 
 const METER_TONE = {
   Exceeded: 'bg-red-500',
+  LimitReached: 'bg-amber-500',
   Watch: 'bg-amber-500',
 } as const
 
@@ -41,13 +43,18 @@ export function CategoryLimitRow({
   const spent = progress?.spent ?? cycleSpend
   const draftAmount = draft != null && draft.trim() ? Number(draft) : Number.NaN
   const limit = Number.isFinite(draftAmount) && draftAmount > 0 ? draftAmount : null
-  const percent = limit ? (spent / limit) * 100 : 0
   const unchanged = limit != null && category.cycleLimit != null && Math.abs(limit - category.cycleLimit) < 0.005
+  // One rule set with the dashboard: Watch always means projected to go over, never a share
+  // already used, so a row without a projection can only be over, at, or within its limit.
   const status = unchanged && progress
     ? progress.status
-    : limit != null && progress
-      ? (spent > limit ? 'Exceeded' : progress.projectedSpend > limit ? 'Watch' : 'OnTrack')
-      : percent > 100 ? 'Exceeded' : percent >= 80 ? 'Watch' : 'OnTrack'
+    : limit != null
+      ? statusForLimit(limit, spent, progress && {
+        committed: progress.pendingCommitted,
+        projected: progress.projectedSpend,
+        confidence: progress.confidence ?? 'Normal',
+      })
+      : 'OnTrack'
   const over = limit != null ? spent - limit : 0
   const open = enabled && (expanded || Boolean(error))
   const editorId = `${editorPrefix}-${category.id}-editor`
@@ -67,7 +74,9 @@ export function CategoryLimitRow({
                     : enabled
                       ? (over > 0
                         ? <><AmountText value={over} currency={currency} /> over</>
-                        : status === 'Watch' && progress
+                        : status === 'LimitReached'
+                          ? <><AmountText value={spent} currency={currency} /> spent · limit reached</>
+                          : status === 'Watch' && progress
                           ? (progress.spent <= 0 && progress.pendingCommitted > 0
                             ? <><AmountText value={spent} currency={currency} /> spent · projects <AmountText value={progress.projectedSpend} currency={currency} /></>
                             : <><AmountText value={spent} currency={currency} /> spent · on pace for <AmountText value={progress.projectedSpend} currency={currency} /></>)
@@ -118,7 +127,7 @@ export function CategoryLimitRow({
         <div className="-mt-1.5 pb-3 pl-[3.75rem] pr-[3.75rem] sm:pl-16 sm:pr-16">
           <Meter
             size="sm"
-            percent={percent}
+            percent={(spent / limit) * 100}
             label={`${category.name} limit used this cycle`}
             valueHidden={hideSensitive}
             tone={status === 'OnTrack' ? 'bg-foreground/45' : METER_TONE[status]}

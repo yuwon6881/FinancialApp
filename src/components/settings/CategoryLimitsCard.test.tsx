@@ -195,6 +195,34 @@ describe('CategoryLimitsCard', () => {
     expect(screen.getByRole('progressbar', { name: 'Food limit used this cycle' }).firstElementChild?.className).not.toContain('bg-amber-500')
   })
 
+  it('never calls a share already used a pacing warning when there is no projection', () => {
+    // RM410 of RM500 is 82% used. Without the server's projection that is not "pacing over".
+    render(
+      <CategoryLimitsCard
+        categories={[{ id: 'cat-food', name: 'Food', cycleLimit: 500 }]}
+        currency="MYR"
+        hideSensitive={false}
+        cycleSpend={[{ category: 'Food', amount: 410 }]}
+        onUpdate={vi.fn()}
+      />,
+    )
+    expect(screen.getByRole('progressbar', { name: 'Food limit used this cycle' }).firstElementChild?.className).not.toContain('bg-amber-500')
+  })
+
+  it('marks a limit spent to the cent as reached, not comfortably within', () => {
+    render(
+      <CategoryLimitsCard
+        categories={[{ id: 'cat-food', name: 'Food', cycleLimit: 500 }]}
+        currency="MYR"
+        hideSensitive={false}
+        limitProgress={[{ category: 'Food', limit: 500, spent: 500, remaining: 0, pendingCommitted: 0, projectedSpend: 500, percentUsed: 1, status: 'LimitReached' }]}
+        onUpdate={vi.fn()}
+      />,
+    )
+    expect(screen.getByText(/limit reached/)).toBeTruthy()
+    expect(screen.getByRole('progressbar', { name: 'Food limit used this cycle' }).firstElementChild?.className).toContain('bg-amber-500')
+  })
+
   it('folds categories without a limit under one row until opened', () => {
     render(
       <CategoryLimitsCard

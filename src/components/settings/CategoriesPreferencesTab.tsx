@@ -179,7 +179,7 @@ export const CategoriesPreferencesTab: React.FC<CategoriesPreferencesTabProps> =
                 open={view.cleanupReviewOpen}
                 error={view.cleanupReviewError}
                 reviewing={view.isReviewingCleanup}
-                suggestions={view.cleanupSuggestions}
+                suggestions={view.visibleCleanupSuggestions}
                 editableCategories={view.editableCategories}
                 consolidateTargets={view.consolidateTargets}
                 setConsolidateTargets={view.setConsolidateTargets}
@@ -187,6 +187,7 @@ export const CategoriesPreferencesTab: React.FC<CategoriesPreferencesTabProps> =
                 canApply={Boolean(onApplyCategoryCleanupSuggestion)}
                 onClose={() => view.setCleanupReviewOpen(false)}
                 onApply={suggestion => void view.handleApplyCleanupSuggestion(suggestion)}
+                onDismiss={view.handleDismissCleanupSuggestion}
                 onNavigateToLedger={onNavigateToLedger}
               />
             </div>

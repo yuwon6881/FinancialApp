@@ -7,6 +7,7 @@ import { buildCycleSummaryInsights, buildReportBreakdown } from './reportCalcula
 import { financialDate } from './financialDate'
 import { isReportableIncome, isReportableInflow, isReportableOutflow } from './transactionReportSemantics'
 import { buildStabilityPlanPoints, projectStabilityRecovery } from './stabilityRecovery'
+import { projectCategoryLimitProgress } from './optimisticCategoryLimits'
 
 export interface OptimisticDashboardInputs {
   activeOps: QueuedOp[]
@@ -117,6 +118,20 @@ export function computeOptimisticDashboard(
   }
 
   if (!hasTransactionProjection) {
+    // A queued limit or category edit changes which guides this cycle tracks even when no
+    // transaction moved, so Settings and the dashboard agree before the edit syncs.
+    if (activeOps.some(operation => operation.entity === 'category')) {
+      data.categoryLimitProgress = projectCategoryLimitProgress({
+        progress: data.categoryLimitProgress ?? [],
+        activeOps,
+        cycleTransactions: transactions.filter(inSelectedCycle),
+        pendingBills: data.activeRecurringPayments.filter(payment =>
+          payment.isActiveSchedule !== false && (payment.status === 'Pending' || payment.status === 'PartiallyPaid')),
+        selectedStart,
+        selectedEnd,
+        today: financialDate(),
+      })
+    }
     if (hasSettingsProjection && data.stabilityRecovery) {
       const cycleTransactions = transactions.filter(inSelectedCycle)
       projectRecovery(cycleTransactions, cycleTransactions, data.stabilityRecovery.currentBalance)
@@ -326,38 +341,14 @@ export function computeOptimisticDashboard(
 
   const pendingBills = data.activeRecurringPayments.filter(payment =>
     payment.isActiveSchedule !== false && (payment.status === 'Pending' || payment.status === 'PartiallyPaid'))
-  const categoryCollator = new Intl.Collator(undefined, { sensitivity: 'accent' })
-  const totalDays = data.cycleSummaryInsights.cycleLengthDays
-  const todayKey = financialDate()
-  const elapsedDays = todayKey < selectedStart
-    ? 0
-    : todayKey > selectedEnd
-      ? totalDays
-      : Math.round((new Date(todayKey).getTime() - new Date(selectedStart).getTime()) / 86_400_000) + 1
-  const isEnded = todayKey > selectedEnd
-  data.categoryLimitProgress = (data.categoryLimitProgress ?? []).map(limit => {
-    const categoryTransactions = projectedCycleTransactions.filter(transaction =>
-      isReportableOutflow(transaction) &&
-      categoryCollator.compare(transaction.category, limit.category) === 0)
-    const spent = categoryTransactions.reduce((sum, transaction) => sum + Math.abs(transaction.amount), 0)
-    const recurringSpent = categoryTransactions.filter(transaction => transaction.recurringPaymentId)
-      .reduce((sum, transaction) => sum + Math.abs(transaction.amount), 0)
-    const nonRecurringSpent = spent - recurringSpent
-    const pendingCommitted = pendingBills
-      .filter(payment => categoryCollator.compare(payment.category, limit.category) === 0)
-      .reduce((sum, payment) => sum + Math.abs(payment.remainingAmount ?? payment.amount ?? 0), 0)
-    const projectedSpend = isEnded
-      ? spent
-      : recurringSpent + pendingCommitted + (elapsedDays > 0 ? nonRecurringSpent / elapsedDays * totalDays : 0)
-    return {
-      ...limit,
-      spent,
-      remaining: limit.limit - spent,
-      pendingCommitted,
-      projectedSpend,
-      percentUsed: limit.limit > 0 ? spent / limit.limit : 0,
-      status: spent > limit.limit ? 'Exceeded' : projectedSpend > limit.limit ? 'Watch' : 'OnTrack',
-    }
+  data.categoryLimitProgress = projectCategoryLimitProgress({
+    progress: data.categoryLimitProgress ?? [],
+    activeOps,
+    cycleTransactions: projectedCycleTransactions,
+    pendingBills,
+    selectedStart,
+    selectedEnd,
+    today: financialDate(),
   })
 
   const stabilityDelta = bucketDeltas.get('Stability') || 0

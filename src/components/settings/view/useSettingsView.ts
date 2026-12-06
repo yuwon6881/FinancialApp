@@ -5,6 +5,7 @@ import { rebalanceAllocations, type AllocationKey } from '../../../lib/allocatio
 import { getStartOfNCyclesAgo, getCycleRangeDates, formatDateForApi, getCurrentCycleYearAndMonth } from '../../../lib/cycle'
 import * as api from '../../../lib/api'
 import type { CategoryCleanupSuggestion } from '../../../lib/api'
+import { dismissReviewSuggestion, visibleReviewSuggestions } from '../../../lib/categoryReviewDismissals'
 import { getErrorMessage } from '../../../lib/errors'
 import { focusFirstInvalidField } from '../../ui/formValidation'
 import { MAX_MONEY_AMOUNT, MAX_MONEY_AMOUNT_LABEL } from '../../../lib/moneyLimits'
@@ -277,7 +278,7 @@ export function useSettingsView(options: UseSettingsViewOptions) {
     try {
       const result = await api.reviewCategoryCleanup()
       setCleanupSuggestions(result.suggestions)
-      if (result.suggestions.length === 0) {
+      if (visibleReviewSuggestions(result.suggestions).length === 0) {
         onToast('AI did not find category cleanup changes worth proposing.', 'AI Review Complete', 'info')
       }
     } catch (err: unknown) {
@@ -305,6 +306,12 @@ export function useSettingsView(options: UseSettingsViewOptions) {
       setApplyingCleanupId(null)
     }
   }
+
+  const handleDismissCleanupSuggestion = (suggestion: CategoryCleanupSuggestion) => {
+    dismissReviewSuggestion(suggestion)
+    setCleanupSuggestions(prev => [...prev])
+  }
+  const visibleCleanupSuggestions = visibleReviewSuggestions(cleanupSuggestions)
 
   // Only show categories that the user can change and manage; the app-owned names
   // (Transfer, Adjustment) are hidden from the categories list.
@@ -338,6 +345,8 @@ export function useSettingsView(options: UseSettingsViewOptions) {
   const isLoadingUsage = usageCounts === null && usageError === null
 
   return {
+    visibleCleanupSuggestions,
+    handleDismissCleanupSuggestion,
     activeSettings,
     targetInput,
     setTargetInput,
