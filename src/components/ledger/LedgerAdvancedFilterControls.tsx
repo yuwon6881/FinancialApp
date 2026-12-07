@@ -22,6 +22,7 @@ export interface LedgerAdvancedFilterControlsProps {
   endDate: string
   onEndDateChange: (value: string) => void
   hasInvalidDateRange: boolean
+  hideAmounts?: boolean
   minAmount: string
   onMinAmountChange: (value: string) => void
   maxAmount: string
@@ -49,6 +50,7 @@ export const LedgerAdvancedFilterControls: React.FC<LedgerAdvancedFilterControls
   onEndDateChange,
   hasInvalidDateRange,
   minAmount,
+  hideAmounts,
   onMinAmountChange,
   maxAmount,
   onMaxAmountChange,
@@ -106,8 +108,7 @@ export const LedgerAdvancedFilterControls: React.FC<LedgerAdvancedFilterControls
         {hasInvalidDateRange && <p role="alert" className="text-xs font-semibold text-destructive">Start date must be before the end date.</p>}
       </div>
 
-      {/* Amount Range */}
-      <div className="space-y-1.5">
+      {!hideAmounts && <div className="space-y-1.5">
         <span className="text-label font-medium flex items-center gap-1.5 text-muted-foreground">
           <Banknote className="size-3 text-accent-ink" /> Amount range
         </span>
@@ -142,7 +143,7 @@ export const LedgerAdvancedFilterControls: React.FC<LedgerAdvancedFilterControls
         <p className="text-xs text-muted-foreground">Uses absolute amount for both inflows and outflows.</p>
         {hasInvalidAmountRange && <p role="alert" className="text-xs font-semibold text-destructive">Minimum amount cannot exceed maximum amount.</p>}
         {hasUnusableAmount && <p role="alert" className="text-xs font-semibold text-destructive">Enter a positive amount. A negative bound cannot match anything and is ignored.</p>}
-      </div>
+      </div>}
 
       {/* Transaction Type Segmented Control */}
       <div className="space-y-1.5">

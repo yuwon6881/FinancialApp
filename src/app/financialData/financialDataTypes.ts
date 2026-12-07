@@ -43,14 +43,14 @@ export interface UseFinancialDataOptions {
   markSessionLocked: () => void
   handleLogout: () => Promise<void>
   hideSensitive: boolean
-  darkMode: boolean
+  darkMode: boolean | null
   showToast: (message: string, title?: string, tone?: ToastTone, action?: ToastAction) => void
   guardSensitive: () => boolean
   setConfirmModalData: React.Dispatch<React.SetStateAction<ConfirmModalData | null>>
   onRequestSensitiveReveal?: () => void
   resolveHideSensitive: (value: boolean) => void
   markSensitivePreferenceUnavailable: () => void
-  setDarkMode: (value: boolean) => void
+  setDarkMode: (value: boolean | null) => void
   loadAllAbortRef: React.MutableRefObject<AbortController | null>
   selectedMonth: string
   setSelectedMonth: (month: string) => void

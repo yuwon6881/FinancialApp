@@ -196,7 +196,8 @@ export function useRecurringPaymentsView(options: UseRecurringPaymentsViewOption
 
   // Filter & Sorting state
   const [selectedCategories, setSelectedCategories] = useState<string[]>([])
-  const [sortOrder, setSortOrder] = useState<string>('amount-desc')
+  const [preferredSort, setSortOrder] = useState<string>('amount-desc')
+  const sortOrder = hideSensitive && preferredSort.startsWith('amount-') ? 'name-asc' : preferredSort
 
   // Toggle filter on or off
   const handleToggleCategoryFilter = (cat: string) => {

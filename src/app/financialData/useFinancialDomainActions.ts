@@ -22,7 +22,7 @@ import { createLedgerAccountActions } from './accountActions'
 import type { RefreshSlice } from '../../lib/refreshSlices'
 
 export interface UseFinancialDomainActionsOptions {
-  darkMode: boolean
+  darkMode: boolean | null
   hideSensitive: boolean
   dashboardData: DashboardData | null
   guardSensitive: () => boolean
@@ -138,7 +138,6 @@ export function useFinancialDomainActions(options: UseFinancialDomainActionsOpti
 
   const settingsActions = createSettingsActions({
     darkMode,
-    hideSensitive,
     dashboardData,
     guardSensitive,
     enqueue,

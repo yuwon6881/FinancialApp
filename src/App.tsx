@@ -32,7 +32,7 @@ import { mutationBusyLabel } from './components/ui/rowSyncState'
 import type { AiInvocationContext } from './lib/api/ai'
 import { calculateFreeRewardsBalance, pendingRecurringAmount, pendingRewardsAmount, priorCycleUnpaidAmount } from './lib/freeRewards'
 import { canOpenTransactionForm } from './lib/quickAddAvailability'
-import { clearSessionSafeDrafts } from './lib/sessionSafeDrafts'
+import { canReviewFailedOpWhileMasked } from './lib/outboxSettingProjection'
 import { AppGateways } from './app/AppGateways'
 import { useTabNavigationCleanup } from './app/useTabNavigationCleanup'
 import { useAppThemeAndShortcuts } from './app/useAppThemeAndShortcuts'
@@ -136,7 +136,7 @@ function App() {
     markSessionLocked: session.markSessionLocked,
     handleLogout: session.handleLogout,
     hideSensitive: prefs.hideSensitive,
-    darkMode: prefs.darkMode,
+    darkMode: prefs.themePreference,
     showToast: dialogs.showToast,
     guardSensitive,
     setConfirmModalData: dialogs.setConfirmModalData,
@@ -312,7 +312,6 @@ function App() {
     if (prefs.hideSensitive) {
       openSensitivePrompt()
     } else {
-      clearSessionSafeDrafts()
       prefs.setHideSensitive(true)
       if (session.hasFingerprintSetup) {
         void prefetchFingerprintAssertOptions().catch(() => undefined)
@@ -335,11 +334,11 @@ function App() {
     prefs.setHideFinancialFigures(nextHidden)
   }
 
-  const handleToggleDarkMode = () => {
-    const newDark = !prefs.darkMode
-    prefs.setDarkMode(newDark)
-    financial.handleUpdateDarkModePreference(newDark)
+  const handleSetTheme = (value: boolean | null) => {
+    prefs.setDarkMode(value)
+    financial.handleUpdateDarkModePreference(value)
   }
+  const handleToggleDarkMode = () => handleSetTheme(!prefs.darkMode)
 
   const captureOptions: PurchaseCaptureOptions = {
     owner: session.isSessionResolved && session.token ? session.username : null,
@@ -446,8 +445,8 @@ function App() {
                     ? 'Refreshing'
                     : undefined
           }
-          failedOpsCount={financial.failedOps.length}
-          onOpenFailedOps={() => { if (guardSensitive()) dialogs.setShowFailedOpsModal(true) }}
+          failedOpsCount={prefs.hideSensitive ? financial.failedOps.filter(canReviewFailedOpWhileMasked).length : financial.failedOps.length}
+          onOpenFailedOps={() => dialogs.setShowFailedOpsModal(true)}
           draftCount={financial.draftTransactions.length}
           cycleDay={financial.optimisticDashboardData?.setting?.cycleDay}
         />
@@ -518,7 +517,7 @@ function App() {
           setIsLedgerAddOpen={setIsLedgerAddOpen}
           setIsReceiptSplitOpen={setIsReceiptSplitOpen}
           setIsInvestmentAddOpen={setIsInvestmentAddOpen}
-          handleToggleDarkMode={handleToggleDarkMode}
+          handleSetTheme={handleSetTheme}
           handleToggleHideSensitive={handleToggleHideSensitive}
           handleToggleBalanceAmounts={handleToggleBalanceAmounts}
           alert={alert}

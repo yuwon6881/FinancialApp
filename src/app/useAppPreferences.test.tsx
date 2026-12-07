@@ -42,6 +42,38 @@ describe('useAppPreferences', () => {
     expect(result.current.darkMode).toBe(true)
   })
 
+  it('keeps this device masked after a remote reveal until local verification', () => {
+    const { result } = renderHook(() => useAppPreferences())
+    act(() => {
+      result.current.setPreferenceOwner('alice')
+      result.current.resolveHideSensitive(true)
+      result.current.resolveHideSensitive(false)
+    })
+    expect(result.current.hideSensitive).toBe(true)
+    act(() => result.current.setHideSensitive(false))
+    expect(result.current.hideSensitive).toBe(false)
+  })
+
+  it('starts with the saved account theme and follows system changes after resetting', () => {
+    const scheme = Object.assign(new EventTarget(), { matches: false })
+    vi.mocked(window.matchMedia).mockReturnValue(scheme as unknown as MediaQueryList)
+    localStorage.setItem('auth_username', 'alice')
+    localStorage.setItem('dark_mode:alice', 'true')
+    const { result } = renderHook(() => useAppPreferences())
+    expect(result.current.darkMode).toBe(true)
+    act(() => {
+      result.current.setPreferenceOwner('alice')
+      result.current.setDarkMode(null)
+    })
+    expect(result.current.darkMode).toBe(false)
+    act(() => {
+      scheme.matches = true
+      scheme.dispatchEvent(new Event('change'))
+    })
+    expect(result.current.darkMode).toBe(true)
+    expect(localStorage.getItem('dark_mode:alice')).toBeNull()
+  })
+
   it('defaults local financial figures to hidden and restores the account-scoped preference', () => {
     const { result } = renderHook(() => useAppPreferences())
     expect(result.current.hideFinancialFigures).toBe(true)

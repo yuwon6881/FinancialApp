@@ -1,6 +1,36 @@
 import type { FinancialSetting } from '../types'
 import type { OutboxPayload, QueuedOp } from './outboxTypes'
 
+export function readSettingWriteValue(op: QueuedOp, key: keyof OutboxPayload): unknown {
+  if (op.entity !== 'settings' || op.type !== 'update') return undefined
+  if ((key === 'darkMode' || key === 'hideSensitive') && op.targetId !== key) return undefined
+  return op.payload?.[key]
+}
+
+export function canReviewFailedOpWhileMasked(op: QueuedOp): boolean {
+  return op.entity === 'settings' && op.type === 'update'
+    && (op.targetId === 'darkMode' || (op.targetId === 'hideSensitive' && op.payload?.hideSensitive === true))
+}
+
+export function reconcileFinancialSetting(
+  server: FinancialSetting,
+  ops: QueuedOp[],
+  failed: QueuedOp[],
+  unconfirmed: Map<string, unknown>,
+): FinancialSetting {
+  let effective = projectFinancialSetting(server, ops)
+  for (const [key, local] of unconfirmed) {
+    const rejected = failed.some(op => Object.is(readSettingWriteValue(op, key), local))
+      && !ops.some(op => Object.is(readSettingWriteValue(op, key), local))
+    if (rejected || Object.is(server[key as keyof FinancialSetting], local)) {
+      unconfirmed.delete(key)
+    } else {
+      effective = { ...effective, [key]: local }
+    }
+  }
+  return effective
+}
+
 /**
  * A queued setting preference is the user's newest choice and must win over a
  * dashboard response that may have started before that write reached the
@@ -12,7 +42,7 @@ export function projectSettingPreference<T>(key: keyof OutboxPayload, serverValu
     if (op.entity !== 'settings' || op.type !== 'update') {
       return latest
     }
-    const hasValue = op.targetId === key || (op.payload && op.payload[key] !== undefined)
+    const hasValue = readSettingWriteValue(op, key) !== undefined
     if (!hasValue) {
       return latest
     }
@@ -43,6 +73,9 @@ export function projectFinancialSetting(
           : setting
       }
 
-      return { ...setting, ...op.payload } as FinancialSetting
+      const payload = { ...op.payload }
+      if (op.targetId !== 'darkMode') delete payload.darkMode
+      if (op.targetId !== 'hideSensitive') delete payload.hideSensitive
+      return { ...setting, ...payload } as FinancialSetting
     }, { ...serverSetting })
 }

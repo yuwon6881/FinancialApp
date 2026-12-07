@@ -532,6 +532,17 @@ describe('bulk transaction undo', () => {
 })
 
 describe('projectFinancialSetting', () => {
+  it('ignores legacy budget preference fields and projects an explicit system theme', () => {
+    const budget = makeOp({
+      entity: 'settings', targetId: 'settings', payload: { darkMode: true, hideSensitive: false },
+    })
+    const resetTheme = makeOp({
+      entity: 'settings', targetId: 'darkMode', payload: { darkMode: null },
+    })
+    expect(projectSettingPreference('hideSensitive', true, [budget])).toBe(true)
+    expect(projectSettingPreference('darkMode', false, [budget, resetTheme])).toBeNull()
+  })
+
   it('projects all queued settings in order over a stale server snapshot', () => {
     const server = {
       targetStabilityFund: 1000,

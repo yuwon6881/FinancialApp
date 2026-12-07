@@ -4,6 +4,18 @@ import type { TransactionSort } from '../lib/transactionOrdering'
 import { canonicalizeAppLocation, navigateToAppTab, readAppLocation, type AppNavigationOptions } from '../lib/appLocation'
 import { clearSessionSafeDrafts } from '../lib/sessionSafeDrafts'
 
+const colorSchemeQuery = '(prefers-color-scheme: dark)'
+
+function readThemePreference(owner?: string | null): boolean | null {
+  try {
+    const username = owner === undefined ? localStorage.getItem('auth_username') : owner
+    const value = username && localStorage.getItem('dark_mode:' + username)
+    return value === 'true' ? true : value === 'false' ? false : null
+  } catch {
+    return null
+  }
+}
+
 export type SensitivePreferenceStatus = 'pending' | 'resolved' | 'unavailable'
 
 export interface AppPreferences {
@@ -20,7 +32,8 @@ export interface AppPreferences {
   /** Passive display masking; unlike Sensitive Mode this never blocks an action. */
   maskPassiveFinancialFigures: boolean
   darkMode: boolean
-  setDarkMode: (value: boolean) => void
+  themePreference: boolean | null
+  setDarkMode: (value: boolean | null) => void
   ledgerCyclesRange: 'monthly' | '3month' | '6month' | 'yearly' | 'all'
   setLedgerCyclesRange: (range: 'monthly' | '3month' | '6month' | 'yearly' | 'all') => void
   ledgerPageSize: number
@@ -32,6 +45,8 @@ export interface AppPreferences {
 
 export function useAppPreferences(): AppPreferences {
   const preferenceOwnerRef = useRef<string | null>(null)
+  const sensitiveLatchRef = useRef(false)
+  const appliedSensitiveRef = useRef(true)
   const [activeTab, setActiveTabState] = useState<AppTab>(() => {
     return readAppLocation().tab
   })
@@ -45,12 +60,18 @@ export function useAppPreferences(): AppPreferences {
     return true
   })
 
-  const [darkMode, setDarkModeState] = useState<boolean>(() => {
-    // Respect an explicit saved choice; otherwise fall back to the OS/browser preference.
-    return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      ? window.matchMedia('(prefers-color-scheme: dark)').matches
-      : false
-  })
+  const [themePreference, setThemePreference] = useState(() => readThemePreference())
+  const [systemDark, setSystemDark] = useState(() => window.matchMedia?.(colorSchemeQuery).matches ?? false)
+  const darkMode = themePreference ?? systemDark
+
+  useEffect(() => {
+    const scheme = window.matchMedia?.(colorSchemeQuery)
+    if (!scheme) return
+    const update = () => setSystemDark(scheme.matches)
+    update()
+    scheme.addEventListener?.('change', update)
+    return () => scheme.removeEventListener?.('change', update)
+  }, [])
 
   const [ledgerCyclesRange, setLedgerCyclesRange] = useState<'monthly' | '3month' | '6month' | 'yearly' | 'all'>('monthly')
   const [ledgerPageSize, setLedgerPageSizeState] = useState(10)
@@ -84,8 +105,10 @@ export function useAppPreferences(): AppPreferences {
   const setPreferenceOwner = (username: string | null) => {
     clearSessionSafeDrafts()
     preferenceOwnerRef.current = username
+    sensitiveLatchRef.current = Boolean(username && localStorage.getItem('sensitive_reveal_required:' + username) === 'true')
     // Sensitive mode is server-backed. Keep the safe state until the signed-in
     // account's dashboard settings have loaded instead of reusing browser state.
+    appliedSensitiveRef.current = true
     setHideSensitiveState(true)
     setSensitivePreferenceStatus(username ? 'pending' : 'resolved')
     const newKey = preferenceKey('hide_financial_figures')
@@ -100,36 +123,44 @@ export function useAppPreferences(): AppPreferences {
     const storedSort = preferenceKey('ledger_sort_order') && localStorage.getItem(preferenceKey('ledger_sort_order')!)
     setLedgerSortOrderState(['date-desc', 'date-asc', 'amount-desc', 'amount-asc'].includes(storedSort || '') ? storedSort as TransactionSort : 'date-desc')
 
-    const storedDarkMode = preferenceKey('dark_mode')
-    if (storedDarkMode && localStorage.getItem(storedDarkMode) === 'true') {
-      setDarkModeState(true)
-    } else if (storedDarkMode && localStorage.getItem(storedDarkMode) === 'false') {
-      setDarkModeState(false)
-    } else {
-      setDarkModeState(typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-        ? window.matchMedia('(prefers-color-scheme: dark)').matches
-        : false)
-    }
+    setThemePreference(readThemePreference(username))
   }
 
-  const setHideSensitive = (value: boolean) => {
+  const applyHideSensitive = (value: boolean) => {
+    if (value && !appliedSensitiveRef.current) clearSessionSafeDrafts()
+    appliedSensitiveRef.current = value
     setHideSensitiveState(value)
     const key = preferenceKey('hide_sensitive')
     if (key) localStorage.setItem(key, value.toString())
   }
 
+  const setSensitiveLatch = (value: boolean) => {
+    if (sensitiveLatchRef.current === value) return
+    sensitiveLatchRef.current = value
+    const key = preferenceKey('sensitive_reveal_required')
+    if (!key) return
+    if (value) localStorage.setItem(key, 'true')
+    else localStorage.removeItem(key)
+  }
+
+  const setHideSensitive = (value: boolean) => {
+    setSensitiveLatch(value)
+    applyHideSensitive(value)
+  }
+
   const beginSensitivePreferenceResolution = () => {
-    setHideSensitiveState(true)
+    applyHideSensitive(true)
     setSensitivePreferenceStatus('pending')
   }
 
   const resolveHideSensitive = (value: boolean) => {
-    setHideSensitive(value)
+    if (value) setSensitiveLatch(true)
+    applyHideSensitive(value || sensitiveLatchRef.current)
     setSensitivePreferenceStatus('resolved')
   }
 
   const markSensitivePreferenceUnavailable = () => {
-    setHideSensitiveState(true)
+    applyHideSensitive(true)
     setSensitivePreferenceStatus(current => current === 'pending' ? 'unavailable' : current)
   }
 
@@ -139,10 +170,12 @@ export function useAppPreferences(): AppPreferences {
     if (key) localStorage.setItem(key, value.toString())
   }
 
-  const setDarkMode = (value: boolean) => {
-    setDarkModeState(value)
+  const setDarkMode = (value: boolean | null) => {
+    setThemePreference(value)
     const key = preferenceKey('dark_mode')
-    if (key) localStorage.setItem(key, value.toString())
+    if (!key) return
+    if (value === null) localStorage.removeItem(key)
+    else localStorage.setItem(key, value.toString())
   }
 
   const setLedgerPageSize = (value: number) => {
@@ -170,6 +203,7 @@ export function useAppPreferences(): AppPreferences {
     setHideFinancialFigures,
     maskPassiveFinancialFigures: hideSensitive,
     darkMode,
+    themePreference,
     setDarkMode,
     ledgerCyclesRange,
     setLedgerCyclesRange,

@@ -29,7 +29,7 @@ interface UseOutboxOptions {
   onRequestSensitiveReveal?: RequestSensitiveReveal
   shouldRefresh?: (successfulOps: ReadonlyArray<SuccessfulSyncOp>) => boolean
   refresh: (successfulOps: ReadonlyArray<SuccessfulSyncOp>, hints?: RefreshHintSummary) => Promise<void>
-  onViewFailedOps?: () => void
+  onViewFailedOps?: (operation: QueuedOp) => void
 }
 
 export interface UseOutboxResult {
@@ -284,7 +284,7 @@ export function useOutbox(options: UseOutboxOptions): UseOutboxResult {
         current.showToast(`Couldn't sync ${describeFailedOp(op)} — removed from queue.${reason}`, 'Sync Failed', 'error', {
           label: 'View',
           icon: Eye,
-          onAction: () => current.onViewFailedOps?.(),
+          onAction: () => current.onViewFailedOps?.(op),
         })
       },
       onAuthError: () => { if (isCurrentSession()) current.onAuthError() },

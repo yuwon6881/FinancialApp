@@ -1,6 +1,7 @@
 import { lazy, useEffect, useState } from 'react'
 import type { useAppDialogs } from './useAppDialogs'
 import type { useFinancialData } from './useFinancialData'
+import { canReviewFailedOpWhileMasked } from '../lib/outboxSettingProjection'
 
 const FailedSyncModal = lazy(() => import('../components/FailedSyncModal').then(module => ({ default: module.FailedSyncModal })))
 const AccountPlacementReviewSheet = lazy(() => import('../components/AccountPlacementReviewSheet').then(module => ({ default: module.AccountPlacementReviewSheet })))
@@ -20,22 +21,29 @@ export interface FailedSyncOverlaysProps {
  */
 export function FailedSyncOverlays({ dialogs, financial, hideSensitive }: FailedSyncOverlaysProps) {
   const [isAccountReviewOpen, setIsAccountReviewOpen] = useState(false)
-  useEffect(() => {
-    if (!hideSensitive) return
-    dialogs.setShowFailedOpsModal(false)
-    setIsAccountReviewOpen(false)
-  }, [hideSensitive, dialogs.setShowFailedOpsModal])
+  const visibleFailedOps = hideSensitive
+    ? financial.failedOps.filter(canReviewFailedOpWhileMasked).map(op => ({
+      ...op,
+      lastError: 'The preference could not be saved.',
+    }))
+    : financial.failedOps
 
-  if (hideSensitive) return null
+  useEffect(() => {
+    if (hideSensitive) setIsAccountReviewOpen(false)
+  }, [hideSensitive])
+
+  if (hideSensitive && visibleFailedOps.length === 0) return null
 
   return (
     <>
       <FailedSyncModal
         isOpen={dialogs.showFailedOpsModal}
-        failedOps={financial.failedOps}
+        failedOps={visibleFailedOps}
         onClose={() => dialogs.setShowFailedOpsModal(false)}
         onDiscard={financial.discardFailedOp}
-        onDiscardAll={financial.discardAllFailedOps}
+        onDiscardAll={hideSensitive
+          ? () => visibleFailedOps.forEach(op => financial.discardFailedOp(op.id))
+          : financial.discardAllFailedOps}
         onRetry={financial.retryFailedOp}
         onOpenAccountReview={() => {
           dialogs.setShowFailedOpsModal(false)
@@ -43,7 +51,7 @@ export function FailedSyncOverlays({ dialogs, financial, hideSensitive }: Failed
         }}
       />
 
-      <AccountPlacementReviewSheet
+      {!hideSensitive && <AccountPlacementReviewSheet
         isOpen={isAccountReviewOpen}
         failedOps={financial.failedOps}
         accounts={financial.allAccounts}
@@ -53,7 +61,7 @@ export function FailedSyncOverlays({ dialogs, financial, hideSensitive }: Failed
           financial.resolveAccountPlacementOps(operation, selections)
           setIsAccountReviewOpen(false)
         }}
-      />
+      />}
     </>
   )
 }

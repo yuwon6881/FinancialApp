@@ -22,7 +22,7 @@ export interface AuthenticatedSettingsRouteProps {
   dialogs: ReturnType<typeof useAppDialogs>
   push: ReturnType<typeof usePushNotifications>
   rewardsPending?: number
-  handleToggleDarkMode: () => void
+  handleSetTheme: (value: boolean | null) => void
   handleToggleHideSensitive: () => void
   hasPendingLocalChanges: boolean
   unsyncedChangeCount: number
@@ -39,7 +39,7 @@ export const AuthenticatedSettingsRoute: React.FC<AuthenticatedSettingsRouteProp
   dialogs,
   push,
   rewardsPending,
-  handleToggleDarkMode,
+  handleSetTheme,
   handleToggleHideSensitive,
   hasPendingLocalChanges,
   unsyncedChangeCount,
@@ -52,7 +52,8 @@ export const AuthenticatedSettingsRoute: React.FC<AuthenticatedSettingsRouteProp
       investmentAllocation={investmentAllocation}
       dashboardData={financial.optimisticDashboardData}
       categoriesList={financial.allCategories}
-      onToggleDarkMode={handleToggleDarkMode}
+      themePreference={prefs.themePreference}
+      onSetTheme={handleSetTheme}
       onToggleHideSensitive={handleToggleHideSensitive}
       sensitivePreferenceStatus={prefs.sensitivePreferenceStatus}
       onUpdateSettings={financial.handleUpdateSettings}

@@ -15,6 +15,8 @@ import { PurchaseCapturePanelSlot } from '../../app/PurchaseCaptureBoundary'
 import type { PushBusyAction } from '../../app/usePushNotifications'
 import type { SensitivePreferenceStatus } from '../../app/useAppPreferences'
 import { Button } from '../ui/Button'
+import { CustomSelect } from '../ui/CustomSelect'
+import { MutationStatusAnnouncement } from '../ui/MutationButtonContent'
 import { cn } from '../../lib/utils'
 import type { useSettingsView } from './view/useSettingsView'
 import { AllocationPlan } from './budget/AllocationPlan'
@@ -25,12 +27,13 @@ export interface FinancialModelTabProps {
   settingsSyncing: boolean
   settingsPending: boolean
   darkMode: boolean
+  themePreference?: boolean | null
+  onSetTheme?: (value: boolean | null) => void
   darkModeSyncing: boolean
   darkModePending: boolean
   hideSensitiveSyncing: boolean
   hideSensitivePending: boolean
   sensitivePreferenceStatus?: SensitivePreferenceStatus
-  onToggleDarkMode?: () => void
   onToggleHideSensitive?: () => void
   onClearLocalFinancialData?: () => void
   pushSupported?: boolean
@@ -62,12 +65,13 @@ export const FinancialModelTab: React.FC<FinancialModelTabProps> = ({
   settingsSyncing,
   settingsPending,
   darkMode,
+  themePreference,
+  onSetTheme,
   darkModeSyncing,
   darkModePending,
   hideSensitiveSyncing,
   hideSensitivePending,
   sensitivePreferenceStatus,
-  onToggleDarkMode,
   onToggleHideSensitive,
   onClearLocalFinancialData,
   pushSupported,
@@ -88,6 +92,7 @@ export const FinancialModelTab: React.FC<FinancialModelTabProps> = ({
 }) => {
   const showPlan = part === 'plan'
   const showPreferences = part === 'preferences'
+  const displayedTheme = themePreference === null ? 'system' : (themePreference ?? darkMode) ? 'night' : 'day'
   return (
     <div id="settings-panel-financial-model" role="tabpanel" aria-labelledby="settings-tab-financial-model" className={cn('grid w-full grid-cols-1 gap-6', showPreferences && 'min-[1280px]:grid-cols-2 min-[1280px]:items-start')}>
       {showPlan && (
@@ -113,16 +118,22 @@ export const FinancialModelTab: React.FC<FinancialModelTabProps> = ({
             <div className="flex items-center justify-between text-sm py-1 border-b border-border/50">
               <div className="flex flex-1 min-w-0 pr-4 items-center gap-2">
                 {darkMode ? <Moon className="size-4 text-muted-foreground shrink-0" /> : <Sun className="size-4 text-muted-foreground shrink-0" />}
-                <span className="font-medium text-foreground truncate">Dark Mode</span>
+                <span className="font-medium text-foreground truncate">Theme</span>
               </div>
-              <ToggleButton
-                active={darkMode}
-                onClick={onToggleDarkMode || (() => {})}
-                disabled={darkModeSyncing || darkModePending}
-                label="Dark mode"
-                mutationStatus={{ isSyncing: darkModeSyncing, isPending: darkModePending }}
-                mutationEntityLabel="dark mode"
-              />
+              <div className="w-36 shrink-0">
+                <CustomSelect
+                  ariaLabel="Theme"
+                  value={displayedTheme}
+                  onChange={value => onSetTheme?.(value === 'system' ? null : value === 'night')}
+                  disabled={darkModeSyncing || darkModePending || !onSetTheme}
+                  options={[
+                    { value: 'system', label: 'System' },
+                    { value: 'day', label: 'Day' },
+                    { value: 'night', label: 'Night' },
+                  ]}
+                />
+                <MutationStatusAnnouncement state={darkModeSyncing ? 'saving' : darkModePending ? 'pending' : null} entityLabel="theme" />
+              </div>
             </div>
             <div className="flex items-center justify-between text-sm py-1 border-b border-border/50">
               <div className="flex flex-1 min-w-0 pr-4 items-center gap-2">

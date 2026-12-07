@@ -67,7 +67,7 @@ export interface AuthenticatedTabContentProps {
   setIsLedgerAddOpen: Dispatch<SetStateAction<boolean>>
   setIsReceiptSplitOpen: Dispatch<SetStateAction<boolean>>
   setIsInvestmentAddOpen: Dispatch<SetStateAction<boolean>>
-  handleToggleDarkMode: () => void
+  handleSetTheme: (value: boolean | null) => void
   handleToggleHideSensitive: () => void
   handleToggleBalanceAmounts: () => void
   alert: (message: string) => void
@@ -110,7 +110,7 @@ export function AuthenticatedTabContent({
   setIsLedgerAddOpen,
   setIsReceiptSplitOpen,
   setIsInvestmentAddOpen,
-  handleToggleDarkMode,
+  handleSetTheme,
   handleToggleHideSensitive,
   handleToggleBalanceAmounts,
   alert,
@@ -284,7 +284,7 @@ export function AuthenticatedTabContent({
           dialogs={dialogs}
           push={push}
           rewardsPending={isWishlistCycleStale || !todayDashboardData?.activeRecurringPayments ? undefined : wishlistPendingRewardsDeduction}
-          handleToggleDarkMode={handleToggleDarkMode}
+          handleSetTheme={handleSetTheme}
           handleToggleHideSensitive={handleToggleHideSensitive}
           hasPendingLocalChanges={hasPendingLocalChanges}
           unsyncedChangeCount={unsyncedChangeCount}

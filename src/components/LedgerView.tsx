@@ -453,6 +453,7 @@ export const LedgerView: React.FC<LedgerViewProps> = (props) => {
         onClearFilters={ledger.handleClearFilters}
         onApplyFilters={ledger.handleApplyFilters}
         sortOrder={ledger.sortOrder}
+        hideAmounts={hideSensitive}
         onSortOrderChange={value => {
           ledger.setSortOrder(value)
           props.onPreferredSortOrderChange?.(value)

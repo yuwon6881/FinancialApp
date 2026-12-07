@@ -7,9 +7,11 @@ export function useLoansView(
   loans: Loan[],
   payments: RecurringPayment[],
   activeSyncIds: string[],
+  hideSensitive = false,
 ) {
   const [selectedCategories, setSelectedCategories] = useState<string[]>([])
-  const [sortOrder, setSortOrder] = useState<LoanSortOrder>('amount-desc')
+  const [preferredSort, setSortOrder] = useState<LoanSortOrder>('amount-desc')
+  const sortOrder = hideSensitive && preferredSort.startsWith('amount-') ? 'name-asc' : preferredSort
 
   const linkedPaymentIds = useMemo(() => new Set(loans.map(loan => loan.recurringPaymentId)), [loans])
   const activeSyncIdSet = useMemo(() => new Set(activeSyncIds), [activeSyncIds])

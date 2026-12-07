@@ -88,7 +88,15 @@ export function LoansSection({
     }
   }
 
-  const view = useLoansView(loans, payments, activeSyncIds)
+  useEffect(() => {
+    if (!hideSensitive) return
+    setEditingLoan(null)
+    setRepayingLoan(null)
+    setAdvanceUndo(null)
+    if (isAddFormOpen) onCloseAddForm()
+  }, [hideSensitive, isAddFormOpen, onCloseAddForm])
+
+  const view = useLoansView(loans, payments, activeSyncIds, hideSensitive)
   const highlightedIndex = highlightedLoanId
     ? view.filteredAndSortedLoans.findIndex(loan => loan.id === highlightedLoanId)
     : -1
@@ -137,7 +145,7 @@ export function LoansSection({
             { value: 'amount-asc', label: 'Owed, low to high' },
             { value: 'name-asc', label: 'Name, A to Z' },
             { value: 'payoff-date', label: 'Expected payoff' },
-          ]}
+          ].filter(option => !hideSensitive || !option.value.startsWith('amount-'))}
         />
       )}
 
@@ -202,7 +210,7 @@ export function LoansSection({
         </div>
       )}
 
-      <LoanFormSheet
+      {!hideSensitive && <LoanFormSheet
         currency={currency}
         isOpen={isAddFormOpen}
         editingLoan={editingLoan}
@@ -210,7 +218,7 @@ export function LoansSection({
         linkedPaymentIds={view.linkedPaymentIds}
         onClose={closeForm}
         onSave={handleSave}
-      />
+      />}
 
       <CustomConfirmModal
         isOpen={Boolean(advanceUndo) && !hideSensitive}
@@ -224,7 +232,7 @@ export function LoansSection({
         }}
       />
 
-      <LoanRepaymentSheet
+      {!hideSensitive && <LoanRepaymentSheet
         isOpen={Boolean(repayingLoan)}
         loan={repayingLoan}
         payment={repayingLoan ? payments.find(p => p.id === repayingLoan.recurringPaymentId) : null}
@@ -233,7 +241,7 @@ export function LoansSection({
         onClose={() => setRepayingLoan(null)}
         onAdvanceRepayment={onAdvanceRepayment ?? (async () => {})}
         onFullSettlement={onFullSettlement ?? (async () => {})}
-      />
+      />}
     </section>
   )
 }

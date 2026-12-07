@@ -3,10 +3,8 @@
     // Theme preferences are account-scoped. The last signed-in username is
     // available before React starts, so use the same key the app will resolve
     // after session bootstrap and avoid a light/dark flash in an installed PWA.
-    // The unscoped key is retained only as a migration fallback for older builds.
     var owner = localStorage.getItem('auth_username')
-    var scoped = owner ? localStorage.getItem('dark_mode:' + owner) : null
-    var stored = scoped === null ? localStorage.getItem('dark_mode') : scoped
+    var stored = owner ? localStorage.getItem('dark_mode:' + owner) : null
     var isDark = stored === 'true'
       ? true
       : stored === 'false'
@@ -24,6 +22,6 @@
     var meta = document.querySelector('meta[name="theme-color"]')
     if (meta) meta.setAttribute('content', surface)
   } catch {
-    // Storage can be unavailable; the inline CSS retains an OS-aware fallback.
+    // Storage can be unavailable; the inline CSS retains the launch fallback.
   }
 })()

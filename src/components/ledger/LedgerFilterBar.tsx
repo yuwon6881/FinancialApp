@@ -75,6 +75,7 @@ interface LedgerFilterBarProps {
   onClearFilters: () => void
   onApplyFilters: () => void
   sortOrder: TransactionSort
+  hideAmounts?: boolean
   onSortOrderChange: (value: TransactionSort) => void
 }
 
@@ -122,6 +123,7 @@ export function LedgerFilterBar({
   onClearFilters,
   onApplyFilters,
   sortOrder,
+  hideAmounts,
   onSortOrderChange,
 }: LedgerFilterBarProps) {
   const filterButtonRef = useRef<HTMLButtonElement>(null)
@@ -163,6 +165,7 @@ export function LedgerFilterBar({
   }, [categories, activeTxTypes, checkboxFilters])
 
   const advancedFilterProps = {
+    hideAmounts,
     startDate,
     onStartDateChange,
     endDate,
@@ -286,7 +289,7 @@ export function LedgerFilterBar({
           ariaLabel="Sort ledger transactions"
           value={sortOrder}
           onChange={onSortOrderChange}
-          options={SORT_OPTIONS}
+          options={hideAmounts ? SORT_OPTIONS.filter(option => !option.value.startsWith('amount-')) : SORT_OPTIONS}
           align="right"
           variant="ghost"
           className="w-auto shrink-0"

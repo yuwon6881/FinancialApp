@@ -13,7 +13,8 @@ import type {
 } from '../../types'
 import { CACHE_KEYS, setCachedCycleSnapshot, setCachedJSON } from '../../lib/cache'
 import { getErrorName, isAuthError, isLockError, JUST_LOGGED_IN_WINDOW_MS } from '../../lib/errors'
-import { projectFinancialSetting, type QueuedOp } from '../../lib/outbox'
+import type { QueuedOp } from '../../lib/outbox'
+import { reconcileFinancialSetting } from '../../lib/outboxSettingProjection'
 import { fetchBootstrapPayload } from './bootstrap'
 import type { RefreshSlice } from '../../lib/refreshSlices'
 import { MONTH_NAMES } from '../../lib/cycle'
@@ -26,7 +27,7 @@ interface LoadAllDependencies {
   markSessionLocked: () => void
   markSensitivePreferenceUnavailable: () => void
   resolveHideSensitive: (value: boolean) => void
-  setDarkMode: (value: boolean) => void
+  setDarkMode: (value: boolean | null) => void
   isFinancialDataMountedRef: React.MutableRefObject<boolean>
   isServerAwakeRef: React.MutableRefObject<boolean>
   lastUnlockedTimeRef: React.MutableRefObject<number>
@@ -175,20 +176,11 @@ export function useLoadAll(deps: LoadAllDependencies) {
           // relationship from that boolean into each optional response member.
           const dbData = partial.dashboard!
           const insights = partial.insights!
-          const failedOpIds = new Set(getFailedOps().map(op => op.id))
+          const failedOps = getFailedOps()
+          const failedOpIds = new Set(failedOps.map(op => op.id))
           const requestSettingOps = activeOpsAtRequestStart.filter(op => !failedOpIds.has(op.id))
-          let effectiveSetting = projectFinancialSetting(dbData.setting, [
-            ...requestSettingOps,
-            ...getActiveOps(),
-          ])
-          for (const [key, localValue] of unconfirmedSettingWritesRef.current) {
-            const serverValue = dbData.setting[key as keyof typeof dbData.setting]
-            if (Object.is(serverValue, localValue)) {
-              unconfirmedSettingWritesRef.current.delete(key)
-            } else {
-              effectiveSetting = { ...effectiveSetting, [key]: localValue }
-            }
-          }
+          const effectiveSetting = reconcileFinancialSetting(dbData.setting,
+            [...requestSettingOps, ...getActiveOps()], failedOps, unconfirmedSettingWritesRef.current)
           const mergedDashboard: DashboardData = {
             ...dbData,
             setting: effectiveSetting,
@@ -221,15 +213,7 @@ export function useLoadAll(deps: LoadAllDependencies) {
             }
           }, 0)
 
-          const effectiveDarkMode = effectiveSetting.darkMode
-          if (effectiveDarkMode === true || effectiveDarkMode === false) {
-            setDarkMode(effectiveDarkMode)
-          } else {
-            const osDark = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-              ? window.matchMedia('(prefers-color-scheme: dark)').matches
-              : false
-            setDarkMode(osDark)
-          }
+          setDarkMode(effectiveSetting.darkMode ?? null)
           resolveHideSensitive(effectiveSetting.hideSensitive ?? true)
         }
         if (partial.recurringPayments !== undefined) {
@@ -341,20 +325,11 @@ export function useLoadAll(deps: LoadAllDependencies) {
       // Read directly from the outbox refs at commit time. React's activeOps state
       // can still be one render behind when a user changes a preference while this
       // request is in flight.
-      const failedOpIds = new Set(getFailedOps().map(op => op.id))
+      const failedOps = getFailedOps()
+      const failedOpIds = new Set(failedOps.map(op => op.id))
       const requestSettingOps = activeOpsAtRequestStart.filter(op => !failedOpIds.has(op.id))
-      let effectiveSetting = projectFinancialSetting(dbData.setting, [
-        ...requestSettingOps,
-        ...getActiveOps(),
-      ])
-      for (const [key, localValue] of unconfirmedSettingWritesRef.current) {
-        const serverValue = dbData.setting[key as keyof typeof dbData.setting]
-        if (Object.is(serverValue, localValue)) {
-          unconfirmedSettingWritesRef.current.delete(key)
-        } else {
-          effectiveSetting = { ...effectiveSetting, [key]: localValue }
-        }
-      }
+      const effectiveSetting = reconcileFinancialSetting(dbData.setting,
+        [...requestSettingOps, ...getActiveOps()], failedOps, unconfirmedSettingWritesRef.current)
       const effectiveHideSensitive = effectiveSetting.hideSensitive ?? true
       const mergedDashboard: DashboardData = {
         ...dbData,
@@ -410,19 +385,7 @@ export function useLoadAll(deps: LoadAllDependencies) {
         }
       }, 0)
 
-      // A concrete server value is an explicit user choice; null means "never chosen",
-      // so we follow the OS/browser scheme — matching the login screen — and keep the
-      // preference unset locally so it keeps tracking the OS.
-      const effectiveDarkMode = effectiveSetting.darkMode
-      if (effectiveDarkMode === true || effectiveDarkMode === false) {
-        setDarkMode(effectiveDarkMode)
-      } else {
-        const osDark = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-          ? window.matchMedia('(prefers-color-scheme: dark)').matches
-          : false
-        setDarkMode(osDark)
-      }
-
+      setDarkMode(effectiveSetting.darkMode ?? null)
       resolveHideSensitive(effectiveHideSensitive)
       return true
     } catch (err: unknown) {

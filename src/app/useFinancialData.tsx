@@ -10,6 +10,7 @@ import { useFinancialBaseData } from './financialData/useFinancialBaseData'
 import { useSessionRestore } from './financialData/useSessionRestore'
 import { useLoadAll } from './financialData/useLoadAll'
 import { useFinancialCatchUp } from './financialData/useFinancialCatchUp'
+import { canReviewFailedOpWhileMasked, readSettingWriteValue } from '../lib/outboxSettingProjection'
 import { useProjectedFinancialData } from './financialData/useProjectedFinancialData'
 import { useFinancialDomainActions } from './financialData/useFinancialDomainActions'
 import { createOutboxRefreshHandler } from './financialData/useOutboxRefresh'
@@ -183,7 +184,9 @@ export function useFinancialData(options: Omit<UseFinancialDataOptions, 'usernam
     token: isLocked ? null : token,
     lastUnlockedTimeRef,
     showToast,
-    onViewFailedOps: () => { if (guardSensitive()) setShowFailedOpsModal(true) },
+    onViewFailedOps: operation => {
+      if (canReviewFailedOpWhileMasked(operation) || guardSensitive()) setShowFailedOpsModal(true)
+    },
     onAuthError: handleLogout,
     onLockError: markSessionLocked,
     onRequestSensitiveReveal,
@@ -221,7 +224,7 @@ export function useFinancialData(options: Omit<UseFinancialDataOptions, 'usernam
     for (const operation of pendingOps) {
       if (operation.entity !== 'settings' || operation.type !== 'update' || !operation.payload) continue
       for (const key of PERSISTED_SETTING_KEYS) {
-        const value = operation.payload[key]
+        const value = readSettingWriteValue(operation, key)
         if (value !== undefined) unconfirmedSettingWritesRef.current.set(key, value)
       }
     }

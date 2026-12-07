@@ -156,14 +156,17 @@ const HANDLERS: Record<string, (op: QueuedOp) => Promise<DispatchResult>> = {
   ),
 
   'settings:update': (op) => {
-    if (op.targetId === 'darkMode') return api.updateDarkMode(op.payload?.darkMode === true)
+    if (op.targetId === 'darkMode') return api.updateDarkMode(op.payload?.darkMode === undefined ? false : op.payload.darkMode)
     if (op.targetId === 'hideSensitive') return api.updateHideSensitive(op.payload?.hideSensitive === true)
     if (op.targetId === 'summarySeen') return api.updateSummarySeen(typeof op.payload?.cycleKey === 'string' ? op.payload.cycleKey : null)
     if (op.targetId === 'selectedPeriod') return api.selectPeriod(
       typeof op.payload?.selectedMonth === 'string' ? op.payload.selectedMonth : '',
       typeof op.payload?.selectedYear === 'number' ? op.payload.selectedYear : 0,
     )
-    return api.updateSettings(withoutUndoSnapshot(op.payload) as unknown as Pick<FinancialSetting, 'targetStabilityFund' | 'essentialsAlloc' | 'growthAlloc' | 'stabilityAlloc' | 'rewardsAlloc' | 'cycleDay'> & Partial<FinancialSetting>)
+    const budget = withoutUndoSnapshot(op.payload)
+    delete budget.darkMode
+    delete budget.hideSensitive
+    return api.updateSettings(budget as unknown as Pick<FinancialSetting, 'targetStabilityFund' | 'essentialsAlloc' | 'growthAlloc' | 'stabilityAlloc' | 'rewardsAlloc' | 'cycleDay'> & Partial<FinancialSetting>)
   },
 
   'investmentAccount:add': (op) => api.createInvestmentAccount({ ...(op.payload as unknown as api.AccountMutation), id: op.targetId }),

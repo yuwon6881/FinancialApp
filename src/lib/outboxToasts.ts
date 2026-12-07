@@ -102,7 +102,7 @@ const SUCCESS_TOAST_OVERRIDES: Partial<Record<string, (op: QueuedOp) => ToastCop
         entity: 'Settings',
         action: 'Updated',
         recordName: 'Dark mode',
-        messageVerb: op.payload?.darkMode ? 'enabled' : 'disabled',
+        messageVerb: op.payload?.darkMode === null ? 'set to follow the system' : op.payload?.darkMode ? 'enabled' : 'disabled',
         messageSuffix: 'Synced to the server.',
       })
     }

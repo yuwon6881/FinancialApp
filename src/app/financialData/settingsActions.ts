@@ -3,8 +3,7 @@ import { CACHE_KEYS, setCachedJSON } from '../../lib/cache'
 import type { UseOutboxResult } from '../../lib/useOutbox'
 
 interface SettingsActionDependencies {
-  darkMode: boolean
-  hideSensitive: boolean
+  darkMode: boolean | null
   dashboardData: DashboardData | null
   guardSensitive: () => boolean
   enqueue: UseOutboxResult['enqueue']
@@ -20,7 +19,6 @@ interface SettingsActionDependencies {
 export function createSettingsActions(deps: SettingsActionDependencies) {
   const {
     darkMode,
-    hideSensitive,
     dashboardData,
     guardSensitive,
     enqueue,
@@ -38,25 +36,18 @@ export function createSettingsActions(deps: SettingsActionDependencies) {
     cycleDay: number
     currency?: string
     stabilityOverflowRedirect?: string
-    darkMode?: boolean
-    hideSensitive?: boolean
   }) => {
     if (!guardSensitive()) return
-    const payload = {
-      ...settings,
-      darkMode: settings.darkMode ?? darkMode,
-      hideSensitive: settings.hideSensitive ?? hideSensitive,
-    }
-    for (const [key, value] of Object.entries(payload)) {
+    for (const [key, value] of Object.entries(settings)) {
       if (value !== undefined) unconfirmedSettingWritesRef.current.set(key, value)
     }
     mutateQueue(prev => enqueue(prev, 'settings', 'update', 'settings', {
-      ...payload,
+      ...settings,
       undoSnapshot: dashboardData?.setting,
     }))
   }
 
-  const handleUpdateDarkModePreference = (value: boolean) => {
+  const handleUpdateDarkModePreference = (value: boolean | null) => {
     unconfirmedSettingWritesRef.current.set('darkMode', value)
     mutateQueue(prev => enqueue(prev, 'settings', 'update', 'darkMode', {
       darkMode: value,

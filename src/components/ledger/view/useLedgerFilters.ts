@@ -34,6 +34,7 @@ export interface UseLedgerFiltersOptions {
   showAllCycles: boolean
   cyclesRange?: 'monthly' | '3month' | '6month' | 'yearly' | 'all'
   onClearIncomingFilters?: () => void
+  hideAmounts?: boolean
   onRouteStateChange?: (state: {
     filters: string[]
     search: string
@@ -75,6 +76,7 @@ export function useLedgerFilters(options: UseLedgerFiltersOptions) {
     cyclesRange,
     onClearIncomingFilters,
     onRouteStateChange,
+    hideAmounts,
     setCurrentPage,
   } = options
 
@@ -255,8 +257,8 @@ export function useLedgerFilters(options: UseLedgerFiltersOptions) {
           searchMode: appliedSearchMode,
           startDate: appliedStartDate,
           endDate: appliedEndDate,
-          minAmount: appliedMinAmount,
-          maxAmount: appliedMaxAmount,
+          minAmount: hideAmounts ? '' : appliedMinAmount,
+          maxAmount: hideAmounts ? '' : appliedMaxAmount,
           recurringFilter: appliedRecurringFilter,
           wishlistFilter: appliedWishlistFilter,
           reloadFilter: appliedReloadFilter,
@@ -269,8 +271,8 @@ export function useLedgerFilters(options: UseLedgerFiltersOptions) {
           searchMode,
           startDate: selectedStartDate,
           endDate: selectedEndDate,
-          minAmount: selectedMinAmount,
-          maxAmount: selectedMaxAmount,
+          minAmount: hideAmounts ? '' : selectedMinAmount,
+          maxAmount: hideAmounts ? '' : selectedMaxAmount,
           recurringFilter: selectedRecurringFilter,
           wishlistFilter: selectedWishlistFilter,
           reloadFilter: selectedReloadFilter,
@@ -288,7 +290,7 @@ export function useLedgerFilters(options: UseLedgerFiltersOptions) {
       showAllCycles,
       range: cyclesRange || 'monthly',
     })
-  }, [showAllCycles, cyclesRange, highlightedTxId, searchTerm, searchMode, selectedFilters, selectedStartDate, selectedEndDate, selectedMinAmount, selectedMaxAmount, selectedRecurringFilter, selectedWishlistFilter, selectedReloadFilter, selectedAccountIds, selectedTxTypeFilter, appliedSearch, appliedSearchMode, appliedFilters, appliedStartDate, appliedEndDate, appliedMinAmount, appliedMaxAmount, appliedRecurringFilter, appliedWishlistFilter, appliedReloadFilter, appliedAccountIds, appliedTxTypeFilter, onRouteStateChange])
+  }, [showAllCycles, cyclesRange, highlightedTxId, searchTerm, searchMode, selectedFilters, selectedStartDate, selectedEndDate, selectedMinAmount, selectedMaxAmount, selectedRecurringFilter, selectedWishlistFilter, selectedReloadFilter, selectedAccountIds, selectedTxTypeFilter, appliedSearch, appliedSearchMode, appliedFilters, appliedStartDate, appliedEndDate, appliedMinAmount, appliedMaxAmount, appliedRecurringFilter, appliedWishlistFilter, appliedReloadFilter, appliedAccountIds, appliedTxTypeFilter, hideAmounts, onRouteStateChange])
 
   const handleToggleFilter = (filterName: string) => {
     const isLedgerCategory = canonicalBucket(filterName) != null

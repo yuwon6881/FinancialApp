@@ -82,7 +82,8 @@ export function useLedgerView(options: UseLedgerViewOptions) {
     if (showAllCycles) setAllCyclesPageSize(size)
     else setCurrentCyclePageSize(size)
   }, [showAllCycles])
-  const [sortOrder, setSortOrderState] = useState<TransactionSort>(preferredSortOrder ?? 'date-desc')
+  const [storedSortOrder, setSortOrderState] = useState<TransactionSort>(preferredSortOrder ?? 'date-desc')
+  const sortOrder = hideSensitive && storedSortOrder.startsWith('amount-') ? 'date-desc' : storedSortOrder
   const setSortOrder = useCallback((sort: TransactionSort) => {
     sortOrderChosenRef.current = true
     setSortOrderState(sort)
@@ -99,7 +100,8 @@ export function useLedgerView(options: UseLedgerViewOptions) {
     setSortOrderState(preferredSortOrder)
   }, [preferredSortOrder])
 
-  const filterState = useLedgerFilters({
+  const rawFilters = useLedgerFilters({
+    hideAmounts: hideSensitive,
     categories,
     incomingCategory,
     incomingFilters,
@@ -123,7 +125,18 @@ export function useLedgerView(options: UseLedgerViewOptions) {
     setCurrentPage,
   })
 
+  const filterState = hideSensitive ? {
+    ...rawFilters,
+    appliedMinAmount: '',
+    appliedMaxAmount: '',
+    pendingMinAmount: '',
+    pendingMaxAmount: '',
+    selectedMinAmount: '',
+    selectedMaxAmount: '',
+  } : rawFilters
+
   const serverData = useLedgerServerData({
+    hideAmounts: hideSensitive,
     showAllCycles,
     cyclesRange,
     selectedMonth,

@@ -248,7 +248,7 @@ export async function updateSettings(settings: {
   invalidateCache()
 }
 
-export async function updateDarkMode(darkMode: boolean): Promise<void> {
+export async function updateDarkMode(darkMode: boolean | null): Promise<void> {
   await requestVoid('/financial/dark-mode', {
     method: 'PUT',
     ...jsonBody({ darkMode }),

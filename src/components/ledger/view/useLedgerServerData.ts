@@ -80,6 +80,7 @@ export interface UseLedgerServerDataOptions {
   cycleDay: number
   pageSize: number
   currentPage: number
+  hideAmounts?: boolean
   sortOrder: TransactionSort
   activeSyncId?: string | null
   deletingTxId?: string | null
@@ -107,6 +108,7 @@ export function useLedgerServerData(options: UseLedgerServerDataOptions) {
     cycleDay,
     pageSize,
     currentPage,
+    hideAmounts,
     sortOrder,
     activeSyncId,
     deletingTxId,
@@ -125,7 +127,8 @@ export function useLedgerServerData(options: UseLedgerServerDataOptions) {
     appliedTxTypeFilter,
   } = options
 
-  const [serverResult, setServerResult] = useState<PagedTransactionResult | null>(null)
+  const [response, setResponse] = useState<{ result: PagedTransactionResult; usedAmounts: boolean } | null>(null)
+  const serverResult = hideAmounts && response?.usedAmounts ? null : response?.result ?? null
   const [serverIsFetching, setServerIsFetching] = useState(false)
   const [serverIsReplacingRows, setServerIsReplacingRows] = useState(false)
   const [serverError, setServerError] = useState<string | null>(null)
@@ -219,7 +222,7 @@ export function useLedgerServerData(options: UseLedgerServerDataOptions) {
         signal: controller.signal,
       })
       if (sequence !== fetchSequenceRef.current || controller.signal.aborted) return
-      setServerResult(result)
+      setResponse({ result, usedAmounts: Boolean(opts.minAmount || opts.maxAmount || opts.sort.startsWith('amount-')) })
       setRecentlySyncedIds(new Set())
     } catch (error) {
       if (!controller.signal.aborted) {
@@ -251,7 +254,7 @@ export function useLedgerServerData(options: UseLedgerServerDataOptions) {
     fetchAbortRef.current?.abort()
     fetchSequenceRef.current += 1
     wasAllCyclesRef.current = false
-    setServerResult(null)
+    setResponse(null)
     setServerIsFetching(false)
     setServerError(null)
     setServerIsReplacingRows(false)

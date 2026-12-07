@@ -31,6 +31,29 @@ it('waits for the selected period before fetching a scoped Activity link and cle
   }
 })
 
+it('drops amount criteria and discards the prior server page when masking begins', async () => {
+  const fetchPage = vi.fn().mockResolvedValueOnce({ items: [], total: 10, page: 1, pageSize: 10 })
+    .mockImplementation(() => new Promise(() => {}))
+  const { result, rerender } = renderHook(({ hidden }) => useLedgerView({
+    transactions: [], categories: [], showAllCycles: true, cyclesRange: 'all',
+    incomingMinAmount: '86.40', incomingMaxAmount: '86.40', preferredSortOrder: 'amount-desc',
+    selectedMonth: 'Jun', selectedYear: 2026, cycleDay: 1, isMobile: false,
+    hideSensitive: hidden, formRef: { current: null },
+    onDeleteTransaction: vi.fn(), onFetchPagedTransactions: fetchPage,
+  }), { initialProps: { hidden: false } })
+  await waitFor(() => expect(result.current.serverResult?.total).toBe(10))
+  expect(fetchPage).toHaveBeenLastCalledWith(expect.objectContaining({
+    minAmount: 86.4, maxAmount: 86.4, sort: 'amount-desc',
+  }))
+
+  rerender({ hidden: true })
+  expect(result.current.serverResult).toBeNull()
+  expect(result.current.appliedMaxAmount).toBe('')
+  await waitFor(() => expect(fetchPage).toHaveBeenLastCalledWith(expect.objectContaining({
+    minAmount: undefined, maxAmount: undefined, sort: 'date-desc',
+  })))
+})
+
 it('reissues the first scoped page after a Strict Mode effect cleanup', async () => {
   const item: Transaction = {
     id: 'food', date: '2026-05-15', description: 'Lunch', category: 'Food', ledgerCategory: 'Essentials', amount: -10,

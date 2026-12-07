@@ -54,9 +54,10 @@ interface SettingsViewProps {
   dashboardData: DashboardData | null
   categoriesList: TransactionCategory[]
   darkMode?: boolean
+  themePreference?: boolean | null
+  onSetTheme?: (value: boolean | null) => void
   hideSensitive?: boolean
   sensitivePreferenceStatus?: SensitivePreferenceStatus
-  onToggleDarkMode?: () => void
   onToggleHideSensitive?: () => void
   onUpdateSettings: (settings: {
     targetStabilityFund: number
@@ -249,12 +250,13 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => {
           settingsSyncing={settingsSyncing}
           settingsPending={settingsPending}
           darkMode={darkMode}
+          themePreference={props.themePreference}
+          onSetTheme={props.onSetTheme}
           darkModeSyncing={darkModeSyncing}
           darkModePending={darkModePending}
           hideSensitiveSyncing={hideSensitiveSyncing}
           hideSensitivePending={hideSensitivePending}
           sensitivePreferenceStatus={props.sensitivePreferenceStatus}
-          onToggleDarkMode={props.onToggleDarkMode}
           onToggleHideSensitive={props.onToggleHideSensitive}
           onClearLocalFinancialData={props.onClearLocalFinancialData}
           pushSupported={props.pushSupported}

@@ -361,7 +361,8 @@ export async function drainQueue(deps: DrainQueueDeps): Promise<void> {
         } else if (isPermanentError) {
           // Bulk creation stops at the first invalid row; earlier rows may already be committed.
           // Refresh canonical balances even when the whole operation moves to failed work.
-          if (nextOp.entity === 'transaction' && nextOp.type === 'bulkAdd') {
+          if ((nextOp.entity === 'transaction' && nextOp.type === 'bulkAdd')
+            || (nextOp.entity === 'settings' && ['darkMode', 'hideSensitive'].includes(nextOp.targetId))) {
             processedAny = true
             needsCanonicalRefresh = true
           }
@@ -378,7 +379,8 @@ export async function drainQueue(deps: DrainQueueDeps): Promise<void> {
         } else {
           const updatedRetryCount = (nextOp.retryCount || 0) + 1
           if (updatedRetryCount >= MAX_RETRIES) {
-            if (nextOp.entity === 'transaction' && nextOp.type === 'bulkAdd') {
+            if ((nextOp.entity === 'transaction' && nextOp.type === 'bulkAdd')
+              || (nextOp.entity === 'settings' && ['darkMode', 'hideSensitive'].includes(nextOp.targetId))) {
               processedAny = true
               needsCanonicalRefresh = true
             }

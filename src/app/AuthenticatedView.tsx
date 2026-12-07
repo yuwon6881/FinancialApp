@@ -58,7 +58,7 @@ interface AuthenticatedViewProps {
   setIsLedgerAddOpen: Dispatch<SetStateAction<boolean>>
   setIsReceiptSplitOpen: Dispatch<SetStateAction<boolean>>
   setIsInvestmentAddOpen: Dispatch<SetStateAction<boolean>>
-  handleToggleDarkMode: () => void
+  handleSetTheme: (value: boolean | null) => void
   handleToggleHideSensitive: () => void
   handleToggleBalanceAmounts: () => void
   alert: (message: string) => void
@@ -96,7 +96,7 @@ export function AuthenticatedView({
   setIsLedgerAddOpen,
   setIsReceiptSplitOpen,
   setIsInvestmentAddOpen,
-  handleToggleDarkMode,
+  handleSetTheme,
   handleToggleHideSensitive,
   handleToggleBalanceAmounts,
   alert,
@@ -226,7 +226,7 @@ export function AuthenticatedView({
                   setIsLedgerAddOpen={setIsLedgerAddOpen}
                   setIsReceiptSplitOpen={setIsReceiptSplitOpen}
                   setIsInvestmentAddOpen={setIsInvestmentAddOpen}
-                  handleToggleDarkMode={handleToggleDarkMode}
+                  handleSetTheme={handleSetTheme}
                   handleToggleHideSensitive={handleToggleHideSensitive}
                   handleToggleBalanceAmounts={handleToggleBalanceAmounts}
                   alert={alert}

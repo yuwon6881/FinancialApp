@@ -32,7 +32,7 @@ export interface OutboxPayload {
   stabilityReloadIntent?: 'Unanswered' | 'Required' | 'NotRequired'
   price?: number
   active?: boolean
-  darkMode?: boolean
+  darkMode?: boolean | null
   hideSensitive?: boolean
   purchasedAt?: string
   purchaseTransactionId?: string | null

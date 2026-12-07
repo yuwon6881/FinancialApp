@@ -136,6 +136,9 @@ export const RecurringPaymentsView: React.FC<RecurringPaymentsViewProps> = ({
   const deletingId = deletingIdProp ?? app.deletingId
   const [activeTab, setActiveTab] = React.useState<RecurringTabId>(() => parseInitialRecurringTab(highlightedLoanIdProp))
   const [payEarlyPayment, setPayEarlyPayment] = React.useState<RecurringPayment | null>(null)
+  React.useEffect(() => {
+    if (hideSensitive) setPayEarlyPayment(null)
+  }, [hideSensitive])
   // Pay Early always targets an occurrence that is still in the future, and the pending-due list
   // only ever holds occurrences due today or earlier -- so the lookup below never matched and the
   // sheet fell back to the bill's full price. That is only wrong once the occurrence already has a
@@ -319,6 +322,10 @@ export const RecurringPaymentsView: React.FC<RecurringPaymentsViewProps> = ({
           <RecurringFilterBar
             selectedCategories={view.selectedCategories}
             sortOrder={view.sortOrder}
+            sortOptions={hideSensitive ? [
+              { value: 'name-asc', label: 'Name, A to Z' },
+              { value: 'due-date', label: 'Due day of the month' },
+            ] : undefined}
             onToggleCategoryFilter={view.handleToggleCategoryFilter}
             onClearFilters={view.clearCategoryFilters}
             onSortChange={view.setSortOrder}
@@ -423,7 +430,7 @@ export const RecurringPaymentsView: React.FC<RecurringPaymentsViewProps> = ({
       />
 
       <Suspense fallback={null}>
-        {payEarlyPayment && (
+        {!hideSensitive && payEarlyPayment && (
           <PayEarlySheet
             isOpen={true}
             onClose={() => setPayEarlyPayment(null)}
