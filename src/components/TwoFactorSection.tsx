@@ -13,6 +13,8 @@ import { Button } from './ui/Button'
 import { FormField } from './ui/FormField'
 import { focusFirstInvalidField } from './ui/formValidation'
 import { ModalActions } from './ui/ModalActions'
+import { BottomSheet } from './ui/BottomSheet'
+import { SecurityQuestionSetup } from './SecurityQuestionSetup'
 
 interface TwoFactorSectionProps {
   hideSensitive: boolean
@@ -37,6 +39,7 @@ export const TwoFactorSection: React.FC<TwoFactorSectionProps> = ({ hideSensitiv
   // One-time reveal of newly (re)generated recovery codes
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null)
   const [showRegenerateModal, setShowRegenerateModal] = useState(false)
+  const [showRecoveryQuestions, setShowRecoveryQuestions] = useState(false)
 
   // Disable flow
   const [showDisableForm, setShowDisableForm] = useState(false)
@@ -60,15 +63,17 @@ export const TwoFactorSection: React.FC<TwoFactorSectionProps> = ({ hideSensitiv
     loadStatus()
   }, [])
 
-  const handleStartSetup = async () => {
+  const [showSetupPassword, setShowSetupPassword] = useState(false)
+  const handleStartSetup = async (password: string) => {
     if (hideSensitive) return
     setSetupBusy(true)
     try {
-      const [{ secret, otpauthUri }, qrCode] = await Promise.all([api.setupTotp(), import('qrcode')])
+      const [{ secret, otpauthUri }, qrCode] = await Promise.all([api.setupTotp(password), import('qrcode')])
       setSetupSecret(secret)
       setQrDataUrl(await qrCode.default.toDataURL(otpauthUri))
     } catch (err: unknown) {
       onToast?.(getErrorMessage(err, 'Failed to start two-factor setup.'), 'Error', 'error')
+      throw err
     } finally {
       setSetupBusy(false)
     }
@@ -144,10 +149,10 @@ export const TwoFactorSection: React.FC<TwoFactorSectionProps> = ({ hideSensitiv
     }
   }
 
-  const handleRegenerateRecoveryCodes = async (password: string) => {
+  const handleRegenerateRecoveryCodes = async (password: string, code = '') => {
     if (hideSensitive) return
     try {
-      const { recoveryCodes: codes } = await api.regenerateRecoveryCodes(password)
+      const { recoveryCodes: codes } = await api.regenerateRecoveryCodes(password, code)
       setRecoveryCodes(codes)
     } catch (err: unknown) {
       onToast?.(getErrorMessage(err, 'Recovery codes could not be regenerated. Please try again.'), 'Regeneration failed', 'error')
@@ -241,7 +246,7 @@ export const TwoFactorSection: React.FC<TwoFactorSectionProps> = ({ hideSensitiv
         <Button
           variant="primary"
           type="button"
-          onClick={handleStartSetup}
+          onClick={() => setShowSetupPassword(true)}
           disabled={setupBusy || hideSensitive}
           title={hideSensitive ? 'Unhide balances to edit' : undefined}
           aria-busy={setupBusy}
@@ -309,8 +314,20 @@ export const TwoFactorSection: React.FC<TwoFactorSectionProps> = ({ hideSensitiv
         </div>
       )}
 
+      {loaded && !hideSensitive && (
+        <div className="mt-3 flex justify-end">
+          <Button variant="secondary" onClick={() => setShowRecoveryQuestions(true)}>Change recovery questions</Button>
+        </div>
+      )}
     </DisclosurePanel>
-
+      {!hideSensitive && showRecoveryQuestions && (
+        <BottomSheet isOpen title="Change recovery questions" onClose={() => setShowRecoveryQuestions(false)}>
+          <SecurityQuestionSetup rotation={{ requireSecondFactor: enabled }} onComplete={() => {
+            setShowRecoveryQuestions(false)
+            onToast('Your recovery questions were updated.', 'Recovery questions', 'success')
+          }} />
+        </BottomSheet>
+      )}
       {!hideSensitive && recoveryCodes && <RecoveryCodesModal
         isOpen
         codes={recoveryCodes}
@@ -318,9 +335,16 @@ export const TwoFactorSection: React.FC<TwoFactorSectionProps> = ({ hideSensitiv
       />}
 
       {!hideSensitive && <PasswordEntryModal
+        isOpen={showSetupPassword}
+        title="Confirm two-factor setup"
+        onClose={() => setShowSetupPassword(false)}
+        onSubmit={handleStartSetup}
+      />}
+      {!hideSensitive && <PasswordEntryModal
+        requireSecondFactor
         isOpen={showRegenerateModal}
         title="Regenerate recovery codes"
-        description="Your existing recovery codes will stop working. Enter your password to generate a new set."
+        description="Your existing recovery codes will stop working. Confirm your password and a verification or recovery code to generate a new set."
         confirmText="Regenerate"
         onClose={() => setShowRegenerateModal(false)}
         onSubmit={handleRegenerateRecoveryCodes}

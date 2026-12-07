@@ -18,6 +18,7 @@ import {
 } from '../../lib/deviceUnlockRegistration'
 import { useAppPrefs, useAppUi } from '../../contexts/AppContext'
 import { DisclosurePanel } from '../ui/DisclosurePanel'
+import { PasswordEntryModal } from '../ui/PasswordEntryModal'
 import { Button } from '../ui/Button'
 import { IconButton } from '../ui/IconButton'
 import { MutationButtonContent, MutationStatusAnnouncement } from '../ui/MutationButtonContent'
@@ -81,14 +82,18 @@ export function FingerprintSection() {
         ? { label: 'Available', className: 'text-accent-ink' }
         : { label: 'Not enabled', className: 'text-muted-foreground' }
 
-  const enroll = async () => {
+  const [confirmEnrollment, setConfirmEnrollment] = useState(false)
+  const enroll = async (password: string) => {
     if (hideSensitive || capability !== 'supported') return
     enrollmentAbortRef.current?.abort()
     const abortController = new AbortController()
     enrollmentAbortRef.current = abortController
     setBusy(true)
+    let started = false
     try {
-      const { challengeId, options } = await api.getFingerprintRegisterOptions()
+      const { challengeId, options } = await api.getFingerprintRegisterOptions(password)
+      started = true
+      setConfirmEnrollment(false)
       const credential = await createFingerprintCredential(options, abortController.signal)
       await api.verifyFingerprintRegistration(challengeId, credential, getFriendlyDeviceLabel())
       rememberDeviceUnlockCredential(username, credential.id)
@@ -100,6 +105,7 @@ export function FingerprintSection() {
       })
       showToast(copy.message, copy.title, copy.tone)
     } catch (error) {
+      if (enrollmentAbortRef.current === abortController && !abortController.signal.aborted && !started) throw error
       if (getErrorName(error) === 'InvalidStateError') {
         if (abortController.signal.aborted) return
         try {
@@ -206,7 +212,7 @@ export function FingerprintSection() {
             variant="primary"
             size="sm"
             disabled={busy || hideSensitive || capability !== 'supported'}
-            onClick={enroll}
+            onClick={() => setConfirmEnrollment(true)}
             className="w-full shrink-0 @md:w-auto"
           >
             <MutationButtonContent
@@ -289,6 +295,12 @@ export function FingerprintSection() {
           </div>
         </div>
       )}
+      {!hideSensitive && <PasswordEntryModal
+        isOpen={confirmEnrollment}
+        title="Confirm device unlock setup"
+        onClose={() => setConfirmEnrollment(false)}
+        onSubmit={enroll}
+      />}
     </DisclosurePanel>
   )
 }

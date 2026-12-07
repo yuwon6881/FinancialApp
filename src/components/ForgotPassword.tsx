@@ -8,6 +8,7 @@ import { AuthCard, AuthHeader, AuthShell } from './ui/AuthLayout'
 import { Button } from './ui/Button'
 import { IconButton } from './ui/IconButton'
 import { FormField } from './ui/FormField'
+import { CustomSelect } from './ui/CustomSelect'
 import { focusFirstInvalidField } from './ui/formValidation'
 import { getNewPasswordError } from '../lib/passwordPolicy'
 
@@ -19,6 +20,7 @@ export const ForgotPassword: React.FC<ForgotPasswordProps> = ({ onBackToLogin })
   const [step, setStep] = useState<1 | 2 | 3>(1)
   const [username, setUsername] = useState('')
   const [questions, setQuestions] = useState<SecurityQuestion[]>([])
+  const [selection, setSelection] = useState<Array<number | ''>>(['', '', ''])
 
   const [a1, setA1] = useState('')
   const [a2, setA2] = useState('')
@@ -46,12 +48,9 @@ export const ForgotPassword: React.FC<ForgotPasswordProps> = ({ onBackToLogin })
     setLoading(true)
     try {
       const res = await api.startSecurityQuestionsRecovery(username)
-      if (res.questions && res.questions.length === 3) {
-        setQuestions(res.questions)
-        setStep(2)
-      } else {
-        setError('This account does not have security questions configured.')
-      }
+      setQuestions(res.questions)
+      setSelection(res.questions.length === 3 ? res.questions.map(question => question.questionId) : ['', '', ''])
+      setStep(2)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'An error occurred')
     } finally {
@@ -63,6 +62,9 @@ export const ForgotPassword: React.FC<ForgotPasswordProps> = ({ onBackToLogin })
     e.preventDefault()
     setError(null)
     const nextErrors: Record<string, string> = {}
+    selection.forEach((id, index) => {
+      if (id === '') nextErrors[`question${index}`] = 'Choose one of your security questions.'
+    })
     if (!a1.trim()) nextErrors.answer1 = 'Answer 1 is required.'
     if (!a2.trim()) nextErrors.answer2 = 'Answer 2 is required.'
     if (!a3.trim()) nextErrors.answer3 = 'Answer 3 is required.'
@@ -93,11 +95,8 @@ export const ForgotPassword: React.FC<ForgotPasswordProps> = ({ onBackToLogin })
 
     setLoading(true)
     try {
-      const answers = [
-        { questionId: questions[0].questionId, answer: a1 },
-        { questionId: questions[1].questionId, answer: a2 },
-        { questionId: questions[2].questionId, answer: a3 },
-      ]
+      const answers = selection.flatMap((questionId, index) =>
+        questionId === '' ? [] : [{ questionId, answer: [a1, a2, a3][index] }])
 
       await api.resetPasswordViaSecurityQuestions(username, answers, newPassword)
       setSuccess(true)
@@ -135,7 +134,7 @@ export const ForgotPassword: React.FC<ForgotPasswordProps> = ({ onBackToLogin })
               title="Account recovery"
               description={
                 step === 1 ? 'Enter your username to begin.'
-                  : step === 2 ? 'Answer your security questions to verify it’s you.'
+                  : step === 2 ? 'Choose and answer the three security questions you set up.'
                     : 'Create a new password for your account.'
               }
             />
@@ -204,9 +203,22 @@ export const ForgotPassword: React.FC<ForgotPasswordProps> = ({ onBackToLogin })
                   { q: questions[1]?.question, a: a2, setA: setA2 },
                   { q: questions[2]?.question, a: a3, setA: setA3 },
                 ].map((item, idx) => (
+                  <div key={idx} className="space-y-2">
+                  {questions.length !== 3 && (
+                    <FormField required label={`Security question ${idx + 1}`} error={fieldErrors[`question${idx}`]}>
+                      <CustomSelect<number | ''>
+                        ariaLabel={`Security question ${idx + 1}`}
+                        placeholder="Select a question…"
+                        value={selection[idx]}
+                        onChange={value => setSelection(previous => previous.map((id, index) => index === idx ? value : id))}
+                        options={questions
+                          .filter(question => !selection.includes(question.questionId) || question.questionId === selection[idx])
+                          .map(question => ({ value: question.questionId, label: question.question }))}
+                      />
+                    </FormField>
+                  )}
                   <FormField
-                    key={idx}
-                    label={item.q}
+                    label={questions.length === 3 ? item.q : `Answer ${idx + 1}`}
                     required
                     error={fieldErrors[`answer${idx + 1}`]}
                     labelClassName="leading-snug text-foreground"
@@ -222,9 +234,10 @@ export const ForgotPassword: React.FC<ForgotPasswordProps> = ({ onBackToLogin })
                       }}
                       placeholder="Your answer"
                       autoComplete="off"
-                      autoFocus={idx === 0}
+                      autoFocus={idx === 0 && questions.length === 3}
                     />
                   </FormField>
+                  </div>
                 ))}
                 <Button
                   type="submit"

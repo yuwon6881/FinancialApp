@@ -38,7 +38,8 @@ describe('default portfolio targets', () => {
 
   it('leaves shares alone while targets are off and adds new groups at zero', () => {
     const off = groups.map(group => ({ ...group, targetPercentage: 0 }))
-    expect(weights(removeInvestmentGroup(off, 'Bonds'))).toEqual([0, 0])
+    expect(weights(removeInvestmentGroup(off, 'Bonds', false))).toEqual([0, 0])
+    expect(weights(removeInvestmentGroup(groups, 'Bonds', false))).toEqual([66, 10])
     expect(weights(addInvestmentGroup(off, 'Property', false))).toEqual([0, 0, 0, 0])
     expect(weights(addInvestmentGroup(groups, 'Property', true))).toEqual([63, 9, 23, 5])
   })

@@ -78,9 +78,9 @@ export function hasCompleteTargets(groups: readonly InvestmentGroup[]) {
  * Removes a group. A complete mix is spread back over the groups that remain; while targets are
  * off the shares carry no meaning, so they are left untouched rather than invented.
  */
-export function removeInvestmentGroup(groups: readonly InvestmentGroup[], key: string): InvestmentGroup[] {
+export function removeInvestmentGroup(groups: readonly InvestmentGroup[], key: string, targetsActive = true): InvestmentGroup[] {
   const remaining = groups.filter(group => group.key !== key)
-  if (!hasCompleteTargets(groups) || remaining.length === 0) return remaining
+  if (!targetsActive || !hasCompleteTargets(groups) || remaining.length === 0) return remaining
   const scale = 1 / groupTargetStep(groups)
   return splitTargets(remaining, 100 * scale, scale)
 }

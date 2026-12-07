@@ -1,5 +1,5 @@
 import { Input } from './Input'
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import { KeyRound } from 'lucide-react'
 import { BottomSheet } from './BottomSheet'
 import { getErrorMessage } from '../../lib/errors'
@@ -14,20 +14,24 @@ interface PasswordEntryModalProps {
   description?: string
   confirmText?: string
   onClose: () => void
-  onSubmit: (password: string) => Promise<void>
+  requireSecondFactor?: boolean
+  onSubmit: (password: string, code?: string) => Promise<void>
 }
 
 // Themed replacement for window.prompt() when a flow just needs the account password
 // re-entered to authorize a sensitive action (e.g. regenerating recovery codes).
 export const PasswordEntryModal: React.FC<PasswordEntryModalProps> = ({
-  isOpen, title, description, confirmText = 'Confirm', onClose, onSubmit
+  isOpen, title, description, confirmText = 'Confirm', requireSecondFactor = false, onClose, onSubmit
 }) => {
+  const passwordInput = useRef<HTMLInputElement>(null)
   const [password, setPassword] = useState('')
+  const [code, setCode] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
   const handleClose = () => {
     setPassword('')
+    setCode('')
     setError(null)
     onClose()
   }
@@ -39,11 +43,17 @@ export const PasswordEntryModal: React.FC<PasswordEntryModalProps> = ({
       focusFirstInvalidField(e.currentTarget)
       return
     }
+    if (requireSecondFactor && !code.trim()) {
+      setError('Enter a verification or recovery code.')
+      return
+    }
     setBusy(true)
     setError(null)
     try {
-      await onSubmit(password)
+      if (requireSecondFactor) await onSubmit(password, code.trim())
+      else await onSubmit(password)
       setPassword('')
+      setCode('')
       onClose()
     } catch (err: unknown) {
       setError(getErrorMessage(err))
@@ -56,6 +66,7 @@ export const PasswordEntryModal: React.FC<PasswordEntryModalProps> = ({
     <BottomSheet
       isOpen={isOpen}
       onClose={handleClose}
+      initialFocusRef={passwordInput}
       maxWidthClassName="max-w-sm"
       description={description}
       title={
@@ -71,12 +82,18 @@ export const PasswordEntryModal: React.FC<PasswordEntryModalProps> = ({
         <FormField label="Password" required error={error}>
           <Input
             type="password"
-            autoFocus
+            autoComplete="current-password"
+            ref={passwordInput}
             placeholder="Password"
             value={password}
             onChange={e => { setPassword(e.target.value); if (error) setError(null) }}
           />
         </FormField>
+        {requireSecondFactor && (
+          <FormField label="Verification or recovery code" required>
+            <Input value={code} onChange={event => setCode(event.target.value)} autoComplete="one-time-code" />
+          </FormField>
+        )}
         <ModalActions>
           <Button
             type="button"

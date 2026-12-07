@@ -12,6 +12,7 @@ import { Button } from '../ui/Button'
 import { MutationButtonContent } from '../ui/MutationButtonContent'
 import { RowSyncStatus } from '../ui/RowSyncBadge'
 import { validateInvestmentPlan } from '../../lib/investmentAllocation'
+import { groupHoldingValues, projectQueuedAllocation } from '../../lib/investmentAllocationProjection'
 import { currentGroupMix, getInvestmentGroups, groupingEnabled, hasActiveTargets, hasCompleteTargets, releasedByRemoval, targetsEnabled, weightedGroupTargets } from '../../lib/investmentGroups'
 import { InvestmentTargetsPanel } from './InvestmentTargetsPanel'
 import { InvestmentGroupsPanel } from './InvestmentGroupsPanel'
@@ -58,41 +59,20 @@ export function InvestmentPlanSection({ initialOverview: providedOverview }: Inv
   const orderSyncing = isActive('classification')
   const orderPending = Boolean(orderOperation && !orderOperation.isCompleted && !orderSyncing)
   const cachedOverview = () => providedOverview ?? api.readCachedInvestmentAllocation()
-  const projectQueuedChanges = (value: InvestmentAllocationOverview | null) => {
-    if (!value) return null
-    let { plan, assignments } = value
-    for (const operation of investmentOps) {
-      if (operation.type !== 'update' || !operation.payload) continue
-      if (operation.entity === 'investmentPlan') {
-        const { restoreAssignments, ...changes } = operation.payload
-        delete changes.undoSnapshot
-        plan = { ...plan, ...changes } as InvestmentPlan
-        const keys = new Set(getInvestmentGroups(plan).map(group => group.key))
-        const restored = new Map((Array.isArray(restoreAssignments) ? restoreAssignments : [])
-          .flatMap((item: { instrumentId?: unknown; sleeve?: unknown }) =>
-            typeof item?.instrumentId === 'string' && typeof item.sleeve === 'string' && keys.has(item.sleeve)
-              ? [[item.instrumentId, item.sleeve as InvestmentAllocationSleeve] as const] : []))
-        assignments = assignments.map(item => restored.has(item.instrumentId)
-          ? { ...item, sleeve: restored.get(item.instrumentId) }
-          : item.sleeve && !keys.has(item.sleeve) ? { ...item, sleeve: undefined } : item)
-      } else if (operation.entity === 'investmentAllocation') {
-        const sleeve = operation.payload.sleeve as InvestmentAllocationSleeve | null | undefined
-        if (sleeve != null && (!groupingEnabled(plan) || !getInvestmentGroups(plan).some(group => group.key === sleeve))) continue
-        assignments = assignments.map(item => item.instrumentId === operation.targetId ? { ...item, sleeve: sleeve ?? undefined } : item)
-      } else if (operation.entity === 'investmentAllocationOrder' && Array.isArray(operation.payload.instrumentIds)) {
-        const positions = new Map(operation.payload.instrumentIds.map((id: string, index: number) => [id, index]))
-        assignments = assignments.map(item => ({ ...item, order: positions.get(item.instrumentId) ?? item.order }))
-          .sort((left, right) => left.order - right.order)
-      }
-    }
-    return { ...value, plan, assignments }
-  }
+  const projectQueuedChanges = (value: InvestmentAllocationOverview | null) =>
+    value ? projectQueuedAllocation(value, investmentOps) : null
   const initialOverview = () => projectQueuedChanges(cachedOverview())
   const [overview, setOverview] = useState<InvestmentAllocationOverview | null>(initialOverview)
   const [draft, setDraft] = useState<InvestmentPlan | null>(null)
+  const draftBase = useRef<InvestmentPlan | null>(null)
+  const discardDraft = () => {
+    draftBase.current = null
+    setDraft(null)
+  }
   const savedPlan = overview?.plan ?? defaults
   const plan = draft ?? savedPlan
   const setPlan = (change: SetStateAction<InvestmentPlan>) => {
+    draftBase.current ??= savedPlan
     setDraft(previous => typeof change === 'function' ? change(previous ?? savedPlan) : change)
   }
   const [loading, setLoading] = useState(() => !cachedOverview())
@@ -186,12 +166,21 @@ export function InvestmentPlanSection({ initialOverview: providedOverview }: Inv
       alertDrift: plan.alertDrift,
     }
     // The server releases investments from removed groups in the same save; undo puts them back.
-    const released = releasedByRemoval(groups, overview.assignments)
+    const released = releasedByRemoval(groups, [...overview.assignments, ...(overview.archivedAssignments ?? [])])
+    const base = draftBase.current ?? overview.plan
     const accepted = queueMutation('investmentPlan', 'update', 'three-fund', {
       ...payload,
+      expectedPlan: {
+        groups: getInvestmentGroups(base),
+        groupingEnabled: groupingEnabled(base),
+        targetsEnabled: targetsEnabled(base),
+        watchDrift: base.watchDrift,
+        alertDrift: base.alertDrift,
+      },
       undoSnapshot: {
         ...overview.plan,
         groups: getInvestmentGroups(overview.plan),
+        expectedPlan: payload,
         restoreAssignments: released.map(item => ({ instrumentId: item.instrumentId, sleeve: item.sleeve })),
       },
     })
@@ -201,7 +190,7 @@ export function InvestmentPlanSection({ initialOverview: providedOverview }: Inv
       plan: { ...previous.plan, ...payload },
       assignments: previous.assignments.map(item => item.sleeve && !draftKeys.has(item.sleeve) ? { ...item, sleeve: undefined } : item),
     } : previous)
-    setDraft(null)
+    discardDraft()
   }
 
   const classify = (instrumentId: string, sleeve?: InvestmentAllocationSleeve) => {
@@ -274,7 +263,7 @@ export function InvestmentPlanSection({ initialOverview: providedOverview }: Inv
     if (!hideSensitive) return
     const projectQueued = projectQueuedChanges(cachedOverview())
     setOverview(projectQueued)
-    setDraft(null)
+    discardDraft()
   }, [hideSensitive])
 
   if (!overview && isOffline) {
@@ -300,7 +289,10 @@ export function InvestmentPlanSection({ initialOverview: providedOverview }: Inv
     : []
   const unsavedGroups = grouping && groups.length > 0
     && (!groupingEnabled(savedPlan) || groups.some(group => !savedGroups.some(saved => saved.key === group.key)))
-  const currentMix = currentGroupMix(groups, overview?.sleeves ?? [])
+  const groupValues = overview?.holdingValues
+    ? groupHoldingValues(groups, assignments, overview.holdingValues)
+    : investmentOps.some(operation => operation.entity === 'investmentAllocation') ? [] : overview?.sleeves ?? []
+  const currentMix = currentGroupMix(groups, groupValues)
   const changeGroups = (groups: InvestmentPlan['groups']) => setPlan(previous => ({ ...previous, groups }))
   const changeTargets = (enabled: boolean) => setPlan(previous => {
     const current = getInvestmentGroups(previous)
@@ -373,7 +365,7 @@ export function InvestmentPlanSection({ initialOverview: providedOverview }: Inv
         <div className="flex flex-wrap items-center justify-end gap-3 xl:col-span-2">
           {(validation || error) && <p role="alert" className="mr-auto flex gap-2 text-caption text-destructive"><AlertCircle className="size-4 shrink-0" />{validation || error}</p>}
           {draft && !validation && !error && <p role="status" className="mr-auto text-caption text-muted-foreground">You have unsaved changes.</p>}
-          <Button variant="tertiary" disabled={planBusy || !draft} onClick={() => setDraft(null)}>
+          <Button variant="tertiary" disabled={planBusy || !draft} onClick={discardDraft}>
             <RotateCcw className="size-4" aria-hidden="true" /> Discard changes
           </Button>
           <Button variant="primary" disabled={planBusy || Boolean(validation) || !draft} aria-busy={planSyncing} onClick={save}>

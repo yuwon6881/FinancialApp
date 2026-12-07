@@ -156,14 +156,19 @@ export async function setPushChannel(
 
   try {
     if (!enabled) {
-      setOptimisticStatus({
+      const billRemindersEnabled = channel !== 'billReminders' && currentStatus.billRemindersEnabled
+      const categoryAlertsEnabled = channel !== 'categoryAlerts' && currentStatus.categoryAlertsEnabled
+      const nextStatus = {
         ...currentStatus,
-        billRemindersEnabled: channel === 'billReminders' ? false : currentStatus.billRemindersEnabled,
-        categoryAlertsEnabled: channel === 'categoryAlerts' ? false : currentStatus.categoryAlertsEnabled,
-      })
-      rememberIntent(false)
+        enabled: billRemindersEnabled || categoryAlertsEnabled,
+        billRemindersEnabled,
+        categoryAlertsEnabled,
+      }
+      setOptimisticStatus(nextStatus)
       await api.disablePushChannel(deviceId, channel)
-      return { success: true, status: await fetchPushStatus(deviceId), guidance: null, enrolmentChanged: true }
+      rememberIntent(false)
+      const status = await fetchPushStatus(deviceId).catch(() => nextStatus)
+      return { success: true, status, guidance: null, enrolmentChanged: true }
     }
 
     const platform = push.getPushPlatform()
@@ -182,16 +187,18 @@ export async function setPushChannel(
       }
     }
 
-    setOptimisticStatus({
+    const nextStatus = {
       ...currentStatus,
       enabled: true,
       deviceRegistered: true,
       billRemindersEnabled: channel === 'billReminders' ? true : currentStatus.billRemindersEnabled,
       categoryAlertsEnabled: channel === 'categoryAlerts' ? true : currentStatus.categoryAlertsEnabled,
-    })
+    }
+    setOptimisticStatus(nextStatus)
     await api.upsertPushSubscription(deviceId, token, { [channel]: true }, platform)
     rememberIntent(true)
-    return { success: true, status: await fetchPushStatus(deviceId), guidance: null, enrolmentChanged: true }
+    const status = await fetchPushStatus(deviceId).catch(() => nextStatus)
+    return { success: true, status, guidance: null, enrolmentChanged: true }
   } catch (error) {
     rememberIntent(channel === 'billReminders'
       ? currentStatus.billRemindersEnabled

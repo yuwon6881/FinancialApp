@@ -79,7 +79,7 @@ export function InvestmentGroupsPanel({ enabled, onEnabledChange, groups, assign
                       </span>
                     </span>
                     <IconButton label={`Remove ${group.label} group`} disabled={disabled} tooltip="Remove group"
-                      onClick={() => onChange(removeInvestmentGroup(groups, group.key))}
+                      onClick={() => onChange(removeInvestmentGroup(groups, group.key, targetsActive))}
                       className="text-muted-foreground hover:text-destructive">
                       <Trash2 className="size-4" aria-hidden="true" />
                     </IconButton>

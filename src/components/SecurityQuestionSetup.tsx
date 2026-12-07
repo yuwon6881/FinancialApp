@@ -12,16 +12,19 @@ import { focusFirstInvalidField } from './ui/formValidation'
 interface SecurityQuestionSetupProps {
   onComplete: () => void
   /** Ends the half-finished session; the questions are asked again at the next sign-in. */
-  onSignOut: () => Promise<void>
+  onSignOut?: () => Promise<void>
+  rotation?: { requireSecondFactor: boolean }
 }
 
-export const SecurityQuestionSetup: React.FC<SecurityQuestionSetupProps> = ({ onComplete, onSignOut }) => {
+export const SecurityQuestionSetup: React.FC<SecurityQuestionSetupProps> = ({ onComplete, onSignOut, rotation }) => {
   const [availableQuestions, setAvailableQuestions] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [signingOut, setSigningOut] = useState(false)
+  const [password, setPassword] = useState('')
+  const [code, setCode] = useState('')
 
   // '' is "not chosen yet", which the select renders as its muted placeholder.
   const [q1, setQ1] = useState<number | ''>('')
@@ -44,6 +47,8 @@ export const SecurityQuestionSetup: React.FC<SecurityQuestionSetupProps> = ({ on
     setError(null)
 
     const nextErrors: Record<string, string> = {}
+    if (rotation && !password.trim()) nextErrors.password = 'Password is required.'
+    if (rotation?.requireSecondFactor && !code.trim()) nextErrors.code = 'Verification or recovery code is required.'
     const questions = [q1, q2, q3]
     const answers = [a1, a2, a3]
     questions.forEach((question, index) => {
@@ -67,8 +72,10 @@ export const SecurityQuestionSetup: React.FC<SecurityQuestionSetupProps> = ({ on
     setSubmitting(true)
     try {
       // Validation above guarantees all three are chosen; the flatMap narrows '' away for the type.
-      await api.setupSecurityQuestions(questions.flatMap((questionId, index) =>
-        questionId === '' ? [] : [{ questionId, answer: answers[index] }]))
+      const selected = questions.flatMap((questionId, index) =>
+        questionId === '' ? [] : [{ questionId, answer: answers[index] }])
+      if (rotation) await api.rotateSecurityQuestions(selected, password, code.trim())
+      else await api.setupSecurityQuestions(selected)
       onComplete()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'An error occurred')
@@ -86,20 +93,23 @@ export const SecurityQuestionSetup: React.FC<SecurityQuestionSetupProps> = ({ on
     { id: 'q3', val: q3, setVal: setQ3, ans: a3, setAns: setA3 },
   ]
 
-  return (
-    <AuthShell>
-      <AuthCard>
-        <AuthHeader
-          icon={<span className="flex size-12 items-center justify-center rounded-2xl bg-primary/10"><ShieldCheck className="size-6 text-accent-ink" aria-hidden="true" /></span>}
-          title="Secure your account"
-          description="Pick three questions only you can answer. We use them to verify your identity during account recovery."
-        />
-
+  const form = (
+    <>
         {error && (
           <AlertBanner variant="error">{error}</AlertBanner>
         )}
 
         <form noValidate onSubmit={handleSubmit} className="space-y-5">
+          {rotation && (
+            <FormField label="Current password" required error={fieldErrors.password}>
+              <Input type="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} />
+            </FormField>
+          )}
+          {rotation?.requireSecondFactor && (
+            <FormField label="Verification or recovery code" required error={fieldErrors.code}>
+              <Input autoComplete="one-time-code" value={code} onChange={event => setCode(event.target.value)} />
+            </FormField>
+          )}
           {rows.map((item, idx) => {
             const chosenElsewhere = rows.filter(r => r.id !== item.id).map(r => r.val)
             const options = availableQuestions
@@ -164,12 +174,24 @@ export const SecurityQuestionSetup: React.FC<SecurityQuestionSetupProps> = ({ on
             {submitting ? (
               <div className="w-4 h-4 rounded-full border-2 border-primary-foreground border-t-transparent animate-spin" />
             ) : (
-              'Save & Continue'
+              rotation ? 'Replace recovery questions' : 'Save & Continue'
             )}
           </Button>
         </form>
+    </>
+  )
+  if (rotation) return form
 
-        <div className="flex justify-center">
+  return (
+    <AuthShell>
+      <AuthCard>
+        <AuthHeader
+          icon={<span className="flex size-12 items-center justify-center rounded-2xl bg-primary/10"><ShieldCheck className="size-6 text-accent-ink" aria-hidden="true" /></span>}
+          title="Secure your account"
+          description="Pick three questions only you can answer. We use them to verify your identity during account recovery."
+        />
+        {form}
+        {onSignOut && <div className="flex justify-center">
           <Button
             variant="tertiary"
             disabled={submitting || signingOut}
@@ -180,7 +202,7 @@ export const SecurityQuestionSetup: React.FC<SecurityQuestionSetupProps> = ({ on
           >
             {signingOut ? 'Signing out…' : 'Sign out'}
           </Button>
-        </div>
+        </div>}
       </AuthCard>
     </AuthShell>
   )

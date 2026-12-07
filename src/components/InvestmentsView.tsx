@@ -25,6 +25,7 @@ import { ValueChart } from './investments/InvestmentCharts'
 import { AllocationChart } from './investments/AllocationChart'
 import { liveAllocationFilter, type AllocationFilter } from '../lib/investmentHoldingFilter'
 import { hasActiveGroups } from '../lib/investmentGroups'
+import { projectPortfolioAllocation } from '../lib/investmentAllocationProjection'
 import { HoldingsTable, PagedActivityTable } from './investments/InvestmentTables'
 import { HoldingDetailSheet } from './investments/HoldingDetailSheet'
 import { InvestmentForecastPanel } from './investments/forecast/InvestmentForecastPanel'
@@ -80,12 +81,14 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
     isBackgroundRefreshing,
     loadError,
     loading,
-    portfolio,
+    portfolio: serverPortfolio,
     range,
     refreshing,
     setRange,
     updatePrices,
   } = useInvestmentPortfolio()
+  const portfolio = useMemo(() => serverPortfolio ? projectPortfolioAllocation(serverPortfolio, investmentOps) : null,
+    [serverPortfolio, investmentOps])
   const [panel, setPanel] = useState<Panel>(null)
   const [editingActivity, setEditingActivity] = useState<InvestmentActivity | null>(null)
   const [editingCashFlow, setEditingCashFlow] = useState<InvestmentCashFlow | null>(null)

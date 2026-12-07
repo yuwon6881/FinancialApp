@@ -2,6 +2,33 @@ import { expect, test } from '@playwright/test'
 import type { InvestmentAllocationOverview, InvestmentPlan } from '../../src/types'
 import { establishSession, mockApi } from './visualTestSupport'
 
+test('two-factor setup asks for the account password before contacting the server', async ({ page }) => {
+  await establishSession(page)
+  await mockApi(page)
+  await page.route('**/api/auth/2fa/status', route => route.fulfill({ json: { enabled: false } }))
+  let setupRequests = 0
+  await page.route('**/api/auth/2fa/totp/setup', route => {
+    setupRequests += 1
+    expect(route.request().postDataJSON()).toEqual({ password: 'visual-test-password' })
+    return route.fulfill({ status: 400, json: { message: 'The password is incorrect.' } })
+  })
+
+  await page.goto('/settings', { waitUntil: 'domcontentloaded' })
+  await page.getByRole('tab', { name: 'Security & devices' }).click()
+  await page.getByRole('button', { name: 'Two-Factor Authentication Disabled', exact: true }).click()
+  await page.getByRole('button', { name: /set up two-factor|enable two-factor/i }).click()
+
+  const prompt = page.getByRole('dialog', { name: 'Confirm two-factor setup' })
+  await expect(prompt).toBeVisible()
+  expect(setupRequests).toBe(0)
+  const password = prompt.getByLabel(/^Password\b/)
+  await expect(password).toBeVisible()
+  await password.fill('visual-test-password')
+  await prompt.getByRole('button', { name: 'Confirm', exact: true }).click()
+  await expect(prompt.getByText('The password is incorrect.')).toBeVisible()
+  expect(setupRequests).toBe(1)
+})
+
 test('portfolio groups can be added, assigned, and removed from Settings', async ({ page }) => {
   await establishSession(page)
   await mockApi(page)

@@ -54,6 +54,7 @@ export function buildEtfPlan(
       if (only) weighted = [{ instrument: only, value: 1 }]
     }
     const requiresChoice = mode === 'deposit' && weighted.length === 0 && choices.length > 1
+    weighted.sort((left, right) => (left.instrument.allocationOrder ?? 0) - (right.instrument.allocationOrder ?? 0))
     const totalWeight = weighted.reduce((sum, item) => sum + item.value, 0)
     const amounts = roundInvestmentSplit(
       weighted.map(weight => item.amount / totalWeight * weight.value),

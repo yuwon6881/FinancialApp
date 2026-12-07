@@ -81,6 +81,25 @@ describe('InvestmentPlanSection sync outcomes', () => {
     await waitFor(() => expect(screen.getByRole('combobox', { name: 'Classify AAA' }).textContent).toContain('Shares'))
   })
 
+  it('matches the mix after a queued classification moves the holding', async () => {
+    const queueMutation = vi.fn(() => true)
+    const valued = { ...allocation, holdingValues: [{ instrumentId: 'fund-a', value: 100 }] }
+    render(<AppProvider value={{ ...context, queueMutation, operations: [classifyOp] }}>
+      <InvestmentPlanSection initialOverview={valued} />
+    </AppProvider>)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Locked' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Match current mix' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save investment plan' }))
+
+    expect(queueMutation).toHaveBeenCalledWith('investmentPlan', 'update', 'three-fund', expect.objectContaining({
+      groups: [
+        expect.objectContaining({ key: SHARES, targetPercentage: 1 }),
+        expect.objectContaining({ key: BONDS, targetPercentage: 99 }),
+      ],
+    }))
+  })
+
   it('names the holding in a classification so toasts and failed work can show it', async () => {
     const queueMutation = vi.fn(() => true)
     render(<AppProvider value={{ ...context, queueMutation }}><InvestmentPlanSection initialOverview={allocation} /></AppProvider>)

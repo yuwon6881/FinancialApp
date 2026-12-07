@@ -352,6 +352,20 @@ describe('usePushNotifications', () => {
     expect(result.current.billRemindersEnabled).toBe(true)
   })
 
+  it('keeps an acknowledged channel change when the follow-up status read fails', async () => {
+    const fetchStatus = vi.spyOn(api, 'fetchPushStatus').mockResolvedValue(status())
+    const { result } = renderHook(() => usePushNotifications(true, undefined, ACCOUNT))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    fetchStatus.mockRejectedValueOnce(new Error('Connection interrupted'))
+
+    await act(async () => {
+      expect(await result.current.setChannelEnabled('categoryAlerts', true)).toBe(true)
+    })
+
+    expect(result.current.categoryAlertsEnabled).toBe(true)
+    expect(result.current.guidance).toBeNull()
+  })
+
   it('signals the devices roster only after the write is acknowledged, once per change', async () => {
     // The roster reads GET /push/devices off this counter. It used to be derived from the switch
     // booleans, which flip optimistically -- so turning on bill reminders and then spending alerts

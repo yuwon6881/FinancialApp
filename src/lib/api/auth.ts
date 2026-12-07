@@ -188,9 +188,10 @@ export interface TwoFactorStatus {
   enabled: boolean
 }
 
-export async function getFingerprintRegisterOptions(): Promise<{ challengeId: string; options: CreateOptionsJson }> {
+export async function getFingerprintRegisterOptions(password: string): Promise<{ challengeId: string; options: CreateOptionsJson }> {
   return request('/auth/webauthn/register/options', {
     method: 'POST',
+    ...jsonBody({ password }),
     errorMessage: 'Failed to start device unlock setup',
   })
 }
@@ -274,9 +275,10 @@ export async function getTwoFactorStatus(): Promise<TwoFactorStatus> {
   return request('/auth/2fa/status', { errorMessage: 'Failed to load two-factor status' })
 }
 
-export async function setupTotp(): Promise<{ secret: string; otpauthUri: string }> {
+export async function setupTotp(password: string): Promise<{ secret: string; otpauthUri: string }> {
   return request('/auth/2fa/totp/setup', {
     method: 'POST',
+    ...jsonBody({ password }),
     errorMessage: 'Failed to start two-factor setup',
   })
 }
@@ -297,10 +299,10 @@ export async function disableTotp(password: string, code: string): Promise<void>
   })
 }
 
-export async function regenerateRecoveryCodes(password: string): Promise<{ recoveryCodes: string[] }> {
+export async function regenerateRecoveryCodes(password: string, code: string): Promise<{ recoveryCodes: string[] }> {
   return request('/auth/2fa/recovery-codes/regenerate', {
     method: 'POST',
-    ...jsonBody({ password }),
+    ...jsonBody({ password, code }),
     errorMessage: 'Failed to regenerate recovery codes',
   })
 }
@@ -359,6 +361,14 @@ export async function setupSecurityQuestions(answers: QuestionAnswerDto[]): Prom
     errorMessage: 'Failed to set up security questions',
   })
   clearSecuritySetupPending()
+}
+
+export async function rotateSecurityQuestions(answers: QuestionAnswerDto[], password: string, code: string): Promise<void> {
+  await requestVoid('/auth/security-questions', {
+    method: 'PUT',
+    ...jsonBody({ answers, password, code }),
+    errorMessage: 'Failed to replace security questions',
+  })
 }
 
 export async function startSecurityQuestionsRecovery(username: string): Promise<SecurityQuestionsRecoveryStartResponse> {

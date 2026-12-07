@@ -48,6 +48,9 @@ describe('Security settings toasts', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Two-Factor Authentication/i }))
     fireEvent.click(await screen.findByRole('button', { name: /Set up two-factor|Enable two-factor/i }))
+    expect(api.setupTotp).not.toHaveBeenCalled()
+    fireEvent.change(await screen.findByPlaceholderText('Password'), { target: { value: 'account-password' } })
+    fireEvent.click(screen.getByRole('button', { name: /^Confirm$/ }))
 
     await waitFor(() => expect(showToast).toHaveBeenCalledWith('Two-factor setup is unavailable.', 'Error', 'error'))
   })

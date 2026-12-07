@@ -104,6 +104,10 @@ describe('FingerprintSection', () => {
     const setupButton = await screen.findByRole('button', { name: 'Set up this device' })
     await waitFor(() => expect(setupButton.hasAttribute('disabled')).toBe(false))
     fireEvent.click(setupButton)
+    expect(getFingerprintRegisterOptions).not.toHaveBeenCalled()
+    fireEvent.change(await screen.findByPlaceholderText('Password'), { target: { value: 'account-password' } })
+    fireEvent.click(screen.getByRole('button', { name: /^Confirm$/ }))
+    await waitFor(() => expect(getFingerprintRegisterOptions).toHaveBeenCalledWith('account-password'))
 
     // The restore ceremony, never a session unlock.
     await waitFor(() => expect(verifyFingerprintRestore).toHaveBeenCalledWith('restore-1', expect.objectContaining({ id: 'AQID' }), 'platform'))
@@ -124,6 +128,10 @@ describe('FingerprintSection', () => {
     const setupButton = await screen.findByRole('button', { name: 'Enable on this device' })
     await waitFor(() => expect(setupButton.hasAttribute('disabled')).toBe(false))
     fireEvent.click(setupButton)
+    expect(getFingerprintRegisterOptions).not.toHaveBeenCalled()
+    fireEvent.change(await screen.findByPlaceholderText('Password'), { target: { value: 'account-password' } })
+    fireEvent.click(screen.getByRole('button', { name: /^Confirm$/ }))
+    await waitFor(() => expect(getFingerprintRegisterOptions).toHaveBeenCalledWith('account-password'))
 
     await waitFor(() => expect(showToast).toHaveBeenCalledWith(
       expect.stringMatching(/passkey already exists on this phone/i),

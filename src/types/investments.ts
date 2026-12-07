@@ -226,6 +226,8 @@ export interface InvestmentAllocationOverview {
   status: InvestmentAllocationStatus
   appCurrency: string
   plan: InvestmentPlan
+  archivedAssignments?: Array<{ instrumentId: string; sleeve?: InvestmentAllocationSleeve }>
+  holdingValues?: Array<{ instrumentId: string; value: number | null }>
   assignments: Array<{
     instrumentId: string
     symbol: string
