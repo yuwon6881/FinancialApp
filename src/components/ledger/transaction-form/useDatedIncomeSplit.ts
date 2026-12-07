@@ -48,8 +48,11 @@ export function useDatedIncomeSplit(
   const child = snapshot.transactions.find(transaction => transaction.id === childId)
     ?? projectedTransactions.find(transaction => transaction.id === childId)
   const originalDate = original && getCycleYearAndMonthForDate(new Date(`${original.date.slice(0, 10)}T12:00:00`), cycleDay)
-  const originalInCycle = originalDate && originalDate.year === year && originalDate.monthIndex === posting.monthIndex
-  const originalContribution = originalInCycle && original
+  // The cycle's balance still holds the salary at its old date when that date is in this cycle or an
+  // earlier one, so its own share comes out either way -- matching the server's "without itself".
+  const originalInBalance = originalDate &&
+    originalDate.year * 12 + originalDate.monthIndex <= year * 12 + posting.monthIndex
+  const originalContribution = originalInBalance && original
     ? child?.amount ?? (originalSplit ? bucketAmount(original, 'Stability') : 0)
     : 0
 

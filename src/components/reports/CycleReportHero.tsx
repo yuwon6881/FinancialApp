@@ -133,12 +133,14 @@ export function CycleReportHero({
             <div className="pointer-events-none relative flex min-w-0 items-start gap-1">
               <div className="min-w-0 flex-1">
                 <dt className="truncate text-caption text-muted-foreground">Biggest expense</dt>
-                <dd className="mt-0.5 min-w-0">
-                  <span className="block truncate text-subsection text-foreground tabular-nums">
+                {/* One line like its neighbours: the description rides beside the amount on the
+                    value's baseline and truncates first, so this cell never grows the strip. */}
+                <dd className="mt-0.5 flex min-w-0 items-baseline gap-1.5">
+                  <span className="min-w-0 truncate text-subsection text-foreground tabular-nums">
                     {insights.largestExpenseAmount == null ? 'None' : formatSensitive(Math.abs(insights.largestExpenseAmount))}
                   </span>
                   {insights.largestExpenseDescription && (
-                    <span className="mt-0.5 block truncate text-caption text-muted-foreground" title={insights.largestExpenseDescription}>
+                    <span className="min-w-0 flex-1 truncate text-caption text-muted-foreground" title={insights.largestExpenseDescription}>
                       {insights.largestExpenseDescription}
                     </span>
                   )}

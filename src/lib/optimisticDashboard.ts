@@ -36,7 +36,11 @@ export function projectAlternateCycle(
   }
   const transactions = [...rows.values()]
   const dashboardData = computeOptimisticDashboard(dashboard, { activeOps, transactions })
-  const currentRows = applyOpsToList(transactions, activeOps, 'transaction', { incomeAllocations: dashboardData?.setting ?? setting })
+  const currentRows = applyOpsToList(transactions, activeOps, 'transaction', {
+    incomeAllocations: setting,
+    incomePlanHistory: setting.planHistory,
+    cycleDay: setting.cycleDay,
+  })
     .filter(transaction => !transaction.isPendingDelete && transaction.date >= start && transaction.date <= end)
   return { dashboardData, transactions: currentRows }
 }
@@ -95,6 +99,7 @@ export function computeOptimisticDashboard(
       createdAt: operation.createdAt,
       payload: operation.payload as Record<string, unknown> | undefined,
     })),
+    dashboardData.stabilityRecovery?.planPoints,
   )
   const projectRecovery = (
     baseCycleTransactions: Transaction[],
@@ -143,17 +148,22 @@ export function computeOptimisticDashboard(
     return data
   }
 
+  // The server's plan: the projection advances it through queued settings changes in queue order.
   const incomeAllocations: IncomeAllocations = {
-    essentialsAlloc: data.setting.essentialsAlloc,
-    growthAlloc: data.setting.growthAlloc,
-    stabilityAlloc: data.setting.stabilityAlloc,
-    rewardsAlloc: data.setting.rewardsAlloc,
+    essentialsAlloc: dashboardData.setting.essentialsAlloc,
+    growthAlloc: dashboardData.setting.growthAlloc,
+    stabilityAlloc: dashboardData.setting.stabilityAlloc,
+    rewardsAlloc: dashboardData.setting.rewardsAlloc,
   }
 
   // The outbox projection already models add/update/delete, bulk restore/delete, recurring
   // settlement, pay-early, and wishlist-linked rows. Recomputing from that one projected list
   // keeps old-date/new-date transitions and every queue state on the same path.
-  const projectedTransactions = applyOpsToList(transactions, activeOps, 'transaction', { incomeAllocations })
+  const projectedTransactions = applyOpsToList(transactions, activeOps, 'transaction', {
+    incomeAllocations,
+    incomePlanHistory: dashboardData.setting.planHistory,
+    cycleDay: data.setting.cycleDay,
+  })
     .filter(transaction => !transaction.isPendingDelete)
   const baseCycleTransactions = transactions.filter(inSelectedCycle)
   const projectedCycleTransactions = projectedTransactions.filter(inSelectedCycle)

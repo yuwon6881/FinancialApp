@@ -57,7 +57,6 @@ function renderBuckets(overrides: Partial<BucketsSectionProps> = {}) {
       growthMetric={{ target: 948, currentPct: 0.844, pending: 0, safePct: 0.844, atRiskPct: 0 }}
       essentialsMetric={{ totalAvailable: 1903.93, currentPct: 0.196, pending: 0, projectedPct: 0.196, atRiskPct: 0 }}
       stabilityMetric={{ hasTarget: true, currentPct: 0.5, pending: 0, projectedPct: 0.5, atRiskPct: 0 }}
-      growthAlloc={0.25}
       targetStabilityFund={10000}
       {...overrides}
     />,
@@ -117,6 +116,13 @@ describe('BucketsSection', () => {
     const growth = within(screen.getByTestId('bucket-growth'))
     expect(growth.getByText('Plan target · 25% of income')).toBeTruthy()
     expect(growth.getByText('84.4%')).toBeTruthy()
+  })
+
+  it('labels the Growth target with the share its cycle was planned with, not today\'s', () => {
+    renderBuckets({
+      categories: mockCategories.map(category => category.name === 'Growth' ? { ...category, allocation: 0.275 } : category),
+    })
+    expect(within(screen.getByTestId('bucket-growth')).getByText('Plan target · 28% of income')).toBeTruthy()
   })
 
   it('explains a bucket that went below zero without a meaningless 0% meter', () => {

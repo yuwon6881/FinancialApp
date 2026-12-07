@@ -38,6 +38,15 @@ const CYCLE_DAY_OPTIONS = Array.from({ length: 28 }, (_, i) => ({
   label: `${i + 1}${getDayWithSuffix(i + 1)}`,
 }))
 
+// New choices stop at the 28th, which every month has. The server still accepts and keeps a 29th to
+// 31st saved earlier, so that day stays listed rather than leaving the picker blank.
+const cycleDayOptions = (current: string) => {
+  const day = Number(current)
+  return Number.isInteger(day) && day > 28 && day <= 31
+    ? [...CYCLE_DAY_OPTIONS, { value: String(day), label: `${day}${getDayWithSuffix(day)}` }]
+    : CYCLE_DAY_OPTIONS
+}
+
 const OVERFLOW_OPTIONS = [
   { value: 'Essentials 100%', label: '100% Essentials' },
   { value: 'Growth 100%', label: '100% Growth' },
@@ -301,7 +310,7 @@ export function AllocationPlan({ view, hideSensitive, settingsSyncing, settingsP
                 disabled={hideSensitive}
                 value={view.cycleDayInput}
                 onChange={value => view.setCycleDayInput(String(value))}
-                options={CYCLE_DAY_OPTIONS}
+                options={cycleDayOptions(view.cycleDayInput)}
                 className="w-28 [&_[role=combobox]>span]:text-right"
               />
             </RuleRow>

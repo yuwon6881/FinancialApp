@@ -190,6 +190,10 @@ export function replayStabilityReload(
       else continue
       obligations.set(obligation.transactionId, { ...obligation })
     }
+    // The aggregate is authoritative for the amount, matching the server: detail that accounts for
+    // less of it keeps the rest as the oldest, anonymous entry instead of erasing it.
+    const unattributed = Math.round((opening.outstanding - queue.reduce((sum, entry) => sum + entry.amount, 0)) * 100) / 100
+    if (unattributed > 0) queue.unshift({ date: opening.oldestOutstandingDate, amount: unattributed })
   } else if (opening.outstanding > 0) {
     queue.push({ date: opening.oldestOutstandingDate, amount: opening.outstanding })
   }
@@ -350,13 +354,21 @@ export function buildStabilityPlanPoints(
       stabilityAlloc?: unknown
     }
   }>,
+  /**
+   * The server's own target timeline for the cycle. Without it the replay ran the whole cycle
+   * against the cycle-end target, so a target raised mid-cycle reopened an obligation the server
+   * had already cleared under the old one.
+   */
+  serverPoints?: Array<{ effectiveAt: string; target: number }>,
 ): StabilityReloadPlanPoint[] {
-  const points: StabilityReloadPlanPoint[] = [{
-    effectiveAt: '1970-01-01T00:00:00.000Z',
-    target: baseTarget,
-    stabilityAlloc: baseStabilityAlloc,
-  }]
-  let target = baseTarget
+  const points: StabilityReloadPlanPoint[] = serverPoints?.length
+    ? serverPoints.map(point => ({ effectiveAt: point.effectiveAt, target: point.target, stabilityAlloc: baseStabilityAlloc }))
+    : [{
+      effectiveAt: '1970-01-01T00:00:00.000Z',
+      target: baseTarget,
+      stabilityAlloc: baseStabilityAlloc,
+    }]
+  let target = points[points.length - 1].target
   let stabilityAlloc = baseStabilityAlloc
   for (const operation of [...operations].sort((left, right) => left.createdAt - right.createdAt)) {
     const nextTarget = typeof operation.payload?.targetStabilityFund === 'number'

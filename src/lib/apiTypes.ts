@@ -5,6 +5,7 @@ import type {
   DashboardData,
   DashboardStats,
   FinancialSetting,
+  IncomePlanRevision,
   PayEarlyResult,
   PendingNotification,
   RecurringPayment,
@@ -99,8 +100,9 @@ export interface WireSavingsGoalCompletionResult {
   transaction: WireTransaction
 }
 
-type WireDashboardSetting = Omit<FinancialSetting, 'targetStabilityFund'> & {
+type WireDashboardSetting = Omit<FinancialSetting, 'targetStabilityFund' | 'planHistory'> & {
   targetStabilityFund: WireAmount
+  planHistory?: Array<Omit<IncomePlanRevision, 'target'> & { target: WireAmount }>
 }
 
 export type WireCategorySummary = Omit<CategorySummary, 'target' | 'incomeAllocated' | 'budget' | 'netChange' | 'spent' | 'remaining' | 'accounts'> & {
@@ -191,6 +193,7 @@ type WireStabilityRecovery = Omit<
   StabilityRecovery,
   | 'openingObligations'
   | 'recoveryCohorts'
+  | 'planPoints'
   | 'target'
   | 'currentBalance'
   | 'outstandingShortfall'
@@ -287,6 +290,7 @@ export type WireDashboardData = Omit<
   trendPoints: WireTrendPoint[]
   last3TrendPoints: WireTrendPoint[]
   last6TrendPoints: WireTrendPoint[]
+  allTimeTrendPoints?: WireTrendPoint[]
   pendingNotifications: WirePendingNotification[]
   monthlyCategoryBreakdown: WireCategoryBreakdown[]
   todayPlanInsights?: WireTodayPlanInsights

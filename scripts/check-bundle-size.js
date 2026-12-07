@@ -177,7 +177,13 @@ if (!fs.existsSync(distAssetsPath)) {
 // 231.75: raised from 230.0 (229.94 measured prior to adding bootstrap aiConfigured gating across the
 // shell/nav, savings-goal completedAmount wire mapping, online/offline row-sync announcements, and
 // optimistic loan settlement payoffDate, 230.13 measured after). Same 7 eager chunks; restores the ~1.5 kB variance margin.
-const CRITICAL_PATH_LIMIT_KB = 231.75
+// 234.0: raised from 231.75 (231.24 measured at the previous commit, 232.49 after). A salary now
+// splits with the income plan in force when it was posted, and the offline preview has to match:
+// the plan-history lookup (lib/incomePlanHistory) runs inside applyOpsToList and the account
+// projection, which the eager data hook runs on every render, and queued settings carry the time
+// they were made. Same 7 eager chunks -- nothing lazy moved onto the startup path; restores the
+// ~1.5 kB variance margin.
+const CRITICAL_PATH_LIMIT_KB = 234.0
 const PRECACHE_RAW_LIMIT_KB = 3 * 1024
 
 function criticalPathChunks(files) {

@@ -1489,3 +1489,71 @@ describe('undoSnapshot survives queue collapse', () => {
     expect(queue[0].payload?.undoSnapshot).toEqual({ id: 'tx-1', description: 'Original' })
   })
 })
+
+describe('queued salary split plan', () => {
+  const plan = { essentialsAlloc: 0.5, growthAlloc: 0.25, stabilityAlloc: 0.15, rewardsAlloc: 0.1 }
+  const salary = (id: string, createdAt: number) => makeOp({
+    id: `op-${id}`, entity: 'transaction', type: 'add', targetId: id, createdAt,
+    payload: { id, date: '2026-08-01', description: 'Salary', category: 'Income', ledgerCategory: 'Income', amount: 1000 },
+  })
+  const settings = makeOp({
+    id: 'op-settings', entity: 'settings', type: 'update', targetId: 'settings', createdAt: 2,
+    payload: { essentialsAlloc: 0.5, growthAlloc: 0.25, stabilityAlloc: 0.05, rewardsAlloc: 0.2 },
+  })
+
+  // The queue drains in order: the salary queued first is split by the old plan on the server.
+  it('splits each queued salary by the plan in force when it was queued', () => {
+    const projected = applyOpsToList<TestItem>([], [salary('before', 1), settings, salary('after', 3)], 'transaction', {
+      incomeAllocations: plan,
+    })
+    const stability = (id: string) => (projected.find(row => row.id === `${id}-split-Stability`) as { amount?: number } | undefined)?.amount
+    expect(stability('before')).toBe(150)
+    expect(stability('after')).toBe(50)
+  })
+})
+
+describe('editing an earlier cycle salary', () => {
+  const salary = { id: 'old', date: '2020-01-05', description: 'Salary', category: 'Income', ledgerCategory: 'Income', amount: 1000, stabilityRecoveryTopUpAmount: 0 }
+  const children = [
+    { id: 'old-split-Essentials', amount: 500 },
+    { id: 'old-split-Growth', amount: 250 },
+    { id: 'old-split-Stability', amount: 150 },
+    { id: 'old-split-Rewards', amount: 100 },
+  ].map(child => ({ ...child, date: salary.date, description: `[Split] Salary`, category: 'Transfer',
+    ledgerCategory: `Transfer:Income->${child.id.slice('old-split-'.length)}` }))
+  const renamed = makeOp({
+    id: 'op-rename', entity: 'transaction', type: 'update', targetId: 'old', createdAt: 5,
+    payload: { ...salary, description: 'January salary' },
+  })
+  // The allocation has since changed; the server keeps the rows it generated back then.
+  const newPlan = { essentialsAlloc: 0.5, growthAlloc: 0.25, stabilityAlloc: 0.05, rewardsAlloc: 0.2 }
+
+  it('keeps the rows the server keeps and refreshes only their description', () => {
+    const projected = applyOpsToList<TestItem>([salary, ...children] as TestItem[], [renamed], 'transaction', {
+      incomeAllocations: newPlan, cycleDay: 28,
+    }) as Array<TestItem & { amount?: number; description?: string }>
+    const stability = projected.find(row => row.id === 'old-split-Stability')
+    expect(stability?.amount).toBe(150)
+    expect(stability?.description).toBe('[Split: Stability] January salary')
+  })
+
+  it('re-splits when the amount changes', () => {
+    const projected = applyOpsToList<TestItem>([salary, ...children] as TestItem[], [
+      makeOp({ ...renamed, payload: { ...salary, amount: 2000 } }),
+    ], 'transaction', { incomeAllocations: newPlan, cycleDay: 28 }) as Array<TestItem & { amount?: number }>
+    expect(projected.find(row => row.id === 'old-split-Stability')?.amount).toBe(100)
+  })
+
+  it('re-splits with the plan in force when the salary was posted, as the server does', () => {
+    const history = [
+      { effectiveAt: '1970-01-01T00:00:00.000Z', target: 0, essentialsAlloc: 0.2, growthAlloc: 0.3, stabilityAlloc: 0.3, rewardsAlloc: 0.2, stabilityOverflowRedirect: null },
+      { effectiveAt: '2021-01-01T00:00:00.000Z', target: 0, ...newPlan, stabilityOverflowRedirect: null },
+    ]
+    const posted = { ...salary, postedAt: '2020-01-05T03:00:00.000Z' }
+    const projected = applyOpsToList<TestItem>([posted, ...children] as TestItem[], [
+      makeOp({ ...renamed, payload: { ...salary, amount: 2000 } }),
+    ], 'transaction', { incomeAllocations: newPlan, incomePlanHistory: history, cycleDay: 28 }) as Array<TestItem & { amount?: number }>
+    expect(['Essentials', 'Growth', 'Stability', 'Rewards'].map(bucket =>
+      projected.find(row => row.id === `old-split-${bucket}`)?.amount)).toEqual([400, 600, 600, 400])
+  })
+})

@@ -13,6 +13,7 @@ import type {
 } from '../../../types'
 import { useStabilityTopUpOffer } from './useStabilityTopUpOffer'
 import { useDatedIncomeSplit } from './useDatedIncomeSplit'
+import { planAtPostingTime } from '../../../lib/incomePlanHistory'
 import type { TransactionDocumentsFieldRef } from './TransactionDocumentsField'
 import type { ReceiptScanResult } from '../../../lib/api'
 import type { UseTransactionFormOptions } from './useTransactionFormOptions'
@@ -414,7 +415,7 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
 
   const recoveryContext = isRecoveryCycleDate ? stabilityTopUpContext : undefined
   const datedSplit = useDatedIncomeSplit(state, cycleDay, hideSensitive, transactions)
-  const incomeSplitPlan = datedSplit.plan ?? {
+  const incomeSplitPlan = planAtPostingTime(datedSplit.plan ?? {
     essentialsAlloc: recoveryContext?.essentialsAlloc ?? essentialsAlloc,
     growthAlloc: recoveryContext?.growthAlloc ?? growthAlloc,
     stabilityAlloc: recoveryContext?.stabilityAlloc ?? stabilityAlloc,
@@ -422,7 +423,7 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
     stabilityBalance: incomeStabilityBalance ?? (datedSplit.required ? 0 : stabilityBalance),
     stabilityTarget: datedSplit.required ? 0 : recoveryContext?.recovery.target ?? stabilityTarget,
     stabilityOverflowRedirect: recoveryContext?.stabilityOverflowRedirect ?? stabilityOverflowRedirect,
-  }
+  }, stabilityTopUpContext?.planHistory, state.originalTransaction?.postedAt)
 
   const { handleSubmit, isSubmitting } = useTransactionFormSubmit({
     state,

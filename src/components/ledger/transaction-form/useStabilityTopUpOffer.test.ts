@@ -85,6 +85,43 @@ describe('useStabilityTopUpOffer', () => {
     expect(result.current.incomeStabilityBalance).toBe(9500)
   })
 
+  it('caps an edited salary\'s reimbursement with the shares it was posted under, as the server does', () => {
+    const salary = { id: 'salary', date: '2026-08-30', postedAt: '2026-08-30T03:00:00.000Z', description: 'Salary', category: 'Salary', ledgerCategory: 'Income', amount: 1000 }
+    const planHistory = [
+      { effectiveAt: '1970-01-01T00:00:00.000Z', target: 10000, essentialsAlloc: 0.2, growthAlloc: 0.2, stabilityAlloc: 0.4, rewardsAlloc: 0.2, stabilityOverflowRedirect: null },
+      { effectiveAt: '2026-09-01T00:00:00.000Z', target: 10000, essentialsAlloc: 0.5, growthAlloc: 0.25, stabilityAlloc: 0.15, rewardsAlloc: 0.1, stabilityOverflowRedirect: null },
+    ]
+    const offerFor = (history?: typeof planHistory) => renderHook(() => useStabilityTopUpOffer({
+      state: { ...getInitialState(salary.date, 'Salary'), mode: 'edit', originalTransaction: salary, transactionType: 'inflow', ledgerCategory: 'Income', amount: '1000' },
+      transactions: [],
+      cycleDay: 28,
+      stabilityTopUpContext: {
+        ...context,
+        planHistory: history,
+        transactions: [salary],
+        recovery: { ...recovery, currentBalance: 8000, outstandingThisCycle: 1000 },
+      },
+    })).result.current.topUpOffer?.maxTopUp
+
+    // Only the 60% the other three buckets received back then can be moved, not today's 85%.
+    expect(offerFor(planHistory)).toBe(600)
+    expect(offerFor()).toBe(850)
+  })
+
+  it('takes a salary moved in from an earlier cycle out of the cap preview balance', () => {
+    // Dated Jul 30 (the July cycle), now being moved into the August cycle: the balance still
+    // holds its 500 at the old date.
+    const salary = { id: 'salary', date: '2026-07-30', description: 'Salary', category: 'Salary', ledgerCategory: 'Income', amount: 1000 }
+    const child = { ...salary, id: 'salary-split-Stability', ledgerCategory: 'Transfer:Income->Stability', category: 'Transfer', amount: 500 }
+    const { result } = renderHook(() => useStabilityTopUpOffer({
+      state: { ...getInitialState('2026-08-30', 'Salary'), mode: 'edit', originalTransaction: salary, transactionType: 'inflow', ledgerCategory: 'Income', amount: '1000' },
+      transactions: [salary, child],
+      cycleDay: 28,
+      stabilityTopUpContext: { ...context, transactions: [], recovery: { ...recovery, currentBalance: 10000 } },
+    }))
+    expect(result.current.incomeStabilityBalance).toBe(9500)
+  })
+
   it('updates edit-mode offer when queued target changes arrive via planPoints and currentCycleKey', () => {
     const originalSalary = {
       id: 'salary-1',

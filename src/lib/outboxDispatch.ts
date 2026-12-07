@@ -166,7 +166,9 @@ const HANDLERS: Record<string, (op: QueuedOp) => Promise<DispatchResult>> = {
     const budget = withoutUndoSnapshot(op.payload)
     delete budget.darkMode
     delete budget.hideSensitive
-    return api.updateSettings(budget as unknown as Pick<FinancialSetting, 'targetStabilityFund' | 'essentialsAlloc' | 'growthAlloc' | 'stabilityAlloc' | 'rewardsAlloc' | 'cycleDay'> & Partial<FinancialSetting>)
+    // The plan change takes effect when the user made it, so salaries queued behind it split by it.
+    if (Number.isFinite(op.createdAt)) budget.effectiveAt = new Date(op.createdAt).toISOString()
+    return api.updateSettings(budget as unknown as Pick<FinancialSetting, 'targetStabilityFund' | 'essentialsAlloc' | 'growthAlloc' | 'stabilityAlloc' | 'rewardsAlloc' | 'cycleDay'> & Partial<FinancialSetting> & { effectiveAt?: string })
   },
 
   'investmentAccount:add': (op) => api.createInvestmentAccount({ ...(op.payload as unknown as api.AccountMutation), id: op.targetId }),

@@ -53,17 +53,21 @@ export function useProjectedFinancialData(deps: ProjectionDependencies) {
 
   const optimisticDashboardData = useOptimisticDashboard(dashboardData, activeOps, transactions)
 
-  // A queued salary generates four bucket rows server-side; projecting them needs the optimistic
-  // plan percentages whenever the row was saved as plain `Income` (see incomeSplitProjection.ts).
+  // A queued salary generates four bucket rows server-side; projecting them needs the plan
+  // percentages whenever the row was saved as plain `Income` (see incomeSplitProjection.ts). This is
+  // the server's plan: the projection advances it through queued settings changes in queue order,
+  // and the history splits an edited older salary by the plan of its own posting time.
   const incomeSplitOptions = useMemo(() => ({
-    incomeAllocations: optimisticDashboardData?.setting
+    incomeAllocations: dashboardData?.setting
       ? {
-          essentialsAlloc: optimisticDashboardData.setting.essentialsAlloc,
-          growthAlloc: optimisticDashboardData.setting.growthAlloc,
-          stabilityAlloc: optimisticDashboardData.setting.stabilityAlloc,
-          rewardsAlloc: optimisticDashboardData.setting.rewardsAlloc,
+          essentialsAlloc: dashboardData.setting.essentialsAlloc,
+          growthAlloc: dashboardData.setting.growthAlloc,
+          stabilityAlloc: dashboardData.setting.stabilityAlloc,
+          rewardsAlloc: dashboardData.setting.rewardsAlloc,
         }
       : undefined,
+    incomePlanHistory: dashboardData?.setting?.planHistory,
+    cycleDay: dashboardData?.setting?.cycleDay,
     transactionDateRange: (() => {
       const monthIndex = MONTH_NAMES.indexOf(selectedMonth) + 1
       if (monthIndex <= 0 || !selectedYear) return undefined
@@ -75,10 +79,12 @@ export function useProjectedFinancialData(deps: ProjectionDependencies) {
       return { start: formatDateForApi(range.start), end: formatDateForApi(range.end) }
     })(),
   }), [
-    optimisticDashboardData?.setting?.essentialsAlloc,
-    optimisticDashboardData?.setting?.growthAlloc,
-    optimisticDashboardData?.setting?.stabilityAlloc,
-    optimisticDashboardData?.setting?.rewardsAlloc,
+    dashboardData?.setting?.essentialsAlloc,
+    dashboardData?.setting?.growthAlloc,
+    dashboardData?.setting?.stabilityAlloc,
+    dashboardData?.setting?.rewardsAlloc,
+    dashboardData?.setting?.planHistory,
+    dashboardData?.setting?.cycleDay,
     optimisticDashboardData?.setting?.cycleDay,
     selectedMonth,
     selectedYear,
@@ -102,6 +108,7 @@ export function useProjectedFinancialData(deps: ProjectionDependencies) {
       activeOps
         .filter(operation => operation.entity === 'settings' && operation.type === 'update')
         .map(operation => ({ createdAt: operation.createdAt, payload: operation.payload as Record<string, unknown> | undefined })),
+      dashboardData.stabilityRecovery?.planPoints,
     )
     return projectStabilityReloadStatuses({
       recovery,
@@ -124,7 +131,8 @@ export function useProjectedFinancialData(deps: ProjectionDependencies) {
   const allSavingsGoals = useOptimisticList(savingsGoals, activeOps, 'savingsGoal')
   const queuedAccounts = useOptimisticList(accounts, activeOps, 'ledgerAccount')
   const allAccounts = useMemo(
-    () => projectAccountBalances(queuedAccounts, activeOps, transactions, incomeSplitOptions.incomeAllocations),
+    () => projectAccountBalances(
+      queuedAccounts, activeOps, transactions, incomeSplitOptions.incomeAllocations, incomeSplitOptions.incomePlanHistory),
     [activeOps, incomeSplitOptions, queuedAccounts, transactions],
   )
   const optimisticDashboardWithAccounts = useMemo(() => {

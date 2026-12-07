@@ -33,7 +33,6 @@ export interface BucketsSectionProps {
   growthMetric: GrowthMetric
   essentialsMetric: EssentialsMetric
   stabilityMetric: StabilityMetric
-  growthAlloc: number
   targetStabilityFund: number
   onNavigateToAccounts?: (targetIdOrBucket?: string | null) => void
   onNavigateToLedger?: (options: NavigateToLedgerOptions) => void
@@ -75,7 +74,6 @@ export function BucketsSection({
   growthMetric,
   essentialsMetric,
   stabilityMetric,
-  growthAlloc,
   targetStabilityFund,
   onNavigateToAccounts,
   onNavigateToLedger,
@@ -240,7 +238,7 @@ export function BucketsSection({
                   )}
                   {bucket.name === 'Growth' && (
                     <DetailRow
-                      label={`Plan target · ${(growthAlloc * 100).toFixed(0)}% of income`}
+                      label={`Plan target · ${(bucket.allocation * 100).toFixed(0)}% of income`}
                       value={formatSensitive(growthMetric.target)}
                     />
                   )}

@@ -176,7 +176,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         growthMetric={view.growthMetric}
         essentialsMetric={view.essentialsMetric}
         stabilityMetric={stabilityMetric}
-        growthAlloc={view.activeSettings.growthAlloc}
         targetStabilityFund={historicalStabilityTarget ?? view.activeSettings.targetStabilityFund}
         onNavigateToAccounts={onNavigateToAccounts}
         onNavigateToLedger={onNavigateToLedger}

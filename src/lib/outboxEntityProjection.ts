@@ -1,4 +1,6 @@
-import { projectIncomeSplitRows } from './incomeSplitProjection'
+import { preserveHistoricalIncomeSplitRows, projectIncomeSplitRows } from './incomeSplitProjection'
+import { getCurrentCycleYearAndMonth, getCycleYearAndMonthForDate } from './cycle'
+import type { Transaction } from '../types'
 import { financialDate } from './financialDate'
 import type { EntityKind, QueuedOp } from './outboxTypes'
 import { getOptimisticTransactionPostedAt } from './outboxTypes'
@@ -50,6 +52,9 @@ export function applyEntityOp<T extends ProjectionRow>(
     }
   } else if (op.type === 'update') {
     const existingIndex = rows.findIndex(targetStr)
+    const before = entity === 'transaction' && existingIndex >= 0
+      ? { ...rows.rows[existingIndex] } as Partial<Transaction>
+      : undefined
     if (existingIndex < 0 && op.insertFallbackPayload) {
       // The targeted row is not in this list — an undone move whose parent has scrolled out of
       // the visible cycle. Insert the carried row rather than dropping the operation.
@@ -111,7 +116,28 @@ export function applyEntityOp<T extends ProjectionRow>(
         rows.rows[existingIndex] = projected
       }
     }
-    if (entity === 'transaction') {
+    const cycleDay = options?.cycleDay
+    const preserved = entity === 'transaction' && cycleDay
+      ? preserveHistoricalIncomeSplitRows(
+          rows.rows,
+          before,
+          targetStr,
+          date => {
+            const parsed = new Date(`${date}T12:00:00`)
+            if (!Number.isFinite(parsed.getTime())) return false
+            const cycle = getCycleYearAndMonthForDate(parsed, cycleDay)
+            const current = getCurrentCycleYearAndMonth(cycleDay)
+            return cycle.year !== current.year || cycle.monthIndex !== current.monthIndex
+          },
+          splitRowState(op),
+          op.payload?.splitAccountIds && typeof op.payload.splitAccountIds === 'object'
+            ? op.payload.splitAccountIds as Record<string, string>
+            : undefined,
+        )
+      : null
+    if (preserved) {
+      rows.rows = preserved
+    } else if (entity === 'transaction') {
       // Editing a salary rewrites its bucket rows server-side, and editing income into an
       // expense removes them, so re-derive rather than leaving the old set beside the new row.
       rows.rows = projectIncomeSplitRows(

@@ -1,7 +1,7 @@
 import type { Transaction } from '../types'
 import type { EntityKind, OutboxPayload, QueuedOp } from './outboxTypes'
 import { OPTIMISTIC_LIST_ORDER_POLICIES } from './outboxItemOrder'
-import { ProjectionRows, type ApplyOpsOptions, type ProjectionRow } from './outboxProjectionRows'
+import { incomeAllocationsAt, incomePlanTime, ProjectionRows, type ApplyOpsOptions, type ProjectionRow } from './outboxProjectionRows'
 import { applyCrossEntityOp } from './outboxCrossEntityProjection'
 import { applyEntityOp } from './outboxEntityProjection'
 
@@ -132,9 +132,25 @@ export function applyOpsToList<T extends ProjectionRow>(
   // sharing a millisecond keep their relative order.
   const effectiveOps = [...unorderedOps].sort((left, right) => left.createdAt - right.createdAt)
 
+  // `incomeAllocations` is the server's plan. Projecting every queued salary with the final plan
+  // made a salary queued before a settings change jump after sync, and re-splitting an edited
+  // older salary with today's plan showed amounts the server's history then replaced.
+  const advancesPlan = entity === 'transaction' && Boolean(options?.incomeAllocations)
+    && (projectionOps.some(op => op.entity === 'settings' && op.type === 'update')
+      || (options?.incomePlanHistory?.length ?? 0) > 1)
+  const optionsAt = (op: QueuedOp): ApplyOpsOptions | undefined => {
+    if (!advancesPlan) return options
+    const existing = op.entity === 'transaction' && op.type === 'update'
+      ? (rows.rows[rows.findIndex(op.targetId)] as { postedAt?: unknown } | undefined)?.postedAt
+      : undefined
+    const postedAt = incomePlanTime(op, typeof existing === 'string' ? existing : undefined)
+    return { ...options, incomeAllocations: incomeAllocationsAt(options?.incomeAllocations, projectionOps, postedAt, options?.incomePlanHistory) }
+  }
+
   for (const op of effectiveOps) {
-    if (applyCrossEntityOp(rows, op, entity, options)) continue
-    applyEntityOp(rows, op, entity, options)
+    const opOptions = optionsAt(op)
+    if (applyCrossEntityOp(rows, op, entity, opOptions)) continue
+    applyEntityOp(rows, op, entity, opOptions)
   }
 
   const comparator = OPTIMISTIC_LIST_ORDER_POLICIES[entity]?.compare

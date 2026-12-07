@@ -903,6 +903,48 @@ describe('stability reload projection', () => {
     expect(complete.find(item => item.id === 'old-drawdown')?.stabilityReloadStatus).toBe('Complete')
   })
 
+  it('replays a synced mid-cycle target raise from the server timeline, not the cycle-end target', () => {
+    // Target 1000 until Jun 4, then 2000 (already synced). An ordinary salary on Jun 2 filled the
+    // fund to the old target, which cleared the May obligation on the server.
+    const serverPoints = [
+      { effectiveAt: '1970-01-01T00:00:00.000Z', target: 1000 },
+      { effectiveAt: '2026-06-04T09:00:00.000Z', target: 2000 },
+    ]
+    const salary = transaction({
+      id: 'salary', date: '2026-06-02', postedAt: '2026-06-02T08:00:00.000Z', amount: 1000,
+      ledgerCategory: 'Income', stabilityRecoveryTopUpAmount: 0,
+    })
+    const child = transaction({
+      id: 'salary-split-Stability', date: '2026-06-02', postedAt: '2026-06-02T08:00:00.000Z', amount: 150,
+      ledgerCategory: 'Transfer:Income->Stability',
+    })
+    const movements = describeStabilityReloadMovements([salary, child], 0.15)
+    const opening = { outstanding: 100, obligations: [{ transactionId: 'may', originalAmount: 100, remainingAmount: 100, date: '2026-05-20' }] }
+
+    const withTimeline = replayStabilityReload(opening, 900, 2000, movements,
+      buildStabilityPlanPoints(2000, 0.15, [], serverPoints))
+    const cycleEndOnly = replayStabilityReload(opening, 900, 2000, movements,
+      buildStabilityPlanPoints(2000, 0.15, []))
+
+    expect(withTimeline.outstanding).toBe(0)
+    expect(cycleEndOnly.outstanding).toBe(100)
+  })
+
+  it('keeps an anonymous carry the obligation detail does not account for, like the server', () => {
+    const result = replayStabilityReload(
+      {
+        outstanding: 500,
+        oldestOutstandingDate: '2026-05-02',
+        obligations: [{ transactionId: 'd', originalAmount: 200, remainingAmount: 200, date: '2026-06-03' }],
+      },
+      0,
+      10000,
+      [{ date: '2026-07-01', change: 350, repayment: 350, marked: false }],
+    )
+    expect(result.outstanding).toBe(150)
+    expect(result.obligations.find(item => item.transactionId === 'd')?.remainingAmount).toBe(150)
+  })
+
   it('retains carried obligation date as oldest outstanding date', () => {
     const result = replayStabilityReload(
       {

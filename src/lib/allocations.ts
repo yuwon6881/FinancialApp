@@ -37,7 +37,9 @@ export function rebalanceAllocations(
 
   const newAlloc: Allocation = { ...current, [changedKey]: newValue }
 
-  let remainingDiff = Math.round(diff)
+  // The exact difference, not a rounded one: a stored share like 33.3333 would otherwise leave the
+  // four a fraction of a point off 100 after rebalancing, which the server rejects on save.
+  let remainingDiff = Math.round(diff * 10000) / 10000
   let startIdx = 0
   while (remainingDiff !== 0) {
     let adjusted = false
@@ -64,7 +66,9 @@ export function rebalanceAllocations(
       newAlloc[changedKey] -= remainingDiff
       break
     }
+    remainingDiff = Math.round(remainingDiff * 10000) / 10000
   }
 
+  for (const key of ALL_KEYS) newAlloc[key] = Math.round(newAlloc[key] * 10000) / 10000
   return newAlloc
 }

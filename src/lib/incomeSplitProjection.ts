@@ -129,6 +129,54 @@ export function splitParentId(transactionId: string): string | null {
  * that change the set: a different amount, a different split, or income turned into an expense
  * (which yields no rows at all). Placement is not meaningful — every ledger surface sorts.
  */
+const isIncomeCategory = (ledgerCategory: string | undefined) => {
+  const normalized = (ledgerCategory ?? '').toLowerCase()
+  return normalized === 'income' || normalized.startsWith('incomesplit:')
+}
+
+/**
+ * Mirrors the server's `HistoricalIncomeSplitRows` rule: editing a salary from an earlier cycle
+ * without changing its amount, date or reimbursement keeps the rows it generated, refreshing only
+ * their description and accounts. Re-splitting it by today's plan showed new amounts that
+ * reverted after sync.
+ */
+export function preserveHistoricalIncomeSplitRows<T extends { id: string | number }>(
+  list: T[],
+  before: Partial<Transaction> | undefined,
+  parentId: string,
+  isEarlierCycle: (date: string) => boolean,
+  rowState: Partial<Transaction>,
+  splitAccountIds?: Record<string, string>,
+): T[] | null {
+  const after = list.find(item => String(item.id) === parentId) as (T & Partial<Transaction>) | undefined
+  if (!before || !after) return null
+  const dateOf = (value: unknown) => typeof value === 'string' ? value.slice(0, 10) : ''
+  if (!isIncomeCategory(before.ledgerCategory) || !isIncomeCategory(after.ledgerCategory)) return null
+  if (before.amount !== after.amount || !(Number(after.amount) > 0)) return null
+  if (dateOf(before.date) !== dateOf(after.date) || !isEarlierCycle(dateOf(before.date))) return null
+  if ((before.stabilityRecoveryTopUpAmount ?? 0) !== (after.stabilityRecoveryTopUpAmount ?? 0)) return null
+
+  const prefix = `${parentId}-split-`
+  const children = list.filter(item => String(item.id).startsWith(prefix)) as Array<T & Partial<Transaction>>
+  if (children.length === 0 || children.some(child =>
+    !(child.ledgerCategory ?? '').toLowerCase().startsWith('transfer:income->') || Number(child.amount) < 0)) return null
+  const total = children.reduce((sum, child) => sum + Number(child.amount), 0)
+  if (Math.abs(total - Number(after.amount)) > 0.005) return null
+
+  return list.map(item => {
+    if (!String(item.id).startsWith(prefix)) return item
+    const bucket = String(item.id).slice(prefix.length)
+    return {
+      ...item,
+      date: after.date,
+      postedAt: after.postedAt,
+      description: `[Split: ${bucket}] ${after.description ?? ''}`,
+      ...(splitAccountIds?.[bucket] ? { accountId: splitAccountIds[bucket].trim() } : {}),
+      ...rowState,
+    }
+  })
+}
+
 export function projectIncomeSplitRows<T extends { id: string | number }>(
   list: T[],
   parentId: string,

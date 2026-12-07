@@ -52,6 +52,10 @@ export function mapDashboardCore(data: WireDashboardData, month?: string, year?:
         selectedMonth: month || data.setting.selectedMonth,
         selectedYear: year || data.setting.selectedYear,
         targetStabilityFund: deobfuscateAmount(data.setting.targetStabilityFund),
+        planHistory: data.setting.planHistory?.map(({ target, ...revision }) => ({
+          ...revision,
+          target: deobfuscateAmount(target),
+        })),
       },
       categories: (data.categories || []).map((category: WireCategorySummary) => ({
         ...category,
@@ -151,6 +155,10 @@ export function mapDashboardCore(data: WireDashboardData, month?: string, year?:
           essentialsCommitted: deobfuscateAmount(data.stabilityRecovery.essentialsCommitted),
           rewardsCommitted: deobfuscateAmount(data.stabilityRecovery.rewardsCommitted),
           suggestedDraws: data.stabilityRecovery.suggestedDraws || [],
+          planPoints: data.stabilityRecovery.planPoints?.map(point => ({
+            effectiveAt: point.effectiveAt,
+            target: deobfuscateAmount(point.target),
+          })),
         }
         : undefined,
       categoryLimitProgress: (data.categoryLimitProgress || []).map(progress => ({
@@ -239,6 +247,8 @@ export async function updateSettings(settings: {
   hideSensitive?: boolean
   currency?: string
   stabilityOverflowRedirect?: string
+  /** When the user made the change (an offline save's queue time); the server bounds it. */
+  effectiveAt?: string
 }): Promise<void> {
   await requestVoid('/financial/settings', {
     method: 'PUT',

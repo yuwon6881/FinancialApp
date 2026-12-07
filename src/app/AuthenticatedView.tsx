@@ -138,6 +138,7 @@ export function AuthenticatedView({
         financial.activeOps
           .filter(operation => operation.entity === 'settings' && operation.type === 'update')
           .map(operation => ({ createdAt: operation.createdAt, payload: operation.payload as Record<string, unknown> | undefined })),
+        todayDashboardData.stabilityRecovery?.planPoints,
       )
     : undefined
 
@@ -159,6 +160,7 @@ export function AuthenticatedView({
         rewardsBalance: todayDashboardData.categories.find(category => category.name === 'Rewards')?.remaining ?? 0,
         stabilityOverflowRedirect: todayPlanSetting.stabilityOverflowRedirect || '',
         planPoints: stabilityPlanPoints,
+        planHistory: todayDashboardData.setting.planHistory,
         currentCycleKey,
         transactions: currentCycleTransactions,
       }

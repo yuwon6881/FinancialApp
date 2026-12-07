@@ -85,3 +85,13 @@ describe('dispatch never puts undoSnapshot on the wire', () => {
     }
   })
 })
+
+describe('a queued plan change', () => {
+  it('takes effect when the user made it, so salaries queued behind it split by it', async () => {
+    recorder.calls.length = 0
+    await DISPATCH['settings:update']({ ...makeOp('settings:update'), targetId: 'settings', createdAt: Date.UTC(2026, 7, 12, 3) })
+
+    const call = recorder.calls.find(entry => entry.fn === 'updateSettings')
+    expect((call?.args[0] as { effectiveAt?: string }).effectiveAt).toBe('2026-08-12T03:00:00.000Z')
+  })
+})

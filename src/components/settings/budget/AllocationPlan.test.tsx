@@ -138,3 +138,10 @@ describe('AllocationPlan', () => {
     expect(view.handleSaveSettings).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('AllocationPlan cycle day', () => {
+  it('keeps a saved 31st visible instead of a blank picker', () => {
+    renderPlan(makeView({ cycleDayInput: '31' }))
+    expect(screen.getByRole('combobox', { name: 'Ledger cycle day' }).textContent).toContain('31st')
+  })
+})

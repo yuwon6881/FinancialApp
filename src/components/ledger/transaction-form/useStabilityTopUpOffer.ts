@@ -3,6 +3,7 @@ import type { Transaction } from '../../../types'
 import { bucketAmount } from '../../../lib/bucketAttribution'
 import { drawsFor, projectStabilityRecovery, proposeTopUp } from '../../../lib/stabilityRecovery'
 import { getCycleYearAndMonthForDate } from '../../../lib/cycle'
+import { planAtPostingTime } from '../../../lib/incomePlanHistory'
 import type { TransactionFormState } from './transactionFormReducer'
 import type { StabilityTopUpContext } from './useTransactionFormOptions'
 
@@ -44,31 +45,50 @@ export function useStabilityTopUpOffer(options: UseStabilityTopUpOfferOptions) {
   const transactions = stabilityTopUpContext?.transactions ?? options.transactions
   const isRecoveryCycleDate = isDateInStabilityTopUpCycle(state.date, stabilityTopUpContext)
 
+  const original = state.mode === 'edit'
+    ? state.originalTransaction ?? transactions.find(transaction => String(transaction.id) === String(state.editingId))
+    : undefined
+  // The server caps a re-saved salary's reimbursement with the shares it was posted under.
+  const shares = planAtPostingTime({
+    essentialsAlloc: stabilityTopUpContext?.essentialsAlloc ?? 0,
+    growthAlloc: stabilityTopUpContext?.growthAlloc ?? 0,
+    stabilityAlloc: stabilityTopUpContext?.stabilityAlloc ?? 0,
+    rewardsAlloc: stabilityTopUpContext?.rewardsAlloc ?? 0,
+  }, stabilityTopUpContext?.planHistory, original?.postedAt)
+
   const topUpBuckets = useMemo(() => [
-    { bucket: 'Essentials', alloc: stabilityTopUpContext?.essentialsAlloc ?? 0, balance: stabilityTopUpContext?.essentialsBalance ?? 0, committed: stabilityTopUpContext?.recovery.essentialsCommitted ?? 0 },
-    { bucket: 'Growth', alloc: stabilityTopUpContext?.growthAlloc ?? 0, balance: stabilityTopUpContext?.growthBalance ?? 0, committed: 0 },
-    { bucket: 'Rewards', alloc: stabilityTopUpContext?.rewardsAlloc ?? 0, balance: stabilityTopUpContext?.rewardsBalance ?? 0, committed: stabilityTopUpContext?.recovery.rewardsCommitted ?? 0 },
-  ], [stabilityTopUpContext])
+    { bucket: 'Essentials', alloc: shares.essentialsAlloc, balance: stabilityTopUpContext?.essentialsBalance ?? 0, committed: stabilityTopUpContext?.recovery.essentialsCommitted ?? 0 },
+    { bucket: 'Growth', alloc: shares.growthAlloc, balance: stabilityTopUpContext?.growthBalance ?? 0, committed: 0 },
+    { bucket: 'Rewards', alloc: shares.rewardsAlloc, balance: stabilityTopUpContext?.rewardsBalance ?? 0, committed: stabilityTopUpContext?.recovery.rewardsCommitted ?? 0 },
+  ], [shares.essentialsAlloc, shares.growthAlloc, shares.rewardsAlloc, stabilityTopUpContext])
 
   const { recoveryForOffer, bucketsForOffer } = useMemo(() => {
     let recoveryForOffer = isRecoveryCycleDate ? stabilityTopUpContext?.recovery : undefined
     let bucketsForOffer = topUpBuckets
-    const original = state.mode === 'edit'
-      ? state.originalTransaction ?? transactions.find(transaction => String(transaction.id) === String(state.editingId))
-      : undefined
     const originalIsIncome = Boolean(original && original.amount > 0 && (
       original.ledgerCategory.toLowerCase() === 'income' ||
       original.ledgerCategory.toLowerCase().startsWith('incomesplit:')
     ))
     const originalIsRecoveryCycleDate = original
-      ? isDateInStabilityTopUpCycle(original.date, stabilityTopUpContext)
+      ? isDateInStabilityTopUpCycle(original.date.slice(0, 10), stabilityTopUpContext)
       : false
-    if (recoveryForOffer && original && originalIsIncome && originalIsRecoveryCycleDate) {
+    // A salary being moved in from an earlier cycle is still inside every running balance at its
+    // old date, so its own shares come out of them too -- matching the server, which measures a
+    // re-saved salary against the fund without itself.
+    const originalCycle = original && stabilityTopUpContext
+      ? cycleForDate(original.date.slice(0, 10), stabilityTopUpContext.cycleDay)
+      : null
+    const originalIsEarlierCycle = Boolean(originalCycle && stabilityTopUpContext &&
+      originalCycle.year * 12 + originalCycle.monthIndex <
+        stabilityTopUpContext.cycleYear * 12 + stabilityTopUpContext.cycleMonthIndex)
+    if (recoveryForOffer && original && originalIsIncome && (originalIsRecoveryCycleDate || originalIsEarlierCycle)) {
+      const findRow = (id: string) => transactions.find(transaction => transaction.id === id)
+        ?? options.transactions.find(transaction => transaction.id === id)
       bucketsForOffer = topUpBuckets.map(bucket => {
-        const child = transactions.find(transaction => transaction.id === `${original.id}-split-${bucket.bucket}`)
+        const child = findRow(`${original.id}-split-${bucket.bucket}`)
         return child ? { ...bucket, balance: bucket.balance - child.amount } : bucket
       })
-      const stabilityChild = transactions.find(transaction => transaction.id === `${original.id}-split-Stability`)
+      const stabilityChild = findRow(`${original.id}-split-Stability`)
       const originalStabilityContribution = bucketAmount(stabilityChild ?? original, 'Stability')
       const withoutOriginal = transactions.filter(transaction =>
         String(transaction.id) !== String(original.id) &&
@@ -89,7 +109,7 @@ export function useStabilityTopUpOffer(options: UseStabilityTopUpOfferOptions) {
     }
 
     return { recoveryForOffer, bucketsForOffer }
-  }, [isRecoveryCycleDate, state.mode, state.originalTransaction, state.editingId, stabilityTopUpContext, topUpBuckets, transactions])
+  }, [isRecoveryCycleDate, original, stabilityTopUpContext, topUpBuckets, transactions, options.transactions])
 
   const topUpOffer = useMemo(() => {
     if (state.transactionType !== 'inflow' || state.ledgerCategory !== 'Income') return null
@@ -99,7 +119,7 @@ export function useStabilityTopUpOffer(options: UseStabilityTopUpOfferOptions) {
       recoveryForOffer,
       Math.abs(amount),
       bucketsForOffer,
-      stabilityTopUpContext?.stabilityAlloc ?? 0,
+      shares.stabilityAlloc,
     )
     if (liveOffer) return liveOffer
 
@@ -116,7 +136,7 @@ export function useStabilityTopUpOffer(options: UseStabilityTopUpOfferOptions) {
       isDeferred: false,
       draws: drawsFor(saved, bucketsForOffer),
     }
-  }, [state, stabilityTopUpContext?.stabilityAlloc, recoveryForOffer, bucketsForOffer])
+  }, [state, shares.stabilityAlloc, recoveryForOffer, bucketsForOffer])
 
   const resolveAcceptedTopUp = () => {
     if (!state.stabilityTopUpAccepted || !topUpOffer) return 0

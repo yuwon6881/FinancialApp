@@ -2,6 +2,7 @@ import type {
   ActiveRecurringPayment,
   AutocompleteSuggestion,
   CategorySummary,
+  IncomePlanRevision,
   LedgerAccount,
   SavingsGoal,
   StabilityRecovery,
@@ -28,6 +29,8 @@ export interface StabilityTopUpContext {
   rewardsBalance: number
   stabilityOverflowRedirect: string
   planPoints?: StabilityReloadPlanPoint[]
+  /** The recorded income plans; an edited older salary is split by the one in force when posted. */
+  planHistory?: IncomePlanRevision[]
   currentCycleKey?: string
   transactions?: Transaction[]
 }

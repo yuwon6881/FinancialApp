@@ -48,6 +48,15 @@ describe('rebalanceAllocations', () => {
     expect(rebalanceAllocations(even, 'essentials', 40, ['growth', 'stability', 'rewards'])).toBeNull()
   })
 
+  it('keeps a fractional stored split at exactly 100 after a slider move', () => {
+    // 33.3333/33.3333/33.3334/0 moving Essentials to 35 is a 1.6667-point change. Rounding it to
+    // 2 points left the four at 99.6667, which passed the old whole-point check and failed on save.
+    const thirds = { essentials: 33.3333, growth: 33.3333, stability: 33.3334, rewards: 0 }
+    const result = rebalanceAllocations(thirds, 'essentials', 35, [])!
+    expect(result.essentials).toBe(35)
+    expect(Math.abs(sum(result) - 100)).toBeLessThan(0.0001)
+  })
+
   it('does not mutate the input allocation', () => {
     const input = { ...even }
     rebalanceAllocations(input, 'essentials', 40, [])

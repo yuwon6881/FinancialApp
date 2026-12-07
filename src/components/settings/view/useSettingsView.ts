@@ -162,7 +162,9 @@ export function useSettingsView(options: UseSettingsViewOptions) {
     const g = parseFloat(growthAllocInput) || 0
     const s = parseFloat(stabilityAllocInput) || 0
     const r = parseFloat(rewardsAllocInput) || 0
-    return Math.round(e + g + s + r)
+    // Two places, not whole points: the server accepts a total within 0.01 points of 100, and a
+    // whole-point round let 99.67% through here only for the save to be rejected.
+    return Math.round((e + g + s + r) * 100) / 100
   }, [essentialsAllocInput, growthAllocInput, stabilityAllocInput, rewardsAllocInput])
 
   const handleAllocationChange = (changedKey: AllocationKey, newValue: number) => {

@@ -95,6 +95,11 @@ export interface StabilityRecovery {
   repaidTotal: number
   /** Exact date of the oldest marked drawdown that is still outstanding, as `yyyy-MM-dd`. */
   recoveryFromDate?: string
+  /**
+   * The Stability targets the server's replay of this cycle used, oldest first (the one in force at
+   * the cycle's start plus each revision saved during it). Absent from older payloads.
+   */
+  planPoints?: { effectiveAt: string; target: number }[]
   /** Bills this cycle still owes, which the proposed draw must stay above. */
   essentialsCommitted: number
   /** Savings-goal funding this cycle still owes, likewise protected. */
