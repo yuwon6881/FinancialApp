@@ -94,6 +94,10 @@ export function mapDashboardCore(data: WireDashboardData, month?: string, year?:
         ...point,
         balance: deobfuscateAmount(point.balance),
       })),
+      allTimeTrendPoints: (data.allTimeTrendPoints || []).map((point: WireTrendPoint) => ({
+        ...point,
+        balance: deobfuscateAmount(point.balance),
+      })),
       pendingNotifications: (data.pendingNotifications || []).map((notification: WirePendingNotification) => ({
         ...notification,
         amount: deobfuscateAmount(notification.amount),

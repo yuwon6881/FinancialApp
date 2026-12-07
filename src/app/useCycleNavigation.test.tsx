@@ -120,6 +120,37 @@ describe('useCycleNavigation', () => {
     expect(api.selectPeriod).not.toHaveBeenCalled()
   })
 
+  it('waits for the cycle refresh when a cached cycle is missing the transaction', async () => {
+    cacheMocks.getCachedCycleSnapshot.mockReturnValue({
+      dashboardData: { setting: { selectedMonth: 'Jan', selectedYear: 2026 } },
+      transactions: [{ id: 'older-row' }],
+    } as never)
+    let finishLoad!: () => void
+    const loadAll = vi.fn(() => new Promise<void>(resolve => { finishLoad = resolve }))
+    const { result } = renderHook(() => useCycleNavigation({
+      loadAll,
+      handleLogout: vi.fn(),
+      markSessionLocked: vi.fn(),
+      setDashboardData: vi.fn(),
+      setTransactions: vi.fn(),
+      setActiveTab: vi.fn(),
+      setLedgerCyclesRange: vi.fn(),
+      persistPeriod: vi.fn().mockResolvedValue(undefined),
+    }))
+
+    await act(async () => {
+      result.current.handleNavigateToLedger({
+        highlightedTxId: 'new-row', targetMonth: 'Jan', targetYear: 2026, range: 'monthly',
+      })
+    })
+    expect(result.current.isSwitchingCycle).toBe(true)
+    expect(result.current.highlightedTxId).toBe('new-row')
+
+    await act(async () => finishLoad())
+    expect(result.current.isSwitchingCycle).toBe(false)
+    expect(result.current.highlightedTxId).toBe('new-row')
+  })
+
   it('restores the previous cycle when an uncached cycle load fails', async () => {
     const persistPeriod = vi.fn().mockResolvedValue(undefined)
     const showAlert = vi.fn()

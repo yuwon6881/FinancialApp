@@ -84,6 +84,8 @@ export interface DashboardData {
   trendPoints: TrendPoint[]
   last3TrendPoints: TrendPoint[]
   last6TrendPoints: TrendPoint[]
+  /** Growth balance from the first cycle with activity: monthly for two years, then year-ends. */
+  allTimeTrendPoints?: TrendPoint[]
   pendingNotifications: PendingNotification[]
   monthlyCategoryBreakdown: CategoryBreakdown[]
   categoryLimitAverages?: CategoryBreakdown[]

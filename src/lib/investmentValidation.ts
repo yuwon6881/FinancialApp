@@ -140,6 +140,14 @@ const availableActivityUnits = (
 ) => {
   const replacement = originalActivity(pendingActivities, initial)
   const pending = pendingActivities.filter(activity => activity.id !== initial?.id)
+  // A split multiplies the units held on its date rather than adding to them, so whether a queued
+  // or replaced split comes before or after other queued activity changes the answer. That needs
+  // the dated history only the server replays; leave the check to it rather than guess.
+  const isSplitHere = (activity: InvestmentActivity | null | undefined) =>
+    activity?.type === 'Split' && activity.accountId === accountId && activity.instrumentId === instrumentId
+  if (isSplitHere(replacement) || pending.some(activity => isSplitHere(activity) || isSplitHere(activity.pendingOriginal))) {
+    return Number.POSITIVE_INFINITY
+  }
   return availableUnits(portfolio, accountId, instrumentId) + pending.reduce((total, activity) => total +
     activityUnitsEffectFor(activity, accountId, instrumentId) -
     activityUnitsEffectFor(activity.pendingOriginal ?? undefined, accountId, instrumentId), 0) -

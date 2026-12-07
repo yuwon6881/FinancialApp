@@ -196,7 +196,7 @@ export function GlobalSearch({
 
               {results.length === 0 && (
                 <p className="px-3 pb-1 pt-6 text-center text-caption text-muted-foreground">
-                  {isLoadingLoans ? 'Loading loan records…' : <>Nothing in this cycle matches “{trimmedQuery}”.</>}
+                  {isLoadingLoans ? 'Loading loan records…' : <>No results match “{trimmedQuery}”.</>}
                 </p>
               )}
 
@@ -204,7 +204,10 @@ export function GlobalSearch({
                 <p className="mx-3 mt-2 flex items-center justify-center gap-2 rounded-lg border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-caption text-amber-500">
                   <span>Your loans could not be loaded, so none were searched.</span>
                   {onRetryLoans && (
-                    <Button variant="tertiary" onClick={onRetryLoans} className="font-semibold underline underline-offset-2 cursor-pointer">
+                    <Button variant="tertiary" onClick={() => {
+                      inputRef.current?.focus()
+                      onRetryLoans()
+                    }} className="font-semibold underline underline-offset-2 cursor-pointer">
                       Try again
                     </Button>
                   )}
@@ -218,6 +221,7 @@ export function GlobalSearch({
                   variant="tertiary"
                   id={optionId(allCyclesIndex)}
                   role="option"
+                  tabIndex={-1}
                   aria-selected={isAllCyclesActive}
                   data-active={isAllCyclesActive}
                   onClick={() => openIndex(allCyclesIndex)}
@@ -256,7 +260,7 @@ export function GlobalSearch({
               : hasQuery
                 // The true match count, not the rendered one: the per-kind cap used to make
                 // twenty matches report themselves as six.
-                ? `${totalMatched} found in this cycle`
+                ? `${totalMatched} found`
                 : 'Search'}
           </span>
         </div>

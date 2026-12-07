@@ -21,12 +21,15 @@ export function StabilityRecoveryDetails({ recovery, formatSensitive }: Props) {
   const cohorts = [...(recovery.recoveryCohorts ?? [])].sort((left, right) =>
     left.originCycleKey.localeCompare(right.originCycleKey) || left.fromDate.localeCompare(right.fromDate)
     || endOffset(left) - endOffset(right))
+  const planAmounts: { cohort: StabilityRecoveryCohort; due: number }[] = []
   let paymentCredit = cyclePlanFunded
-  const planAmounts = cohorts.map(cohort => {
+  for (const cohort of cohorts) {
     const applied = Math.min(paymentCredit, cohort.requiredThisCycle)
     paymentCredit -= applied
-    return { cohort, due: Math.round((cohort.requiredThisCycle - applied) * 100) / 100 }
-  }).filter(({ cohort }) => cohort.remainingShortfall > 0)
+    if (cohort.remainingShortfall > 0) {
+      planAmounts.push({ cohort, due: Math.round((cohort.requiredThisCycle - applied) * 100) / 100 })
+    }
+  }
   const activeCohorts = planAmounts.map(({ cohort }) => cohort)
   const latestEnd = activeCohorts.map(cohort => {
     const [year, month] = cohort.originCycleKey.split('-').map(Number)

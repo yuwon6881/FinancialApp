@@ -1,5 +1,6 @@
 import type { RecurringPayment } from '../types'
 import { hasBillingEnded } from './recurringPayments'
+import { MONTH_NAMES } from './cycle'
 
 export interface AccountBillSummary {
   payment: RecurringPayment
@@ -15,7 +16,6 @@ export interface AccountBillRoster {
   autoDeductCount: number
 }
 
-const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 /**
  * Formats an ISO date string (YYYY-MM-DD) into a concise plain-language date like "28 Aug".
@@ -24,7 +24,7 @@ export function formatBillDueDate(dateStr: string | null | undefined): string | 
   if (!dateStr) return null
   const [year, month, day] = dateStr.split('-').map(Number)
   if (!year || !month || !day || month < 1 || month > 12) return null
-  return `${day} ${SHORT_MONTHS[month - 1]}`
+  return `${day} ${MONTH_NAMES[month - 1]}`
 }
 
 /** How near a due date has to be before the roster marks it as needing attention. */

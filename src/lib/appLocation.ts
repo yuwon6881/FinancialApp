@@ -6,6 +6,7 @@ import type {
   TxTypeFilter,
   StabilityReloadFilter,
 } from './transactionFilters'
+import { MONTH_NAMES } from './cycle'
 
 export type LedgerRouteRange = 'monthly' | '3month' | '6month' | 'yearly' | 'all'
 type LedgerRouteTxType = TxTypeFilter
@@ -126,7 +127,7 @@ const LEDGER_PARAM_KEYS = [
   'tx',
 ] as const
 
-const MONTHS = new Set(['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'])
+const MONTHS = new Set(MONTH_NAMES)
 const RANGES = new Set<LedgerRouteRange>(['monthly', '3month', '6month', 'yearly', 'all'])
 const TX_TYPES = new Set(['inflow', 'outflow', 'transfer'])
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
@@ -227,7 +228,7 @@ export const readAppLocation = (): AppLocationState => {
     ledger: {
       filters: (params.get('filters') || '').split(',').map(value => value.trim()).filter(Boolean),
       search: params.get('q') || '',
-      searchMode: params.get('match') === 'exact' || params.get('match') === 'whole-word' ? 'exact' : 'contains',
+      searchMode: parseLedgerSearchMode(params.get('match')),
       startDate: parseLedgerDate(params.get('from')),
       endDate: parseLedgerDate(params.get('to')),
       minAmount: parseLedgerAmount(params.get('min')),
@@ -341,6 +342,11 @@ export const updateAppSearch = (
   writeUrl(window.location.pathname, params, options.replace !== false)
 }
 
+function parseLedgerSearchMode(mode: string | null): TransactionSearchMode {
+  if (mode === 'terms' || mode === 'terms-text') return mode
+  return mode === 'exact' || mode === 'whole-word' ? 'exact' : 'contains'
+}
+
 export const ledgerRouteSearch = (state: Partial<LedgerRouteState>) => {
   const formatTxType = (value: string | string[] | null | undefined): string | null => {
     if (!value) return null
@@ -354,7 +360,7 @@ export const ledgerRouteSearch = (state: Partial<LedgerRouteState>) => {
   return {
     filters: state.filters?.join(',') || null,
     q: state.search || null,
-    match: state.searchMode === 'exact' ? 'exact' : null,
+    match: state.searchMode && state.searchMode !== 'contains' ? state.searchMode : null,
     from: state.startDate || null,
     to: state.endDate || null,
     min: state.minAmount || null,

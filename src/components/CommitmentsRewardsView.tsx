@@ -205,10 +205,12 @@ export const CommitmentsRewardsView: React.FC<CommitmentsRewardsViewProps> = ({
   useHighlightedElement(
     highlightedCommitmentId ? `commitment-card-${highlightedCommitmentId}` : null,
     onClearHighlightedCommitment,
+    { ready: !isSwitchingCycle },
   )
   useHighlightedElement(
     highlightedRewardId ? `reward-card-${highlightedRewardId}` : null,
     onClearHighlightedReward,
+    { ready: !isSwitchingCycle },
   )
 
   const handleOpenClaimModal = (item: WishlistItem) => {
@@ -355,6 +357,7 @@ export const CommitmentsRewardsView: React.FC<CommitmentsRewardsViewProps> = ({
           </PoolsPanel>
           <div className={LIST_COLUMN}>
             <CommitmentsSection
+              highlightedId={highlightedCommitmentId}
               pool={rewardsPool}
               completedGoals={completedGoals}
               formatSensitive={formatSensitive}
@@ -388,6 +391,7 @@ export const CommitmentsRewardsView: React.FC<CommitmentsRewardsViewProps> = ({
           </PoolsPanel>
           <div className={LIST_COLUMN}>
             <RewardsSection
+              highlightedId={highlightedRewardId}
               items={rewardItems}
               activeItem={activeItem}
               affordableCount={affordableCount}

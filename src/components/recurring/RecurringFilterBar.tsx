@@ -1,7 +1,6 @@
 import React from 'react'
 import { getCategoryDotClass } from '../../lib/categoryColors'
-import { cn } from '../../lib/utils'
-import { Button } from '../ui/Button'
+import { ChipRail, FilterChip } from '../ui/FilterChip'
 import { CustomSelect } from '../ui/CustomSelect'
 import { Toolbar } from '../ui/Toolbar'
 
@@ -39,41 +38,24 @@ export const RecurringFilterBar: React.FC<RecurringFilterBarProps> = ({
     { value: 'due-date', label: 'Due day of the month' },
   ],
 }) => {
-  const chipClass = (selected: boolean) => cn(
-    'shrink-0 whitespace-nowrap gap-2 border px-3.5',
-    selected
-      ? 'border-foreground/80 bg-card font-semibold text-foreground hover:bg-card'
-      : 'border-border/70 font-medium text-muted-foreground hover:text-foreground',
-  )
-
   return (
     <Toolbar aria-label="Recurring filters" className="flex-nowrap items-center justify-between gap-3 max-sm:flex-col max-sm:items-stretch">
-      <div role="group" aria-label={filterAriaLabel} className="no-scrollbar -mx-1 flex min-w-0 items-center gap-1.5 overflow-x-auto px-1 py-0.5">
-        <Button
-          variant="tertiary"
-          size="sm"
-          aria-pressed={selectedCategories.length === 0}
-          onClick={onClearFilters}
-          className={chipClass(selectedCategories.length === 0)}
-        >
-          {allLabel}
-        </Button>
-        {BUCKETS.map(bucket => {
-          const selected = selectedCategories.includes(bucket)
-          return (
-            <Button
+      <div className="min-w-0 flex-1">
+        <ChipRail label={filterAriaLabel}>
+          <FilterChip selected={selectedCategories.length === 0} onClick={onClearFilters}>
+            {allLabel}
+          </FilterChip>
+          {BUCKETS.map(bucket => (
+            <FilterChip
               key={bucket}
-              variant="tertiary"
-              size="sm"
-              aria-pressed={selected}
+              selected={selectedCategories.includes(bucket)}
+              dotClassName={getCategoryDotClass(bucket)}
               onClick={() => onToggleCategoryFilter(bucket)}
-              className={chipClass(selected)}
             >
-              <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', getCategoryDotClass(bucket))} />
               {bucket}
-            </Button>
-          )
-        })}
+            </FilterChip>
+          ))}
+        </ChipRail>
       </div>
 
       <div className="w-full shrink-0 sm:w-52">

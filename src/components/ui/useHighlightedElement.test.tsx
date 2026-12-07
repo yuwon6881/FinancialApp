@@ -1,5 +1,7 @@
 import { act, render } from '@testing-library/react'
+import { useCallback } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { HighlightNavigationContext } from './highlightNavigationContext'
 import { useHighlightedElement } from './useHighlightedElement'
 
 function Harness({ id, onClear, inRail = false }: { id: string; onClear: () => void; inRail?: boolean }) {
@@ -48,16 +50,60 @@ describe('useHighlightedElement', () => {
   it('does not start the missing-target deadline while the destination is loading', () => {
     vi.useFakeTimers()
     const onClear = vi.fn()
-    const { rerender } = render(<LoadingHarness id="late-target" ready={false} onClear={onClear} />)
+    const onMiss = vi.fn()
+    const view = (ready: boolean) => (
+      <HighlightNavigationContext.Provider value={{ revision: 1, onMiss }}>
+        <LoadingHarness id="late-target" ready={ready} onClear={onClear} />
+      </HighlightNavigationContext.Provider>
+    )
+    const { rerender } = render(view(false))
 
     act(() => vi.advanceTimersByTime(5000))
     expect(onClear).not.toHaveBeenCalled()
+    expect(onMiss).not.toHaveBeenCalled()
 
-    rerender(<LoadingHarness id="late-target" ready onClear={onClear} />)
+    rerender(view(true))
     act(() => vi.advanceTimersByTime(3600))
     expect(onClear).toHaveBeenCalledTimes(1)
+    expect(onMiss).toHaveBeenCalledTimes(1)
+  })
+
+  it('cleans up resolved rows when replacing a target and reveals the same target again', () => {
+    vi.useFakeTimers()
+    const scrollIntoView = vi.fn()
+    Element.prototype.scrollIntoView = scrollIntoView
+    const onClear = vi.fn()
+    const onMiss = vi.fn()
+    const view = (id: string, revision: number) => (
+      <HighlightNavigationContext.Provider value={{ revision, onMiss }}>
+        <ResolvedHarness id={id} onClear={onClear} />
+      </HighlightNavigationContext.Provider>
+    )
+    const { rerender, container } = render(view('one', 1))
+    const first = container.querySelector('#row-one')!
+    const second = container.querySelector('#row-two')!
+
+    act(() => vi.advanceTimersByTime(100))
+    expect(first.classList.contains('search-target-highlight')).toBe(true)
+
+    rerender(view('two', 2))
+    expect(first.classList.contains('search-target-highlight')).toBe(false)
+    act(() => vi.advanceTimersByTime(100))
+    expect(second.classList.contains('search-target-highlight')).toBe(true)
+
+    rerender(view('two', 3))
+    act(() => vi.advanceTimersByTime(100))
+    expect(scrollIntoView).toHaveBeenCalledTimes(3)
+    expect(second.classList.contains('search-target-highlight')).toBe(true)
+    expect(onClear).not.toHaveBeenCalled()
   })
 })
+
+function ResolvedHarness({ id, onClear }: { id: string; onClear: () => void }) {
+  const resolveElement = useCallback(() => document.getElementById(`row-${id}`), [id])
+  useHighlightedElement(id, onClear, { resolveElement })
+  return <><div id="row-one" /><div id="row-two" /></>
+}
 
 function LoadingHarness({ id, ready, onClear }: { id: string; ready: boolean; onClear: () => void }) {
   useHighlightedElement(id, onClear, { ready })

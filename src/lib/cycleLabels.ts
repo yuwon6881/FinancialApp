@@ -3,9 +3,8 @@
 // BillTimeline (getDaySuffix). Kept as pure string/date math so it is trivially
 // unit-testable and shared from one place.
 
-import { getCycleRangeDates } from './cycle'
+import { getCycleRangeDates, MONTH_NAMES } from './cycle'
 
-const MONTH_ABBREVS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 /** Ordinal suffix for a day-of-month, e.g. 1 -> "st", 2 -> "nd", 11 -> "th". */
 export function ordinalSuffix(d: number): string {
@@ -30,7 +29,7 @@ export function ordinal(d: number): string {
  * Returns the input month unchanged if it is not a recognized month abbreviation.
  */
 export function getCycleLabelForDropdown(month: string, year: number, cycleDay: number): string {
-  const monthIdx = MONTH_ABBREVS.indexOf(month)
+  const monthIdx = MONTH_NAMES.indexOf(month)
   if (monthIdx === -1) return month
 
   if (cycleDay === 1) {
@@ -40,8 +39,8 @@ export function getCycleLabelForDropdown(month: string, year: number, cycleDay: 
 
   const { start: startDate, end: endDate } = getCycleRangeDates(year, monthIdx + 1, cycleDay)
 
-  const startMonthStr = MONTH_ABBREVS[startDate.getMonth()]
-  const endMonthStr = MONTH_ABBREVS[endDate.getMonth()]
+  const startMonthStr = MONTH_NAMES[startDate.getMonth()]
+  const endMonthStr = MONTH_NAMES[endDate.getMonth()]
 
   return `${startMonthStr} ${ordinal(startDate.getDate())} ~ ${endMonthStr} ${ordinal(endDate.getDate())}`
 }

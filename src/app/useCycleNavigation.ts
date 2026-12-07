@@ -116,6 +116,7 @@ export function useCycleNavigation(options: UseCycleNavigationOptions) {
   const [autoOpenReceiptSplit, setAutoOpenReceiptSplit] = useState(false)
   const [autoOpenSubscriptionAdd, setAutoOpenSubscriptionAdd] = useState(false)
   const [autoOpenWishlistAdd, setAutoOpenWishlistAdd] = useState(false)
+  const [highlightRevision, setHighlightRevision] = useState(0)
   const [highlightedTxId, setHighlightedTxId] = useState<string | null>(initialLocation.ledger.highlightedTxId)
   const [highlightedRecurringId, setHighlightedRecurringId] = useState<string | null>(initialLocation.destination.recurringPaymentId)
   const [highlightedLoanId, setHighlightedLoanId] = useState<string | null>(initialLocation.destination.loanId)
@@ -129,7 +130,7 @@ export function useCycleNavigation(options: UseCycleNavigationOptions) {
   const selectPeriodSeqRef = useRef(0)
   const selectPeriodQueueRef = useRef<Promise<void>>(Promise.resolve())
 
-  const handleSelectPeriod = useCallback(async (month: string, year: number, syncLocation = true) => {
+  const handleSelectPeriod = useCallback(async (month: string, year: number, syncLocation = true, awaitMissingTransactionId?: string) => {
     const requestSeq = ++selectPeriodSeqRef.current
     const previousPeriod = selectedPeriodRef.current
     const previousSnapshot = previousPeriod.month && previousPeriod.year
@@ -143,9 +144,9 @@ export function useCycleNavigation(options: UseCycleNavigationOptions) {
     if (cachedSnapshot) {
       setDashboardData(cachedSnapshot.dashboardData)
       setTransactions(cachedSnapshot.transactions)
-    } else {
-      setIsSwitchingCycle(true)
     }
+    setIsSwitchingCycle(!cachedSnapshot || Boolean(awaitMissingTransactionId
+      && !cachedSnapshot.transactions.some(transaction => transaction.id === awaitMissingTransactionId)))
     try {
       const selectRequest = selectPeriodQueueRef.current
         .catch(() => undefined)
@@ -227,13 +228,16 @@ export function useCycleNavigation(options: UseCycleNavigationOptions) {
     // transaction living in another cycle is actually present to scroll to/highlight.
     targetMonth?: string
     targetYear?: number
+    refreshMissingTarget?: boolean
   }) => {
     // Jump to the transaction's own cycle before applying ledger state, so the
     // highlight/scroll (which searches the loaded single-cycle list) can find it.
     if (navOptions.targetMonth && navOptions.targetYear) {
       const current = selectedPeriodRef.current
       if (navOptions.targetMonth !== current.month || navOptions.targetYear !== current.year) {
-        void handleSelectPeriod(navOptions.targetMonth, navOptions.targetYear)
+        void handleSelectPeriod(navOptions.targetMonth, navOptions.targetYear, true, navOptions.highlightedTxId ?? undefined)
+      } else if (navOptions.refreshMissingTarget) {
+        void handleSelectPeriod(navOptions.targetMonth, navOptions.targetYear, false, navOptions.highlightedTxId ?? undefined)
       }
     }
     const filters = navOptions.category ? [navOptions.category] : []
@@ -257,6 +261,7 @@ export function useCycleNavigation(options: UseCycleNavigationOptions) {
       showAllCycles: showAll, range,
     })
     setHighlightedTxId(highlightedTxId)
+    if (highlightedTxId) setHighlightRevision(revision => revision + 1)
     setActiveTab('ledger', {
       search: ledgerRouteSearch({
         filters,
@@ -279,6 +284,7 @@ export function useCycleNavigation(options: UseCycleNavigationOptions) {
   }, [setActiveTab, setLedgerCyclesRange, handleSelectPeriod])
 
   const handleNavigateToRecurring = useCallback((recurringPaymentId: string) => {
+    setHighlightRevision(revision => revision + 1)
     setHighlightedRecurringId(recurringPaymentId)
     setHighlightedLoanId(null)
     setActiveTab('recurring', { search: { subscription: recurringPaymentId, loan: null } })
@@ -290,6 +296,7 @@ export function useCycleNavigation(options: UseCycleNavigationOptions) {
   }, [])
 
   const handleNavigateToLoan = useCallback((loanId: string) => {
+    setHighlightRevision(revision => revision + 1)
     setHighlightedLoanId(loanId)
     setHighlightedRecurringId(null)
     setActiveTab('recurring', { search: { loan: loanId, subscription: null } })
@@ -303,6 +310,7 @@ export function useCycleNavigation(options: UseCycleNavigationOptions) {
   // Same arrival cue as a subscription jump, for the Reports sections the Today
   // exception cards point at; category is optional when the destination is a card inside it.
   const handleNavigateToReportSection = useCallback((section: string, category?: string | null) => {
+    setHighlightRevision(revision => revision + 1)
     setHighlightedReportSection(section)
     setHighlightedReportCategory(category ?? null)
     setActiveTab('reports', { search: { focus: section, focusCategory: category ?? null } })
@@ -316,6 +324,7 @@ export function useCycleNavigation(options: UseCycleNavigationOptions) {
 
   const handleNavigateToAccounts = useCallback((targetIdOrBucket?: string | null) => {
     const target = targetIdOrBucket || '1'
+    setHighlightRevision(revision => revision + 1)
     setHighlightedAccountId(target)
     setActiveTab('accounts', { search: { account: target } })
   }, [setActiveTab])
@@ -325,6 +334,7 @@ export function useCycleNavigation(options: UseCycleNavigationOptions) {
   // rewards list is barely different from not having jumped at all. The two commitments/rewards
   // ids clear each other because the page shows one of the two lists at a time.
   const handleNavigateToCommitment = useCallback((savingsGoalId: string) => {
+    setHighlightRevision(revision => revision + 1)
     setHighlightedCommitmentId(savingsGoalId)
     setHighlightedRewardId(null)
     setActiveTab('wishlist', { search: { commitment: savingsGoalId, reward: null } })
@@ -336,6 +346,7 @@ export function useCycleNavigation(options: UseCycleNavigationOptions) {
   }, [])
 
   const handleNavigateToReward = useCallback((wishlistItemId: string) => {
+    setHighlightRevision(revision => revision + 1)
     setHighlightedRewardId(wishlistItemId)
     setHighlightedCommitmentId(null)
     setActiveTab('wishlist', { search: { reward: wishlistItemId, commitment: null } })
@@ -347,6 +358,7 @@ export function useCycleNavigation(options: UseCycleNavigationOptions) {
   }, [])
 
   const handleNavigateToDraft = useCallback((draftId: string) => {
+    setHighlightRevision(revision => revision + 1)
     setHighlightedDraftId(draftId)
     setActiveTab('drafts', { search: { draft: draftId } })
   }, [setActiveTab])
@@ -466,6 +478,7 @@ export function useCycleNavigation(options: UseCycleNavigationOptions) {
     autoOpenWishlistAdd,
     setAutoOpenWishlistAdd,
     highlightedTxId,
+    highlightRevision,
     setHighlightedTxId,
     highlightedRecurringId,
     setHighlightedRecurringId,

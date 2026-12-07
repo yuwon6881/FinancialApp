@@ -69,6 +69,7 @@ export function SearchResultRow({ result, id, isActive, amountText, maskAmounts,
       variant="tertiary"
       id={id}
       role="option"
+      tabIndex={-1}
       aria-selected={isActive}
       data-active={isActive}
       onClick={onActivate}

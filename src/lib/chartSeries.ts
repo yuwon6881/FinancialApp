@@ -91,3 +91,46 @@ export function nearestChartIndex(svg: SVGSVGElement, clientX: number, count: nu
   const plotX = (clientX - transform.e) / transform.a
   return Math.max(0, Math.min(count - 1, Math.round((plotX - startX) / (endX - startX) * (count - 1))))
 }
+
+export interface DatedAxisLabel {
+  /** Index of the point the label sits under. */
+  index: number
+  /** Position as a fraction of the chart width, 0 to 1. */
+  at: number
+  text: string
+}
+
+const axisDate = (iso: string, options: Intl.DateTimeFormatOptions) =>
+  new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-US', { ...options, timeZone: 'UTC' })
+
+/**
+ * A few x-axis labels for a dated series, placed at the points' own positions. The format follows
+ * the span so a reader can always tell when a point is: days and months for a short range, month
+ * and year once it crosses a year, and the year alone past about three years -- the long ranges
+ * where a bare month would be ambiguous.
+ */
+export function datedAxisLabels(dates: readonly string[], positions: readonly number[], width: number, maxLabels = 4): DatedAxisLabel[] {
+  if (dates.length === 0 || width <= 0) return []
+  const spanDays = (Date.parse(dates[dates.length - 1]) - Date.parse(dates[0])) / 86_400_000
+  const format = spanDays > 3 * 366
+    ? (iso: string) => iso.slice(0, 4)
+    : spanDays > 300 || dates[0].slice(0, 4) !== dates[dates.length - 1].slice(0, 4)
+      ? (iso: string) => axisDate(iso, { month: 'short', year: '2-digit' }).replace(' ', " '")
+      : (iso: string) => axisDate(iso, { day: 'numeric', month: 'short' })
+  // Labels go at even steps of the width, each on the point nearest that step: a series that mixes
+  // month-ends with a dense run of recent days would otherwise crowd every label into the run.
+  const count = Math.min(maxLabels, dates.length)
+  const nearest = (target: number) => positions.reduce((best, x, index) =>
+    Math.abs(x - target) < Math.abs(positions[best] - target) ? index : best, 0)
+  const indexes = count <= 1
+    ? [0]
+    : Array.from(new Set(Array.from({ length: count }, (_, step) => nearest((step * width) / (count - 1))))).sort((a, b) => a - b)
+  const labels = indexes.map(index => ({ index, at: (positions[index] ?? 0) / width, text: format(dates[index]) }))
+  // Year labels on a long range can repeat (two points in one year); keep only the first.
+  return labels.filter((label, position) => position === 0 || label.text !== labels[position - 1].text)
+}
+
+/** A readout date: `Mar 12, 2026`, never a bare ISO string. */
+export function readoutDate(iso: string): string {
+  return axisDate(iso, { day: 'numeric', month: 'short', year: 'numeric' })
+}

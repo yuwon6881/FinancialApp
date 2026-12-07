@@ -4,6 +4,7 @@ import {
   ArrowLeftRight,
   ArrowUpFromLine,
   Coins,
+  GitFork,
   Loader2,
   Minus,
   Pencil,
@@ -19,7 +20,8 @@ import * as api from '../../lib/api'
 import { applyOpsToList, type QueuedOp } from '../../lib/outbox'
 import { sortActivityNewestFirst, sortCashFlowsNewestFirst } from '../../lib/investmentOrdering'
 import { cn, formatCurrencyVal } from '../../lib/utils'
-import { investmentActivityCashAfterCharges, investmentActivityCharges } from '../../lib/investmentActivityDisplay'
+import { INVESTMENT_ACTIVITY_TYPES, investmentActivityCashAfterCharges, investmentActivityCharges } from '../../lib/investmentActivityDisplay'
+import { splitRatioLabel } from '../../lib/investmentSplit'
 import { useIsExpanded } from '../../lib/breakpoints'
 import { Badge, type BadgeTone } from '../ui/Badge'
 import { BottomSheet } from '../ui/BottomSheet'
@@ -34,12 +36,6 @@ import { resolveMutationBusyLabel } from '../ui/rowSyncState'
 import { DataTable, DataTableBody, DataTableFooter, DataTableHeader, DataTableHeaderCell, DataTablePagination } from '../ui/DataTable'
 import { panelClass } from '../ui/panelStyles'
 
-const activityTypes: Array<{ value: InvestmentTransactionType; label: string }> = [
-  { value: 'Buy', label: 'Buy' },
-  { value: 'Sell', label: 'Sell' },
-  { value: 'Dividend', label: 'Dividend' },
-  { value: 'FeeTax', label: 'Fee / tax' },
-]
 
 /**
  * The kind of a row changes how every other figure on it should be read, so it leads: as an icon
@@ -51,12 +47,14 @@ const ACTIVITY_TONES: Record<InvestmentTransactionType, BadgeTone> = {
   Sell: 'accent',
   Dividend: 'success',
   FeeTax: 'warning',
+  Split: 'neutral',
 }
 const ACTIVITY_ICONS: Record<InvestmentTransactionType, ComponentType<{ className?: string }>> = {
   Buy: Plus,
   Sell: Minus,
   Dividend: Coins,
   FeeTax: Receipt,
+  Split: GitFork,
 }
 
 const CASH_FLOW_TONES: Record<string, BadgeTone> = {
@@ -74,7 +72,7 @@ const PAGE_SIZES = [10, 25, 50] as const
 const positiveTone = 'text-emerald-600 dark:text-emerald-400'
 
 const activityLabel = (type: InvestmentTransactionType) =>
-  activityTypes.find(item => item.value === type)?.label ?? type
+  INVESTMENT_ACTIVITY_TYPES.find(item => item.value === type)?.label ?? type
 
 const money = (value: number, currency: string) => formatCurrencyVal(value, currency)
 const number = (value: number, digits = 4) =>
@@ -143,7 +141,7 @@ function ActivityAmountCell({ activity, currency, masked }: { activity: Investme
   return (
     <span className="flex flex-col items-end">
       <span className="font-semibold tabular-nums text-foreground">
-        {masked ? '••••' : activity.cashAmount === undefined ? 'Unavailable' : money(activity.cashAmount, currency)}
+        {masked ? '••••' : activity.type === 'Split' ? splitRatioLabel(activity.splitFrom, activity.splitTo) : activity.cashAmount === undefined ? 'Unavailable' : money(activity.cashAmount, currency)}
       </span>
       {!masked && charges.total > 0 && (
         <span className="text-caption tabular-nums text-muted-foreground">
@@ -279,7 +277,7 @@ export const PagedActivityTable = ({
   }
   const pages = Math.max(1, Math.ceil(total / pageSize))
   const typeOptions = mode === 'investments'
-    ? [{ value: '', label: 'All types' }, ...activityTypes]
+    ? [{ value: '', label: 'All types' }, ...INVESTMENT_ACTIVITY_TYPES]
     : [{ value: '', label: 'All types' }, { value: 'Deposit', label: 'Deposit' }, { value: 'Withdrawal', label: 'Withdrawal' }, { value: 'Conversion', label: 'Conversion' }]
   const activeFilterCount = (Object.keys(appliedFilters) as Array<keyof Filters>).filter(key => appliedFilters[key] !== '').length
 
@@ -320,6 +318,7 @@ export const PagedActivityTable = ({
             const label = `${activityLabel(value.type)} ${value.tradeDate}`
             const inflow = value.type === 'Sell' || value.type === 'Dividend'
             const detail = [
+              value.type === 'Split' ? `${splitRatioLabel(value.splitFrom, value.splitTo)} · no cash moved` : undefined,
               value.units > 0 && value.type !== 'Dividend' && value.type !== 'FeeTax'
                 ? `${masked ? '••' : number(value.units, 8)} × ${masked || value.unitPrice === undefined ? '—' : money(value.unitPrice, currency)}`
                 : undefined,
@@ -347,7 +346,7 @@ export const PagedActivityTable = ({
                 </span>
                 <span className="pointer-events-none relative flex shrink-0 flex-col items-end">
                   <span className={cn('text-body font-semibold tabular-nums', inflow && !masked ? positiveTone : 'text-foreground')}>
-                    {masked ? '••••' : value.cashAmount === undefined ? 'Unavailable' : `${inflow ? '+' : ''}${money(value.cashAmount, currency)}`}
+                    {masked ? '••••' : value.type === 'Split' ? '—' : value.cashAmount === undefined ? 'Unavailable' : `${inflow ? '+' : ''}${money(value.cashAmount, currency)}`}
                   </span>
                   {!masked && afterCharges !== undefined && (
                     <span className="mt-0.5 text-caption tabular-nums text-muted-foreground">{signedMoney(afterCharges, currency)} net</span>

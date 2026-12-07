@@ -4,6 +4,7 @@
 // reload and transaction-type matching live here so the rules exist in exactly one place.
 
 import type { Transaction, StabilityReloadFilter } from '../types'
+import { scoreSearchFields, tokenizeQuery, transactionSearchFields } from './search/searchMatch'
 import { isReportTransfer, isReportableInflow, isReportableOutflow } from './transactionReportSemantics'
 import {
   isIncomeLedgerCategory,
@@ -16,7 +17,7 @@ export const LEDGER_BUCKETS = ['Essentials', 'Growth', 'Stability', 'Rewards', '
 
 /** How a transaction relationship should affect the Ledger list. */
 export type TransactionLinkFilter = 'all' | 'exclude' | 'only'
-export type TransactionSearchMode = 'contains' | 'exact'
+export type TransactionSearchMode = 'contains' | 'exact' | 'terms' | 'terms-text'
 
 export type TransactionTypeFilterOption = 'inflow' | 'outflow' | 'transfer'
 export type TxTypeFilter = string | string[] | null | undefined
@@ -156,7 +157,9 @@ export function matchesTransactionFilters(t: Transaction, criteria: TransactionF
   if (normalizedSearch) {
     const q = normalizedSearch
     const fields = [t.description, t.ledgerCategory, t.category]
-    const matchesSearch = fields.some(field => matchesTransactionText(field || '', q, searchMode))
+    const matchesSearch = searchMode === 'terms' || searchMode === 'terms-text'
+      ? scoreSearchFields(transactionSearchFields(t, searchMode === 'terms'), tokenizeQuery(q)) !== null
+      : fields.some(field => matchesTransactionText(field || '', q, searchMode))
     if (!matchesSearch) return false
   }
 

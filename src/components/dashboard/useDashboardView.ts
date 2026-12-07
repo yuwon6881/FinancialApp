@@ -12,8 +12,8 @@ import {
   formatCurrencyAmount,
   formatSensitiveAmount,
 } from './formatters'
+import { MONTH_NAMES } from '../../lib/cycle'
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 export interface UseDashboardViewOptions {
   dashboardData: DashboardData | null
@@ -146,7 +146,7 @@ export function useDashboardView(options: UseDashboardViewOptions) {
   }, [activeWishlistItem, categories, pendingDeductionsByCategory, savingsGoals])
 
   return {
-    months: MONTHS,
+    months: MONTH_NAMES,
     years,
     activeSettings,
     cycleLabel,

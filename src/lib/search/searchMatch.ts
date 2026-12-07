@@ -1,10 +1,35 @@
-/**
- * Query matching for the app-wide search overlay.
- *
- * Deliberately free of React and of domain types: `searchSources.ts` decides *what* text a
- * record contributes, this module decides *whether and how well* it matches. That split is
- * what lets the ranking rules be pinned by tests without constructing a Transaction.
- */
+import type { Transaction } from '../../types'
+
+/** Transaction fields shared by quick search and the Ledger's every-cycle search mode. */
+export function transactionSearchFields(transaction: Transaction, includeAmounts: boolean): SearchField[] {
+  return [
+    { kind: 'title', value: transaction.description || '' },
+    { kind: 'keyword', value: transaction.category || '' },
+    { kind: 'keyword', value: transaction.ledgerCategory || '' },
+    ...dateFields(transaction.date),
+    ...(includeAmounts ? amountFields(transaction.amount) : []),
+  ]
+}
+
+export function amountFields(amount: number | null | undefined): SearchField[] {
+  if (typeof amount !== 'number' || !Number.isFinite(amount)) return []
+  return [{ kind: 'amount', value: Math.abs(amount).toFixed(2) }]
+}
+
+const MONTH_SEARCH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+] as const
+
+export function dateFields(isoDate: string | null | undefined): SearchField[] {
+  if (!isoDate) return []
+  const [year, month] = isoDate.split('-')
+  const monthName = MONTH_SEARCH_NAMES[Number(month) - 1]
+  return [
+    ...(monthName ? [{ kind: 'keyword' as const, value: monthName }] : []),
+    ...(year && /^\d{4}$/.test(year) ? [{ kind: 'keyword' as const, value: year }] : []),
+  ]
+}
 
 /** Relative pull of the field a token hit. A name match must outrank a category match. */
 export const FIELD_WEIGHTS = {
@@ -56,7 +81,9 @@ export const normalizeSearchText = (value: string): string =>
 export const tokenizeQuery = (query: string): string[] => {
   const normalized = normalizeSearchText(query)
   if (!normalized) return []
-  return normalized.split(' ').filter(Boolean)
+  return normalized.split(' ').map(token => /^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(token)
+    ? token.replaceAll(',', '')
+    : token)
 }
 
 const strengthOf = (haystack: string, token: string): number | null => {

@@ -176,7 +176,8 @@ export default defineConfig(({ mode }) => {
         // never work offline regardless; precaching 417 kB of renderer for it buys nothing. It
         // stays a lazy import in PdfDocumentPreview and is fetched on demand when online.
         // Neon Realtime needs a network connection. Import it on demand after launch.
-        globIgnores: ['**/UiSpecimen-*.js', '**/pdf-*.js', '**/financial-realtime-*.js'],
+        // Firebase Web Push (FCM) also requires a live network and is dynamically imported on demand.
+        globIgnores: ['**/UiSpecimen-*.js', '**/pdf-*.js', '**/financial-realtime-*.js', '**/firebase-push-*.js'],
       }
     })] : []),
     // Opt-in bundle breakdown: ANALYZE=1 npm run build -> stats.html (not emitted otherwise).
@@ -251,6 +252,7 @@ export default defineConfig(({ mode }) => {
         // build alongside app code, and can download in parallel with it.
         manualChunks(id: string) {
           if (/[/\\]src[/\\]lib[/\\]subscribeToFinancialRevision\.ts$|[/\\]node_modules[/\\]@neon[/\\]realtime[/\\]/.test(id)) return 'financial-realtime'
+          if (/[/\\]node_modules[/\\](?:firebase|@firebase)[/\\]/.test(id)) return 'firebase-push'
           if (id.includes('node_modules')) {
             if (id.includes('react-dom') || id.includes('/react/') || id.includes('\\react\\')) return 'vendor-react'
             // framer-motion is deliberately NOT pinned to a single chunk. main.tsx

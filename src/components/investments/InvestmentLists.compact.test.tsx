@@ -108,6 +108,19 @@ describe('investment lists on a phone', () => {
     expect(screen.getByRole('button', { name: /Filters/ }).textContent).toContain('1')
   })
 
+  it('shows a split as its ratio, never as a missing amount', async () => {
+    const split: InvestmentActivity = {
+      id: 's1', accountId: 'a1', instrumentId: 'voo', type: 'Split', tradeDate: '2026-09-03',
+      units: 0, splitFrom: 1, splitTo: 4, fees: 0, taxes: 0, createdAt: '',
+    }
+    vi.mocked(api.fetchInvestmentActivity).mockResolvedValue({ items: [split], total: 1, page: 1, pageSize: 10 })
+    render(<PagedActivityTable portfolio={portfolio} masked={false} refreshToken={0} operations={[]} activeSyncId={null} onEdit={vi.fn()} onDelete={vi.fn()} onEditCashFlow={vi.fn()} onDeleteCashFlow={vi.fn()} />)
+
+    await screen.findByText('Split VOO')
+    expect(screen.getByText('4-for-1 split · no cash moved')).toBeTruthy()
+    expect(screen.queryByText('Unavailable')).toBeNull()
+  })
+
   it('edits from the row and deletes from its menu', async () => {
     const onEdit = vi.fn()
     const onDelete = vi.fn()

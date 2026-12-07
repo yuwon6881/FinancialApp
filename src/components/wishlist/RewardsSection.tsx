@@ -12,6 +12,7 @@ import { Badge } from '../ui/Badge'
 
 interface RewardsSectionProps {
   items: WishlistItem[]
+  highlightedId?: string | null
   activeItem?: WishlistItem
   affordableCount: number
   claimableBalance: number
@@ -30,7 +31,8 @@ interface RewardsSectionProps {
 
 export function RewardsSection(props: RewardsSectionProps) {
   const activeIndex = props.activeItem ? props.items.findIndex(item => item.id === props.activeItem?.id) : -1
-  const pagination = useClientPagination(props.items.length, 9, activeIndex)
+  const highlightedIndex = props.items.findIndex(item => String(item.id) === props.highlightedId)
+  const pagination = useClientPagination(props.items.length, 9, activeIndex, highlightedIndex)
   const visibleItems = props.items.slice(pagination.start, pagination.end)
   return (
     <section aria-labelledby="commitments-rewards-rewards-heading" className="space-y-3">

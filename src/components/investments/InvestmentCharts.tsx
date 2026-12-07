@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { m, useReducedMotion } from 'framer-motion'
 import { Loader2 } from 'lucide-react'
 import type { InvestmentPortfolio, InvestmentRange } from '../../types'
-import { datedChartX, nearestDatedChartIndex, seriesBounds, seriesPaths, yAt } from '../../lib/chartSeries'
+import { datedAxisLabels, datedChartX, nearestDatedChartIndex, readoutDate, seriesBounds, seriesPaths, yAt } from '../../lib/chartSeries'
 import { chartRanges } from '../../lib/investmentChartRanges'
 import { hasOnlyManualUnpricedHoldings } from '../../lib/investmentMarketValue'
 import { cn, formatCurrencyVal } from '../../lib/utils'
@@ -34,6 +34,7 @@ export function ValueChart({ portfolio, masked, range, isFetching, onRangeChange
   const y = (value: number) => yAt(value, geometry)
   const total = seriesPaths(portfolio.chart.map(point => point.totalValue), positions, geometry)
   const deposits = seriesPaths(portfolio.chart.map(point => point.netDeposits), positions, geometry)
+  const axisLabels = datedAxisLabels(portfolio.chart.map(point => point.date), positions, width)
   const latest = portfolio.chart.at(-1)
   // Any currency ever held, not just today's: a closed foreign position still shapes past points.
   const home = portfolio.appCurrency.toUpperCase()
@@ -74,7 +75,9 @@ export function ValueChart({ portfolio, masked, range, isFetching, onRangeChange
         </div>
       </div>
       <p className="sr-only">{summary}</p>
-      {portfolio.chart.length === 0 ? (
+      {portfolio.chartUnavailableOffline ? (
+        <div className="mt-4 flex h-32 items-center justify-center rounded-control inset-group px-4 text-center text-label text-muted-foreground">This range is not saved on this device. It loads when you are back online.</div>
+      ) : portfolio.chart.length === 0 ? (
         <div className="mt-4 flex h-32 items-center justify-center rounded-control inset-group px-4 text-center text-label text-muted-foreground">Add some activity to start the history.</div>
       ) : !hasAnyMarketValue ? (
         <div className="mt-4 flex min-h-32 flex-col items-center justify-center gap-1 rounded-control inset-group px-4 py-5 text-center">
@@ -122,10 +125,25 @@ export function ValueChart({ portfolio, masked, range, isFetching, onRangeChange
               )}
             </svg>
           </ResponsiveChartFrame>
+          {/* A long range spans years; without dates under it the line could be any period. */}
+          <div aria-hidden="true" className={cn('relative mt-1.5 h-4', masked && 'invisible')}>
+            {axisLabels.map((label, position) => (
+              <span
+                key={label.index}
+                className={cn(
+                  'absolute top-0 whitespace-nowrap text-caption text-muted-foreground',
+                  position === 0 ? 'translate-x-0' : position === axisLabels.length - 1 ? '-translate-x-full' : '-translate-x-1/2',
+                )}
+                style={{ left: `${label.at * 100}%` }}
+              >
+                {label.text}
+              </span>
+            ))}
+          </div>
           <ChartPointReadout>
             {!masked && !isFetching && hoveredIndex !== null && portfolio.chart[hoveredIndex] && (
               <>
-                <b>{portfolio.chart[hoveredIndex].date}</b>
+                <b>{readoutDate(portfolio.chart[hoveredIndex].date)}</b>
                 <span className="font-semibold text-accent-ink">
                   {portfolio.chart[hoveredIndex].totalValue === undefined ? 'Incomplete' : money(portfolio.chart[hoveredIndex].totalValue!, portfolio.appCurrency)}
                 </span>

@@ -1,6 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 
-export function useClientPagination(totalItems: number, pageSize = 9, revealIndex = -1) {
+import { HighlightNavigationContext } from './highlightNavigationContext'
+
+export function useClientPagination(totalItems: number, pageSize = 9, revealIndex = -1, highlightedIndex = -1) {
+  const highlightRevision = useContext(HighlightNavigationContext)?.revision
+  const previousRevealIndex = useRef<number | null>(null)
   const [page, setPage] = useState(1)
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize))
 
@@ -9,8 +13,11 @@ export function useClientPagination(totalItems: number, pageSize = 9, revealInde
   }, [totalPages])
 
   useEffect(() => {
-    if (revealIndex >= 0) setPage(Math.floor(revealIndex / pageSize) + 1)
-  }, [pageSize, revealIndex])
+    const revealChanged = previousRevealIndex.current !== revealIndex
+    previousRevealIndex.current = revealIndex
+    if (highlightedIndex >= 0) setPage(Math.floor(highlightedIndex / pageSize) + 1)
+    else if (revealChanged && revealIndex >= 0) setPage(Math.floor(revealIndex / pageSize) + 1)
+  }, [pageSize, revealIndex, highlightedIndex, highlightRevision])
 
   return useMemo(() => ({
     page,

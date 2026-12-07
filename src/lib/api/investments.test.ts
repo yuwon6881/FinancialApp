@@ -14,6 +14,7 @@ import {
   fetchInvestmentAllocation,
   fetchInvestmentCashFlows,
   fetchInvestmentPortfolio,
+  readCachedInvestmentPortfolio,
   refreshInvestmentMarketData,
   refreshInvestmentMarketDataAutomatically,
   restoreInvestmentActivity,
@@ -164,5 +165,23 @@ describe('investments API contract', () => {
       .toMatchObject({ summary: { totalValue: 300 } })
     expect(JSON.parse(localStorage.getItem('cached_investment_allocation') ?? '{}'))
       .toMatchObject({ status: 'OnTrack' })
+  })
+
+  it('never shows a saved chart under a different range', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({
+      summary: { totalValue: 300 },
+      chart: [{ date: '2016-01-31', totalValue: 10 }, { date: '2026-12-06', totalValue: 300 }],
+    })))
+    await fetchInvestmentPortfolio('all')
+
+    expect(readCachedInvestmentPortfolio('all')).toMatchObject({ chartRange: 'all', chart: [{ totalValue: 10 }, { totalValue: 300 }] })
+    expect(readCachedInvestmentPortfolio('3m')).toMatchObject({
+      summary: { totalValue: 300 },
+      chart: [],
+      chartRange: '3m',
+      chartUnavailableOffline: true,
+    })
+    // Readers that do not draw the chart still get the whole saved copy.
+    expect(readCachedInvestmentPortfolio()?.chart).toHaveLength(2)
   })
 })

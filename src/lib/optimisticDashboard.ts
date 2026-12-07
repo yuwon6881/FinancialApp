@@ -64,6 +64,7 @@ export function computeOptimisticDashboard(
     trendPoints: (dashboardData.trendPoints ?? []).map(point => ({ ...point })),
     last3TrendPoints: (dashboardData.last3TrendPoints ?? []).map(point => ({ ...point })),
     last6TrendPoints: (dashboardData.last6TrendPoints ?? []).map(point => ({ ...point })),
+    allTimeTrendPoints: (dashboardData.allTimeTrendPoints ?? []).map(point => ({ ...point })),
   }
 
   for (const operation of activeOps) {
@@ -254,13 +255,33 @@ export function computeOptimisticDashboard(
     selectedRange.end,
   )
 
-  const selectedCycleKey = `${data.setting.selectedYear}-${String(selectedMonth).padStart(2, '0')}`
-  const growthDelta = bucketDeltas.get('Growth') || 0
-  const adjustTrend = (points: DashboardData['trendPoints']) => points.map(point =>
-    point.cycleKey >= selectedCycleKey ? { ...point, balance: point.balance + growthDelta } : point)
+  // Each trend point is the Growth balance at the end of its own cycle, so it moves by exactly the
+  // queued Growth changes dated on or before that end. Shifting every point from the selected cycle
+  // on left a backdated change out of the earlier points and pulled a later-dated one into them.
+  const baseGrowthTimeline = bucketTransactions(transactions)
+  const projectedGrowthTimeline = bucketTransactions(projectedTransactions)
+  const growthDeltaByCycle = new Map<string, number>()
+  const growthDeltaThrough = (cycleKey: string) => {
+    const cached = growthDeltaByCycle.get(cycleKey)
+    if (cached !== undefined) return cached
+    const [year, month] = cycleKey.split('-').map(Number)
+    let delta = 0
+    if (year && month) {
+      const end = dateKey(getCycleRangeDates(year, month, data.setting.cycleDay).end)
+      const through = (items: Transaction[]) => netBucketAmount(items.filter(transaction => transaction.date <= end), 'Growth')
+      delta = through(projectedGrowthTimeline) - through(baseGrowthTimeline)
+    }
+    growthDeltaByCycle.set(cycleKey, delta)
+    return delta
+  }
+  const adjustTrend = (points: DashboardData['trendPoints']) => points.map(point => {
+    const delta = growthDeltaThrough(point.cycleKey)
+    return delta === 0 ? point : { ...point, balance: point.balance + delta }
+  })
   data.trendPoints = adjustTrend(data.trendPoints)
   data.last3TrendPoints = adjustTrend(data.last3TrendPoints)
   data.last6TrendPoints = adjustTrend(data.last6TrendPoints)
+  data.allTimeTrendPoints = adjustTrend(data.allTimeTrendPoints ?? [])
 
   const growth = data.categories.find(category => category.name.toLowerCase() === 'growth')
   data.stats.growthPercentAchieved = growth && growth.target > 0

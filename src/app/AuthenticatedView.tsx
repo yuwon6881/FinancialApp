@@ -22,6 +22,7 @@ import { projectFinancialSetting } from '../lib/outbox'
 import { getTransactionCyclePlacement } from '../lib/transactionCyclePlacement'
 import { openLedgerTransaction } from '../lib/openLedgerTransaction'
 import type { AiInvocationContext } from '../lib/api/ai'
+import { HighlightNavigationContext } from '../components/ui/highlightNavigationContext'
 import { AuthenticatedTabContent } from './AuthenticatedTabContent'
 import { ContentViewFallback } from './ContentViewFallback'
 
@@ -196,6 +197,10 @@ export function AuthenticatedView({
           aria-busy={prefs.sensitivePreferenceStatus === 'pending' || financial.loading}
         >
           <ErrorBoundary variant="inline" resetKey={prefs.activeTab}>
+            <HighlightNavigationContext.Provider value={{
+              revision: nav.highlightRevision,
+              onMiss: () => dialogs.showToast('The record could not be located in this view.', 'Record unavailable', 'warning'),
+            }}>
             <Suspense fallback={<ContentViewFallback tab={prefs.activeTab} />}>
               <LaunchReady>
                 {showUiSpecimen ? <UiSpecimen /> : <AuthenticatedTabContent
@@ -242,6 +247,7 @@ export function AuthenticatedView({
                 />}
               </LaunchReady>
             </Suspense>
+            </HighlightNavigationContext.Provider>
           </ErrorBoundary>
         </PageContainer>
       </PullToRefresh>

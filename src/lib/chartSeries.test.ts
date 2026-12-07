@@ -1,5 +1,38 @@
 import { describe, expect, it } from 'vitest'
-import { bandPolygon, datedChartX, seriesPaths, seriesBounds, xAt, yAt } from './chartSeries'
+import { bandPolygon, datedAxisLabels, datedChartX, readoutDate, seriesPaths, seriesBounds, xAt, yAt } from './chartSeries'
+
+describe('datedAxisLabels', () => {
+  const labelsFor = (dates: string[]) => datedAxisLabels(dates, datedChartX(dates, 100), 100).map(label => label.text)
+
+  it('names years on a range of several years, and drops a repeated year', () => {
+    expect(labelsFor(['2014-12-31', '2015-01-31', '2020-06-30', '2026-12-06'])).toEqual(['2014', '2020', '2026'])
+    expect(labelsFor(['2016-01-31', '2016-02-29', '2021-06-30', '2026-12-06'])).toEqual(['2016', '2021', '2026'])
+  })
+
+  it('uses month and year across a year boundary, and day and month inside a short one', () => {
+    expect(labelsFor(['2025-12-06', '2026-06-06', '2026-12-06'])).toEqual(["Dec '25", "Jun '26", "Dec '26"])
+    expect(labelsFor(['2026-11-06', '2026-11-20', '2026-12-06'])).toEqual(['Nov 6', 'Nov 20', 'Dec 6'])
+  })
+
+  it('spreads labels across time even when recent days are dense', () => {
+    const monthEnds = Array.from({ length: 24 }, (_, index) => new Date(Date.UTC(2016, index + 1, 0)).toISOString().slice(0, 10))
+    const recentDays = Array.from({ length: 120 }, (_, index) => new Date(Date.UTC(2026, 7, 1 + index)).toISOString().slice(0, 10))
+    const dates = [...monthEnds, ...recentDays]
+    const labels = datedAxisLabels(dates, datedChartX(dates, 720), 720)
+    // Not three of four labels inside the last few months.
+    expect(labels.filter(label => label.at > 0.9).length).toBeLessThanOrEqual(1)
+    expect(labels[0].text).toBe('2016')
+  })
+
+  it('places each label at its own point and caps the count', () => {
+    const dates = Array.from({ length: 50 }, (_, index) => `2026-01-${String((index % 28) + 1).padStart(2, '0')}`).sort()
+    const labels = datedAxisLabels(dates, datedChartX(dates, 720), 720)
+    expect(labels.length).toBeLessThanOrEqual(4)
+    expect(labels[0].at).toBe(0)
+    expect(labels[labels.length - 1].at).toBe(1)
+    expect(readoutDate('2026-03-12')).toBe('Mar 12, 2026')
+  })
+})
 
 describe('seriesBounds', () => {
   it('ignores gaps and anchors to zero so gains read against a stable floor', () => {

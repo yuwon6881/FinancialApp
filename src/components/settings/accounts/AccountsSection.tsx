@@ -118,9 +118,9 @@ export function AccountsSection({
   const highlightTargetId = highlightedAccountId
     ? (matchingBucket
         ? `bucket-account-group-${matchingBucket.bucket}`
-        : accounts.some(a => a.id === highlightedAccountId)
-          ? `account-row-${highlightedAccountId}`
-          : 'settings-panel-accounts')
+        : highlightedAccountId === '1'
+          ? 'settings-panel-accounts'
+          : `account-row-${highlightedAccountId}`)
     : null
   useEffect(() => {
     if (highlightedAccountId) setSearchQuery('')
@@ -350,6 +350,7 @@ export function AccountsSection({
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {bucketGroups.map(group => (
             <BucketAccountGroup
+              highlightedAccountId={highlightedAccountId}
               key={group.bucket}
               bucket={group.bucket}
               description={group.description}

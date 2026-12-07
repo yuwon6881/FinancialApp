@@ -21,6 +21,7 @@ import type { TransactionSort } from '../../lib/transactionOrdering'
 import { hasEffectiveAmountFilter, isUnusableAmountFilter, parseAmountFilter } from './view/ledgerViewTypes'
 import { LedgerAdvancedFilterControls } from './LedgerAdvancedFilterControls'
 import { LedgerCategoryChecklist } from './LedgerCategoryChecklist'
+import { LedgerAccountFilter } from './LedgerAccountFilter'
 import { Toolbar } from '../ui/Toolbar'
 
 const SORT_OPTIONS: { value: TransactionSort; label: string }[] = [
@@ -185,10 +186,18 @@ export function LedgerFilterBar({
     onWishlistFilterChange,
     reloadFilter,
     onReloadFilterChange,
-    accounts,
-    accountIds,
-    onAccountToggle,
   }
+  // Everything picked from a list of the user's own things sits together; the conditions sit apart.
+  const selectionFilters = (
+    <>
+      <LedgerCategoryChecklist
+        checkboxFilters={checkboxFilters}
+        availableCategories={availableCategories}
+        onToggleFilter={onToggleFilter}
+      />
+      <LedgerAccountFilter accounts={accounts} accountIds={accountIds} onAccountToggle={onAccountToggle} />
+    </>
+  )
 
   const isExactMatch = searchMode === 'exact'
   // The match-mode switch lives inside the field it changes, the way a find bar puts it beside
@@ -341,13 +350,8 @@ export function LedgerFilterBar({
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
-              <div className="grid grid-cols-2 gap-5">
-                <LedgerCategoryChecklist
-                  checkboxFilters={checkboxFilters}
-                  availableCategories={availableCategories}
-                  onToggleFilter={onToggleFilter}
-                  isMobile={false}
-                />
+              <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-6">
+                <div className="flex min-w-0 flex-col gap-5">{selectionFilters}</div>
                 <LedgerAdvancedFilterControls {...advancedFilterProps} />
               </div>
             </div>
@@ -364,12 +368,7 @@ export function LedgerFilterBar({
               footer={showAllCycles ? applyButton(() => onFilterDropdownOpenChange(false)) : undefined}
             >
               <div className="ledger-filter-dropdown space-y-5 pr-1">
-                <LedgerCategoryChecklist
-                  checkboxFilters={checkboxFilters}
-                  availableCategories={availableCategories}
-                  onToggleFilter={onToggleFilter}
-                  isMobile={true}
-                />
+                {selectionFilters}
                 <LedgerAdvancedFilterControls {...advancedFilterProps} />
               </div>
             </BottomSheet>

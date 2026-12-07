@@ -33,6 +33,7 @@ export interface BucketAccountGroupProps {
   onNavigateToRecurring?: (recurringId: string) => void
   onClearCard?: (card: LedgerAccount) => void
   searchQuery?: string
+  highlightedAccountId?: string | null
   /** Only the Growth bucket is given this: what its investments are worth at today's prices. */
   rewardsAvailability?: { committed: number; freeToSpend: number }
   investmentValue?: InvestmentMarketValue | null
@@ -56,10 +57,11 @@ export function BucketAccountGroup({
   onNavigateToRecurring,
   onClearCard,
   searchQuery,
+  highlightedAccountId,
   investmentValue,
   rewardsAvailability,
 }: BucketAccountGroupProps) {
-  const pagination = useClientPagination(accounts.length, 10)
+  const pagination = useClientPagination(accounts.length, 10, -1, accounts.findIndex(account => account.id === highlightedAccountId))
   const visibleAccounts = accounts.slice(pagination.start, pagination.end)
   const bucketColor = getCategoryChartColor(bucket)
   const openCount = allBucketAccounts.filter(account => !account.isArchived).length

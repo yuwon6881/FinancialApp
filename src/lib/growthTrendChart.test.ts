@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest'
+import type { TrendPoint } from '../types'
+import { TREND_PLOT, cycleOrdinal, trendAxisLabels, trendPointLabel, trendPositions } from './growthTrendChart'
+
+const point = (cycleKey: string, balance: number): TrendPoint => ({ cycleKey, month: cycleKey.slice(5), balance })
+
+describe('growthTrendChart', () => {
+  it('spaces a thinned all-time series by cycle, not by index', () => {
+    const points = [point('2015-12', 100), point('2016-12', 200), point('2017-12', 300), point('2018-06', 350)]
+    const xs = trendPositions(points).map(position => position.x)
+    expect(xs[0]).toBe(TREND_PLOT.left)
+    expect(xs[3]).toBe(TREND_PLOT.right)
+    // A year apart, then half a year: the last gap is half the others.
+    expect(xs[1] - xs[0]).toBeCloseTo(xs[2] - xs[1])
+    expect(xs[3] - xs[2]).toBeCloseTo((xs[2] - xs[1]) / 2)
+  })
+
+  it('scales to the balances themselves instead of padding the top to 1000', () => {
+    const [low, high] = trendPositions([point('2026-01', 0), point('2026-02', 40)])
+    expect(low.y).toBe(TREND_PLOT.bottom)
+    expect(high.y).toBe(TREND_PLOT.top)
+  })
+
+  it('keeps a decade of large balances inside the plot and a flat series on a zero baseline', () => {
+    const positions = trendPositions([point('2016-12', 5_000_000_000), point('2026-12', 12_500_000_000)])
+    for (const { y } of positions) {
+      expect(y).toBeGreaterThanOrEqual(TREND_PLOT.top)
+      expect(y).toBeLessThanOrEqual(TREND_PLOT.bottom)
+    }
+    // Zero stays in view as the baseline, so a steady positive balance rides the top edge and an
+    // empty one lies on the floor.
+    const flat = trendPositions([point('2026-01', 70), point('2026-02', 70)])
+    expect(flat.map(position => position.y)).toEqual([TREND_PLOT.top, TREND_PLOT.top])
+    const empty = trendPositions([point('2026-01', 0), point('2026-02', 0)])
+    expect(empty.map(position => position.y)).toEqual([TREND_PLOT.bottom, TREND_PLOT.bottom])
+  })
+
+  it('labels points with their year and reads malformed keys honestly', () => {
+    expect(trendPointLabel(point('2026-03', 1))).toBe('Mar 2026')
+    expect(trendPointLabel({ cycleKey: '', month: 'Mar', balance: 1 })).toBe('Mar')
+    expect(cycleOrdinal('2026-13')).toBeNull()
+  })
+
+  it('draws at most six axis labels, using years for a year-end series', () => {
+    const points = Array.from({ length: 12 }, (_, index) => point(`${2015 + index}-12`, index)).concat(point('2027-07', 20))
+    const labels = trendAxisLabels(points, trendPositions(points))
+    expect(labels.length).toBeLessThanOrEqual(6)
+    expect(labels[0]).toMatchObject({ index: 0, text: '2015' })
+    expect(labels[labels.length - 1]).toMatchObject({ index: 12, text: '2027' })
+    // Never two labels closer than an even share of the width.
+    for (let position = 1; position < labels.length; position++) {
+      expect(labels[position].x - labels[position - 1].x).toBeGreaterThanOrEqual((TREND_PLOT.right - TREND_PLOT.left) / 7)
+    }
+  })
+
+  it('shows months inside one year and month-and-year across a boundary', () => {
+    const inYear = [point('2026-01', 1), point('2026-02', 2), point('2026-03', 3)]
+    expect(trendAxisLabels(inYear, trendPositions(inYear)).map(label => label.text)).toEqual(['Jan', 'Feb', 'Mar'])
+    const across = [point('2025-11', 1), point('2025-12', 2), point('2026-01', 3)]
+    expect(trendAxisLabels(across, trendPositions(across)).map(label => label.text)).toEqual(["Nov '25", "Dec '25", "Jan '26"])
+  })
+})

@@ -23,13 +23,12 @@ import { MutationButtonContent } from '../ui/MutationButtonContent'
 import { focusFirstInvalidField } from '../ui/formValidation'
 import { ReceiptScanPicker } from '../ledger/transaction-form/ReceiptScanPicker'
 import { ReceiptScanStatus } from '../ledger/transaction-form/ReceiptScanStatus'
+import { splitRatioIssue } from '../../lib/investmentSplit'
+import { INVESTMENT_ACTIVITY_TYPES } from '../../lib/investmentActivityDisplay'
+import { SplitRatioFields } from './SplitRatioFields'
 
-const activityTypes: Array<{ value: InvestmentTransactionType; label: string }> = [
-  { value: 'Buy', label: 'Buy' },
-  { value: 'Sell', label: 'Sell' },
-  { value: 'Dividend', label: 'Dividend' },
-  { value: 'FeeTax', label: 'Fee / tax' },
-]
+// A scan reads no split ratio, so a split is always entered by hand.
+const scannableTypes = INVESTMENT_ACTIVITY_TYPES.filter(value => value.value !== 'Split')
 
 const today = () => {
   const value = new Date()
@@ -51,9 +50,9 @@ const fmtUnitPrice = (value: number) => Number(fmtMoney(value)) === value ? fmtM
 // Which inputs an activity type actually puts in front of the user. A value left behind in a
 // field the current type hides is still submitted, so nothing — a scan least of all — may write
 // to one of these unless the type it belongs to shows it.
-const showsUnits = (type: InvestmentTransactionType) => !['Dividend', 'FeeTax'].includes(type)
+const showsUnits = (type: InvestmentTransactionType) => ['Buy', 'Sell'].includes(type)
 const showsUnitPrice = (type: InvestmentTransactionType) => ['Buy', 'Sell'].includes(type)
-const showsFeesAndTaxes = (type: InvestmentTransactionType) => type !== 'FeeTax'
+const showsFeesAndTaxes = (type: InvestmentTransactionType) => type !== 'FeeTax' && type !== 'Split'
 const formGridClass = 'grid items-start gap-4 sm:grid-cols-2'
 
 const Field = ({ label, hint, error, className = '', required, children }: {
@@ -103,7 +102,7 @@ export const ActivityForm = ({ portfolio, initial, pendingActivities, busy, scan
 }) => {
   const accounts = portfolio?.accounts.filter(value => !value.isArchived) ?? []
   const instruments = portfolio?.instruments.filter(value => !value.isArchived) ?? []
-  const initialScan = scanDraft && activityTypes.some(value => value.value === scanDraft.result.type) ? scanDraft.result : null
+  const initialScan = scanDraft && scannableTypes.some(value => value.value === scanDraft.result.type) ? scanDraft.result : null
   const [type, setType] = useState<InvestmentTransactionType>(initial?.type ?? (initialScan?.type as InvestmentTransactionType) ?? 'Buy')
   const trade = ['Buy', 'Sell'].includes(type)
   const [accountId, setAccountId] = useState(initial?.accountId ?? (initialScan?.accountId && accounts.some(value => value.id === initialScan.accountId) ? initialScan.accountId : accounts[0]?.id ?? ''))
@@ -138,6 +137,8 @@ export const ActivityForm = ({ portfolio, initial, pendingActivities, busy, scan
   const [workedOutField, setWorkedOutField] = useState<'units' | 'price' | 'gross' | null>(initialWorkedOut)
   const [fees, setFees] = useState(initial?.fees != null ? Number(initial.fees).toFixed(2) : initialScanCosts?.fees != null ? Number(initialScanCosts.fees).toFixed(2) : '0.00')
   const [taxes, setTaxes] = useState(initial?.taxes != null ? Number(initial.taxes).toFixed(2) : initialScanCosts?.taxes != null ? Number(initialScanCosts.taxes).toFixed(2) : '0.00')
+  const [splitFrom, setSplitFrom] = useState(initial?.splitFrom != null ? String(initial.splitFrom) : '')
+  const [splitTo, setSplitTo] = useState(initial?.splitTo != null ? String(initial.splitTo) : '')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [isScanning, setIsScanning] = useState(false)
   const [scanError, setScanError] = useState<string | null>(null)
@@ -160,6 +161,7 @@ export const ActivityForm = ({ portfolio, initial, pendingActivities, busy, scan
     if (!showsUnits(next)) setUnits('')
     if (!showsUnitPrice(next)) setUnitPrice('')
     if (!showsFeesAndTaxes(next)) { setFees('0.00'); setTaxes('0.00') }
+    if (next === 'Split') setCashAmount('')
   }
   const clearScan = () => {
     const jobId = activeScanJobId
@@ -194,7 +196,7 @@ export const ActivityForm = ({ portfolio, initial, pendingActivities, busy, scan
     setActiveScanJobId(scanDraft.jobId)
     setIsScanning(false)
     const result = scanDraft.result
-    const scannedActivityType = activityTypes.find(value => value.value === result.type)?.value
+    const scannedActivityType = scannableTypes.find(value => value.value === result.type)?.value
     if (result.type && !scannedActivityType) {
       setScanError('This looks like a cash movement, not a trade — record it under Cash')
       return
@@ -319,9 +321,22 @@ export const ActivityForm = ({ portfolio, initial, pendingActivities, busy, scan
   }
 
   if (!accounts.length || !instruments.length) return <div><p className="text-sm text-muted-foreground">Add both an account and an investment before recording activity.</p><div className="mt-4 flex flex-wrap items-center justify-end gap-2">{!accounts.length && <Button className="shrink-0 whitespace-nowrap" onClick={onNeedAccount}>Add account</Button>}{!instruments.length && <Button variant="tertiary" className="shrink-0 whitespace-nowrap" onClick={onNeedInstrument}>Add investment</Button>}</div></div>
-  const needsUnits = !['Dividend', 'FeeTax'].includes(type)
+  const needsUnits = showsUnits(type)
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (type === 'Split') {
+      const from = positiveNumberOrUndefined(splitFrom)
+      const to = positiveNumberOrUndefined(splitTo)
+      const issue = splitRatioIssue(from, to)
+      if (issue) {
+        setErrors({ splitTo: issue })
+        focusFirstInvalidField(event.currentTarget)
+        return
+      }
+      setErrors({})
+      void onSave({ accountId, instrumentId, type, tradeDate, splitFrom: from, splitTo: to, fees: 0, taxes: 0 })
+      return
+    }
     const positiveUnits = positiveNumberOrUndefined(units)
     const positivePrice = positiveNumberOrUndefined(unitPrice)
     const positiveGross = positiveNumberOrUndefined(cashAmount)
@@ -407,8 +422,8 @@ export const ActivityForm = ({ portfolio, initial, pendingActivities, busy, scan
       />
     </>}
     <div className={formGridClass}>
-      <Field label="Activity type" plain><CustomSelect value={type} onChange={v => changeType(v as InvestmentTransactionType)} options={activityTypes.map(t => ({ value: t.value, label: t.label }))} ariaLabel="Activity type" className="w-full" /></Field>
-      <Field label="Trade date" plain><DatePicker value={tradeDate} onChange={setTradeDate} max={today()} className="w-full" /></Field>
+      <Field label="Activity type" plain><CustomSelect value={type} onChange={v => changeType(v as InvestmentTransactionType)} options={INVESTMENT_ACTIVITY_TYPES} ariaLabel="Activity type" className="w-full" /></Field>
+      <Field label={type === 'Split' ? 'Split date' : 'Trade date'} plain><DatePicker value={tradeDate} onChange={setTradeDate} max={today()} className="w-full" /></Field>
       <Field label="Account" plain><CustomSelect value={accountId} onChange={v => setAccountId(v as string)} options={accounts.map(a => ({ value: a.id, label: a.name }))} ariaLabel="Account" className="w-full" /></Field>
       <Field label="Investment" plain><CustomSelect value={instrumentId} onChange={v => setInstrumentId(v as string)} options={instruments.map(i => ({ value: i.id, label: `${i.symbol} · ${i.name}` }))} ariaLabel="Investment" className="w-full" /></Field>
       {needsUnits && (
@@ -444,7 +459,16 @@ export const ActivityForm = ({ portfolio, initial, pendingActivities, busy, scan
           />
         </Field>
       )}
-      <Field
+      {type === 'Split' && (
+        <SplitRatioFields
+          splitFrom={splitFrom}
+          splitTo={splitTo}
+          error={errors.splitTo}
+          onSplitFromChange={value => { setSplitFrom(value); setErrors({}) }}
+          onSplitToChange={value => { setSplitTo(value); setErrors({}) }}
+        />
+      )}
+      {type !== 'Split' && <Field
         className={type === 'FeeTax' ? 'sm:col-span-2' : ''}
         required={type === 'Dividend'}
         label={`${type === 'Dividend' ? 'Gross dividend' : type === 'FeeTax' ? 'Charge amount' : 'Gross amount'} (${selectedInstrument?.currency})`}
@@ -458,13 +482,13 @@ export const ActivityForm = ({ portfolio, initial, pendingActivities, busy, scan
           tabIndex={trade && workedOutField === 'gross' ? -1 : undefined}
           onChange={event => handleCashAmountChange(event.target.value)}
         />
-      </Field>
-      {type !== 'FeeTax' && <>
+      </Field>}
+      {showsFeesAndTaxes(type) && <>
         <Field label={`Fees${feesLabelSuffix}`}><SmartAmountInput min="0" value={fees} onChange={event => setFees(event.target.value)} onBlur={() => { if (!fees.trim()) setFees('0.00') }} /></Field>
         <Field className={type === 'Dividend' ? 'sm:col-span-2' : ''} label={`Taxes${feesLabelSuffix}`}><SmartAmountInput min="0" value={taxes} onChange={event => setTaxes(event.target.value)} onBlur={() => { if (!taxes.trim()) setTaxes('0.00') }} /></Field>
       </>}
     </div>
-    {selectedInstrument && selectedInstrument.currency !== portfolio?.appCurrency && <p className="text-xs text-muted-foreground">Amounts use {selectedInstrument.currency}. Reports show {portfolio?.appCurrency} at today’s rate. Convert cash in “Manage cash” before trading.</p>}
+    {type !== 'Split' && selectedInstrument && selectedInstrument.currency !== portfolio?.appCurrency && <p className="text-xs text-muted-foreground">Amounts use {selectedInstrument.currency}. Reports show {portfolio?.appCurrency} at today’s rate. Convert cash in “Manage cash” before trading.</p>}
     <FormActions busy={busy} onCancel={() => { clearScan(); onCancel() }} submitLabel="Save activity" />
   </form>
 }

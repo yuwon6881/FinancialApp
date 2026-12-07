@@ -11,7 +11,7 @@ export interface InvestmentGroup {
 }
 export type InvestmentAllocationStatus = 'NotStarted' | 'Incomplete' | 'OnTrack' | 'Watch' | 'Alert'
 export type InvestmentTransactionType =
-  | 'Buy' | 'Sell' | 'Dividend' | 'FeeTax'
+  | 'Buy' | 'Sell' | 'Dividend' | 'FeeTax' | 'Split'
 
 export interface InvestmentAccount {
   id: string
@@ -34,6 +34,9 @@ export interface InstrumentHistory {
   name: string
   currency: string
   points: Array<{ date: string; price: number }>
+  /** Lowest and highest close in the range, from every stored close rather than the drawn points. */
+  lowPrice?: number
+  highPrice?: number
   averageCostNative?: number
   latestPriceNative?: number
   units: number
@@ -79,6 +82,9 @@ export interface InvestmentActivity {
   cashAmount?: number
   fees: number
   taxes: number
+  /** Split only: every splitFrom units held became splitTo units. */
+  splitFrom?: number
+  splitTo?: number
   createdAt: string
   isPendingSync?: boolean
   isPendingDelete?: boolean
@@ -168,6 +174,10 @@ export interface InvestmentCurrencySummary {
 /** Every money figure is in `appCurrency` at today's rate: own-currency figures times one rate. */
 export interface InvestmentPortfolio {
   appCurrency: string
+  /** Client-side stamp: the range `chart` was drawn for, so a saved copy is never shown under another. */
+  chartRange?: InvestmentRange
+  /** Client-side: the saved copy holds a different range, so there is no chart to show offline. */
+  chartUnavailableOffline?: boolean
   /** Rate and code of the second currency the plan can be read in; supplied by the API, never assumed. */
   referenceRate?: number
   referenceCurrency?: string

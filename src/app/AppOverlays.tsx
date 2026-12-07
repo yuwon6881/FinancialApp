@@ -61,18 +61,32 @@ export function AppOverlays({
   apiClient,
 }: AppOverlaysProps) {
 
-  const openSearchTransaction = async (transactionId: string, transactionDate?: string) => {
+  const canShowSearch = Boolean(session.token) && !session.isLocked
+    && !session.isNativeAppGateLocked && !session.isPwaLaunchGateLocked
+  const searchIsOpen = canShowSearch && dialogs.showSearch
+  const searchSelectionRef = useRef(0)
+  useEffect(() => () => {
+    searchSelectionRef.current += 1
+  }, [canShowSearch])
+
+  const openSearchTransaction = async (
+    selection: number, transactionId: string, transactionDate: string | undefined, linkedPurchase: boolean,
+  ) => {
     const opened = await openLedgerTransaction({
       transactionId,
       transactionDate,
       transactions: financial.allTransactions,
       cycleDay: financial.optimisticDashboardData?.setting?.cycleDay || 28,
       fetchTransactionById: apiClient.fetchTransactionById,
-      navigate: nav.handleNavigateToLedger,
+      navigate: options => {
+        if (selection === searchSelectionRef.current) nav.handleNavigateToLedger(options)
+      },
     })
-    if (!opened) {
+    if (!opened && selection === searchSelectionRef.current) {
       dialogs.showToast(
-        'The linked purchase transaction could not be opened. It may have been deleted or may not be available offline.',
+        linkedPurchase
+          ? 'The linked purchase transaction could not be opened. It may have been deleted or may not be available offline.'
+          : 'The transaction could not be opened. It may have been deleted or may not be available offline.',
         'Transaction unavailable',
         'warning',
       )
@@ -93,7 +107,7 @@ export function AppOverlays({
   }, [])
 
   useEffect(() => {
-    if (!dialogs.showSearch) {
+    if (!searchIsOpen) {
       searchLoanLoadAttemptedRef.current = false
       return
     }
@@ -103,7 +117,7 @@ export function AppOverlays({
     // Loans section if the user opens that tab while search is visible.
     searchLoanLoadAttemptedRef.current = true
     void financial.loadLoans().catch(() => undefined)
-  }, [dialogs.showSearch, financial.hasLoadedLoans, financial.loadLoans, financial.loanLoadStatus])
+  }, [searchIsOpen, financial.hasLoadedLoans, financial.loadLoans, financial.loanLoadStatus])
 
   // The sheet's dialog machinery traps focus and handles Escape; only the hand-back to the add
   // button is ours, so a keyboard user lands where they started.
@@ -238,10 +252,10 @@ export function AppOverlays({
         />
       )}
 
-      {dialogs.showSearch && (
+      {searchIsOpen && (
         <Suspense fallback={<GlobalSearchLoading />}>
           <GlobalSearch
-            isOpen={dialogs.showSearch}
+            isOpen={searchIsOpen}
             onClose={() => dialogs.setShowSearch(false)}
             data={{
               // The optimistic projection, like every other source here. Reading the raw cycle
@@ -256,8 +270,9 @@ export function AppOverlays({
               wishlist: financial.allWishlist,
             }}
             onOpenResult={result => {
+              const selection = ++searchSelectionRef.current
               openSearchResult(result, {
-                transaction: (id, date) => { void openSearchTransaction(id, date) },
+                transaction: (id, date) => { void openSearchTransaction(selection, id, date, result.kind === 'reward') },
                 account: nav.handleNavigateToAccounts,
                 bill: nav.handleNavigateToRecurring,
                 loan: nav.handleNavigateToLoan,
@@ -267,7 +282,13 @@ export function AppOverlays({
               })
             }}
             onSearchAllCycles={query => {
-              nav.handleNavigateToLedger({ search: query, showAllCycles: true, range: 'all' })
+              searchSelectionRef.current += 1
+              nav.handleNavigateToLedger({
+                search: query,
+                searchMode: prefs.maskPassiveFinancialFigures ? 'terms-text' : 'terms',
+                showAllCycles: true,
+                range: 'all',
+              })
             }}
             formatAmount={financial.formatSensitive}
             maskAmounts={prefs.maskPassiveFinancialFigures}

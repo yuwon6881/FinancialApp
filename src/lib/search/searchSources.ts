@@ -14,7 +14,8 @@ import type {
   Transaction,
   WishlistItem,
 } from '../../types'
-import { scoreSearchFields, tokenizeQuery, type SearchField } from './searchMatch'
+import { amountFields, dateFields, scoreSearchFields, tokenizeQuery, transactionSearchFields, type SearchField } from './searchMatch'
+import { formatOccurrenceDate } from '../formatOccurrenceDate'
 import { hasBillingEnded } from '../recurringPayments'
 
 export type SearchResultKind = 'transaction' | 'draft' | 'account' | 'bill' | 'loan' | 'commitment' | 'reward'
@@ -80,57 +81,11 @@ const field = (kind: SearchField['kind'], value: string | null | undefined): Sea
   value ? [{ kind, value }] : []
 
 /**
- * Amounts are matched on the bare magnitude, so "12.50" finds a -12.50 outflow.
- *
- * Only the two-decimal form is contributed: it already prefix-matches a whole-number query
- * ("3200" hits "3200.00"), while adding a rounded field made "13" match a 12.50 row.
- */
-const amountFields = (amount: number | null | undefined): SearchField[] => {
-  if (typeof amount !== 'number' || !Number.isFinite(amount)) return []
-  return [{ kind: 'amount', value: Math.abs(amount).toFixed(2) }]
-}
-
-/**
- * A generated or structural row is not something the user filed, so it is not a search
- * destination: the four `[Split: Essentials] Salary` children beside a salary, balance
- * adjustments, transfer legs and completion rows all carry a server-derived marker saying so.
- * A row carrying neither flag stays searchable — cached rows predate them, and sniffing
- * `[Split:` out of the description would duplicate server logic and drift from it.
- */
-const isSearchableTransaction = (transaction: Transaction): boolean => {
-  if (transaction.excludeFromAutocomplete) return false
-  if (transaction.isAccountBalanceAdjustment) return false
-  if (!transaction.description?.trim()) return false
-  return true
-}
-
-/**
  * One rule for every kind, including transactions: a record queued for deletion is on its way
  * out, and offering a jump to a row that is about to vanish is worse than not offering it. Its
  * sibling state is the opposite — `isPendingSync` keeps the record, and labels it.
  */
 const isPendingDelete = (record: { isPendingDelete?: boolean }): boolean => record.isPendingDelete === true
-
-/**
- * Month and year, so the AND-ed tokens in "coffee jan" can actually narrow by when something
- * happened. The full month name is contributed rather than `MONTH_NAMES`' abbreviation because
- * a full name prefix-matches both "jan" and "january", while the abbreviation matches neither
- * of the longer spellings people type.
- */
-const MONTH_SEARCH_NAMES = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December',
-] as const
-
-const dateFields = (isoDate: string | null | undefined): SearchField[] => {
-  if (!isoDate) return []
-  const [year, month] = isoDate.split('-')
-  const monthName = MONTH_SEARCH_NAMES[Number(month) - 1]
-  return [
-    ...(monthName ? [{ kind: 'keyword' as const, value: monthName }] : []),
-    ...(year && /^\d{4}$/.test(year) ? [{ kind: 'keyword' as const, value: year }] : []),
-  ]
-}
 
 const bucketOf = (ledgerCategory: string | null | undefined): string => {
   if (!ledgerCategory) return ''
@@ -173,22 +128,16 @@ export const buildSearchResults = (
   const amounts = options.includeAmounts ? amountFields : () => []
 
   const transactions = collect(data.transactions, tokens, transaction => {
-    if (isPendingDelete(transaction) || !isSearchableTransaction(transaction)) return null
+    if (isPendingDelete(transaction)) return null
     return {
-      fields: [
-        ...field('title', transaction.description),
-        ...field('keyword', transaction.category),
-        ...field('keyword', bucketOf(transaction.ledgerCategory)),
-        ...dateFields(transaction.date),
-        ...amounts(transaction.amount),
-      ],
+      fields: transactionSearchFields(transaction, options.includeAmounts),
       result: {
         id: `transaction:${transaction.id}`,
         kind: 'transaction' as const,
-        title: transaction.description,
+        title: transaction.description?.trim() || transaction.category,
         subtitle: transaction.category,
         amount: transaction.amount,
-        meta: transaction.date,
+        meta: transaction.date ? formatOccurrenceDate(transaction.date.slice(0, 10)) : undefined,
         isPendingSync: transaction.isPendingSync,
         target: { to: 'transaction' as const, transactionId: transaction.id, transactionDate: transaction.date },
       },
@@ -215,7 +164,7 @@ export const buildSearchResults = (
         // `Everyday · Closed`, which is also what lets the tile take its category colour.
         subtitle: draft.category ? `${draft.category} · Not added yet` : 'Not added yet',
         amount: draft.amount,
-        meta: draft.date,
+        meta: draft.date ? formatOccurrenceDate(draft.date.slice(0, 10)) : undefined,
         target: { to: 'draft' as const, draftId: String(draft.id) },
       },
     }
@@ -255,28 +204,34 @@ export const buildSearchResults = (
         ? `${payment.category} · Ended`
         : payment.active ? payment.category : `${payment.category} · Paused`,
       amount: payment.amount,
-      meta: payment.nextDueDate ?? undefined,
+      meta: payment.nextDueDate ? formatOccurrenceDate(payment.nextDueDate.slice(0, 10)) : undefined,
       isPendingSync: payment.isPendingSync,
       target: { to: 'bill' as const, recurringPaymentId: payment.id },
     },
   }))
 
-  const loans = collect(data.loans, tokens, loan => isPendingDelete(loan) ? null : ({
-    fields: [
-      ...field('title', loan.name),
-      ...field('keyword', loan.recurringPaymentName),
-      ...amounts(loan.openingPrincipal),
-    ],
-    result: {
-      id: `loan:${loan.id}`,
-      kind: 'loan' as const,
-      title: loan.name,
-      subtitle: loan.recurringPaymentName ? `Paid by ${loan.recurringPaymentName}` : 'Loan',
-      amount: loan.openingPrincipal,
-      isPendingSync: loan.isPendingSync,
-      target: { to: 'loan' as const, loanId: loan.id },
-    },
-  }))
+  const loans = collect(data.loans, tokens, loan => {
+    if (isPendingDelete(loan)) return null
+    const outstanding = loan.isRecalculating || loan.scheduleStatus === 'Incomplete'
+      ? undefined
+      : loan.snapshot?.outstandingBalance
+    return {
+      fields: [
+        ...field('title', loan.name),
+        ...field('keyword', loan.recurringPaymentName),
+        ...amounts(outstanding),
+      ],
+      result: {
+        id: `loan:${loan.id}`,
+        kind: 'loan' as const,
+        title: loan.name,
+        subtitle: loan.recurringPaymentName ? `Paid by ${loan.recurringPaymentName}` : 'Loan',
+        amount: outstanding,
+        isPendingSync: loan.isPendingSync,
+        target: { to: 'loan' as const, loanId: loan.id },
+      },
+    }
+  })
 
   const commitments = collect(data.savingsGoals, tokens, goal => isPendingDelete(goal) ? null : ({
     fields: [
@@ -291,7 +246,7 @@ export const buildSearchResults = (
       title: goal.name,
       subtitle: goal.status === 'completed' ? 'Commitment · Done' : 'Commitment',
       amount: goal.targetAmount,
-      meta: goal.targetDate,
+      meta: goal.targetDate ? formatOccurrenceDate(goal.targetDate.slice(0, 10)) : undefined,
       isPendingSync: goal.isPendingSync,
       target: { to: 'commitment' as const, savingsGoalId: String(goal.id) },
     },
@@ -342,7 +297,7 @@ const SEARCH_GROUP_ORDER: readonly SearchResultKind[] = [
 
 /** Plain-language group headings. No jargon: "Bills", not "Recurring payment entities". */
 const SEARCH_GROUP_LABELS: Record<SearchResultKind, string> = {
-  transaction: 'Transactions in this cycle',
+  transaction: 'Transactions in the selected cycle',
   draft: 'Drafts waiting to be added',
   account: 'Accounts',
   bill: 'Bills & subscriptions',

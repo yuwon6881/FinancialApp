@@ -16,6 +16,7 @@ import type {
   AiActionRouterPatch,
   UseAiActionRouterOptions,
 } from '../app/useAiActionRouter'
+import { MONTH_NAMES } from './cycle'
 
 /** Trim-and-return a string payload field, or null if absent/blank. */
 export function getPayloadString(payload: Record<string, unknown>, key: string): string | null {
@@ -34,13 +35,12 @@ function capitalizePayloadField(payload: Record<string, unknown>, key: string): 
   return { ...payload, [key]: capitalizeWords(value) }
 }
 
-const CYCLE_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 function parseCycleKey(value: string | null): { month: string; year: number } | null {
   if (!value) return null
   const match = /^(19|20)(\d{2})-(0[1-9]|1[0-2])$/.exec(value)
   if (!match) return null
-  return { year: Number(`${match[1]}${match[2]}`), month: CYCLE_MONTHS[Number(match[3]) - 1] }
+  return { year: Number(`${match[1]}${match[2]}`), month: MONTH_NAMES[Number(match[3]) - 1] }
 }
 
 /** Coerce a numeric payload field (number or numeric string), or null. */
@@ -297,7 +297,7 @@ export async function dispatchAiActions(actions: AiUiAction[], deps: AiActionsDe
     } else if (action.type === 'openReports') {
       const cycle = parseCycleKey(getPayloadString(payload, 'cycleKey'))
       if (cycle) await deps.handleSelectPeriod(cycle.month, cycle.year)
-      setDestination({ tab: 'reports', cycleKey: cycle ? `${cycle.year}-${String(CYCLE_MONTHS.indexOf(cycle.month) + 1).padStart(2, '0')}` : null })
+      setDestination({ tab: 'reports', cycleKey: cycle ? `${cycle.year}-${String(MONTH_NAMES.indexOf(cycle.month) + 1).padStart(2, '0')}` : null })
     } else if (action.type === 'openInvestments') {
       setDestination({ tab: 'investments' })
     } else if (action.type === 'openRecurring') {

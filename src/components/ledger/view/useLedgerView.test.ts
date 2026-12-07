@@ -92,6 +92,31 @@ describe('useLedgerView highlighted transaction navigation', () => {
     }))
   }
 
+  it('drops the previous all-cycles filters when opening an exact transaction', () => {
+    const transactions = generateTransactions(12)
+    const { result, rerender } = renderHook(({ showAllCycles, highlightedTxId }) => useLedgerView({
+      transactions,
+      categories: [],
+      selectedMonth: 'Aug',
+      selectedYear: 2026,
+      cycleDay: 28,
+      isMobile: false,
+      showAllCycles,
+      highlightedTxId,
+      hideSensitive: false,
+      onDeleteTransaction: vi.fn(),
+      formRef: { current: null },
+    }), { initialProps: { showAllCycles: true, highlightedTxId: null as string | null } })
+
+    act(() => result.current.setPendingSearchTerm('coffee'))
+    act(() => result.current.handleServerSearch())
+    expect(result.current.appliedSearch).toBe('coffee')
+
+    rerender({ showAllCycles: false, highlightedTxId: 'tx-1' })
+    expect(result.current.searchTerm).toBe('')
+    expect(result.current.pageTransactions.map(transaction => transaction.id)).toContain('tx-1')
+  })
+
   it('selects the correct page directly when highlightedTxId is on page 2 or higher', () => {
     const transactions = generateTransactions(25)
     const targetId = 'tx-15'
@@ -123,7 +148,7 @@ describe('useLedgerView highlighted transaction navigation', () => {
     const targetId = 'tx-15'
 
     const rowEl = document.createElement('tr')
-    rowEl.id = `tx-row-desktop-${targetId}`
+    rowEl.id = `tx-row-mobile-${targetId}`
     rowEl.scrollIntoView = vi.fn()
     document.body.appendChild(rowEl)
 

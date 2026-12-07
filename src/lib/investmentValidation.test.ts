@@ -130,6 +130,14 @@ describe('validateActivityBalances', () => {
     expect(validateActivityBalances(portfolio, buy(901), initial)).toBeNull()
   })
 
+  it('leaves a sale to the server when a queued split changes the units held', () => {
+    // Four units held; a queued 2-for-1 split makes it eight, which only a dated replay knows.
+    const queuedSplit = { id: 's1', accountId: 'a1', instrumentId: 'i1', type: 'Split' as const, tradeDate: '2026-01-01', units: 0, splitFrom: 1, splitTo: 2, fees: 0, taxes: 0, createdAt: '', isPendingSync: true }
+    expect(validateActivityBalances(portfolio, sell(8), undefined, [queuedSplit])).toBeNull()
+    // A split on another holding changes nothing here.
+    expect(validateActivityBalances(portfolio, sell(8), undefined, [{ ...queuedSplit, instrumentId: 'other' }])?.field).toBe('units')
+  })
+
   it('rejects a dividend smaller than its fees and taxes', () => {
     const issue = validateActivityBalances(portfolio, { type: 'Dividend', accountId: 'a1', instrumentId: 'i1', cashAmount: 10, fees: 6, taxes: 6 })
     expect(issue?.field).toBe('cashAmount')

@@ -1,5 +1,7 @@
 import { Input } from '../ui/Input'
-import { Checkbox } from '../ui/Checkbox'
+import { Target } from 'lucide-react'
+import { SwitchTrack } from '../ui/PillSwitch'
+import { cn } from '../../lib/utils'
 import type { ChangeEvent, FormEvent } from 'react'
 import { CustomSelect } from '../ui/CustomSelect'
 import { SmartAmountInput } from '../ui/SmartAmountInput'
@@ -73,16 +75,40 @@ export function WishlistItemForm(props: WishlistItemFormProps) {
         </FormField>
       </div>
 
-      <div className="flex items-center gap-2 py-1 select-none">
-        <Checkbox
-          id={`wishlist-active-${props.mode}`}
-          checked={props.isActive}
-          onChange={event => props.onActiveChange(event.target.checked)}
-        />
-        <label htmlFor={`wishlist-active-${props.mode}`} className="text-muted-foreground font-medium cursor-pointer">
-          Focus on this reward first
-        </label>
-      </div>
+      {/* The whole card is the switch: a bare checkbox read as fine print for what is really the
+          one choice that decides which reward the free Rewards balance is shown against. */}
+      <Button
+        variant="tertiary"
+        role="switch"
+        aria-checked={props.isActive}
+        aria-describedby={`wishlist-focus-hint-${props.mode}`}
+        onClick={() => props.onActiveChange(!props.isActive)}
+        className={cn(
+          'h-auto w-full justify-start gap-3 rounded-control border p-3 text-left active:scale-[0.99]',
+          props.isActive
+            ? 'border-primary/60 bg-primary/10 hover:bg-primary/15'
+            : 'border-border/80 hover:bg-surface-2',
+        )}
+      >
+        <span
+          aria-hidden="true"
+          className={cn(
+            'grid size-9 shrink-0 place-items-center rounded-full transition-colors',
+            props.isActive ? 'bg-primary text-primary-foreground' : 'bg-surface-2 text-muted-foreground',
+          )}
+        >
+          <Target className="size-4" />
+        </span>
+        <span className="min-w-0 flex-1 space-y-0.5">
+          <span className="block text-label font-semibold text-foreground">Make this my focus</span>
+          <span id={`wishlist-focus-hint-${props.mode}`} className="block text-caption font-normal text-muted-foreground">
+            {props.isActive
+              ? 'Featured as your current goal and listed first. Only one reward is in focus at a time.'
+              : 'Feature it as the reward you are saving toward next.'}
+          </span>
+        </span>
+        <SwitchTrack checked={props.isActive} />
+      </Button>
 
       <ModalActions className="border-t border-border pt-4 mt-6">
         <Button variant="secondary" type="button" onClick={props.onCancel} className="rounded-xl py-2.5">

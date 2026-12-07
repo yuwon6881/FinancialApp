@@ -1,12 +1,10 @@
 import React from 'react'
-import { CalendarDays, Banknote, Check, SlidersHorizontal } from 'lucide-react'
+import { CalendarDays, Banknote, SlidersHorizontal } from 'lucide-react'
 import { FormField } from '../ui/FormField'
 import { DatePicker } from '../ui/DatePicker'
 import { Input } from '../ui/Input'
 import { Button } from '../ui/Button'
-import type { LedgerAccount } from '../../types'
 import { CustomSelect } from '../ui/CustomSelect'
-import { cn } from '../../lib/utils'
 import {
   type TransactionLinkFilter,
   type TransactionTypeFilterOption,
@@ -38,9 +36,6 @@ export interface LedgerAdvancedFilterControlsProps {
   onWishlistFilterChange: (value: TransactionLinkFilter) => void
   reloadFilter?: StabilityReloadFilter
   onReloadFilterChange?: (value: StabilityReloadFilter) => void
-  accounts: LedgerAccount[]
-  accountIds: string[]
-  onAccountToggle: (accountId: string) => void
 }
 
 export const LedgerAdvancedFilterControls: React.FC<LedgerAdvancedFilterControlsProps> = ({
@@ -64,9 +59,6 @@ export const LedgerAdvancedFilterControls: React.FC<LedgerAdvancedFilterControls
   onWishlistFilterChange,
   reloadFilter,
   onReloadFilterChange,
-  accounts,
-  accountIds,
-  onAccountToggle,
 }) => {
   const activeTxTypes = parseTxTypes(txType)
 
@@ -240,54 +232,6 @@ export const LedgerAdvancedFilterControls: React.FC<LedgerAdvancedFilterControls
           </div>
         </div>
       </div>
-
-      {/* Accounts List */}
-      {accounts.length > 0 && (
-        <fieldset className="space-y-1.5">
-          <legend className="text-label font-medium text-muted-foreground">Accounts</legend>
-          <div className="max-h-44 space-y-2.5 overflow-y-auto rounded-xl border border-border/60 bg-background/50 p-2.5">
-            {(['Essentials', 'Growth', 'Stability', 'Rewards'] as const).map(bucket => {
-              const bucketAccounts = accounts
-                .filter(account => account.bucket === bucket && !account.isPendingDelete)
-                .sort((a, b) => Number(a.isArchived) - Number(b.isArchived) || a.name.localeCompare(b.name))
-              if (bucketAccounts.length === 0) return null
-              return (
-                <div key={bucket} className="space-y-1.5">
-                  <span className="block px-1 text-label font-medium text-muted-foreground">{bucket}</span>
-                  <div role="group" aria-label={`${bucket} accounts`} className="flex flex-wrap gap-1.5">
-                    {bucketAccounts.map(account => {
-                      const isSelected = accountIds.includes(account.id)
-                      return (
-                        <Button
-                          key={account.id}
-                          type="button"
-                          variant="tertiary"
-                          size="sm"
-                          aria-pressed={isSelected}
-                          aria-label={`Filter by ${account.name}${account.isArchived ? ', closed account' : ''}`}
-                          onClick={() => onAccountToggle(account.id)}
-                          className={cn(
-                            'max-w-full justify-start border px-3 py-1.5 text-xs',
-                            isSelected
-                              ? 'border-primary/40 bg-primary/12 font-semibold text-accent-ink hover:bg-primary/18'
-                              : 'border-border bg-background/50 font-medium text-muted-foreground hover:bg-surface-2 hover:text-foreground',
-                          )}
-                        >
-                          <span className="truncate">{account.name}</span>
-                          {account.isArchived && (
-                            <span className="shrink-0 rounded-full bg-surface-2 px-1.5 text-caption text-muted-foreground">Closed</span>
-                          )}
-                          {isSelected && <Check className="size-3.5 shrink-0" aria-hidden="true" />}
-                        </Button>
-                      )
-                    })}
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        </fieldset>
-      )}
     </div>
   )
 }

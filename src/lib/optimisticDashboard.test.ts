@@ -203,6 +203,26 @@ describe('computeOptimisticDashboard', () => {
     expect(result.trendPoints.map(point => point.balance)).toEqual([125, 145])
   })
 
+  it('moves only the trend points at or after a backdated Growth change, across every range', () => {
+    const source = dashboard()
+    const series = () => [
+      { cycleKey: '2026-05', month: 'May', balance: 40 },
+      { cycleKey: '2026-06', month: 'Jun', balance: 60 },
+      { cycleKey: '2026-07', month: 'Jul', balance: 80 },
+      { cycleKey: '2026-08', month: 'Aug', balance: 100 },
+    ]
+    source.trendPoints = series()
+    source.last6TrendPoints = series()
+    source.allTimeTrendPoints = series()
+    const result = computeOptimisticDashboard(source, {
+      activeOps: [op({ payload: { ...transaction({ id: 'old-growth', amount: 25, category: 'Deposit', ledgerCategory: 'Growth', date: '2026-06-10' }) } })],
+      transactions: baseTransactions(),
+    })!
+    for (const points of [result.trendPoints, result.last6TrendPoints, result.allTimeTrendPoints ?? []]) {
+      expect(points.map(point => point.balance)).toEqual([40, 85, 105, 125])
+    }
+  })
+
   it.each([false, true])('projects a selected-cycle recurring settlement and clears its alert (variable %s)', variable => {
     const source = dashboard()
     source.activeRecurringPayments = [{

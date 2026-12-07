@@ -1,8 +1,9 @@
 import { m, useReducedMotion } from 'framer-motion'
 import { useMemo, useRef, useState } from 'react'
-import type { DashboardData, TrendPoint } from '../../types'
+import type { DashboardData } from '../../types'
 import { cn, formatCurrencyVal } from '../../lib/utils'
-import { nearestChartIndex } from '../../lib/chartSeries'
+import { nearestDatedChartIndex } from '../../lib/chartSeries'
+import { TREND_PLOT, trendAxisLabels, trendPointLabel, trendPositions } from '../../lib/growthTrendChart'
 import { useAppPrefs } from '../../contexts/AppContext'
 import { AmountText } from '../ui/AmountText'
 import { SectionHeader } from '../ui/SectionHeader'
@@ -10,33 +11,14 @@ import { ReportSegmented } from '../reports/ReportSegmented'
 import { ChartPointReadout, ResponsiveChartFrame } from '../ui/ResponsiveChartFrame'
 import { panelClass } from '../ui/panelStyles'
 
-type TrendRange = '3month' | '6month' | 'yearly'
+type TrendRange = '3month' | '6month' | 'yearly' | 'all'
 
 const RANGE_OPTIONS = [
   { value: '3month', label: '3 cycles', ariaLabel: 'Last 3 cycles' },
   { value: '6month', label: '6 cycles', ariaLabel: 'Last 6 cycles' },
   { value: 'yearly', label: 'Year', ariaLabel: 'Full year' },
+  { value: 'all', label: 'All', ariaLabel: 'All time' },
 ] as const
-
-const chartPosition = (points: TrendPoint[], index: number) => {
-  const min = Math.min(...points.map(point => point.balance), 0)
-  const max = Math.max(...points.map(point => point.balance), 1000)
-  const x = points.length === 1 ? 250 : 15 + (index / (points.length - 1)) * 470
-  const y = 105 - ((points[index].balance - min) / (max - min || 1)) * 90
-  return { x, y }
-}
-
-const trendLabel = (point: TrendPoint) => {
-  const year = point.cycleKey?.slice(0, 4) ?? ''
-  return year ? `${point.month} ${year}` : point.month
-}
-
-// The x-axis rail divides its width evenly between the points, so a twelve-cycle year leaves each
-// label about 21px at 320px -- "Jan 2026" clipped to "Ja". Those points all sit inside the one year
-// the footer already names, so the axis drops the year and the month alone fits. Short ranges keep
-// it: they can straddle a year boundary and have the room.
-const axisLabel = (point: TrendPoint, pointCount: number) =>
-  pointCount > 6 ? point.month : trendLabel(point)
 
 const buildSmoothSpline = (positions: Array<{ x: number; y: number }>) => {
   if (positions.length === 0) return ''
@@ -68,27 +50,40 @@ export function TrendLineChart({ dashboardData, growthBalance }: { dashboardData
   const [range, setRange] = useState<TrendRange>('yearly')
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null)
   const svgRef = useRef<SVGSVGElement>(null)
-  const points = range === '3month'
-    ? dashboardData?.last3TrendPoints || []
+  const points = useMemo(() => (range === '3month'
+    ? dashboardData?.last3TrendPoints
     : range === '6month'
-      ? dashboardData?.last6TrendPoints || []
-      : dashboardData?.trendPoints || []
+      ? dashboardData?.last6TrendPoints
+      : range === 'all'
+        ? dashboardData?.allTimeTrendPoints
+        : dashboardData?.trendPoints) ?? [], [dashboardData, range])
 
-  const positions = useMemo(() => points.map((_, index) => chartPosition(points, index)), [points])
+  const positions = useMemo(() => trendPositions(points), [points])
+  const axisLabels = useMemo(() => trendAxisLabels(points, positions), [points, positions])
   const splinePath = useMemo(() => buildSmoothSpline(positions), [positions])
   const fillPath = useMemo(() => {
     if (positions.length <= 1) return ''
-    return `${splinePath} L ${positions[positions.length - 1].x.toFixed(1)},105 L ${positions[0].x.toFixed(1)},105 Z`
+    return `${splinePath} L ${positions[positions.length - 1].x.toFixed(1)},${TREND_PLOT.bottom} L ${positions[0].x.toFixed(1)},${TREND_PLOT.bottom} Z`
   }, [splinePath, positions])
 
-  const rangeLabel = range === '3month' ? 'last 3 cycles' : range === '6month' ? 'last 6 cycles' : 'full year'
+  const rangeLabel = range === '3month' ? 'the last 3 cycles' : range === '6month' ? 'the last 6 cycles' : range === 'all' ? 'all time' : 'the full year'
   const chartSummary = points.length > 0
-    ? `Growth ledger balance over the ${rangeLabel}, from ${trendLabel(points[0])} at ${formatSensitive(points[0].balance)} to ${trendLabel(points[points.length - 1])} at ${formatSensitive(points[points.length - 1].balance)}.`
-    : 'Growth balance trend. No data points available yet.'
+    ? `Growth ledger balance over ${rangeLabel}, from ${trendPointLabel(points[0])} at ${formatSensitive(points[0].balance)} to ${trendPointLabel(points[points.length - 1])} at ${formatSensitive(points[points.length - 1].balance)}.`
+    : 'Growth balance trend. No Growth history in this range yet.'
+  const isYearEndSeries = range === 'all' && points.length > 2 && points.slice(0, -1).every(point => point.cycleKey?.endsWith('-12'))
+  const footerLabel = range === '3month'
+    ? 'Last 3 cycles'
+    : range === '6month'
+      ? 'Last 6 cycles'
+      : range === 'all'
+        ? points.length > 0
+          ? `Since ${trendPointLabel(points[0])}${isYearEndSeries ? ', one point per year-end' : ''}`
+          : 'All time'
+        : `${dashboardData?.setting.selectedYear || new Date().getFullYear()} full year`
 
   const selectNearest = (clientX: number) => {
     if (!svgRef.current || points.length === 0) return
-    setHoveredIndex(nearestChartIndex(svgRef.current, clientX, points.length, positions[0].x, positions[positions.length - 1].x))
+    setHoveredIndex(nearestDatedChartIndex(svgRef.current, clientX, positions.map(position => position.x)))
   }
 
   return (
@@ -123,8 +118,8 @@ export function TrendLineChart({ dashboardData, growthBalance }: { dashboardData
                   <line
                     x1={positions[hoveredIndex].x}
                     x2={positions[hoveredIndex].x}
-                    y1={15}
-                    y2={105}
+                    y1={TREND_PLOT.top}
+                    y2={TREND_PLOT.bottom}
                     stroke="var(--chart-line)"
                     strokeWidth="1.5"
                     strokeDasharray="3 3"
@@ -182,7 +177,7 @@ export function TrendLineChart({ dashboardData, growthBalance }: { dashboardData
                   <tbody>
                     {points.map((point, index) => (
                       <tr key={index}>
-                        <th scope="row">{trendLabel(point)}</th>
+                        <th scope="row">{trendPointLabel(point)}</th>
                         <td>{formatSensitive(point.balance)}</td>
                       </tr>
                     ))}
@@ -190,18 +185,34 @@ export function TrendLineChart({ dashboardData, growthBalance }: { dashboardData
                 </table>
               </div>}
             </>
-          ) : <div className="pb-12 text-center text-caption text-muted-foreground">Calculating trend points...</div>}
+          ) : (
+            <div className="grid h-full place-items-center pb-6 text-center text-caption text-muted-foreground">
+              {range === 'all' || range === 'yearly' ? 'No Growth history in this range yet.' : 'No Growth history for these cycles yet.'}
+            </div>
+          )}
         </ResponsiveChartFrame>
-        <div aria-hidden="true" className="mt-1.5 flex px-[3%]">{points.map((point, index) => <span key={point.cycleKey || `${point.month}-${index}`} className="min-w-0 flex-1 truncate text-center text-caption text-muted-foreground">{axisLabel(point, points.length)}</span>)}</div>
+        {/* Placed at each point's own x, so a thinned or uneven series still lines up with its
+            dots; only a handful of labels are drawn so they never crowd at 320px. */}
+        <div aria-hidden="true" className="relative mt-1.5 h-4">
+          {axisLabels.map(label => (
+            <span
+              key={label.index}
+              className="absolute top-0 -translate-x-1/2 whitespace-nowrap text-caption text-muted-foreground first:translate-x-0 last:-translate-x-full"
+              style={{ left: `${(label.x / 500) * 100}%` }}
+            >
+              {label.text}
+            </span>
+          ))}
+        </div>
         <ChartPointReadout>
           {!hideSensitive && hoveredIndex !== null && points[hoveredIndex] && (
             <>
-              <b>{trendLabel(points[hoveredIndex])}</b>
+              <b>{trendPointLabel(points[hoveredIndex])}</b>
               <span className="font-semibold text-foreground">{formatCurrencyVal(points[hoveredIndex].balance, currency)}</span>
             </>
           )}
         </ChartPointReadout>
-        <p className="mt-auto pt-3 text-caption text-muted-foreground">{range === '3month' ? 'Last 3 cycles' : range === '6month' ? 'Last 6 cycles' : `${dashboardData?.setting.selectedYear || new Date().getFullYear()} full year`}</p>
+        <p className="mt-auto pt-3 text-caption text-muted-foreground">{footerLabel}</p>
       </div>
     </section>
   )

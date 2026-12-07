@@ -99,6 +99,30 @@ describe('buildSearchResults', () => {
     expect(result.target).toEqual({ to: 'transaction', transactionId: 'tx-1', transactionDate: '2026-08-04' })
   })
 
+  it('matches transfers by description and grouped amount, and formats the date', () => {
+    const row = transaction({
+      description: 'Café transfer',
+      ledgerCategory: 'AccountMove',
+      amount: -1500,
+      excludeFromAutocomplete: true,
+    })
+    const [result] = buildSearchResults({ transactions: [row] }, 'cafe august 1,500.00')
+    expect(result.id).toBe('transaction:tx-1')
+    expect(result.meta).toBe(new Date('2026-08-04T12:00:00').toLocaleDateString(undefined, {
+      year: 'numeric', month: 'short', day: 'numeric',
+    }))
+  })
+
+  it('shows and searches the loan balance from its snapshot', () => {
+    const loanRecord = loan()
+    loanRecord.snapshot.outstandingBalance = 3500
+    const data = { loans: [loanRecord] }
+    expect(buildSearchResults(data, '3,500')[0]?.amount).toBe(3500)
+    expect(buildSearchResults(data, '12000')).toEqual([])
+    loanRecord.scheduleStatus = 'Incomplete'
+    expect(buildSearchResults(data, 'education')[0]?.amount).toBeUndefined()
+  })
+
   it('matches an amount on its bare magnitude so an outflow is findable', () => {
     expect(buildSearchResults({ transactions: [transaction()] }, '12.50')).toHaveLength(1)
     expect(buildSearchResults({ transactions: [transaction()] }, '13')).toHaveLength(0)
@@ -177,7 +201,7 @@ describe('buildSearchResults', () => {
     }, 'headphones')).toEqual([])
   })
 
-  it('excludes the generated rows the server marks structural, and keeps a legacy row with no marker', () => {
+  it('finds Ledger rows independently of their description autocomplete flags', () => {
     const generated = transaction({
       id: 'tx-split',
       description: '[Split: Essentials] Salary',
@@ -193,7 +217,9 @@ describe('buildSearchResults', () => {
       { transactions: [generated, adjustment, legacy] },
       'salary',
     )
-    expect(results.map(result => result.id)).toEqual(['transaction:tx-legacy'])
+    expect(results.map(result => result.id)).toEqual(expect.arrayContaining([
+      'transaction:tx-split', 'transaction:tx-adj', 'transaction:tx-legacy',
+    ]))
   })
 
   it('drops a record queued for deletion and labels one still waiting to be saved', () => {
@@ -267,7 +293,7 @@ describe('groupSearchResults', () => {
       transactions: [transaction({ description: 'Car wash' })],
     }, 'car'))
     expect(groups.map(group => group.kind)).toEqual(['transaction', 'reward'])
-    expect(groups[0].label).toBe('Transactions in this cycle')
+    expect(groups[0].label).toBe('Transactions in the selected cycle')
   })
 
   it('caps a group but still says how many matched, so nothing is dropped silently', () => {

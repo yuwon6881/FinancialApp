@@ -1,4 +1,13 @@
-import type { InvestmentActivity } from '../types'
+import type { InvestmentActivity, InvestmentTransactionType } from '../types'
+
+/** Every kind of investment activity, in the order the form and the filters offer them. */
+export const INVESTMENT_ACTIVITY_TYPES: Array<{ value: InvestmentTransactionType; label: string }> = [
+  { value: 'Buy', label: 'Buy' },
+  { value: 'Sell', label: 'Sell' },
+  { value: 'Dividend', label: 'Dividend' },
+  { value: 'FeeTax', label: 'Fee / tax' },
+  { value: 'Split', label: 'Split' },
+]
 
 export function investmentActivityCharges(activity: InvestmentActivity) {
   const fees = Math.max(0, activity.fees)

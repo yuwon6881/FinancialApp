@@ -264,6 +264,7 @@ const precacheFiles = walkFiles(path.join(process.cwd(), 'dist')).filter(filePat
   // must not count against the ceiling either.
   if (/^pdf-.*\.js$/.test(name)) return false
   if (/^financial-realtime-.*\.js$/.test(name)) return false
+  if (/^firebase-push-.*\.js$/.test(name)) return false
   return precacheExtensions.has(path.extname(name)) || /^geist-latin-wght-normal-.*\.woff2$/.test(name)
 })
 const precacheRawKb = precacheFiles.reduce((sum, filePath) => sum + fs.statSync(filePath).size, 0) / 1024

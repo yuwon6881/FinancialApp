@@ -27,6 +27,11 @@ export function useAppThemeAndShortcuts(options: UseAppThemeAndShortcutsOptions)
   useVisualViewportVars()
 
   useEffect(() => {
+    if (!token || isLocked) {
+      if (showSearch) setShowSearch(false)
+      return
+    }
+
     const isTypingTarget = (target: EventTarget | null): boolean => {
       if (!(target instanceof HTMLElement)) return false
       if (target.isContentEditable) return true
@@ -36,7 +41,7 @@ export function useAppThemeAndShortcuts(options: UseAppThemeAndShortcutsOptions)
     const handleGlobalKeyDown = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'k') return
       if (event.defaultPrevented || isTypingTarget(event.target)) return
-      if (!token || isLocked || showSearch) return
+      if (showSearch) return
       event.preventDefault()
       setShowSearch(true)
     }

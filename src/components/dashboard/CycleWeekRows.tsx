@@ -2,6 +2,7 @@ import type React from 'react'
 import { calendarBillStatus, isPendingCalendarBill, type CycleCalendarDay, type CycleWeekSummary } from '../../lib/cycleCalendar'
 import { cn } from '../../lib/utils'
 import { InteractiveCard } from '../ui/InteractiveCard'
+import { MONTH_NAMES } from '../../lib/cycle'
 
 interface CycleWeekRowsProps {
   /** Rows of seven, Sunday first, with `null` where the cycle has not started or has ended. */
@@ -16,11 +17,10 @@ interface CycleWeekRowsProps {
 
 const HEAT_LABELS = ['No cash activity', 'Low cash activity', 'Some cash activity', 'High cash activity', 'Busiest cash activity'] as const
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 function formatShortDate(dateStr: string): string {
   const [, month, day] = dateStr.split('-').map(Number)
-  return month && day ? `${MONTHS[month - 1]} ${day}` : dateStr
+  return month && day ? `${MONTH_NAMES[month - 1]} ${day}` : dateStr
 }
 
 /**

@@ -14,6 +14,7 @@ import { EmptyState } from '../ui/EmptyState'
 import { Badge } from '../ui/Badge'
 
 interface CommitmentsSectionProps {
+  highlightedId?: string | null
   pool: GoalPoolSummary
   completedGoals: SavingsGoal[]
   formatSensitive: (value: number) => React.ReactNode
@@ -35,6 +36,7 @@ interface CommitmentsSectionProps {
  * of tall cards hid most commitments off-screen on a phone and left a lone card floating on desktop.
  */
 export const CommitmentsSection: React.FC<CommitmentsSectionProps> = ({
+  highlightedId,
   pool,
   completedGoals,
   formatSensitive,
@@ -88,8 +90,8 @@ export const CommitmentsSection: React.FC<CommitmentsSectionProps> = ({
   ))
 
   const hasAny = pool.activeGoals.length > 0 || completedGoals.length > 0
-  const collection = [...goalCards, ...completedChips].filter(Boolean)
-  const pagination = useClientPagination(collection.length, 9)
+  const collection = [...goalCards, ...completedChips].filter(card => card !== null)
+  const pagination = useClientPagination(collection.length, 9, -1, collection.findIndex(card => card.key === highlightedId))
   const visibleCollection = collection.slice(pagination.start, pagination.end)
 
   return (

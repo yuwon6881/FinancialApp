@@ -1,7 +1,7 @@
 import { m, useReducedMotion } from 'framer-motion'
 import type { InstrumentHistory } from '../../types'
-import { datedChartX, seriesBounds, seriesPaths, yAt } from '../../lib/chartSeries'
-import { formatCurrencyVal } from '../../lib/utils'
+import { datedAxisLabels, datedChartX, seriesBounds, seriesPaths, yAt } from '../../lib/chartSeries'
+import { cn, formatCurrencyVal } from '../../lib/utils'
 import { ResponsiveChartFrame } from '../ui/ResponsiveChartFrame'
 
 const WIDTH = 720
@@ -19,7 +19,9 @@ export function FundPriceChart({ history, masked }: { history: InstrumentHistory
   if (prices.length < 2) {
     return (
       <p className="rounded-control inset-group p-4 text-caption text-muted-foreground">
-        Not enough price history yet.
+        {prices.length === 0
+          ? 'No prices were recorded in this period. Try a longer range.'
+          : 'Only one price was recorded in this period. Try a longer range.'}
       </p>
     )
   }
@@ -28,13 +30,17 @@ export function FundPriceChart({ history, masked }: { history: InstrumentHistory
   // 420 would otherwise draw as a flat line pinned to the top of the box.
   const bounds = seriesBounds([...prices, history.averageCostNative], false)
   const geometry = { width: WIDTH, height: HEIGHT, min: bounds.min, max: bounds.max }
-  const paths = seriesPaths(prices, datedChartX(history.points.map(point => point.date), WIDTH), geometry)
+  const dates = history.points.map(point => point.date)
+  const xs = datedChartX(dates, WIDTH)
+  const paths = seriesPaths(prices, xs, geometry)
+  const axisLabels = datedAxisLabels(dates, xs, WIDTH)
   const first = prices[0]
   const last = prices[prices.length - 1]
   const change = last - first
   const changePercent = first === 0 ? undefined : (change / first) * 100
-  const low = Math.min(...prices)
-  const high = Math.max(...prices)
+  // The drawn points are thinned on long ranges and can skip the day the price peaked.
+  const low = history.lowPrice ?? Math.min(...prices)
+  const high = history.highPrice ?? Math.max(...prices)
   const paidLine = history.averageCostNative === undefined ? undefined : yAt(history.averageCostNative, geometry)
   const paidComparison = history.averageCostNative === undefined ? undefined : last - history.averageCostNative
   const rising = change >= 0
@@ -114,6 +120,20 @@ export function FundPriceChart({ history, masked }: { history: InstrumentHistory
           )}
         </svg>
       </ResponsiveChartFrame>
+      <div aria-hidden="true" className={cn('relative mt-1.5 h-4', masked && 'invisible')}>
+        {axisLabels.map((label, position) => (
+          <span
+            key={label.index}
+            className={cn(
+              'absolute top-0 whitespace-nowrap text-caption text-muted-foreground',
+              position === 0 ? 'translate-x-0' : position === axisLabels.length - 1 ? '-translate-x-full' : '-translate-x-1/2',
+            )}
+            style={{ left: `${label.at * 100}%` }}
+          >
+            {label.text}
+          </span>
+        ))}
+      </div>
 
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-caption font-medium text-muted-foreground">
         <span className="flex items-center gap-1.5"><i className="inline-block size-2 rounded-full bg-violet-500 ring-1 ring-background" /> Price</span>

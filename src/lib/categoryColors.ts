@@ -1,7 +1,6 @@
 const CATEGORY_BADGE_FALLBACK = 'bg-slate-500/10 text-slate-500 border-slate-500/20'
 const CATEGORY_DOT_FALLBACK = 'bg-slate-500'
 const CATEGORY_CHART_FALLBACK = 'var(--color-slate-500)'
-const CATEGORY_FILTER_FALLBACK = 'bg-background/50 border-border hover:bg-muted text-muted-foreground'
 
 function normalizeCategoryName(category: string): string {
   if (category.toLowerCase() === 'accountmove') return 'Transfer'
@@ -118,9 +117,4 @@ export function getCategoryChartColor(category: string | null | undefined): stri
   if (curated) return curated
   // Custom category: give it a stable, distinct color instead of collapsing everything to grey.
   return CHART_CUSTOM_PALETTE[hashCategoryName(normalized) % CHART_CUSTOM_PALETTE.length]
-}
-
-export function getCategoryFilterClass(category: string | null | undefined, selected: boolean): string {
-  if (!selected) return CATEGORY_FILTER_FALLBACK
-  return `${getCategoryBadgeClass(category)} font-semibold`
 }

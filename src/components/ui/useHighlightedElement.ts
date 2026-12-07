@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react'
+import { useContext, useEffect, useRef } from 'react'
 import { motionSafeScrollBehavior } from '../../lib/motionPreference'
+import { HighlightNavigationContext } from './highlightNavigationContext'
 
 const HIGHLIGHT_CLASS = 'search-target-highlight'
 const SEARCH_TARGET_HIGHLIGHT_MS = 2600
@@ -50,30 +51,34 @@ export function useHighlightedElement(
   onClear?: () => void,
   options: HighlightedElementOptions = {},
 ) {
+  const { ready, resolveElement } = options
+  const navigation = useContext(HighlightNavigationContext)
+  const onMissRef = useRef(navigation?.onMiss)
   const onClearRef = useRef(onClear)
-  const resolveElementRef = useRef(options.resolveElement)
   useEffect(() => {
     onClearRef.current = onClear
-    resolveElementRef.current = options.resolveElement
+    onMissRef.current = navigation?.onMiss
   })
 
   useEffect(() => {
-    if (!elementId || options.ready === false) return
+    if (!elementId || ready === false) return
     let clearTimer: ReturnType<typeof setTimeout> | undefined
     let applyTimer: ReturnType<typeof setTimeout> | undefined
     let pollInterval: ReturnType<typeof setInterval> | undefined
-    let applied = false
+    let highlightedElement: HTMLElement | undefined
     const startTime = Date.now()
 
     const triggerHighlight = (el: HTMLElement) => {
-      applied = true
       if (pollInterval) clearInterval(pollInterval)
       // Allow destination view layout and un-highlighted base styles to paint first,
       // so scrollIntoView and CSS transition-all smoothly animate the highlight in.
       applyTimer = setTimeout(() => {
-        // `inline: center` is required for records in Rewards/Commitments rails. The default
-        // nearest-edge behavior was browser-dependent and could leave a searched card clipped at
-        // the far end even though the page itself had scrolled vertically to the section.
+        // Pagination and responsive layout can replace the row during the mount delay.
+        if (!el.isConnected) {
+          pollInterval = setInterval(tryHighlight, 100)
+          return
+        }
+        highlightedElement = el
         revealHighlightedElement(el)
         el.classList.add(HIGHLIGHT_CLASS)
         clearTimer = setTimeout(() => {
@@ -84,7 +89,7 @@ export function useHighlightedElement(
     }
 
     const tryHighlight = () => {
-      const el = resolveElementRef.current?.() ?? document.getElementById(elementId)
+      const el = resolveElement?.() ?? document.getElementById(elementId)
       if (el) {
         triggerHighlight(el)
         return true
@@ -92,6 +97,7 @@ export function useHighlightedElement(
       // If element not rendered after 3.5s, stop polling and clear
       if (Date.now() - startTime > 3500) {
         if (pollInterval) clearInterval(pollInterval)
+        onMissRef.current?.()
         onClearRef.current?.()
         return true
       }
@@ -106,9 +112,7 @@ export function useHighlightedElement(
       if (pollInterval) clearInterval(pollInterval)
       if (applyTimer) clearTimeout(applyTimer)
       if (clearTimer) clearTimeout(clearTimer)
-      if (applied) {
-        document.getElementById(elementId)?.classList.remove(HIGHLIGHT_CLASS)
-      }
+      highlightedElement?.classList.remove(HIGHLIGHT_CLASS)
     }
-  }, [elementId, options.ready])
+  }, [elementId, ready, resolveElement, navigation?.revision])
 }

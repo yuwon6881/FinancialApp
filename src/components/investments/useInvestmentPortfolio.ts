@@ -8,7 +8,7 @@ export function useInvestmentPortfolio() {
   const { showToast } = useAppUi()
   const [range, setRange] = useState<InvestmentRange>('3m')
   const [portfolio, setPortfolio] = useState<InvestmentPortfolio | null>(
-    () => api.readCachedInvestmentPortfolio(),
+    () => api.readCachedInvestmentPortfolio('3m'),
   )
   const [loading, setLoading] = useState(!portfolio)
   const [loadError, setLoadError] = useState('')
@@ -37,7 +37,7 @@ export function useInvestmentPortfolio() {
     } catch (error) {
       if (requestRevision !== requestRevisionRef.current) return
       if (error instanceof DOMException && error.name === 'AbortError') return
-      const cached = api.readCachedInvestmentPortfolio()
+      const cached = api.readCachedInvestmentPortfolio(nextRange)
       if (cached) {
         setPortfolio(cached)
         setLoadError('Showing the last cached investment snapshot.')

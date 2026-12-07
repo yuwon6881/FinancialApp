@@ -6,6 +6,7 @@ import { cn } from '../../lib/utils'
 import { Button } from '../ui/Button'
 import { panelClass } from '../ui/panelStyles'
 import { useScrollEdgeFade } from '../ui/useScrollEdgeFade'
+import { MONTH_NAMES } from '../../lib/cycle'
 
 interface BillDayStripProps {
   model: BillTimelineModel
@@ -35,7 +36,6 @@ const TONE_LABEL: Record<DayTone, string> = {
 }
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'] as const
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const
 
 const isoOf = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 
@@ -112,7 +112,7 @@ export const BillDayStrip: React.FC<BillDayStripProps> = ({ model, formatSensiti
           const isSelected = selectedDay === iso
           const bills = node?.bills.map(bill => ({ id: bill.id, name: bill.name, tone: billTone(bill, iso, todayIso) })) ?? []
           const statusLabel = bills.map(bill => `${bill.name}, ${TONE_LABEL[bill.tone]}`).join('. ')
-          const dateLabel = `${MONTHS[date.getMonth()]} ${date.getDate()}`
+          const dateLabel = `${MONTH_NAMES[date.getMonth()]} ${date.getDate()}`
           return (
             <li key={iso} data-today={isToday || undefined} className="flex flex-col items-center gap-1">
               <span aria-hidden="true" className={cn('text-micro', isToday ? 'font-semibold text-foreground' : 'text-muted-foreground/80')}>

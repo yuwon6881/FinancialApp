@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { AppPrefsContext } from '../../contexts/AppContext'
 import { TrendLineChart } from './TrendLineChart'
@@ -31,5 +31,42 @@ describe('TrendLineChart sensitive accessibility', () => {
     expect(container.querySelector('table')).toBeNull()
     expect(container.textContent).not.toContain('$1,000')
     expect(container.textContent).not.toContain('$1,250')
+  })
+})
+
+describe('TrendLineChart ranges', () => {
+  const renderChart = (dashboardData: unknown) => render(
+    <AppPrefsContext.Provider value={{
+      hideSensitive: false,
+      currency: 'USD',
+      darkMode: false,
+      formatSensitive: (value: number) => `USD ${value}`,
+    }}>
+      <TrendLineChart dashboardData={dashboardData as never} growthBalance={0} />
+    </AppPrefsContext.Provider>,
+  )
+
+  it('offers an all-time range drawn from the year-end series', () => {
+    renderChart({
+      setting: { selectedYear: 2026 },
+      trendPoints: [{ month: 'Jan', cycleKey: '2026-01', balance: 1_000 }],
+      last3TrendPoints: [],
+      last6TrendPoints: [],
+      allTimeTrendPoints: [
+        { month: 'Dec', cycleKey: '2016-12', balance: 100 },
+        { month: 'Dec', cycleKey: '2017-12', balance: 200 },
+        { month: 'Dec', cycleKey: '2018-12', balance: 300 },
+        { month: 'Jan', cycleKey: '2026-01', balance: 1_000 },
+      ],
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'All time' }))
+    expect(screen.getByText('Since Dec 2016, one point per year-end')).toBeTruthy()
+    expect(screen.getByRole('img').getAttribute('aria-label')).toContain('over all time, from Dec 2016 at USD 100 to Jan 2026 at USD 1000')
+  })
+
+  it('says there is no history instead of claiming to calculate forever', () => {
+    renderChart({ setting: { selectedYear: 2027 }, trendPoints: [], last3TrendPoints: [], last6TrendPoints: [] })
+    expect(screen.getByText('No Growth history in this range yet.')).toBeTruthy()
+    expect(screen.queryByText(/Calculating/)).toBeNull()
   })
 })

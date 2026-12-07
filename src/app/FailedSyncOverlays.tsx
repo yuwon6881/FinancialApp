@@ -29,8 +29,10 @@ export function FailedSyncOverlays({ dialogs, financial, hideSensitive }: Failed
     : financial.failedOps
 
   useEffect(() => {
-    if (hideSensitive) setIsAccountReviewOpen(false)
-  }, [hideSensitive])
+    if (!hideSensitive) return
+    setIsAccountReviewOpen(false)
+    if (visibleFailedOps.length === 0) dialogs.setShowFailedOpsModal(false)
+  }, [hideSensitive, visibleFailedOps.length, dialogs.setShowFailedOpsModal])
 
   if (hideSensitive && visibleFailedOps.length === 0) return null
 

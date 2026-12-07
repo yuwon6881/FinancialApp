@@ -1,0 +1,97 @@
+import type { TrendPoint } from '../types'
+import { MONTH_NAMES } from './cycle'
+
+/** Plot area inside the Growth trend's 500x120 view box. */
+export const TREND_PLOT = { left: 15, right: 485, top: 15, bottom: 105 } as const
+
+/** Months since year 0 for a `yyyy-MM` cycle key; null when the key is missing or malformed. */
+export function cycleOrdinal(cycleKey: string | undefined): number | null {
+  const match = /^(\d{4})-(\d{2})$/.exec(cycleKey ?? '')
+  if (!match) return null
+  const month = Number(match[2])
+  return month >= 1 && month <= 12 ? Number(match[1]) * 12 + month : null
+}
+
+/**
+ * Plot positions for the Growth trend.
+ *
+ * x follows the cycle each point belongs to, not its index: the all-time series thins to one point
+ * per year past two years and ends on the selected cycle, so an index axis would squeeze the last
+ * few months into the same width as a whole year. y spans the points' own range (with zero kept in
+ * view when every balance is positive, since this is a running balance); it never pads the top to
+ * an arbitrary floor that flattened small balances.
+ */
+export function trendPositions(points: readonly TrendPoint[]): Array<{ x: number; y: number }> {
+  if (points.length === 0) return []
+  const balances = points.map(point => point.balance)
+  const min = Math.min(0, ...balances)
+  const max = Math.max(...balances)
+  const span = max - min
+  const ordinals = points.map(point => cycleOrdinal(point.cycleKey))
+  const dated = ordinals.every((ordinal): ordinal is number => ordinal !== null)
+  const first = dated ? ordinals[0] as number : 0
+  const last = dated ? ordinals[ordinals.length - 1] as number : points.length - 1
+  const width = TREND_PLOT.right - TREND_PLOT.left
+  const height = TREND_PLOT.bottom - TREND_PLOT.top
+  return points.map((point, index) => {
+    const position = dated ? (ordinals[index] as number) - first : index
+    const x = last === first ? (TREND_PLOT.left + TREND_PLOT.right) / 2 : TREND_PLOT.left + (position / (last - first)) * width
+    // A flat series sits mid-height rather than on the floor, unless it is flat at zero.
+    const y = span === 0
+      ? (max === 0 ? TREND_PLOT.bottom : TREND_PLOT.top + height / 2)
+      : TREND_PLOT.bottom - ((point.balance - min) / span) * height
+    return { x, y }
+  })
+}
+
+
+/** "Mar 2026" when the key is readable, otherwise the month name the server sent. */
+export function trendPointLabel(point: TrendPoint): string {
+  const ordinal = cycleOrdinal(point.cycleKey)
+  if (ordinal === null) return point.month
+  const year = Math.floor((ordinal - 1) / 12)
+  return `${MONTH_NAMES[(ordinal - 1) % 12]} ${year}`
+}
+
+/**
+ * The few x-axis labels that fit: never more than `maxLabels`, always the first and last point.
+ * A series inside one calendar year shows months; one that crosses years shows `Mon 'yy`; a
+ * long series of year-ends shows years alone.
+ */
+export function trendAxisLabels(
+  points: readonly TrendPoint[],
+  positions: ReadonlyArray<{ x: number }>,
+  maxLabels = 6,
+): Array<{ index: number; x: number; text: string }> {
+  if (points.length === 0) return []
+  const ordinals = points.map(point => cycleOrdinal(point.cycleKey))
+  const years = new Set(ordinals.map(ordinal => (ordinal === null ? null : Math.floor((ordinal - 1) / 12))))
+  const yearEndsOnly = points.length > 2 && ordinals.slice(0, -1).every(ordinal => ordinal !== null && ordinal % 12 === 0)
+  const text = (index: number) => {
+    const ordinal = ordinals[index]
+    if (ordinal === null) return points[index].month
+    const year = Math.floor((ordinal - 1) / 12)
+    const month = MONTH_NAMES[(ordinal - 1) % 12]
+    // The last point of a year-end series is the selected cycle, part-way through its year; the
+    // year alone keeps it as short as its neighbours, and the readout names the month.
+    if (yearEndsOnly) return String(year)
+    if (years.size <= 1) return month
+    return `${month} '${String(year).slice(-2)}`
+  }
+  const count = Math.min(maxLabels, points.length)
+  const indexes = count <= 1
+    ? [0]
+    : Array.from(new Set(Array.from({ length: count }, (_, step) => Math.round((step * (points.length - 1)) / (count - 1)))))
+  const labels = indexes.map(index => ({ index, x: positions[index]?.x ?? 0, text: text(index) }))
+  // Points spaced by date can bunch up (a final partial year beside the last year-end), so keep
+  // the last label and drop any earlier one that would sit on top of the label after it.
+  const minGap = (TREND_PLOT.right - TREND_PLOT.left) / (maxLabels + 1)
+  const kept: typeof labels = []
+  for (let position = labels.length - 1; position >= 0; position--) {
+    const label = labels[position]
+    const next = kept[0]
+    if (next && (next.x - label.x < minGap || next.text === label.text)) continue
+    kept.unshift(label)
+  }
+  return kept
+}

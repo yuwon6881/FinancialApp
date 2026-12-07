@@ -13,6 +13,7 @@ interface OpenLedgerTransactionOptions {
     targetYear: number
     range: 'monthly'
     showAllCycles: false
+    refreshMissingTarget?: boolean
   }) => void
 }
 
@@ -37,6 +38,7 @@ export async function openLedgerTransaction(options: OpenLedgerTransactionOption
       targetYear: placement.year,
       range: 'monthly',
       showAllCycles: false,
+      ...(!cached && { refreshMissingTarget: true }),
     })
     return true
   } catch {

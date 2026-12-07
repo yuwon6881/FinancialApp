@@ -49,7 +49,7 @@ test('line chart readouts stay outside the plot while the pointer scrubs', async
   const portfolio = page.getByRole('region', { name: 'Portfolio value' })
   const portfolioReadout = portfolio.locator('[data-chart-point-readout]')
   await checkScrubbing(page, portfolio.getByRole('img'), portfolioReadout)
-  await expect(portfolioReadout).toContainText('2026-11-20')
+  await expect(portfolioReadout).toContainText('Nov 20, 2026')
 
   await page.getByRole('button', { name: /Investment forecast/ }).click()
   const forecast = page.getByRole('dialog', { name: 'Investment forecast' })

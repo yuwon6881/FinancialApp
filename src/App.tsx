@@ -193,7 +193,7 @@ function App() {
   useAppThemeAndShortcuts({
     darkMode: prefs.darkMode,
     token: session.token,
-    isLocked: session.isLocked,
+    isLocked: session.isLocked || session.isNativeAppGateLocked || session.isPwaLaunchGateLocked,
     showSearch: dialogs.showSearch,
     setShowSearch: dialogs.setShowSearch,
   })

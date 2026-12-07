@@ -114,13 +114,16 @@ export function useGlobalSearch({
     // Escape is deliberately absent here: the document listener above owns it, so it works
     // before focus has reached the panel too. Handling it in both places closed twice.
     if (event.key === 'Tab') {
-      // A modal must not leak focus to the page behind it. The panel holds few focusables and
-      // arrow keys already drive the list, so the trap simply keeps focus on the input.
+      const controls = Array.from(panelRef.current?.querySelectorAll<HTMLElement>(
+        'input:not(:disabled), button:not(:disabled):not([tabindex="-1"])',
+      ) ?? [])
+      const index = controls.indexOf(document.activeElement as HTMLElement)
+      const next = event.shiftKey ? (index <= 0 ? controls.length - 1 : index - 1) : (index + 1) % controls.length
       event.preventDefault()
-      inputRef.current?.focus()
+      controls[next]?.focus()
       return
     }
-    if (selectable.length === 0) return
+    if (event.target !== inputRef.current || event.nativeEvent.isComposing || selectable.length === 0) return
     if (event.key === 'ArrowDown') {
       event.preventDefault()
       setActiveIndex(current => (current + 1) % selectable.length)

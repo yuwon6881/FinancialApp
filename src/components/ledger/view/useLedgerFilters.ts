@@ -131,7 +131,8 @@ export function useLedgerFilters(options: UseLedgerFiltersOptions) {
   const [appliedTxTypeFilter, setAppliedTxTypeFilter] = useState<TransactionTypeFilterOption[]>(initialTxType)
 
   const [prevShowAllCycles, setPrevShowAllCycles] = useState(showAllCycles)
-  if (prevShowAllCycles !== showAllCycles) {
+  const cycleModeChanged = prevShowAllCycles !== showAllCycles
+  if (cycleModeChanged) {
     setPrevShowAllCycles(showAllCycles)
     if (showAllCycles) {
       const trimmedSearch = searchTerm.trim()
@@ -195,11 +196,12 @@ export function useLedgerFilters(options: UseLedgerFiltersOptions) {
         selectedRecurringFilter, selectedWishlistFilter, selectedReloadFilter, selectedAccountIds, selectedTxTypeFilter,
       ])
   const [appliedIncomingSignature, setAppliedIncomingSignature] = useState(incomingFilterSignature)
-  if (appliedIncomingSignature !== incomingFilterSignature) {
+  const isExactJumpAcrossModes = cycleModeChanged && Boolean(highlightedTxId)
+  if (appliedIncomingSignature !== incomingFilterSignature || isExactJumpAcrossModes) {
     setAppliedIncomingSignature(incomingFilterSignature)
     // Ignore route echoes of our own active filters so submitting search or applying popover
     // filters in all-cycles mode never wipes unrelated pending draft edits.
-    if (incomingFilterSignature !== activeFilterSignature) {
+    if (incomingFilterSignature !== activeFilterSignature || cycleModeChanged) {
       setSearchTerm(incomingSearch || '')
       setSearchMode(incomingSearchMode)
       setSelectedFilters(initialFilters)

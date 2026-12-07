@@ -7,6 +7,7 @@ import { CategoryIcon } from '../ui/CategoryIcon'
 import { InteractiveCard } from '../ui/InteractiveCard'
 import { SectionHeader } from '../ui/SectionHeader'
 import { panelClass } from '../ui/panelStyles'
+import { MONTH_NAMES } from '../../lib/cycle'
 
 interface SubscriptionsTimelineCardProps {
   activeRecurring: ActiveRecurringPayment[]
@@ -17,12 +18,11 @@ interface SubscriptionsTimelineCardProps {
   cycleKey?: string
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 function formatDue(value: string): string {
   const [year, month, day] = value.slice(0, 10).split('-').map(Number)
   if (!year || !month || !day) return value
-  return `${MONTHS[month - 1]} ${day}`
+  return `${MONTH_NAMES[month - 1]} ${day}`
 }
 
 /**

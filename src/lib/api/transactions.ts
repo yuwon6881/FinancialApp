@@ -2,16 +2,15 @@ import type { AutocompleteSuggestion, Transaction } from '../../types'
 import type { TransactionSort } from '../transactionOrdering'
 import type { StabilityReloadFilter, TransactionLinkFilter, TransactionSearchMode } from '../transactionFilters'
 import type { WirePagedTransactionResult, WireTransaction } from '../apiTypes'
-import { getCurrentCycleYearAndMonth } from '../cycle'
+import { getCurrentCycleYearAndMonth, MONTH_NAMES } from '../cycle'
 import { deobfuscateTransaction, obfuscateAmount } from './amounts'
 import { API_BASE_URL, apiFetch, cachedGet, invalidateCache, jsonBody, request, requestVoid } from './client'
 
-const MONTH_ABBREVIATIONS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const CLOSED_CYCLE_STALE_TIME = 24 * 60 * 60 * 1000
 
 function isClosedCycle(month?: string, year?: number): boolean {
   if (!month || !year) return false
-  const monthIndex = MONTH_ABBREVIATIONS.indexOf(month)
+  const monthIndex = MONTH_NAMES.indexOf(month)
   if (monthIndex === -1) return false
   // Until the settings arrive the cycle may start on any day, including the last day.
   // Only use the long cache for a cycle that is closed for every supported start day.
@@ -76,7 +75,7 @@ export interface TransactionQuery {
 function appendTransactionQuery(params: URLSearchParams, query: TransactionQuery): void {
   const search = query.search?.trim()
   if (search) params.append('search', search)
-  if (search && query.searchMode === 'exact') params.append('searchMode', 'exact')
+  if (search && query.searchMode && query.searchMode !== 'contains') params.append('searchMode', query.searchMode)
   if (query.ledgerCategories?.length) params.append('ledgerCategory', query.ledgerCategories.join(','))
   if (query.categories?.length) params.append('category', query.categories.join(','))
   if (query.txType) {

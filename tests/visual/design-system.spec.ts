@@ -441,7 +441,7 @@ test('investment activity table explains fees and taxes beside the gross amount'
 })
 
 test('global search reveals far commitment and reward cards in place', async ({ page }) => {
-  const rewardItems: WishlistItem[] = Array.from({ length: 5 }, (_, index) => ({
+  const rewardItems: WishlistItem[] = Array.from({ length: 12 }, (_, index) => ({
     id: index + 1,
     name: `Search Reward ${index + 1}`,
     price: 100 + index * 25,
@@ -450,15 +450,15 @@ test('global search reveals far commitment and reward cards in place', async ({ 
     createdAt: `2026-07-${String(index + 1).padStart(2, '0')}`,
     isActive: index === 0,
   }))
-  const goals: SavingsGoal[] = Array.from({ length: 5 }, (_, index) => ({
+  const goals: SavingsGoal[] = Array.from({ length: 12 }, (_, index) => ({
     id: index + 1,
     name: `Search Commitment ${index + 1}`,
     targetAmount: 500 + index * 100,
     earmarkedAmount: 25,
     fundingBucket: 'Rewards',
-    targetDate: `2027-0${index + 1}-15`,
+    targetDate: `2027-${String(index + 1).padStart(2, '0')}-15`,
     priority: 'Medium',
-    status: 'active',
+    status: index === 11 ? 'completed' : 'active',
     isRecurring: false,
     recurrenceMonths: 0,
     cycleFundedAmount: 0,
@@ -471,11 +471,11 @@ test('global search reveals far commitment and reward cards in place', async ({ 
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/dashboard', { waitUntil: 'domcontentloaded' })
   await openGlobalSearch(page)
-  await page.getByRole('combobox', { name: 'Search query' }).fill('Search Commitment 5')
-  await page.getByRole('option', { name: /^Search Commitment 5 / }).click()
+  await page.getByRole('combobox', { name: 'Search query' }).fill('Search Commitment 12')
+  await page.getByRole('option', { name: /^Search Commitment 12 / }).click()
 
-  await expect(page).toHaveURL(/\/plan\/goals\?.*commitment=5/)
-  const commitment = page.locator('#commitment-card-5')
+  await expect(page).toHaveURL(/\/plan\/goals\?.*commitment=12/)
+  const commitment = page.locator('#commitment-card-12')
   await expect(commitment).toHaveClass(/search-target-highlight/)
   await expect.poll(() => commitment.evaluate(element => {
     const rect = element.getBoundingClientRect()
@@ -483,11 +483,11 @@ test('global search reveals far commitment and reward cards in place', async ({ 
   })).toBe(true)
 
   await openGlobalSearch(page)
-  await page.getByRole('combobox', { name: 'Search query' }).fill('Search Reward 5')
-  await page.getByRole('option', { name: /^Search Reward 5 / }).click()
+  await page.getByRole('combobox', { name: 'Search query' }).fill('Search Reward 12')
+  await page.getByRole('option', { name: /^Search Reward 12 / }).click()
 
-  await expect(page).toHaveURL(/\/plan\/goals\?.*reward=5/)
-  const target = page.locator('#reward-card-5')
+  await expect(page).toHaveURL(/\/plan\/goals\?.*reward=12/)
+  const target = page.locator('#reward-card-12')
   await expect(target).toHaveClass(/search-target-highlight/)
   await expect.poll(() => target.evaluate(element => {
     const rect = element.getBoundingClientRect()
@@ -495,17 +495,40 @@ test('global search reveals far commitment and reward cards in place', async ({ 
   })).toBe(true)
 })
 
+test('global search reveals a closed account on the next page', async ({ page }) => {
+  const accounts = Array.from({ length: 12 }, (_, index) => ({
+    id: `search-account-${index + 1}`,
+    name: `Search Account ${String(index + 1).padStart(2, '0')}`,
+    bucket: 'Essentials', kind: 'Bank', isArchived: index === 11, remaining: 0,
+    interestEnabled: false, interestRatePercent: 0, interestFrequency: 'Monthly',
+    createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
+  }))
+  accounts.push(...['Growth', 'Stability', 'Rewards'].map(bucket => ({
+    ...accounts[0], id: `search-account-${bucket.toLowerCase()}`, name: bucket, bucket,
+  })))
+  await establishSession(page)
+  await mockApi(page, { accounts })
+  await page.goto('/dashboard', { waitUntil: 'domcontentloaded' })
+  await openGlobalSearch(page)
+  await page.getByRole('combobox', { name: 'Search query' }).fill('Search Account 12')
+  await page.getByRole('option', { name: /^Search Account 12 / }).click()
+
+  const target = page.locator('#account-row-search-account-12')
+  await expect(target).toHaveClass(/search-target-highlight/)
+  await expect(target).toBeInViewport()
+})
+
 test('global search uses the shared highlight on the responsive Ledger row', async ({ page }) => {
   await establishSession(page)
   await mockApi(page)
+  await page.setViewportSize({ width: 1150, height: 900 })
   await page.goto('/dashboard', { waitUntil: 'domcontentloaded' })
   await openGlobalSearch(page)
   await page.getByRole('combobox', { name: 'Search query' }).fill('Neighbourhood Grocer')
   await page.getByRole('option', { name: /^Neighbourhood Grocer / }).click()
 
   await expect(page).toHaveURL(/\/activity\?.*tx=tx-visual-1/)
-  const isCompactLedger = (page.viewportSize()?.width ?? 0) < 1024
-  const target = page.locator(`#tx-row-${isCompactLedger ? 'mobile' : 'desktop'}-tx-visual-1`)
+  const target = page.locator('#tx-row-mobile-tx-visual-1')
   await expect(target).toHaveClass(/search-target-highlight/)
   await expect(target).toBeInViewport()
 })

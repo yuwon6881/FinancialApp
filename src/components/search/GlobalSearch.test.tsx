@@ -51,7 +51,7 @@ describe('GlobalSearch', () => {
   it('groups matches under plain-language headings', () => {
     setup()
     type('coffee')
-    expect(screen.getByText('Transactions in this cycle')).toBeTruthy()
+    expect(screen.getByText('Transactions in the selected cycle')).toBeTruthy()
     expect(screen.getByText('Accounts')).toBeTruthy()
     expect(screen.getByText('Coffee beans')).toBeTruthy()
     expect(screen.getByText('Coffee jar')).toBeTruthy()
@@ -60,7 +60,7 @@ describe('GlobalSearch', () => {
   it('opens the highlighted result on Enter and closes', () => {
     const props = setup()
     type('coffee beans')
-    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Enter' })
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Enter' })
     expect(props.onOpenResult).toHaveBeenCalledWith(
       expect.objectContaining({ target: { to: 'transaction', transactionId: 'tx-1', transactionDate: '2026-08-04' } }),
     )
@@ -72,14 +72,14 @@ describe('GlobalSearch', () => {
     type('coffee')
     const input = screen.getByRole('combobox', { name: 'Search query' })
     const first = input.getAttribute('aria-activedescendant')
-    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'ArrowDown' })
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
     expect(input.getAttribute('aria-activedescendant')).not.toBe(first)
   })
 
   it('always offers the all-cycles handoff, because only the loaded cycle was searched', () => {
     const props = setup()
     type('mortgage')
-    expect(screen.getByText(/nothing in this cycle matches/i)).toBeTruthy()
+    expect(screen.getByText(/no results match/i)).toBeTruthy()
     fireEvent.click(screen.getByText(/search every cycle for/i))
     expect(props.onSearchAllCycles).toHaveBeenCalledWith('mortgage')
   })
@@ -88,6 +88,23 @@ describe('GlobalSearch', () => {
     const props = setup()
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
     expect(props.onClose).toHaveBeenCalled()
+  })
+
+  it('cycles Tab through Clear and Try again without leaving the dialog', () => {
+    setup({ didLoansFailToLoad: true, onRetryLoans: vi.fn() })
+    type('coffee')
+    const input = screen.getByRole('combobox')
+    const clear = screen.getByRole('button', { name: 'Clear search' })
+    const retry = screen.getByRole('button', { name: 'Try again' })
+    input.focus()
+    fireEvent.keyDown(input, { key: 'Tab' })
+    expect(document.activeElement).toBe(clear)
+    fireEvent.keyDown(clear, { key: 'Tab' })
+    expect(document.activeElement).toBe(retry)
+    fireEvent.keyDown(retry, { key: 'Tab' })
+    expect(document.activeElement).toBe(input)
+    fireEvent.keyDown(input, { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(retry)
   })
 
   it('renders amounts through the caller formatter', () => {
@@ -134,7 +151,7 @@ describe('GlobalSearch', () => {
     setup({ data: { transactions: many } })
     type('coffee')
     expect(screen.getByText(/\+4 more/)).toBeTruthy()
-    expect(screen.getByText('10 found in this cycle')).toBeTruthy()
+    expect(screen.getByText('10 found')).toBeTruthy()
     // Informational, not an option: arrowing onto it would give Enter nothing to open.
     expect(screen.getAllByRole('option')).toHaveLength(7)
   })
@@ -196,11 +213,10 @@ describe('GlobalSearch', () => {
   it('jumps to the first and last row with Home and End', () => {
     setup()
     type('coffee')
-    const dialog = screen.getByRole('dialog', { name: 'Search' })
     const input = screen.getByRole('combobox', { name: 'Search query' })
-    fireEvent.keyDown(dialog, { key: 'End' })
+    fireEvent.keyDown(input, { key: 'End' })
     const last = input.getAttribute('aria-activedescendant')
-    fireEvent.keyDown(dialog, { key: 'Home' })
+    fireEvent.keyDown(input, { key: 'Home' })
     expect(input.getAttribute('aria-activedescendant')).toBe('global-search-option-0')
     expect(last).not.toBe('global-search-option-0')
   })

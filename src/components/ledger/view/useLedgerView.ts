@@ -1,12 +1,14 @@
-import { useState, useMemo, useEffect, useCallback, useRef } from 'react'
+import { useState, useMemo, useEffect, useCallback, useRef, useContext } from 'react'
 import type { Transaction } from '../../../types'
 import { getCycleRangeDates, formatDateForApi, MONTH_NAMES } from '../../../lib/cycle'
 import { matchesTransactionFilters, splitFilterSelections } from '../../../lib/transactionFilters'
 import { compareTransactions, type TransactionSort } from '../../../lib/transactionOrdering'
+import { useIsDenseContent } from '../../../lib/breakpoints'
 import { getLedgerTransactionRowElement } from '../../../lib/ledgerTransactionTarget'
 import { createLedgerSyncStatus } from './ledgerSyncStatus'
 import { collectOptimisticTransactionIds, isOptimisticRow } from '../../../lib/optimisticRowRetention'
 import { useHighlightedElement } from '../../ui/useHighlightedElement'
+import { HighlightNavigationContext } from '../../ui/highlightNavigationContext'
 import {
   type UseLedgerViewOptions,
   parseAmountFilter,
@@ -28,7 +30,6 @@ export function useLedgerView(options: UseLedgerViewOptions) {
     selectedMonth,
     selectedYear,
     cycleDay,
-    isMobile,
     incomingCategory,
     incomingFilters,
     incomingSearch,
@@ -125,8 +126,11 @@ export function useLedgerView(options: UseLedgerViewOptions) {
     setCurrentPage,
   })
 
+  const navigationRevision = useContext(HighlightNavigationContext)?.revision
   const filterState = hideSensitive ? {
     ...rawFilters,
+    appliedSearchMode: rawFilters.appliedSearchMode === 'terms' ? 'terms-text' as const : rawFilters.appliedSearchMode,
+    searchMode: rawFilters.searchMode === 'terms' ? 'terms-text' as const : rawFilters.searchMode,
     appliedMinAmount: '',
     appliedMaxAmount: '',
     pendingMinAmount: '',
@@ -278,13 +282,15 @@ export function useLedgerView(options: UseLedgerViewOptions) {
       const targetPage = Math.floor(index / pageSize) + 1
       setCurrentPage(prev => (prev !== targetPage ? targetPage : prev))
     }
-  }, [highlightedTxId, filteredTransactions, pageSize, showAllCycles])
+  }, [highlightedTxId, filteredTransactions, pageSize, showAllCycles, navigationRevision])
 
+  const useCards = !useIsDenseContent()
+  const resolveHighlightedRow = useCallback(() => highlightedTxId
+    ? getLedgerTransactionRowElement(highlightedTxId, useCards)
+    : null, [highlightedTxId, useCards])
   useHighlightedElement(highlightedTxId ?? null, onClearHighlightedTx, {
     ready: !isSwitchingCycle,
-    resolveElement: () => highlightedTxId
-      ? getLedgerTransactionRowElement(highlightedTxId, isMobile)
-      : null,
+    resolveElement: resolveHighlightedRow,
   })
 
   const deleteModal = useLedgerDeleteModal({
@@ -341,11 +347,11 @@ export function useLedgerView(options: UseLedgerViewOptions) {
     }
     if (prevFilterSignatureRef.current !== currentSignature) {
       prevFilterSignatureRef.current = currentSignature
-      if (!showAllCycles) {
+      if (!showAllCycles && !highlightedTxId) {
         setCurrentPage(1)
       }
     }
-  }, [filterState.searchTerm, filterState.searchMode, filterState.selectedFilters, filterState.selectedStartDate, filterState.selectedEndDate, filterState.selectedMinAmount, filterState.selectedMaxAmount, filterState.selectedRecurringFilter, filterState.selectedWishlistFilter, filterState.selectedReloadFilter, filterState.selectedAccountIds, filterState.selectedTxTypeFilter, showAllCycles])
+  }, [filterState.searchTerm, filterState.searchMode, filterState.selectedFilters, filterState.selectedStartDate, filterState.selectedEndDate, filterState.selectedMinAmount, filterState.selectedMaxAmount, filterState.selectedRecurringFilter, filterState.selectedWishlistFilter, filterState.selectedReloadFilter, filterState.selectedAccountIds, filterState.selectedTxTypeFilter, showAllCycles, highlightedTxId])
 
   const onStartEditStable = useCallback((t: Transaction) => formRef.current?.handleStartEdit(t), [formRef])
   const onAddTransactionStable = useCallback(() => formRef.current?.openFresh(), [formRef])

@@ -219,6 +219,7 @@ type WireStabilityRecovery = Omit<
   rewardsCommitted: WireAmount
   openingObligations?: WireStabilityReloadObligation[]
   recoveryCohorts?: WireStabilityRecoveryCohort[]
+  planPoints?: { effectiveAt: string; target: WireAmount }[]
 }
 
 export type WireLoanPaymentSplit = Omit<LoanPaymentSplit, 'payment' | 'interest' | 'principal' | 'balanceBefore' | 'balanceAfter' | 'surplus'> & {
@@ -271,6 +272,7 @@ export type WireDashboardData = Omit<
   | 'trendPoints'
   | 'last3TrendPoints'
   | 'last6TrendPoints'
+  | 'allTimeTrendPoints'
   | 'pendingNotifications'
   | 'monthlyCategoryBreakdown'
   | 'categoryLimitAverages'

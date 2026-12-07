@@ -111,12 +111,21 @@ export interface InvestmentActivityMutation {
   cashAmount?: number
   fees: number
   taxes: number
+  /** Split only: every splitFrom units held became splitTo units. */
+  splitFrom?: number
+  splitTo?: number
   createdAt?: string
 }
 
-export function readCachedInvestmentPortfolio(): InvestmentPortfolio | null {
+/**
+ * The last saved portfolio. Holdings and allocation do not depend on the chart range, but the
+ * chart does: asked for another range than the one saved, the copy comes back without a chart
+ * rather than showing, say, the All-time line under a pressed 3M.
+ */
+export function readCachedInvestmentPortfolio(range?: InvestmentRange): InvestmentPortfolio | null {
   const cached = getCachedJSON<InvestmentPortfolio | null>(CACHE_KEYS.investmentPortfolio, null)
-  return cached
+  if (!cached || range === undefined || cached.chartRange === range) return cached
+  return { ...cached, chart: [], chartRange: range, chartUnavailableOffline: true }
 }
 
 export function readCachedInvestmentAllocation(): InvestmentAllocationOverview | null {
@@ -136,7 +145,7 @@ export async function fetchInvestmentPortfolio(
     signal,
     errorMessage: 'Could not load investments',
   })
-  const portfolio: InvestmentPortfolio = { ...data, activity: [], cashFlows: [] }
+  const portfolio: InvestmentPortfolio = { ...data, activity: [], cashFlows: [], chartRange: range }
   if (dataRevision === investmentDataRevision && requestRevision === portfolioRequestRevision) {
     setCachedJSON(CACHE_KEYS.investmentPortfolio, portfolio)
     setCachedJSON(CACHE_KEYS.investmentAllocation, portfolio.allocation)

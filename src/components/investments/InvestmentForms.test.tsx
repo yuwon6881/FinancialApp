@@ -190,6 +190,44 @@ describe('investment forms', () => {
     expect(onSave.mock.calls[0][0].unitPrice).toBeUndefined()
   })
 
+  it('records a stock split as its ratio alone and explains it before saving', () => {
+    const onSave = vi.fn().mockResolvedValue(true)
+    render(
+      <ActivityForm
+        portfolio={portfolio('USD')}
+        initial={null}
+        pendingActivities={[]}
+        busy={false}
+        onCancel={noop}
+        onSave={onSave}
+        onNeedAccount={noop}
+        onNeedInstrument={noop}
+      />,
+    )
+
+    fireEvent.change(screen.getByLabelText('Units'), { target: { value: '3' } })
+    chooseOption('Activity type', 'Split')
+    // A split moves no money: no units, price, amount, fees, or taxes to fill in.
+    expect(screen.queryByLabelText('Units')).toBeNull()
+    expect(screen.queryByText(/Gross amount/)).toBeNull()
+    expect(screen.queryByText(/^Fees/)).toBeNull()
+    expect(screen.getByText('Split date')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save activity' }))
+    expect(onSave).not.toHaveBeenCalled()
+    expect(screen.getByText('Enter how many units became how many.')).toBeTruthy()
+
+    fireEvent.change(screen.getByLabelText(/Units before/), { target: { value: '1' } })
+    fireEvent.change(screen.getByLabelText(/Units after/), { target: { value: '4' } })
+    expect(screen.getByText('4-for-1 split.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Save activity' }))
+
+    expect(onSave).toHaveBeenCalledOnce()
+    expect(onSave.mock.calls[0][0]).toMatchObject({ type: 'Split', splitFrom: 1, splitTo: 4, fees: 0, taxes: 0 })
+    expect(onSave.mock.calls[0][0].units).toBeUndefined()
+    expect(onSave.mock.calls[0][0].cashAmount).toBeUndefined()
+  })
+
   // The conversion legs are the Conversion type's own fields. A scanned deposit must not
   // pre-load them, or switching to Conversion later offers a rate nobody read off anything.
   it('leaves the conversion legs alone for a scanned deposit', () => {
