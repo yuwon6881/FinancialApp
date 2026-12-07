@@ -7,8 +7,6 @@ import { SmartAmountInput } from '../ui/SmartAmountInput'
 import { FormField } from '../ui/FormField'
 import { Button } from '../ui/Button'
 import { ModalActions } from '../ui/ModalActions'
-import { InfoHint } from '../ui/InfoHint'
-import type { SavingsGoalFundingBucket } from '../../types'
 import { cn } from '../../lib/utils'
 
 interface SavingsGoalFormProps {
@@ -16,7 +14,6 @@ interface SavingsGoalFormProps {
   currency: string
   name: string
   target: string
-  fundingBucket: SavingsGoalFundingBucket
   date: string
   priority: string
   isRecurring: boolean
@@ -29,7 +26,6 @@ interface SavingsGoalFormProps {
   formatSensitive: (value: number) => ReactNode
   onNameChange: (value: string) => void
   onTargetChange: (event: ChangeEvent<HTMLInputElement>) => void
-  onFundingBucketChange: (value: SavingsGoalFundingBucket) => void
   onDateChange: (value: string) => void
   onPriorityChange: (value: string) => void
   onRecurringChange: (value: boolean) => void
@@ -69,7 +65,7 @@ export function SavingsGoalForm(props: SavingsGoalFormProps) {
           required
           error={props.errors.target}
           hint={!props.errors.target && props.releasedByLowerTarget > 0
-            ? `That is below the ${props.formatSensitive(props.releasedByLowerTarget)} more you have already set aside. Saving returns the difference to your free ${props.fundingBucket.toLowerCase()} money.`
+            ? `That is below the ${props.formatSensitive(props.releasedByLowerTarget)} more you have already set aside. Saving returns the difference to your free rewards money.`
             : undefined}
         >
           <SmartAmountInput
@@ -95,44 +91,24 @@ export function SavingsGoalForm(props: SavingsGoalFormProps) {
         </FormField>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <FormField
-          label="Funding source"
-          labelAction={(
-            <InfoHint
-              inline
-              label="commitment funding bucket"
-              text="Essentials is the money your bills come out of. Rewards is the money you set aside for treats and rewards."
-            />
-          )}
-        >
-          <CustomSelect
-            ariaLabel="Commitment funding bucket"
-            value={props.fundingBucket}
-            onChange={value => props.onFundingBucketChange(value as SavingsGoalFundingBucket)}
-            options={[
-              { value: 'Essentials', label: 'Essentials (everyday)' },
-              { value: 'Rewards', label: 'Rewards (treats)' },
-            ]}
-            className="w-full"
-          />
-        </FormField>
-
-        <FormField
-          label="Needed by"
-          required
-          error={props.errors.date}
-        >
-          <DatePicker
-            value={props.date}
-            onChange={value => {
-              props.onDateChange(value)
-              props.onClearError('date')
-            }}
-            className="w-full"
-          />
-        </FormField>
-      </div>
+      {/* Commitments are always Rewards money; Essentials is planned through bills. */}
+      <FormField
+        label="Needed by"
+        required
+        error={props.errors.date}
+        hint={!props.errors.date && props.requiredPerCycle > 0
+          ? <>Sets aside about {props.formatSensitive(props.requiredPerCycle)} of your rewards each cycle.</>
+          : undefined}
+      >
+        <DatePicker
+          value={props.date}
+          onChange={value => {
+            props.onDateChange(value)
+            props.onClearError('date')
+          }}
+          className="w-full"
+        />
+      </FormField>
 
       <div className="rounded-control inset-group p-3.5 space-y-3 transition-colors">
         <div className="flex items-start gap-2.5 select-none">

@@ -9,7 +9,7 @@
 //    enforce SUM(earmarked) <= balance. They are deliberately online-only rather than outbox ops,
 //    because a replayed op could apply against a pool that has since changed.
 
-import type { SavingsGoal, SavingsGoalFundingBucket, Transaction } from '../types'
+import type { SavingsGoal, Transaction } from '../types'
 import type { ToastAction } from '../components/ui/ToastViewport'
 import { getErrorMessage } from '../lib/errors'
 import { buildMutationSuccessToast, buildUndoSuccessToast } from '../lib/mutationToast'
@@ -140,26 +140,24 @@ export async function recordInterestOnGoal(
   }
 }
 
-export async function fundGoalsForCycle(deps: SavingsGoalActionDeps, bucket: SavingsGoalFundingBucket = 'Rewards'): Promise<void> {
+export async function fundGoalsForCycle(deps: SavingsGoalActionDeps): Promise<void> {
   if (!isOnline()) {
-    showOnlineOnlyMessage(deps, 'Funding goals for a new cycle needs a live connection so the current bucket balances can be checked.')
+    showOnlineOnlyMessage(deps, 'Funding goals for a new cycle needs a live connection so the current Rewards balance can be checked.')
     return
   }
   const { fundSavingsGoalsForCycle } = await import('../lib/api/savingsGoals')
   const syncIds = ['savings-goals-fund', ...(deps.getActiveGoalIds?.() ?? [])]
   deps.beginDirectSync?.(syncIds)
   try {
-    const { value: result, hints } = await collectRefreshHints(() => fundSavingsGoalsForCycle(bucket))
+    const { value: result, hints } = await collectRefreshHints(() => fundSavingsGoalsForCycle())
     deps.commitGoals(result.goals)
     await deps.refreshAll(hintedSlices(hints))
-    const bucketLabel = bucket === 'Essentials' ? 'Essentials' : 'Rewards'
-    const freeToSpend = bucket === 'Essentials' ? result.essentialsFreeToSpend : result.rewardsFreeToSpend
     const funded = result.totalGranted > 0
     if (funded) {
       const copy = buildMutationSuccessToast({
         entity: 'Savings Goals',
         action: 'Funded',
-        message: `${bucketLabel} commitments were funded for this cycle. ${formatCurrencyVal(result.totalGranted, deps.currency)} was set aside. ${formatCurrencyVal(freeToSpend, deps.currency)} remains free in ${bucketLabel}.`,
+        message: `Commitments were funded for this cycle. ${formatCurrencyVal(result.totalGranted, deps.currency)} was set aside. ${formatCurrencyVal(result.rewardsFreeToSpend, deps.currency)} remains free in Rewards.`,
       })
       const undoAction = result.actionId ? {
         label: 'Undo',
@@ -176,7 +174,7 @@ export async function fundGoalsForCycle(deps: SavingsGoalActionDeps, bucket: Sav
               const { value: goals, hints } = await collectRefreshHints(() => undoSavingsGoalsCycleFunding(result.actionId!))
               deps.commitGoals(goals)
               await deps.refreshAll(hintedSlices(hints))
-              const undoCopy = buildUndoSuccessToast(`${bucketLabel} commitments`, 'cycle funding')
+              const undoCopy = buildUndoSuccessToast('Rewards commitments', 'cycle funding')
               deps.showToast(undoCopy.message, undoCopy.title, undoCopy.tone)
             } catch (error) {
               deps.showToast(getErrorMessage(error, 'Cycle funding could not be undone.'), 'Undo failed', 'error')
@@ -189,7 +187,7 @@ export async function fundGoalsForCycle(deps: SavingsGoalActionDeps, bucket: Sav
       if (undoAction) deps.showToast(copy.message, copy.title, copy.tone, undoAction)
       else deps.showToast(copy.message, copy.title, copy.tone)
     } else {
-      deps.showToast(`${formatCurrencyVal(freeToSpend, deps.currency)} remains free in ${bucketLabel}.`, 'Nothing set aside', 'info')
+      deps.showToast(`${formatCurrencyVal(result.rewardsFreeToSpend, deps.currency)} remains free in Rewards.`, 'Nothing set aside', 'info')
     }
   } catch (error: unknown) {
     deps.showToast(getErrorMessage(error), 'Could not fund your goals', 'error')

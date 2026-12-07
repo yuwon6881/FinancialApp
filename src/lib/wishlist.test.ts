@@ -4,15 +4,13 @@ import type { WishlistItem } from '../types'
 import { formatDateForApi } from './cycle'
 import rewardForecast from '../test/parity/fixtures/reward-forecast.cases.json'
 
-it.each(rewardForecast.cases)('estimates a reward date for $id', ({ today, remaining, rate, days, date }) => {
-  const estimate = estimateRewardDate(new Date(`${today}T00:00:00`), remaining, rate)
-  expect(estimate?.days ?? null).toBe(days)
-  expect(estimate ? formatDateForApi(estimate.targetDate) : null).toBe(date)
-})
-
-it.each(rewardForecast.commitmentCases)('stops reserving completed targets after $cycles cycles', row => {
-  const goals = [{ remaining: row.remaining, outstandingThisCycle: row.due, cyclesRemaining: row.cycles }]
-  expect(estimateRewardDate(new Date(2026, 6, 1), row.needed, row.income, goals)?.days).toBe(row.days)
+// Shared with WishlistForecasterTests: the Rewards page and Ask AI must name the same cycle and date.
+it.each(rewardForecast.cases)('estimates a reward date for $id', row => {
+  const goals = row.goals.map(goal => ({ remaining: goal.remaining, outstandingThisCycle: goal.due, cyclesRemaining: goal.cycles }))
+  const estimate = estimateRewardDate(new Date(`${row.today}T00:00:00`), row.cycleDay, row.remaining + row.deficit, row.income, goals)
+  expect(estimate?.cycles ?? null).toBe(row.cycles)
+  expect(estimate?.days ?? null).toBe(row.days)
+  expect(estimate ? formatDateForApi(estimate.targetDate) : null).toBe(row.date)
 })
 
 function item(partial: Partial<WishlistItem>): WishlistItem {

@@ -258,13 +258,13 @@ export function createWishlistSavingsActions(deps: WishlistSavingsActionDependen
     }
   }
 
-  const handleFundSavingsGoalsForCycle = async (bucket: 'Essentials' | 'Rewards' = 'Rewards') => {
+  const handleFundSavingsGoalsForCycle = async () => {
     if (!guardSensitive()) return
     const syncIds = ['savings-goals-fund', ...getActiveGoalIds()]
     beginDirectSync(syncIds)
     try {
       const { fundGoalsForCycle } = await import('../savingsGoalActions')
-      await fundGoalsForCycle(savingsGoalDependencies(), bucket)
+      await fundGoalsForCycle(savingsGoalDependencies())
     } finally {
       endDirectSync(syncIds)
     }

@@ -38,19 +38,15 @@ export function RewardsSection(props: RewardsSectionProps) {
         <div className="min-w-0">
           <h3 id="commitments-rewards-rewards-heading" className="flex items-center gap-1.5 text-section text-foreground">
             Rewards
-            {/* How many rewards the hidden balance covers is derived from that balance. */}
+            {/* How many rewards the hidden balance covers is derived from that balance. Counted
+                against what is safe to spend, so "ready" never includes a reward that would take
+                this cycle's commitment money. The pool beside the list spells both figures out. */}
             {!props.hideSensitive && props.affordableCount > 0 && (
               <Badge tone="success">
-                {props.affordableCount} claimable
+                {props.affordableCount} ready
               </Badge>
             )}
           </h3>
-          <p className="mt-0.5 text-caption text-muted-foreground">
-            From your {props.formatSensitive(props.claimableBalance)} free rewards
-            {props.freeAfterGoalPace < props.claimableBalance && (
-              <> · {props.formatSensitive(props.freeAfterGoalPace)} after this cycle&rsquo;s commitments</>
-            )}
-          </p>
         </div>
         <Button variant="secondary" size="sm" className="size-11 shrink-0 p-0 sm:size-auto sm:px-3" onClick={props.onAdd} disabled={props.hideSensitive} title={props.hideSensitive ? 'Unhide balances to add a reward' : undefined} aria-label="Add reward">
           <Plus className="size-4" aria-hidden /> <span className="hidden sm:inline">Add reward</span>

@@ -1,4 +1,4 @@
-import type { SavingsGoal, SavingsGoalFundingBucket } from '../../types'
+import type { SavingsGoal } from '../../types'
 import type { WireSavingsGoal, WireSavingsGoalCompletionResult, WireSavingsGoalFundingResult, WireSavingsGoalFundingUndoResult } from '../apiTypes'
 import { deobfuscateAmount, deobfuscateSavingsGoal, deobfuscateTransaction, obfuscateAmount } from './amounts'
 import { cachedGet, invalidateCache, jsonBody, request, requestVoid } from './client'
@@ -90,20 +90,17 @@ export interface SavingsGoalFundingResult {
   totalGranted: number
   freeToSpend: number
   rewardsFreeToSpend: number
-  essentialsFreeToSpend: number
 }
 
 /**
- * Runs the selected bucket's per-cycle waterfall server-side. Deliberately NOT routed through the
+ * Runs the Rewards per-cycle waterfall server-side. Deliberately NOT routed through the
  * outbox: the distribution depends on the authoritative bucket balance, which only the server
  * knows, so this is an online-only action rather than an op that could replay against a stale balance.
  */
-export async function fundSavingsGoalsForCycle(
-  fundingBucket: SavingsGoalFundingBucket = 'Rewards',
-): Promise<SavingsGoalFundingResult> {
+export async function fundSavingsGoalsForCycle(): Promise<SavingsGoalFundingResult> {
   const data = await request<WireSavingsGoalFundingResult>('/savings-goals/fund', {
     method: 'POST',
-    ...jsonBody({ fundingBucket }),
+    ...jsonBody({ fundingBucket: 'Rewards' }),
     errorMessage: 'Failed to fund your goals for this cycle',
   })
   invalidateCache()
@@ -113,7 +110,6 @@ export async function fundSavingsGoalsForCycle(
     totalGranted: deobfuscateAmount(data.totalGranted),
     freeToSpend: deobfuscateAmount(data.freeToSpend),
     rewardsFreeToSpend: deobfuscateAmount(data.rewardsFreeToSpend ?? data.freeToSpend),
-    essentialsFreeToSpend: deobfuscateAmount(data.essentialsFreeToSpend),
   }
 }
 

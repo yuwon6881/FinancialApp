@@ -3,39 +3,60 @@
 
 import type { WishlistItem } from '../types'
 import { priorityRank, type GoalPace } from './savingsGoals'
+import { getCycleRangeDates, getCycleYearAndMonthForDate } from './cycle'
 
 type ForecastGoal = Pick<GoalPace, 'remaining' | 'outstandingThisCycle' | 'cyclesRemaining'>
 
-// Reserve this cycle's unpaid share first. Reprice later shares from the cents still
-// needed, then jump directly to the purchase date once all known targets are covered.
-export function estimateRewardDate(today: Date, remaining: number, income: number, goals: ForecastGoal[] = []) {
-  if (remaining <= 0 || !(income > 0)) return null
-  const plans = goals.map(goal => ({
-    left: Math.round(goal.remaining * 100),
-    due: Math.round(goal.outstandingThisCycle * 100),
-    cycles: goal.cyclesRemaining,
-  }))
-  let needed = Math.round(remaining * 100)
-  const inflow = income * 100
-  let elapsed = 0
-  while (plans.some(plan => plan.left > 0)) {
-    if (elapsed > (10000 - today.getFullYear()) * 366) return null
+// Mirrors WishlistForecaster.ProjectRewardDate (parity/reward-forecast.cases.json). Money arrives at
+// each cycle start, and today's cycle is already paid, so a reward becomes affordable on a cycle
+// start rather than partway through one. Each cycle's income first covers what the unfinished
+// commitments still need that cycle (this cycle's unpaid share up front, later shares repriced
+// from the cents still owed), and any deficit rides in `remaining`. Once every commitment is
+// funded the date jumps straight to the covering cycle, so far-off estimates stay cheap.
+export function estimateRewardDate(
+  today: Date,
+  cycleDay: number,
+  remaining: number,
+  income: number,
+  goals: ForecastGoal[] = [],
+): { days: number; cycles: number; targetDate: Date } | null {
+  const inflow = Math.round(income * 100)
+  if (remaining <= 0 || !(inflow > 0)) return null
+  const plans = goals.map(goal => {
+    const left = Math.max(0, Math.round(goal.remaining * 100))
+    const due = Math.min(left, Math.max(0, Math.round(goal.outstandingThisCycle * 100)))
+    return { left: left - due, due, cycles: goal.cyclesRemaining }
+  })
+  let needed = Math.round(remaining * 100) + plans.reduce((sum, plan) => sum + plan.due, 0)
+  let cycles = 0
+  while (needed > 0) {
+    cycles++
+    if (cycles > MAX_FORECAST_CYCLES) return null
+    if (plans.every(plan => plan.left <= 0)) {
+      cycles += Math.ceil(needed / inflow) - 1
+      break
+    }
     for (const plan of plans) {
-      const due = elapsed === 0 ? plan.due : Math.ceil(plan.left / Math.max(1, plan.cycles))
+      if (plan.left <= 0) continue
+      const due = Math.min(plan.left, Math.ceil(plan.left / Math.max(1, plan.cycles - cycles)))
       needed += due
       plan.left -= due
-      plan.cycles--
     }
-    if (needed <= inflow) break
     needed -= inflow
-    elapsed += 30
   }
-  const days = elapsed + Math.max(1, Math.ceil(needed * 30 / inflow - 1e-9))
-  const targetDate = new Date(today)
-  targetDate.setDate(targetDate.getDate() + days)
-  const year = targetDate.getFullYear()
-  return year >= 1 && year <= 9999 ? { days, targetDate } : null
+
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate())
+  const current = getCycleYearAndMonthForDate(start, cycleDay)
+  const monthOffset = current.monthIndex - 1 + cycles
+  const year = current.year + Math.floor(monthOffset / 12)
+  if (year > 9999) return null
+  const targetDate = getCycleRangeDates(year, (monthOffset % 12) + 1, cycleDay).start
+  const days = Math.round((targetDate.getTime() - start.getTime()) / 86_400_000)
+  return { days, cycles, targetDate }
 }
+
+// Past the supported calendar (year 9999) from any start date.
+const MAX_FORECAST_CYCLES = 12 * 10_000
 
 /**
  * The wishlist item to feature as the current goal: the explicitly-active,

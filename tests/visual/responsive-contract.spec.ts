@@ -716,17 +716,19 @@ test.describe('commitment funding in the financial calendar', () => {
     await page.goto('/plan/goals')
     const maintenance = page.locator('#commitment-card-41')
     const insurance = page.locator('#commitment-card-42')
-    await expect(maintenance.getByText(/RM\s*20\.00 set aside this cycle/)).toBeVisible()
-    await expect(insurance.getByText(/RM\s*0\.00 set aside this cycle/)).toBeVisible()
+    // Each row's strip names what went in this cycle as its own figure.
+    const funded = (row: typeof maintenance) => row.locator('[data-figure="funded"]')
+    await expect(funded(maintenance)).toHaveText(/RM\s*20\.00/)
+    await expect(funded(insurance)).toHaveText(/RM\s*0\.00/)
 
     await maintenance.getByRole('button', { name: 'Add money to Car Maintenance' }).click()
     const sheet = page.getByRole('dialog', { name: 'Top Up This Commitment' })
     await sheet.getByRole('textbox', { name: /Amount/ }).fill('55.00')
     await sheet.getByRole('button', { name: 'Set Aside', exact: true }).click()
     await expect(sheet).toBeHidden()
-    const cycleFunding = maintenance.getByText(/RM\s*75\.00 set aside this cycle/)
-    await expect(cycleFunding).toBeVisible()
-    await expect(insurance.getByText(/RM\s*0\.00 set aside this cycle/)).toBeVisible()
+    const cycleFunding = funded(maintenance)
+    await expect(cycleFunding).toHaveText(/RM\s*75\.00/)
+    await expect(funded(insurance)).toHaveText(/RM\s*0\.00/)
     await expect.poll(() => cycleFunding.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1)
     await maintenance.screenshot({ path: test.info().outputPath('commitment-cycle-funding.png') })
   })
@@ -1245,4 +1247,32 @@ test('portfolio archive restrictions stay readable and actions remain contained'
   expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await expect(dialog).toHaveScreenshot('portfolio-archive-investments.png')
+})
+
+test('Insights glance strip keeps every cell one line tall beside the biggest expense', async ({ page }) => {
+  await mockApi(page, {
+    dashboard: {
+      cycleSummaryInsights: {
+        transactionCount: 17, noSpendDays: 1, avgDailySpend: 274.22, largestExpenseAmount: 1_000,
+        largestExpenseDescription: 'HouseHold monthly contribution', cycleLengthDays: 30,
+        committedSpend: 0, discretionarySpend: 2_467.95,
+      },
+    },
+  })
+  await page.goto('/reports', { waitUntil: 'domcontentloaded' })
+  await waitForStableLayout(page)
+  const strip = page.locator('dl[aria-label="This cycle at a glance"]')
+  await expect(strip.getByText('HouseHold monthly contribution')).toBeVisible()
+  const cells = await strip.evaluate(element =>
+    [...element.children].map(cell => {
+      const rect = cell.getBoundingClientRect()
+      return { top: Math.round(rect.top), height: Math.round(rect.height) }
+    }))
+  expect(cells).toHaveLength(4)
+  // Cells sharing a row must share a height: the description may not add a line beneath one of them.
+  const heights = new Set(cells.map(cell => cell.height))
+  expect([...heights]).toHaveLength(1)
+  const overflowing = await strip.evaluate(element =>
+    [...element.querySelectorAll('dd')].some(dd => dd.scrollWidth > dd.clientWidth + 1))
+  expect(overflowing).toBe(false)
 })

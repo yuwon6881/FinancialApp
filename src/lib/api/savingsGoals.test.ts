@@ -8,7 +8,7 @@ describe('savings-goal API contract', () => {
     vi.restoreAllMocks()
   })
 
-  it('sends the selected funding bucket to the authoritative fund action', async () => {
+  it('funds the Rewards pool through the authoritative fund action', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
@@ -19,30 +19,16 @@ describe('savings-goal API contract', () => {
         totalGranted: 0,
         freeToSpend: 125,
         rewardsFreeToSpend: 125,
-        essentialsFreeToSpend: 0,
       }),
     })
     vi.stubGlobal('fetch', fetchMock)
 
-    const result = await fundSavingsGoalsForCycle('Essentials')
+    const result = await fundSavingsGoalsForCycle()
 
     expect(String(fetchMock.mock.calls[0][0])).toContain('/savings-goals/fund')
-    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({ fundingBucket: 'Essentials' })
-    expect(result.actionId).toBe('fund-action-1')
-  })
-
-  it('keeps Rewards as the compatibility default when callers omit the bucket', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      headers: { get: () => null },
-      json: async () => ({ goals: [], totalGranted: 0, freeToSpend: 0 }),
-    })
-    vi.stubGlobal('fetch', fetchMock)
-
-    await fundSavingsGoalsForCycle()
-
     expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({ fundingBucket: 'Rewards' })
+    expect(result.actionId).toBe('fund-action-1')
+    expect(result.rewardsFreeToSpend).toBe(deobfuscateAmount(125))
   })
 
   it('obfuscates every amount in a restore, including the cycle funded tally', async () => {

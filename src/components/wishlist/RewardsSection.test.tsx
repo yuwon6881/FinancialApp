@@ -29,17 +29,17 @@ const renderSection = (hideSensitive: boolean) => render(
 )
 
 describe('RewardsSection', () => {
-  it('hides the claimable count and the saving timeline while balances are masked', () => {
+  it('hides the ready count and the saving timeline while balances are masked', () => {
     renderSection(true)
 
-    expect(screen.queryByText(/claimable/)).toBeNull()
+    expect(screen.queryByText(/ready/)).toBeNull()
     expect(screen.queryByText(/4 cycles/)).toBeNull()
   })
 
   it('shows them when balances are visible', () => {
     renderSection(false)
 
-    expect(screen.getByText('1 claimable')).toBeTruthy()
+    expect(screen.getByText('1 ready')).toBeTruthy()
     expect(screen.getByText(/in about 4 cycles/)).toBeTruthy()
   })
 })

@@ -29,9 +29,6 @@ it('does not reserve future Rewards income for a commitment already funded this 
     rewardsBalance: 100,
     rewardsTarget: 100,
     pendingRewardsDeduction: 0,
-    essentialsBalance: 0,
-    essentialsTarget: 0,
-    pendingEssentialsDeduction: 0,
     pastThreeMonthsRewardsAverage: 100,
     hasRewardsHistory: true,
     cycleDay: 1,
@@ -40,5 +37,5 @@ it('does not reserve future Rewards income for a commitment already funded this 
     goalDateInput: '',
   }))
 
-  expect(result.current.rewardTimeline(100)).toBe('about 1.0 months (Jul 31, 2026)')
+  expect(result.current.rewardTimeline(100)).toBe('about 1.0 months (Aug 1, 2026)')
 })

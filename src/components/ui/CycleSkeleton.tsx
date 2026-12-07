@@ -75,7 +75,7 @@ const PanelSkeleton = ({ height = 'h-40' }: { height?: string }) => (
   </div>
 )
 
-export const CycleSkeleton: React.FC<{ variant: PageSkeletonVariant; fullPage?: boolean; goalsTab?: 'commitments' | 'rewards'; showEssentialsPool?: boolean }> = ({ variant, fullPage = false, goalsTab = 'commitments', showEssentialsPool = false }) => {
+export const CycleSkeleton: React.FC<{ variant: PageSkeletonVariant; fullPage?: boolean; goalsTab?: 'commitments' | 'rewards' }> = ({ variant, fullPage = false, goalsTab = 'commitments' }) => {
   if (variant === 'dashboard') {
     // Mirrors Today's layout -- title, hero, plan tiles beside the reward and bills column -- so
     // the page settles into place rather than reflowing when the data lands.
@@ -215,7 +215,6 @@ export const CycleSkeleton: React.FC<{ variant: PageSkeletonVariant; fullPage?: 
         <div className="grid min-w-0 items-start gap-5 @5xl:grid-cols-[minmax(0,1fr)_22rem] @5xl:gap-6">
           <div className="space-y-3 @5xl:col-start-2 @5xl:row-start-1">
             <RewardsPoolSkeleton />
-            {showEssentialsPool && <RewardsPoolSkeleton />}
           </div>
           <div className="min-w-0 @5xl:col-start-1 @5xl:row-start-1">
             <GoalsSectionSkeleton kind={goalsTab} />

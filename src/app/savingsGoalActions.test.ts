@@ -182,7 +182,7 @@ describe('completeGoal', () => {
 describe('fundGoalsForCycle', () => {
   it('reports the available balance without claiming every commitment is funded when nothing was granted', async () => {
     vi.mocked(fundSavingsGoalsForCycle).mockResolvedValue({
-      goals: [goal], totalGranted: 0, freeToSpend: 0, rewardsFreeToSpend: 0, essentialsFreeToSpend: 0,
+      goals: [goal], totalGranted: 0, freeToSpend: 0, rewardsFreeToSpend: 0,
     })
     const showToast = vi.fn()
     await fundGoalsForCycle({
@@ -192,14 +192,13 @@ describe('fundGoalsForCycle', () => {
     expect(showToast).toHaveBeenCalledWith(expect.stringContaining('0.00 remains free in Rewards'), 'Nothing set aside', 'info')
   })
 
-  it('passes the selected bucket to the authoritative funding request', async () => {
-    const committedGoals = [{ ...goal, fundingBucket: 'Essentials' as const }]
+  it('funds Rewards commitments through the authoritative funding request', async () => {
+    const committedGoals = [{ ...goal, earmarkedAmount: 100 }]
     vi.mocked(fundSavingsGoalsForCycle).mockResolvedValue({
       goals: committedGoals,
       totalGranted: 100,
-      freeToSpend: 0,
-      rewardsFreeToSpend: 0,
-      essentialsFreeToSpend: 50,
+      freeToSpend: 50,
+      rewardsFreeToSpend: 50,
     })
     const commitGoals = vi.fn()
     const showToast = vi.fn()
@@ -211,12 +210,12 @@ describe('fundGoalsForCycle', () => {
       getGoalName: vi.fn(),
       refreshAll: vi.fn().mockResolvedValue(undefined),
       showToast,
-    }, 'Essentials')
+    })
 
-    expect(fundSavingsGoalsForCycle).toHaveBeenCalledWith('Essentials')
+    expect(fundSavingsGoalsForCycle).toHaveBeenCalledWith()
     expect(commitGoals).toHaveBeenCalledWith(committedGoals)
     expect(showToast).toHaveBeenCalledWith(
-      expect.stringContaining('Essentials commitments were funded'),
+      expect.stringContaining('remains free in Rewards'),
       expect.any(String),
       expect.any(String),
     )
@@ -230,7 +229,6 @@ describe('fundGoalsForCycle', () => {
       totalGranted: 100,
       freeToSpend: 50,
       rewardsFreeToSpend: 50,
-      essentialsFreeToSpend: 0,
     })
     vi.mocked(undoSavingsGoalsCycleFunding).mockResolvedValue([goal])
     const commitGoals = vi.fn()
@@ -243,7 +241,7 @@ describe('fundGoalsForCycle', () => {
       getGoalName: vi.fn(),
       refreshAll: vi.fn().mockResolvedValue(undefined),
       showToast,
-    }, 'Rewards')
+    })
 
     const undo = showToast.mock.calls[0][3]
     expect(undo?.label).toBe('Undo')

@@ -11,14 +11,16 @@ describe('CycleSkeleton', () => {
     },
   )
 
-  it('shows the selected goals layout and preserves the number of pool cards', () => {
-    const { container, rerender } = render(<CycleSkeleton variant="wishlist" showEssentialsPool />)
-    expect(screen.getAllByTestId('wishlist-pool-skeleton')).toHaveLength(2)
+  it('shows the selected goals layout with the one Rewards pool', () => {
+    const { container, rerender } = render(<CycleSkeleton variant="wishlist" />)
+    expect(screen.getAllByTestId('wishlist-pool-skeleton')).toHaveLength(1)
     expect(container.querySelector('header')).toBeNull()
     expect(container.querySelectorAll('section')).toHaveLength(1)
+    expect(container.querySelector('section [data-kind="commitments"][class*="@2xl:grid-cols"]')).toBeTruthy()
     rerender(<CycleSkeleton variant="wishlist" goalsTab="rewards" />)
     expect(screen.getAllByTestId('wishlist-pool-skeleton')).toHaveLength(1)
-    expect(container.querySelector('section .grid-cols-2')).toBeTruthy()
+    // Rewards share the commitment row's grid, strip column included, so both lists line up.
+    expect(container.querySelector('section [data-kind="rewards"][class*="@2xl:grid-cols"]')).toBeTruthy()
   })
 
   it('includes the header and one goals panel for a full-page wishlist skeleton', () => {

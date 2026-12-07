@@ -1,13 +1,13 @@
 import React from 'react'
-import { Edit2, Trash2 } from 'lucide-react'
+import { CheckCircle2, Edit2, ShoppingBag, Trash2 } from 'lucide-react'
 import { RewardIcon } from '../semanticIcons'
 import type { WishlistItem } from '../../types'
-import { Button } from '../ui/Button'
+import { IconButton } from '../ui/IconButton'
 import { ProgressRing } from '../ui/ProgressRing'
 import { getCategoryChartColor } from '../../lib/categoryColors'
 import { OverflowMenu } from '../ui/OverflowMenu'
 import { RowSyncStatus } from '../ui/RowSyncBadge'
-import { cn } from '../../lib/utils'
+import { GoalRowStrip } from './GoalRowStrip'
 
 interface RewardCardProps {
   item: WishlistItem
@@ -35,12 +35,12 @@ interface RewardCardProps {
 }
 
 /**
- * One reward as a row of the rewards list, built like a commitment row: a ring for how much of the
- * price the free rewards money already covers, the name over its priority, the price, and one
- * status line that says plainly whether it can be claimed -- and, when claiming would cut into
- * what this cycle's commitments still need, says that on the same line instead of under a
- * contradictory "Ready". Claim sits on that line once the money is there; the rest is in the menu.
- * The pool-wide figures (free rewards, what is left after commitments) are said once above the list.
+ * One reward as a row of the rewards list, built on the commitment row's grid: a ring for how much
+ * of the price the free rewards money already covers, the name over its price and priority, and a
+ * strip that says plainly whether it can be claimed -- and, when claiming would cut into what this
+ * cycle's commitments still need, says that instead of a contradictory "Ready". Claim takes the
+ * action slot once the money is there; the rest is in the menu. The pool-wide figures (free
+ * rewards, what is left after commitments) are said once above the list.
  */
 export const RewardCard: React.FC<RewardCardProps> = ({
   item,
@@ -68,80 +68,87 @@ export const RewardCard: React.FC<RewardCardProps> = ({
   // The date in brackets is for the tooltip; the row only has room for the span.
   // A timeline is the hidden balance divided by its pace, so masking hides it too.
   const visibleTimeline = hideSensitive ? null : timeline
+  const rewardsColor = getCategoryChartColor('Rewards')
   const timelineShort = visibleTimeline ? visibleTimeline.replace(/ \(.*\)$/, '').replace(/^about/, 'in about') : null
 
-  return (
-    <li id={elementId} className="flex gap-3 py-3 pl-4 pr-2 transition-colors duration-300 sm:pl-5 sm:pr-3">
-      {/* Pink is the Rewards bucket colour everywhere else in the app; the ring turns green once
-          the free money covers the whole price. */}
-      <ProgressRing
-        percent={pct}
-        size={44}
-        thickness={4}
-        color={canAfford ? 'var(--color-emerald-500)' : getCategoryChartColor('Rewards')}
-        label={canAfford
-          ? 'Enough free rewards to claim this'
-          : hideSensitive ? 'Share of this reward covered by free rewards' : `${pct.toFixed(0)}% of this reward covered by free rewards`}
-        valueHidden={hideSensitive}
-        className="mt-0.5"
-      >
-        <span className="text-micro font-semibold tabular-nums text-foreground">{hideSensitive ? '•' : `${pct.toFixed(0)}%`}</span>
-      </ProgressRing>
+  const statusTone = cutsIntoCommitments
+    ? 'text-amber-700 dark:text-amber-300'
+    : canAfford ? 'text-emerald-700 dark:text-emerald-300' : 'text-muted-foreground'
 
-      <div className="min-w-0 flex-1">
-        <div className="flex items-start justify-between gap-3 pr-2">
-          <div className="min-w-0">
-            <h4 className="flex min-w-0 items-center gap-1.5 text-body font-medium text-foreground">
-              {isFocused && <span className="sr-only">Focused reward: </span>}
-              <span className="truncate">{item.name}</span>
-              <RowSyncStatus isDeleting={isDeleting} isSyncing={isSyncing} isPending={item.isPendingSync} entityLabel="item" />
-            </h4>
-            <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground">
-              {isFocused && (
-                <span className="shrink-0 rounded-full bg-pink-500/12 px-1.5 font-medium text-pink-600 dark:text-pink-300">Saving for this</span>
-              )}
-              <span className="truncate">{item.priority} priority</span>
-            </p>
-          </div>
-          <p className="shrink-0 text-body font-semibold text-foreground tabular-nums">{formatSensitive(item.price)}</p>
+  return (
+    <li id={elementId} className="py-3.5 pl-4 pr-2 transition-colors duration-300 sm:pl-5 sm:pr-3">
+      {/* The same grid as a commitment row, so the two lists share one rhythm: ring, title and
+          meta, a fixed-width strip on a wide list (stacked under on a phone), then the actions. */}
+      <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2.5 @2xl:grid-cols-[auto_minmax(0,1fr)_minmax(0,19rem)_auto] @2xl:gap-x-4">
+        {/* Pink is the Rewards bucket colour everywhere else in the app; the ring turns green only once
+            the price fits in what is safe to spend, so it never reads ready beside a warning. */}
+        <ProgressRing
+          percent={pct}
+          size={44}
+          thickness={4}
+          color={canAfford && !cutsIntoCommitments ? 'var(--color-emerald-500)' : rewardsColor}
+          label={canAfford
+            ? 'Enough free rewards to claim this'
+            : hideSensitive ? 'Share of this reward covered by free rewards' : `${pct.toFixed(0)}% of this reward covered by free rewards`}
+          valueHidden={hideSensitive}
+        >
+          <span className="text-micro font-semibold tabular-nums text-foreground">{hideSensitive ? '•' : `${pct.toFixed(0)}%`}</span>
+        </ProgressRing>
+
+        <div className="min-w-0">
+          <h4 className="flex min-w-0 items-center gap-1.5 text-body font-medium text-foreground">
+            {isFocused && <span className="sr-only">Focused reward: </span>}
+            <span className="line-clamp-2 break-words @md:line-clamp-1" title={item.name}>{item.name}</span>
+            <RowSyncStatus isDeleting={isDeleting} isSyncing={isSyncing} isPending={item.isPendingSync} entityLabel="item" />
+          </h4>
+          <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground">
+            <span className="shrink-0 font-medium tabular-nums text-foreground">{formatSensitive(item.price)}</span>
+            <span aria-hidden="true">·</span>
+            {isFocused
+              ? <span className="truncate font-medium text-pink-600 dark:text-pink-300">Saving for this</span>
+              : <span className="truncate">{item.priority} priority</span>}
+          </p>
         </div>
 
-        <div className="mt-1 flex min-h-11 flex-wrap items-center justify-end gap-x-1 gap-y-1 lg:min-h-9">
-          <p
-            className={cn(
-              'min-w-0 flex-[1_1_10rem] text-label',
-              cutsIntoCommitments
-                ? 'text-amber-700 dark:text-amber-300'
-                : canAfford ? 'font-medium text-emerald-700 dark:text-emerald-300' : 'text-muted-foreground',
-            )}
-            title={cutsIntoCommitments ? 'Buying this leaves your commitments short of what they need this cycle' : visibleTimeline ?? undefined}
-          >
-            {cutsIntoCommitments ? (
-              <>Leaves commitments <span className="font-semibold tabular-nums">{formatSensitive(goalPaceShortfall)}</span> short</>
-            ) : canAfford ? (
-              'Ready to claim'
-            ) : (
-              <>
-                Need <span className="font-medium text-foreground tabular-nums">{formatSensitive(item.price - claimableBalance)}</span> more
-                {timelineShort && <> · {timelineShort}</>}
-              </>
-            )}
-          </p>
-          {/* Claim and the menu travel together: when the status line needs the whole width,
-              both drop below it as one group instead of the menu wrapping onto a line of its own. */}
-          <div className="ml-auto flex shrink-0 items-center gap-1">
-          {canAfford && (
-            <Button
-              size="sm"
-              variant={cutsIntoCommitments ? 'secondary' : 'primary'}
-              className="shrink-0"
-              onClick={() => onClaim(item)}
-              disabled={isBusy || hideSensitive}
-              title="Claim this reward and log it to your ledger"
-            >
-              Claim
-            </Button>
+        <GoalRowStrip
+          className="col-span-3 row-start-2 @2xl:col-span-1 @2xl:col-start-3 @2xl:row-start-1"
+          summary={cutsIntoCommitments ? (
+            <p className={statusTone} title="Buying this leaves your commitments short of what they need this cycle">
+              Leaves commitments <span className="font-semibold tabular-nums">{formatSensitive(goalPaceShortfall)}</span> short
+            </p>
+          ) : canAfford ? (
+            'Free rewards cover it'
+          ) : (
+            <p>Need <span className="font-semibold tabular-nums text-foreground">{formatSensitive(item.price - claimableBalance)}</span> more</p>
           )}
+          status={cutsIntoCommitments
+            ? 'Claimable'
+            : canAfford
+              ? <><CheckCircle2 className="size-3.5 shrink-0" aria-hidden />Ready to claim</>
+              : <span className="font-normal" title={visibleTimeline ?? undefined}>{timelineShort}</span>}
+          statusClassName={canAfford ? statusTone : 'text-muted-foreground'}
+          percent={pct}
+          color={canAfford && !cutsIntoCommitments ? 'var(--color-emerald-500)' : rewardsColor}
+          meterLabel={hideSensitive ? 'Share of this reward covered' : `${pct.toFixed(0)}% of this reward covered`}
+          valueHidden={hideSensitive}
+        />
+
+        <div className="col-start-3 row-start-1 flex items-center gap-1 @2xl:col-start-4">
+          {/* The claim slot keeps its size on every row, so the menus line up down the list; it
+              only holds a button once the free money covers the price. */}
+          <span className="flex size-11 shrink-0 items-center justify-center lg:size-9">
+            {canAfford && (
+              <IconButton
+                variant={cutsIntoCommitments ? 'secondary' : 'primary'}
+                onClick={() => onClaim(item)}
+                disabled={isBusy || hideSensitive}
+                label={`Claim ${item.name}`}
+                tooltip="Claim this reward and log it to your ledger"
+              >
+                <ShoppingBag className="size-4" />
+              </IconButton>
+            )}
+          </span>
           <OverflowMenu
             entityLabel={item.name}
             disabled={isBusy}
@@ -170,7 +177,6 @@ export const RewardCard: React.FC<RewardCardProps> = ({
               },
             ]}
           />
-          </div>
         </div>
       </div>
     </li>

@@ -10,9 +10,6 @@ interface Options {
   rewardsBalance: number
   rewardsTarget: number
   pendingRewardsDeduction: number
-  essentialsBalance: number
-  essentialsTarget: number
-  pendingEssentialsDeduction: number
   pastThreeMonthsRewardsAverage: number
   hasRewardsHistory: boolean
   cycleDay: number
@@ -28,21 +25,6 @@ export function useCommitmentsRewardsData(options: Options) {
     () => summarizePool(options.savingsGoals, options.rewardsBalance, options.rewardsTarget, today, options.cycleDay, options.pendingRewardsDeduction, 'Rewards'),
     [options.savingsGoals, options.rewardsBalance, options.rewardsTarget, today, options.cycleDay, options.pendingRewardsDeduction],
   )
-  const essentialsPool = useMemo(
-    () => summarizePool(options.savingsGoals, options.essentialsBalance, options.essentialsTarget, today, options.cycleDay, options.pendingEssentialsDeduction, 'Essentials'),
-    [options.savingsGoals, options.essentialsBalance, options.essentialsTarget, today, options.cycleDay, options.pendingEssentialsDeduction],
-  )
-  const commitmentsPool = useMemo(() => ({
-    ...rewardsPool,
-    activeGoals: [...rewardsPool.activeGoals, ...essentialsPool.activeGoals],
-    totalEarmarked: rewardsPool.totalEarmarked + essentialsPool.totalEarmarked,
-    requiredPerCycleTotal: rewardsPool.requiredPerCycleTotal + essentialsPool.requiredPerCycleTotal,
-    fundedThisCycleTotal: rewardsPool.fundedThisCycleTotal + essentialsPool.fundedThisCycleTotal,
-    outstandingThisCycleTotal: rewardsPool.outstandingThisCycleTotal + essentialsPool.outstandingThisCycleTotal,
-    paceShortfall: rewardsPool.paceShortfall + essentialsPool.paceShortfall,
-    hasUnfinishedGoals: rewardsPool.hasUnfinishedGoals || essentialsPool.hasUnfinishedGoals,
-    paces: new Map([...rewardsPool.paces, ...essentialsPool.paces]),
-  }), [rewardsPool, essentialsPool])
   const completedGoals = useMemo(
     () => options.savingsGoals.filter(goal => goal.status === 'completed'),
     [options.savingsGoals],
@@ -61,15 +43,17 @@ export function useCommitmentsRewardsData(options: Options) {
   const deficit = Math.max(0, rewardsPool.totalEarmarked + options.pendingRewardsDeduction - options.rewardsBalance)
   const activeItem = useMemo(() => getActiveWishlistItem(options.wishlist), [options.wishlist])
   const rewardItems = useMemo(() => orderRewardsForRail(options.wishlist, activeItem), [options.wishlist, activeItem])
+  // Counted against what is safe to spend, not everything free: a reward that would take this
+  // cycle's commitment money is claimable, but it is not ready.
   const affordableCount = useMemo(
-    () => rewardItems.filter(item => claimableBalance >= item.price).length,
-    [rewardItems, claimableBalance],
+    () => rewardItems.filter(item => Math.max(0, freeAfterGoalPace) >= item.price).length,
+    [rewardItems, freeAfterGoalPace],
   )
 
   const rewardTimeline = (itemPrice: number) => {
     const remaining = itemPrice - claimableBalance
     if (remaining <= 0) return 'Available now'
-    const estimate = estimateRewardDate(today, remaining + deficit, inflow, [...rewardsPool.paces.values()])
+    const estimate = estimateRewardDate(today, options.cycleDay, remaining + deficit, inflow, [...rewardsPool.paces.values()])
     if (!estimate) return 'No estimate available'
     const { days, targetDate } = estimate
     const date = targetDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
@@ -79,8 +63,6 @@ export function useCommitmentsRewardsData(options: Options) {
   return {
     todayKey,
     rewardsPool,
-    essentialsPool,
-    commitmentsPool,
     completedGoals,
     goalPacePreview,
     claimableBalance,

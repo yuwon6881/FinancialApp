@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { SavingsGoal, WishlistItem } from '../../types'
 import type { GoalPace, GoalPoolSummary } from '../../lib/savingsGoals'
@@ -9,12 +9,12 @@ import { SavingsGoalCard } from './SavingsGoalCard'
 // The cycle share is the number a user acts on ("do I owe anything right now?"), so it is asserted
 // as a labelled meter rather than trusted to a caption that is easy to lose in a redesign.
 //
-// Secondary figures now live behind a "Details" tail, closed by default at phone widths. Tests that
-// assert one open it first; tests that assert the visible summary deliberately do not.
+// The pool's breakdown lives behind a "Breakdown" tail, closed by default at phone widths. Tests that
+// assert it open it first; tests that assert the visible summary deliberately do not.
 
 // Wide screens show the pool's tail open with no toggle at all, so there is nothing to press there.
 const openDetails = (index = 0) => {
-  const toggle = screen.queryAllByText('Details')[index]
+  const toggle = screen.queryAllByText('Breakdown')[index]
   if (toggle) fireEvent.click(toggle)
 }
 
@@ -177,51 +177,67 @@ function renderRewardCard(freeAfterGoalPace = 100, claimableBalance = 100) {
 }
 
 describe('RewardsPoolBar cycle share', () => {
-  it('uses distinct full-color segments and leads with the active view', () => {
-    const { container, unmount } = renderBar()
-    const commitmentsOrder = [...container.querySelectorAll('[data-pool-segment]')]
-      .map(segment => segment.getAttribute('data-pool-segment'))
-    expect(commitmentsOrder).toEqual(['committed', 'free'])
+  it('splits the rewards bar into its claims, leading with free money, and marks what this cycle still owes', () => {
+    const { container, unmount } = renderRewardsBar()
+    const segments = [...container.querySelectorAll<HTMLElement>('[data-pool-segment]')]
+    expect(segments.map(segment => segment.dataset.poolSegment)).toEqual(['free', 'committed'])
+    expect(segments[0].style.backgroundColor).not.toBe(segments[1].style.backgroundColor)
     unmount()
 
-    const rewardsRender = renderRewardsBar()
-    const rewardsSegments = [...rewardsRender.container.querySelectorAll<HTMLElement>('[data-pool-segment]')]
-    expect(rewardsSegments.map(segment => segment.dataset.poolSegment)).toEqual(['free', 'committed'])
-    expect(rewardsSegments[0].style.backgroundColor).not.toBe(rewardsSegments[1].style.backgroundColor)
+    const owing = renderRewardsBar({ fundedThisCycleTotal: 70, outstandingThisCycleTotal: 105 })
+    expect([...owing.container.querySelectorAll<HTMLElement>('[data-pool-segment]')].map(segment => segment.dataset.poolSegment))
+      .toEqual(['free', 'due', 'committed'])
   })
 
-  // The pool's split bar is the only track on this card. The cycle's pacing reports as a figure
-  // and a share, so the page does not stack a second bar here and a third on every goal card.
+  // The commitments view leads with the cycle: what is still to set aside, over a bar of what has
+  // gone in against what the cycle needs, so the number a user acts on is never behind a toggle.
   it('shows funded against required, and its share, once the cycle is paced', () => {
+    asMobile()
     renderBar()
-    openDetails()
-    expect(screen.getByText(/of RM 175\.00 set aside/)).toBeTruthy()
-    expect(screen.getByText(/· 100%/)).toBeTruthy()
-    expect(screen.queryByRole('progressbar')).toBeNull()
+    expect(visible('Funded this cycle')).toHaveLength(1)
+    expect(visible((_, element) => element?.tagName === 'SPAN'
+      && /^RM 175\.00 of RM 175\.00 set aside$/.test(element.textContent ?? ''))).toHaveLength(1)
+    expect(visible('100%')).toHaveLength(1)
+    expect(screen.getByRole('progressbar', { name: /100% of this cycle set aside/ })).toBeTruthy()
   })
 
-  it('reports what is still owed and the share reached when the cycle is short', () => {
+  it('leads with what is still owed and the share reached when the cycle is short', () => {
+    asMobile()
     renderBar({ fundedThisCycleTotal: 70, outstandingThisCycleTotal: 105 })
-    // The shortfall is the visible status line; the figures behind it are a detail.
-    expect(screen.getByText(/still to set aside across 2 commitments/)).toBeTruthy()
-    openDetails()
-    expect(screen.getByText(/of RM 175\.00 set aside/)).toBeTruthy()
-    expect(screen.getByText(/· 40%/)).toBeTruthy()
+    expect(visible(money(105))).not.toHaveLength(0)
+    expect(visible('still to set aside')).toHaveLength(1)
+    expect(visible((_, element) => element?.tagName === 'SPAN'
+      && /^RM 70\.00 of RM 175\.00 set aside$/.test(element.textContent ?? ''))).toHaveLength(1)
+    expect(visible('40%')).toHaveLength(1)
   })
 
   it('says there is nothing committed instead of rendering an empty cycle block', () => {
     renderBar({ activeGoals: [], paces: new Map(), requiredPerCycleTotal: 0, fundedThisCycleTotal: 0 })
     expect(screen.getByText('No commitments yet')).toBeTruthy()
     openDetails()
-    expect(screen.queryByText(/set aside/)).toBeNull()
+    expect(screen.queryByText(/set aside$/)).toBeNull()
+    expect(screen.queryByRole('progressbar')).toBeNull()
   })
 
-  // The pool panel, the Committed legend tile and the commitment card each used to spell out the
-  // same figure, so with one commitment the page said it three times. The old fix suppressed the
-  // pool panel for a single goal; each figure now has one home, so assert that directly.
-  it('states each figure once when the pool and its only commitment are on screen together', () => {
+  // The breakdown is arithmetic: balance, less what is held for bills and commitments, gives what is
+  // free; on the Rewards tab, less what this cycle's commitments still need, gives what is safe.
+  it('spells the rewards breakdown out down to what is safe to spend', () => {
+    renderRewardsBar({ rewardsBalance: 1000, billsReserved: 50, totalEarmarked: 300, unassigned: 700, outstandingThisCycleTotal: 120 })
+    openDetails()
+    const rows = [...document.querySelectorAll('dl > div')].map(row => [row.querySelector('dt')?.textContent, row.querySelector('dd')?.textContent])
+    expect(rows).toEqual([
+      ['Rewards balance', 'RM 1050.00'],
+      ['Bills still to pay', '− RM 50.00'],
+      ['Set aside for commitments', '− RM 300.00'],
+      ['Free to spend', 'RM 700.00'],
+      ['Due to commitments', '− RM 120.00'],
+      ['Safe to spend', 'RM 580.00'],
+    ])
+    expect(screen.getByText('RM 580.00', { selector: 'span.text-title' })).toBeTruthy()
+  })
+
+  it('keeps the pool breakdown folded on a phone while every row shows its cycle figures', () => {
     asMobile()
-    // Use a cycle contribution distinct from the earmarked total.
     const cyclePace = pace({ requiredPerCycle: 60, fundedThisCycle: 60 })
     const single = summary({
       activeGoals: [goal],
@@ -256,20 +272,12 @@ describe('RewardsPoolBar cycle share', () => {
       </>,
     )
 
-    // The row carries the cycle contribution while both detail panels are collapsed.
-    expect(visible(money(60))).toHaveLength(1)
-    expect(visible(/of RM 60\.00 set aside/)).toHaveLength(0)
-    expect(visible('Set aside for goals')).toHaveLength(0)
-    expect(visible('Done for this cycle')).toHaveLength(1)
+    expect(visible('Set aside for commitments')).toHaveLength(0)
+    expect(document.querySelectorAll('[data-figure="needed"]')).toHaveLength(1)
+    expect(visible('Cycle funded')).toHaveLength(1)
 
-    // The earmarked total is the card's headline, and belongs to the card alone.
-    expect(visible(money(175))).toHaveLength(1)
-
-    // Opening the panels still exposes the pool and pacing context.
     openDetails(0)
-    openDetails(1)
-    expect(visible('Set aside for goals')).toHaveLength(1)
-    expect(visible(/of RM 60\.00 set aside/)).toHaveLength(1)
+    expect(visible('Set aside for commitments')).toHaveLength(1)
   })
 
   it('reports a paced cycle as a status line, never as a disabled button', () => {
@@ -314,44 +322,51 @@ describe('RewardsPoolBar cycle share', () => {
 })
 
 describe('SavingsGoalCard cycle share', () => {
-  it('shows what was set aside and what is still needed before opening details', () => {
+  const figure = (name: 'funded' | 'needed' | 'to-go' | 'status') => document.querySelector(`[data-figure="${name}"]`)?.textContent
+
+  it('shows what went in out of what the cycle needs, and what is left, with no toggle', () => {
     renderCard({ fundedThisCycle: 70, outstandingThisCycle: 105 })
-    expect(visible((_, element) => element?.tagName === 'P'
-      && /RM 70\.00 set aside this cycle/.test(element.textContent ?? ''))).toHaveLength(1)
-    // The figure is set apart from its sentence, so match the whole status line.
+    expect(figure('needed')).toBe('RM 175.00')
+    expect(figure('funded')).toBe('RM 70.00')
+    expect(figure('to-go')).toBe('RM 105.00 to go')
     expect(screen.getByText((_, element) => element?.tagName === 'P'
-      && /RM 105\.00 needed this cycle/.test(element.textContent ?? ''))).toBeTruthy()
-
-    openDetails()
-    // One bar per card: the commitment's own progress. This cycle's share is a figure beside it,
-    // not a second track under it.
-    expect(screen.getAllByRole('progressbar').length).toBe(1)
-    expect(screen.getByText(/of RM 175\.00 · 40%/)).toBeTruthy()
+      && element.textContent === 'RM 70.00 of RM 175.00 this cycle')).toBeTruthy()
+    expect(screen.getByRole('progressbar', { name: /40% of this cycle funded/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Details/ })).toBeNull()
   })
 
-  it('marks a paced cycle done on the always-visible status line', () => {
+  it('marks a paced cycle done', () => {
     renderCard()
-    expect(visible((_, element) => element?.tagName === 'P'
-      && /RM 175\.00 set aside this cycle/.test(element.textContent ?? ''))).toHaveLength(1)
-    expect(screen.getByText('Done for this cycle')).toBeTruthy()
-    openDetails()
-    expect(screen.getByText(/of RM 175\.00 · 100%/)).toBeTruthy()
+    expect(figure('funded')).toBe('RM 175.00')
+    expect(figure('status')).toBe('Cycle funded')
+    expect(screen.getByRole('progressbar', { name: /100% of this cycle funded/ })).toBeTruthy()
   })
 
-  it('says the commitment is ready once it is fully funded', () => {
+  // A ready commitment keeps the same two-line strip as one still being funded, so rows line up.
+  it('says the commitment is ready once it is fully funded, in the same strip shape', () => {
     renderCard({ isFunded: true, remaining: 0 })
+    expect(screen.getByText('Fully set aside')).toBeTruthy()
     expect(screen.getByText('Ready to use')).toBeTruthy()
-    expect(screen.queryByText(/still to set aside/)).toBeNull()
-    expect(screen.getByText('set aside this cycle')).toBeTruthy()
+    expect(screen.getByRole('progressbar', { name: 'Commitment fully set aside' })).toBeTruthy()
+    expect(figure('needed')).toBeUndefined()
   })
 
-  it('shows zero before funding and masks the new figure in sensitive mode', () => {
-    renderCard({ fundedThisCycle: 0, outstandingThisCycle: 175 })
-    expect(visible((_, element) => element?.tagName === 'P'
-      && /RM 0\.00 set aside this cycle/.test(element.textContent ?? ''))).toHaveLength(1)
+  it('shows the saved total and deadline on one meta line, with repeating said by an icon', () => {
+    renderCard({ cyclesRemaining: 5 })
+    expect(screen.getByText('repeats every 3 months')).toBeTruthy()
+    expect(screen.getByText((_, element) => element?.tagName === 'P'
+      && /^RM 175\.00 of RM 350\.00 · by \w{3} \d{4}$/.test(element.textContent ?? ''))).toBeTruthy()
+  })
 
-    renderCard({ fundedThisCycle: 56.78 }, {}, { hideSensitive: true })
-    expect(screen.queryByText('RM 56.78')).toBeNull()
+  it('shows zero before funding and masks the figures in sensitive mode', () => {
+    renderCard({ fundedThisCycle: 0, outstandingThisCycle: 175 })
+    expect(figure('funded')).toBe('RM 0.00')
+
+    cleanup()
+    // Amounts go through the app's masking formatter; what the card derives from them must not leak.
+    renderCard({ fundedThisCycle: 56.78, outstandingThisCycle: 118.22 }, {}, { hideSensitive: true })
+    expect(screen.queryByText(/%/)).toBeNull()
+    expect(screen.getByRole('progressbar', { name: 'Share of this cycle funded' }).getAttribute('aria-valuenow')).toBeNull()
   })
 
   // One action on the row -- the one the commitment needs next -- and the rest in its menu, so no
@@ -375,20 +390,16 @@ describe('SavingsGoalCard cycle share', () => {
   it('puts completing on the row once the commitment is fully funded', () => {
     const onComplete = vi.fn()
     renderCard({ isFunded: true, remaining: 0 }, { onComplete })
-    fireEvent.click(screen.getByRole('button', { name: 'Complete this cycle for Car Maintenance' }))
+    const done = screen.getByRole('button', { name: 'Complete this cycle for Car Maintenance' })
+    fireEvent.click(done)
     expect(onComplete).toHaveBeenCalledWith(7)
     expect(screen.queryByRole('button', { name: 'Add money to Car Maintenance' })).toBeNull()
-  })
 
-  it('opens the pacing details from the row figures', () => {
-    asMobile()
+    // Done and Add money are the same icon-sized control, so the rows' action columns line up.
+    cleanup()
     renderCard()
-    const toggle = screen.getByRole('button', { name: /Car Maintenance.*Details/ })
-    expect(toggle.getAttribute('aria-expanded')).toBe('false')
-    expect(screen.queryByText('Per cycle')).toBeNull()
-    fireEvent.click(toggle)
-    expect(toggle.getAttribute('aria-expanded')).toBe('true')
-    expect(screen.getByText('Per cycle')).toBeTruthy()
+    const topUp = screen.getByRole('button', { name: 'Add money to Car Maintenance' })
+    expect(topUp.className).toBe(done.className)
   })
 
   it('shows Add interest menu item only when onAddInterest is provided', () => {
@@ -444,7 +455,7 @@ describe('RewardCard management actions', () => {
   // still needed instead of showing a button that cannot be pressed.
   it('says what is still needed instead of offering a Claim it cannot honour', () => {
     renderRewardCard(100, 100)
-    expect(screen.queryByRole('button', { name: 'Claim' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Claim/ })).toBeNull()
     expect(screen.getByText((_, element) => element?.tagName === 'P' && /Need RM 150\.00 more/.test(element.textContent ?? ''))).toBeTruthy()
   })
 
@@ -455,7 +466,7 @@ describe('RewardCard management actions', () => {
 
   it('keeps Claim in place while offering the rest in a menu', async () => {
     renderRewardCard(300, 300)
-    const claimButton = screen.getByRole('button', { name: 'Claim' })
+    const claimButton = screen.getByRole('button', { name: 'Claim Noise-cancelling headphones' })
 
     fireEvent.click(screen.getByRole('button', { name: 'More actions for Noise-cancelling headphones' }))
 
@@ -492,7 +503,6 @@ describe('RewardCard management actions', () => {
 it('reserves 100% for fully covered commitment and cycle targets', () => {
   renderCard({ remaining: 0.01, outstandingThisCycle: 0.01, fundedThisCycle: 174.99 },
     {}, { goal: { earmarkedAmount: 349.99 } })
-  openDetails()
   expect(screen.getByText('99%')).toBeTruthy()
-  expect(screen.getByText(/of RM 175.00 .*99%/)).toBeTruthy()
+  expect(screen.getByRole('progressbar', { name: /99% of this cycle funded/ })).toBeTruthy()
 })

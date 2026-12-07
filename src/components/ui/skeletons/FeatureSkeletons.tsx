@@ -25,16 +25,18 @@ export const ReportsHeaderSkeleton: React.FC = () => (
 )
 
 export const RewardsPoolSkeleton: React.FC = () => (
-  <Card data-testid="wishlist-pool-skeleton" className="space-y-3 p-3 sm:space-y-4 sm:p-5">
-    <div className="grid gap-3 sm:flex sm:flex-wrap sm:items-start sm:justify-between">
-      <div className="space-y-2"><Skeleton className="h-3 w-24" /><Skeleton className="h-7 w-32" /></div>
-      <div className="flex items-center justify-end gap-2"><Skeleton className="h-8 w-32 rounded-xl" /><Skeleton className="size-8 rounded-lg" /></div>
+  <Card data-testid="wishlist-pool-skeleton" className="space-y-4 px-4 py-4 sm:px-5">
+    {/* Icon, the label over this cycle's headline figure, then its bar and caption. The breakdown
+        is folded on narrow screens, so the closing row is the toggle beside the action. */}
+    <div className="flex items-start gap-3">
+      <Skeleton className="size-8 shrink-0 rounded-[0.625rem]" />
+      <div className="min-w-0 flex-1 space-y-2"><Skeleton className="h-3 w-40 max-w-full" /><Skeleton className="h-7 w-36" /></div>
     </div>
-    <Skeleton className="h-2.5 w-full rounded-full" />
-    {/* One status line and one collapsed summary row. The legend tiles and the cycle meter moved
-        into the detail tail, so reserving their height here would shift the layout on hydrate. */}
-    <Skeleton className="h-3 w-56 max-w-full" />
-    <Skeleton className="h-9 w-full rounded-lg" />
+    <div className="space-y-2">
+      <Skeleton className="h-2 w-full rounded-full" />
+      <Skeleton className="h-3 w-56 max-w-full" />
+    </div>
+    <div className="flex items-center justify-between gap-2"><Skeleton className="h-4 w-24" /><Skeleton className="h-11 w-36 rounded-full lg:h-9" /></div>
   </Card>
 )
 
@@ -86,43 +88,26 @@ export const ReportBucketsSkeleton: React.FC = () => (
   </div>
 )
 
-/** Commitments as a list of progress rows; rewards as a grid of tiles. */
+/**
+ * Commitments and rewards as lists of equal progress rows: ring, title and meta, a two-line strip
+ * (a fixed column on a wide list, stacked under on a narrow one), and the actions.
+ */
 export const GoalsSectionSkeleton: React.FC<{ kind: 'commitments' | 'rewards'; items?: number }> = ({ kind, items = 3 }) => (
   <section className="space-y-3">
     <div className="flex items-center justify-between gap-3 px-1">
-      <div className="space-y-1.5"><Skeleton className="h-4 w-28" /><Skeleton className="h-2.5 w-64 max-w-full" /></div>
-      <Skeleton className="h-9 w-24 rounded-full" />
+      <Skeleton className="h-5 w-32" />
+      <Skeleton className="size-11 rounded-full sm:h-9 sm:w-36" />
     </div>
-    {kind === 'commitments' ? (
-      <div className={cn(panelClass, 'divide-y divide-border/60 p-0')}>
-        {Array.from({ length: items }, (_, i) => (
-          <div key={i} className="flex items-start gap-3.5 px-4 py-4 sm:px-5">
-            <Skeleton className="size-[3.25rem] shrink-0 rounded-full" />
-            <div className="min-w-0 flex-1 space-y-2">
-              <Skeleton className="h-4 w-32 max-w-full" />
-              <Skeleton className="h-3 w-40 max-w-full" />
-              <div className="flex min-h-11 flex-col justify-center gap-1 lg:min-h-9">
-                <Skeleton className="h-3 w-36 max-w-full" />
-                <Skeleton className="h-3 w-28 max-w-full" />
-              </div>
-            </div>
-            <Skeleton className="h-4 w-16" />
-          </div>
-        ))}
-      </div>
-    ) : (
-      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-3 2xl:grid-cols-4">
-        {Array.from({ length: items }, (_, i) => (
-          <div key={i} className="space-y-3 rounded-panel border border-border/60 bg-card p-4">
-            <Skeleton className="h-5 w-14 rounded-full" />
-            <Skeleton className="h-4 w-28 max-w-full" />
-            <Skeleton className="h-6 w-24 max-w-full" />
-            <Skeleton className="h-1.5 w-full rounded-full" />
-            <Skeleton className="h-9 w-full rounded-full" />
-          </div>
-        ))}
-      </div>
-    )}
+    <div className={cn(panelClass, '@container divide-y divide-border/60 p-0')}>
+      {Array.from({ length: items }, (_, i) => (
+        <div key={i} data-kind={kind} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2.5 py-3.5 pl-4 pr-2 sm:pl-5 sm:pr-3 @2xl:grid-cols-[auto_minmax(0,1fr)_minmax(0,19rem)_auto] @2xl:gap-x-4">
+          <Skeleton className="size-11 shrink-0 rounded-full" />
+          <div className="min-w-0 space-y-2"><Skeleton className="h-4 w-40 max-w-full" /><Skeleton className="h-3 w-32 max-w-full" /></div>
+          <Skeleton className="col-span-3 row-start-2 h-[3.25rem] rounded-control @2xl:col-span-1 @2xl:col-start-3 @2xl:row-start-1" />
+          <div className="col-start-3 row-start-1 flex gap-1 @2xl:col-start-4"><Skeleton className="size-11 rounded-full lg:size-9" /><Skeleton className="size-11 rounded-full lg:size-9" /></div>
+        </div>
+      ))}
+    </div>
   </section>
 )
 

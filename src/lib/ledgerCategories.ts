@@ -7,11 +7,10 @@ export function isRecurringLedgerCategory(value: string): value is RecurringLedg
   return (RECURRING_LEDGER_CATEGORIES as readonly string[]).includes(value)
 }
 
-/** Savings goals may earmark only money from these two existing buckets. */
+/**
+ * Buckets a stored commitment can name. An open commitment is always Rewards money; Essentials
+ * survives only on commitments finished before that rule, which stay as history.
+ */
 export const SAVINGS_GOAL_FUNDING_BUCKETS = ['Essentials', 'Rewards'] as const
 
 export type SavingsGoalFundingBucket = typeof SAVINGS_GOAL_FUNDING_BUCKETS[number]
-
-export function isSavingsGoalFundingBucket(value: string): value is SavingsGoalFundingBucket {
-  return (SAVINGS_GOAL_FUNDING_BUCKETS as readonly string[]).includes(value)
-}

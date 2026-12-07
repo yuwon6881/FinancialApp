@@ -448,9 +448,6 @@ export function AuthenticatedTabContent({
           accounts={financial.allAccounts}
           rewardsBalance={wishlistRewardsBalance}
           pendingRewardsDeduction={wishlistPendingRewardsDeduction}
-          essentialsBalance={wishlistDashboardData?.categories?.find(c => c.name === 'Essentials')?.remaining ?? 0}
-          pendingEssentialsDeduction={wishlistPendingEssentialsDeduction}
-          essentialsTarget={wishlistDashboardData?.categories?.find(c => c.name === 'Essentials')?.target ?? 0}
           rewardsTarget={wishlistDashboardData?.categories?.find(c => c.name === 'Rewards')?.target ?? 400}
           pastThreeMonthsRewardsAverage={wishlistDashboardData?.stats?.pastThreeMonthsRewardsAverage ?? 0}
           hasRewardsHistory={wishlistDashboardData?.stats?.hasRewardsHistory ?? false}

@@ -199,12 +199,13 @@ test('rewards pool reports this cycle pacing for an active commitment', async ({
   const card = page.locator('#commitments-rewards-panel-commitments > div').first()
   await expect(card).toBeVisible()
 
-  // On narrow screens each pool folds its pacing behind a Details toggle; wide screens show it.
-  const disclosure = card.getByRole('button', { name: /Details/ }).first()
+  // On narrow screens each pool folds its breakdown behind a toggle; wide screens show it.
+  const disclosure = card.getByRole('button', { name: /Breakdown/ }).first()
   if (await disclosure.isVisible() && await disclosure.getAttribute('aria-expanded') !== 'true') {
     await disclosure.click()
   }
-  await expect(card.getByText(/This cycle:/)).toBeVisible()
+  await expect(card.getByText('still to set aside')).toBeVisible()
+  await expect(card.getByRole('progressbar', { name: /of this cycle set aside/ })).toBeVisible()
   await waitForStableLayout(page)
 
   await expect(card).toHaveScreenshot('commitments-pool-active.png')
