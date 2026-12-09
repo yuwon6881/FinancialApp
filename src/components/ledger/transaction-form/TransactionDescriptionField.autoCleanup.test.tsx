@@ -14,24 +14,32 @@ const TestHarness: React.FC<{
     filteredSuggestions?: any[]
     quickSuggestionEntries?: any[]
     isSuggestingNote?: boolean
+    noteSuggestions?: any[]
+    showNoteSuggestions?: boolean
     onSelectSuggestion?: (s: any) => void
     onSetField?: (field: any, val: any) => void
+    onSuggestCategory?: () => Promise<void>
   }
   onSuggestNotes: any
+  onSuggestCategory: any
   onSelectSuggestion: any
   onSetField: any
+  descriptionRef: { current: string }
   autocompletedDescriptionRef: { current: string | null }
+  setShowNoteSuggestions: any
   firstInputRef: React.RefObject<HTMLInputElement | null>
 }> = ({
   overrides,
   onSuggestNotes,
+  onSuggestCategory,
   onSelectSuggestion,
   onSetField,
+  descriptionRef,
   autocompletedDescriptionRef,
+  setShowNoteSuggestions,
   firstInputRef,
 }) => {
   const [description, setDescription] = React.useState(overrides.description ?? '')
-  const descriptionRef = React.useRef(overrides.description ?? '')
 
   return (
     <TransactionDescriptionField
@@ -61,7 +69,7 @@ const TestHarness: React.FC<{
         onSelectSuggestion(s)
       }}
       onSuggestNotes={onSuggestNotes}
-      onSuggestCategory={vi.fn().mockResolvedValue(undefined)}
+      onSuggestCategory={onSuggestCategory}
       filteredSuggestions={overrides.filteredSuggestions ?? []}
       quickSuggestionEntries={overrides.quickSuggestionEntries ?? []}
       suggestions={{
@@ -69,10 +77,10 @@ const TestHarness: React.FC<{
         isSuggestingCategory: false,
         categorySuggestionUnavailable: false,
         isSuggestingNote: overrides.isSuggestingNote ?? false,
-        noteSuggestions: [],
-        showNoteSuggestions: false,
+        noteSuggestions: overrides.noteSuggestions ?? [],
+        showNoteSuggestions: overrides.showNoteSuggestions ?? false,
         noteSuggestionUnavailable: false,
-        setShowNoteSuggestions: vi.fn(),
+        setShowNoteSuggestions,
         setNoteSuggestions: vi.fn(),
         setIsSuggestingNote: vi.fn(),
       }}
@@ -89,22 +97,31 @@ function renderField(overrides: {
   filteredSuggestions?: any[]
   quickSuggestionEntries?: any[]
   isSuggestingNote?: boolean
+  noteSuggestions?: any[]
+  showNoteSuggestions?: boolean
   autoFocus?: boolean
   onSelectSuggestion?: (s: any) => void
   onSetField?: (field: any, val: any) => void
+  onSuggestCategory?: () => Promise<void>
 } = {}) {
   const onSuggestNotes = vi.fn().mockResolvedValue(undefined)
+  const onSuggestCategory = overrides.onSuggestCategory ?? vi.fn().mockResolvedValue(undefined)
   const onSelectSuggestion = overrides.onSelectSuggestion ?? vi.fn()
   const onSetField = overrides.onSetField ?? vi.fn()
+  const descriptionRef = { current: overrides.description ?? '' }
   const autocompletedDescriptionRef = { current: null as string | null }
+  const setShowNoteSuggestions = vi.fn()
   const firstInputRef = React.createRef<HTMLInputElement>()
   const result = render(
     <TestHarness
       overrides={overrides}
       onSuggestNotes={onSuggestNotes}
+      onSuggestCategory={onSuggestCategory}
       onSelectSuggestion={onSelectSuggestion}
       onSetField={onSetField}
+      descriptionRef={descriptionRef}
       autocompletedDescriptionRef={autocompletedDescriptionRef}
+      setShowNoteSuggestions={setShowNoteSuggestions}
       firstInputRef={firstInputRef}
     />
   )
@@ -117,9 +134,12 @@ function renderField(overrides: {
   }
   return {
     onSuggestNotes,
+    onSuggestCategory,
     onSelectSuggestion,
     onSetField,
+    descriptionRef,
     autocompletedDescriptionRef,
+    setShowNoteSuggestions,
     firstInputRef,
     input,
     rerender: (newOverrides: typeof overrides) => {
@@ -127,9 +147,12 @@ function renderField(overrides: {
         <TestHarness
           overrides={{ ...overrides, ...newOverrides }}
           onSuggestNotes={onSuggestNotes}
+          onSuggestCategory={onSuggestCategory}
           onSelectSuggestion={onSelectSuggestion}
           onSetField={onSetField}
+          descriptionRef={descriptionRef}
           autocompletedDescriptionRef={autocompletedDescriptionRef}
+          setShowNoteSuggestions={setShowNoteSuggestions}
           firstInputRef={firstInputRef}
         />,
       )
@@ -595,5 +618,38 @@ describe('TransactionDescriptionField automatic cleanup', () => {
     act(() => { vi.advanceTimersByTime(500) })
     expect(onSuggestNotes).toHaveBeenCalledTimes(1)
     expect(onSuggestNotes).toHaveBeenCalledWith({ auto: true })
+  })
+
+  it('triggers category suggestion and does not mark description as history-autocompleted when accepting an AI note', () => {
+    let observedDescription = ''
+    let observedAutocompleted: string | null = 'stale'
+    const onSuggestCategory = vi.fn(async () => {
+      observedDescription = field.descriptionRef.current
+      observedAutocompleted = field.autocompletedDescriptionRef.current
+    })
+    const field = renderField({
+      description: 'grab food',
+      showNoteSuggestions: true,
+      noteSuggestions: [{ note: 'GrabFood Lunch', reason: 'Cleaner note' }],
+      onSuggestCategory,
+      autoFocus: true,
+    })
+    field.autocompletedDescriptionRef.current = 'previous history pick'
+
+    const aiNoteButton = screen.getByRole('button', { name: /GrabFood Lunch/i })
+    fireEvent.mouseDown(aiNoteButton)
+    fireEvent.click(aiNoteButton)
+
+    expect(field.onSetField).toHaveBeenCalledWith('description', 'GrabFood Lunch')
+    expect(field.setShowNoteSuggestions).toHaveBeenCalledWith(false)
+    expect(field.autocompletedDescriptionRef.current).toBeNull()
+    expect(onSuggestCategory).toHaveBeenCalledTimes(1)
+    expect(observedDescription).toBe('GrabFood Lunch')
+    expect(observedAutocompleted).toBeNull()
+
+    // Trailing space on the accepted AI note should not re-trigger auto-cleanup
+    fireEvent.change(field.input, { target: { value: 'GrabFood Lunch ' } })
+    act(() => { vi.advanceTimersByTime(2000) })
+    expect(field.onSuggestNotes).not.toHaveBeenCalled()
   })
 })

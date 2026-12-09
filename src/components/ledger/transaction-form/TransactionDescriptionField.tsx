@@ -321,10 +321,13 @@ export const TransactionDescriptionField: React.FC<TransactionDescriptionFieldPr
               onMouseDown={e => e.preventDefault()}
               onClick={() => {
                 cancelAutoCleanup()
-                autocompletedDescriptionRef.current = s.note.trim()
-                onSetField('description', s.note)
+                lastAutoCleanupTextRef.current = s.note.trim()
+                autocompletedDescriptionRef.current = null
                 descriptionRef.current = s.note
+                onSetField('description', s.note)
+                setShowSuggestions(false)
                 suggestions.setShowNoteSuggestions(false)
+                void onSuggestCategory()
               }}
               className="w-full items-start justify-start text-left px-3.5 py-2.5 text-sm flex flex-col gap-0.5 cursor-pointer transition duration-100 hover:bg-primary/10 first:rounded-t-xl last:rounded-b-xl"
             >

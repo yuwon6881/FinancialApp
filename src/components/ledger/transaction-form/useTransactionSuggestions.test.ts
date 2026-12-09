@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { getSelectableCategoryNames, useTransactionSuggestions } from './useTransactionSuggestions'
-import { suggestTransactionNotes } from '../../../lib/api'
+import { suggestTransactionCategories, suggestTransactionNotes } from '../../../lib/api'
 
 vi.mock('../../../lib/api', () => ({ suggestTransactionNotes: vi.fn(), suggestTransactionCategories: vi.fn() }))
 
@@ -33,5 +33,31 @@ describe('transaction category suggestion selection', () => {
     await act(async () => { resolve([{ note: 'Coffee house', reason: 'Cleaner' }]); await pending })
     expect(result.current.noteSuggestions).toEqual([])
     expect(result.current.showNoteSuggestions).toBe(false)
+  })
+
+  it('deduplicates repeated category suggestion requests (e.g. AI note accept followed by blur) and skips history-autocompleted descriptions', async () => {
+    vi.mocked(suggestTransactionCategories).mockReset()
+    vi.mocked(suggestTransactionCategories).mockResolvedValue([{ category: 'Food', confidence: 0.92 }])
+    const options = { categories, editingTxId: null, showAddForm: true, txType: 'outflow' as const, activeSuggestionEntries: [], category: '', ledgerCategory: '' }
+    const { result } = renderHook(() => useTransactionSuggestions(options))
+
+    await act(async () => {
+      await result.current.requestCategorySuggestions('GrabFood Lunch', null)
+    })
+    await act(async () => {
+      await result.current.requestCategorySuggestions('GrabFood Lunch ', null)
+    })
+
+    expect(suggestTransactionCategories).toHaveBeenCalledTimes(1)
+    expect(suggestTransactionCategories).toHaveBeenCalledWith(
+      { description: 'GrabFood Lunch', txType: 'outflow', categories: ['Food', 'Transport'] },
+      expect.any(AbortSignal),
+    )
+    expect(result.current.categorySuggestions).toEqual([{ category: 'Food', confidence: 0.92 }])
+
+    await act(async () => {
+      await result.current.requestCategorySuggestions('Coffee Bean', 'Coffee Bean')
+    })
+    expect(suggestTransactionCategories).toHaveBeenCalledTimes(1)
   })
 })

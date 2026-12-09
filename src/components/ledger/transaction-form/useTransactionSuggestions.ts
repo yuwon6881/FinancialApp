@@ -64,9 +64,10 @@ export function useTransactionSuggestions(options: UseTransactionSuggestionsOpti
   }, [txType, showAddForm, clearSuggestions])
 
   const requestCategorySuggestions = useCallback(async (
-    trimmedDescription: string,
+    description: string,
     autocompletedDescription: string | null,
   ): Promise<CategorySuggestion[]> => {
+    const trimmedDescription = description.trim()
     const requestedTxType = txType === 'inflow' ? 'inflow' : 'outflow'
     if (
       !showAddForm ||
