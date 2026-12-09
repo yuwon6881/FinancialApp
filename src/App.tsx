@@ -4,6 +4,7 @@ import * as api from './lib/api'
 import { ToastHost } from './components/ui/ToastHost'
 import { useNativeAppLifecycle } from './lib/useNativeAppLifecycle'
 import { hasActiveWebAuthnRequest } from './lib/webauthnRequest'
+import { consumeNativeSystemHandoff } from './lib/native/systemHandoff'
 import { NativeAppResumeLock } from './lib/nativeAppLifecyclePolicy'
 import { setNativeFinancialContentHidden } from './lib/native/privacyScreen'
 import { getStatus } from './lib/errors'
@@ -200,7 +201,8 @@ function App() {
 
   const nativeResumeLock = useRef(new NativeAppResumeLock())
   const handleNativeAppStateChange = useCallback(async (isActive: boolean) => {
-    const lock = nativeResumeLock.current.onStateChange(isActive, hasActiveWebAuthnRequest())
+    const handoffActive = hasActiveWebAuthnRequest() || consumeNativeSystemHandoff(isActive)
+    const lock = nativeResumeLock.current.onStateChange(isActive, handoffActive)
     if (!isActive) {
       await setNativeFinancialContentHidden(true)
       return

@@ -3,6 +3,7 @@ import { Input } from '../../ui/Input'
 import React from 'react'
 import { Capacitor } from '@capacitor/core'
 import { captureReceiptPhoto, isReceiptCameraCancelled } from '../../../lib/native/receiptCamera'
+import { openNativeFilePicker } from '../../../lib/native/systemHandoff'
 import { Calculator, Camera, Image, X, Loader2 } from 'lucide-react'
 import { PerimeterBeam } from '../../ui/PerimeterBeam'
 
@@ -179,14 +180,14 @@ export function ReceiptScanPicker({
             type="button"
             onClick={() => Capacitor.isNativePlatform()
               ? void scanFromNativeCamera(handleScanReceipt, () => setShowScanPicker(false))
-              : scanFileInputRef.current?.click()}
+              : openNativeFilePicker(scanFileInputRef.current)}
             className={SOURCE_BUTTON}
           >
             <Camera className="size-3.5 shrink-0" /><span className="truncate">Take Photo</span>
           </Button>
           <Button variant="tertiary"
             type="button"
-            onClick={() => scanGalleryInputRef.current?.click()}
+            onClick={() => openNativeFilePicker(scanGalleryInputRef.current)}
             className={SOURCE_BUTTON}
           >
             <Image className="size-3.5 shrink-0" /><span className="truncate">Upload Photo</span>
@@ -208,14 +209,14 @@ export function ReceiptScanPicker({
             type="button"
             onClick={() => Capacitor.isNativePlatform()
               ? void scanFromNativeCamera(file => handleSplitScan?.(file), () => setShowSplitPicker?.(false))
-              : splitCameraInputRef?.current?.click()}
+              : openNativeFilePicker(splitCameraInputRef?.current)}
             className={SOURCE_BUTTON}
           >
             <Camera className="size-3.5 shrink-0" /><span className="truncate">Take Photo</span>
           </Button>
           <Button variant="tertiary"
             type="button"
-            onClick={() => splitGalleryInputRef?.current?.click()}
+            onClick={() => openNativeFilePicker(splitGalleryInputRef?.current)}
             className={SOURCE_BUTTON}
           >
             <Image className="size-3.5 shrink-0" /><span className="truncate">Upload Photo</span>

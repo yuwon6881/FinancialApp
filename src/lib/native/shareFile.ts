@@ -1,3 +1,5 @@
+import { withNativeSystemHandoff } from './systemHandoff'
+
 const CHUNK_BYTES = 3 * 1024 * 1024
 
 function safeFileName(fileName: string): string {
@@ -38,9 +40,9 @@ export async function shareBlobAsNativeFile(blob: Blob, fileName: string): Promi
   }
 
   const { uri } = await Filesystem.getUri({ path, directory: Directory.Cache })
-  await Share.share({
+  await withNativeSystemHandoff(() => Share.share({
     title: safeName,
     files: [uri],
     dialogTitle: 'Save or share file',
-  })
+  }))
 }

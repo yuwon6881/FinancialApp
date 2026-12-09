@@ -18,6 +18,7 @@ import { AlertBanner } from '../ui/AlertBanner'
 import { ModalActions } from '../ui/ModalActions'
 import { mapServerErrorToField, type ServerFieldRule } from '../../lib/formErrors'
 import { focusFirstInvalidField } from '../ui/formValidation'
+import { openNativeFilePicker } from '../../lib/native/systemHandoff'
 
 import {
   FALLBACK_DOCUMENT_CONSTRAINTS as FALLBACK_CONSTRAINTS,
@@ -288,7 +289,7 @@ export function DocumentUploadSheet({ currentYear = new Date().getFullYear(), is
               <Button
                 variant="tertiary"
                 type="button"
-                onClick={() => inputRef.current?.click()}
+                onClick={() => openNativeFilePicker(inputRef.current)}
                 className={cn(
                   'mt-1.5 flex w-full flex-col items-center rounded-panel border border-dashed border-border px-4 py-8 hover:border-foreground/30 hover:bg-surface-2/60',
                   isDragging && 'border-primary bg-primary/8 hover:bg-primary/8',

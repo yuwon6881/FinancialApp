@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { DocumentUploadSheet } from './DocumentUploadSheet'
+import { NativeAppResumeLock } from '../../lib/nativeAppLifecyclePolicy'
+import { consumeNativeSystemHandoff, resetNativeSystemHandoffForTests } from '../../lib/native/systemHandoff'
 
 const showToast = vi.fn()
 
@@ -194,5 +196,29 @@ describe('DocumentUploadSheet validation', () => {
     expect(screen.getByText('doc-10.pdf')).toBeTruthy()
     expect(screen.queryByText('doc-11.pdf')).toBeNull()
     expect(screen.getByText(/Add a tax relief category in Tax relief → Manage limits before uploading\./)).toBeTruthy()
+  })
+
+  it('exempts the native file-picker handoff from locking the app gate on Android return', async () => {
+    resetNativeSystemHandoffForTests()
+    renderSheet()
+    await waitFor(() => expect(getTaxReliefCategories).toHaveBeenCalled())
+
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement
+    const clickSpy = vi.spyOn(input, 'click').mockImplementation(() => undefined)
+    const resumeLock = new NativeAppResumeLock()
+
+    fireEvent.click(screen.getByRole('button', { name: /Choose files or drop them here/i }))
+    expect(clickSpy).toHaveBeenCalledTimes(1)
+
+    // Simulated Android pause while the system file picker is open, then return with a file.
+    expect(resumeLock.onStateChange(false, consumeNativeSystemHandoff(false))).toBe(false)
+    expect(resumeLock.onStateChange(true, consumeNativeSystemHandoff(true))).toBe(false)
+
+    const receipt = new File(['jpg'], 'receipt.jpg', { type: 'image/jpeg' })
+    Object.defineProperty(input, 'files', { value: [receipt], configurable: true })
+    fireEvent.change(input)
+
+    expect(await screen.findByText('receipt.jpg')).toBeTruthy()
+    resetNativeSystemHandoffForTests()
   })
 })

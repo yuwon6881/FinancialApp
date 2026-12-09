@@ -12,6 +12,7 @@ import { cn, formatCurrencyVal } from '../../../lib/utils'
 import { Input } from '../../ui/Input'
 import { Button } from '../../ui/Button'
 import { FiledDocumentRow, StagedDocumentRow } from './TransactionDocumentRows'
+import { openNativeFilePicker } from '../../../lib/native/systemHandoff'
 
 import {
   FALLBACK_DOCUMENT_CONSTRAINTS,
@@ -321,7 +322,7 @@ export const TransactionDocumentsField = React.forwardRef<
         <Button
           variant="tertiary"
           disabled={!canAttach}
-          onClick={() => fileInputRef.current?.click()}
+          onClick={() => openNativeFilePicker(fileInputRef.current)}
           className={cn(
             'w-full min-h-14 justify-start gap-3 rounded-control border border-dashed border-border px-3 py-2.5 text-left hover:border-foreground/30 hover:bg-surface-2',
             isDragging && 'border-primary bg-primary/8 hover:bg-primary/8',
