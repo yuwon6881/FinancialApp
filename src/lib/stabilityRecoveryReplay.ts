@@ -49,6 +49,11 @@ export interface StabilityReloadReplay {
    */
   openMarkedTotal: number
   openRepaidTotal: number
+  /**
+   * What reaching the target dropped this run: the money still owed at each attainment, after any
+   * put-back in the same movement. Mirrors the server's `ClearedAtTarget`.
+   */
+  clearedAtTarget: number
 }
 
 export const normalizeReloadIntent = (intent: string | null | undefined): StabilityReloadIntent =>
@@ -204,6 +209,7 @@ export function replayStabilityReload(
   let markedThisRun = 0
   let repaidThisRun = 0
   const repaidByObligationThisRun = new Map<string, number>()
+  let clearedAtTarget = 0
 
   const points = (planPoints?.length ? [...planPoints] : [{
     effectiveAt: '1970-01-01T00:00:00.000Z',
@@ -223,6 +229,7 @@ export function replayStabilityReload(
     .sort((a, b) => a.timestamp !== b.timestamp ? a.timestamp - b.timestamp : a.index - b.index)
 
   const clearAtTarget = () => {
+    clearedAtTarget = Math.round((clearedAtTarget + outstandingNow()) * 100) / 100
     for (const entry of queue) {
       if (!entry.id) continue
       const obligation = obligations.get(entry.id)
@@ -336,6 +343,7 @@ export function replayStabilityReload(
     repaidThisRun,
     repaidByObligationThisRun: Object.fromEntries(repaidByObligationThisRun),
     paidInFull,
+    clearedAtTarget,
     // Map iteration is insertion/FIFO order. The server's cycle cache carries open entries in this
     // exact order; sorting by id swaps same-day withdrawals and completes the wrong Ledger row.
     obligations: [...obligations.values()],

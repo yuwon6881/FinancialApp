@@ -167,6 +167,36 @@ test('emergency fund recovery card reports a plan that starts next cycle', async
   await expect(card).toHaveScreenshot('stability-recovery-deferred.png')
 })
 
+// Reaching the target settles every put-back plan, so the recovery card goes away. This notice
+// says why, once, in that cycle -- a plan that just vanished read as one that was lost.
+test('emergency fund back at target says the plan ended there', async ({ page }) => {
+  await establishSession(page)
+  await mockApi(page, {
+    stabilityRecovery: {
+      ...stabilityRecoveryFixture,
+      isActive: false,
+      markedTotal: 0,
+      repaidTotal: 0,
+      currentBalance: 10_000,
+      outstandingShortfall: 0,
+      requiredThisCycle: 0,
+      toppedUpThisCycle: 0,
+      outstandingThisCycle: 0,
+      clearedAtTargetThisCycle: 2_625,
+    },
+  })
+  await page.goto('/dashboard', { waitUntil: 'domcontentloaded' })
+
+  const notice = page.getByRole('region', { name: 'Emergency fund back at target' })
+  await expect(notice.getByText(/no longer needs to go back/)).toBeVisible()
+  await expect(page.getByRole('region', { name: /Emergency fund recovery/ })).toHaveCount(0)
+  await waitForStableLayout(page)
+  await expect(notice).toHaveScreenshot('stability-target-cleared.png')
+
+  await notice.getByRole('button', { name: 'Dismiss' }).click()
+  await expect(notice).toHaveCount(0)
+})
+
 // The route-level commitments-rewards baselines are all captured with no savings goals, so the
 // pool card's active state -- the claim tiles, the outstanding wording, the cycle pacing line --
 // appeared in none of them. Scoped to the card, so one line moving is a real share of the image

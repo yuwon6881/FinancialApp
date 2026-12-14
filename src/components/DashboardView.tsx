@@ -12,6 +12,7 @@ import { getCycleProgress, MONTH_NAMES } from '../lib/cycle'
 import { describeStabilityRecovery } from '../lib/stabilityRecoveryNarrative'
 import { InvestmentPlanExceptionCard } from './dashboard/InvestmentPlanExceptionCard'
 import { StabilityRecoveryExceptionCard } from './dashboard/StabilityRecoveryExceptionCard'
+import { StabilityTargetClearedNotice } from './dashboard/StabilityTargetClearedNotice'
 import { RecurringAccountShortfallCard } from './dashboard/RecurringAccountShortfallCard'
 import { NoticeCard } from './ui/NoticeCard'
 import { TodayHero } from './dashboard/TodayHero'
@@ -162,6 +163,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             onOpenCategoryLimits={category => (onNavigateToCategoryLimits ? onNavigateToCategoryLimits(category) : onNavigate('reports'))}
           />
           {!recoveryCovered && recoveryCard}
+          <StabilityTargetClearedNotice
+            recovery={recovery}
+            cycleKey={`${view.activeSettings.selectedYear}-${view.activeSettings.selectedMonth}`}
+            formatSensitive={view.formatSensitive}
+            onChangeTarget={() => onNavigate('budget')}
+          />
           <InvestmentPlanExceptionCard allocation={investmentAllocation} onNavigate={onNavigate} />
           <VaultRetentionNotice review={retentionReview} onOpenVault={() => onNavigate('documents')} />
         </div>

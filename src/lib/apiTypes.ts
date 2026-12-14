@@ -201,6 +201,7 @@ type WireStabilityRecovery = Omit<
   | 'toppedUpThisCycle'
   | 'outstandingThisCycle'
   | 'carriedThisCycle'
+  | 'clearedAtTargetThisCycle'
   | 'markedTotal'
   | 'repaidTotal'
   | 'essentialsCommitted'
@@ -213,6 +214,7 @@ type WireStabilityRecovery = Omit<
   toppedUpThisCycle: WireAmount
   outstandingThisCycle: WireAmount
   carriedThisCycle?: WireAmount
+  clearedAtTargetThisCycle?: WireAmount
   markedTotal: WireAmount
   repaidTotal: WireAmount
   essentialsCommitted: WireAmount

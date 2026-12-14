@@ -150,6 +150,9 @@ export function mapDashboardCore(data: WireDashboardData, month?: string, year?:
           carriedThisCycle: data.stabilityRecovery.carriedThisCycle == null
             ? undefined
             : deobfuscateAmount(data.stabilityRecovery.carriedThisCycle),
+          clearedAtTargetThisCycle: data.stabilityRecovery.clearedAtTargetThisCycle == null
+            ? undefined
+            : deobfuscateAmount(data.stabilityRecovery.clearedAtTargetThisCycle),
           isOverdue: Boolean(data.stabilityRecovery.isOverdue),
           isDeferred: Boolean(data.stabilityRecovery.isDeferred),
           lastDrawdownCycleKey: data.stabilityRecovery.lastDrawdownCycleKey,

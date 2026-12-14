@@ -100,6 +100,11 @@ export interface StabilityRecovery {
    * the cycle's start plus each revision saved during it). Absent from older payloads.
    */
   planPoints?: { effectiveAt: string; target: number }[]
+  /**
+   * What the fund reaching its target dropped from put-back plans during this cycle. Today uses it
+   * to say a plan ended because the fund is full. Absent from older payloads.
+   */
+  clearedAtTargetThisCycle?: number
   /** Bills this cycle still owes, which the proposed draw must stay above. */
   essentialsCommitted: number
   /** Savings-goal funding this cycle still owes, likewise protected. */

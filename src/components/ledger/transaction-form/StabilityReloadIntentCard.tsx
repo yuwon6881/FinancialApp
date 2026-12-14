@@ -65,7 +65,7 @@ export const StabilityReloadIntentCard: React.FC<StabilityReloadIntentCardProps>
         Money out of your emergency fund
         <InfoHint
           label="Emergency-fund putting-back choice"
-          text="Choose I'll put this back to start a repayment plan next financial cycle. Any unpaid part of an installment is added to the next cycle's amount due. Choose spent for good if you won't reimburse the fund."
+          text="Choose I'll put this back to start a repayment plan next financial cycle. Any unpaid part of an installment is added to the next cycle's amount due. If your fund reaches its target before the plan ends, the rest of the plan is cleared. Choose spent for good if you won't reimburse the fund."
         />
       </p>
       <div

@@ -364,6 +364,48 @@ describe('proposeTopUp', () => {
 })
 
 describe('stability reload projection', () => {
+  it('reports what a queued put-back that reaches the target drops from the plan', () => {
+    // Salary shares already brought the fund to 9500 without repaying anything; 500 put back reaches
+    // the target, repays 500 and drops the other 2500.
+    const putBack = transaction({ id: 'put-back', date: '2026-07-04', amount: 500, ledgerCategory: 'Stability' })
+    const projected = projectStabilityRecovery({
+      recovery: recovery({
+        currentBalance: 9500,
+        openingOutstanding: 3000,
+        openingObligations: [
+          { transactionId: 'raid', date: '2026-06-01', originalAmount: 3000, remainingAmount: 3000, repaymentCycles: 24 },
+        ],
+        clearedAtTargetThisCycle: 0,
+      }),
+      baseTransactions: [],
+      projectedTransactions: [putBack],
+      stabilityAlloc: 0.15,
+      projectedBalance: 10000,
+      currentCycleKey: '2026-07',
+      cycleDay: 1,
+    })
+
+    expect(projected.isActive).toBe(false)
+    expect(projected.clearedAtTargetThisCycle).toBe(2500)
+  })
+
+  it('keeps the server\'s cleared amount when nothing new is queued', () => {
+    const projected = projectStabilityRecovery({
+      recovery: recovery({
+        isActive: false, outstandingShortfall: 0, markedTotal: 0, currentBalance: 10000,
+        openingOutstanding: 0, openingObligations: [], clearedAtTargetThisCycle: 2625,
+      }),
+      baseTransactions: [],
+      projectedTransactions: [],
+      stabilityAlloc: 0.15,
+      projectedBalance: 10000,
+      currentCycleKey: '2026-07',
+      cycleDay: 1,
+    })
+
+    expect(projected.clearedAtTargetThisCycle).toBe(2625)
+  })
+
   it('uses pooled credit from a fully repaid withdrawal carried by the API', () => {
     const projected = projectStabilityRecovery({
       recovery: recovery({

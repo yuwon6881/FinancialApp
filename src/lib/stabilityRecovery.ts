@@ -241,6 +241,11 @@ export function projectStabilityRecovery(input: {
     isOverdue: cohortPlan?.isOverdue ?? (outstandingShortfall > 0 && input.recovery.isOverdue),
     isDeferred: cohortPlan?.isDeferred ?? (outstandingShortfall > 0 && input.recovery.isDeferred),
     toppedUpThisCycle,
+    // Same delta as the top-up: the server's figure plus whatever queued work adds to it.
+    clearedAtTargetThisCycle: Math.max(
+      0,
+      (input.recovery.clearedAtTargetThisCycle ?? 0) + projectedReplay.clearedAtTarget - baseReplay.clearedAtTarget,
+    ),
     requiredThisCycle,
     outstandingThisCycle: cohortPlan?.outstandingThisCycle ?? Math.max(
       0,

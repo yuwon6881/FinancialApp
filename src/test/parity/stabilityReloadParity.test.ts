@@ -29,6 +29,8 @@ interface StabilityReloadCase {
     repaidThisRun: number
     openMarkedTotal: number
     openRepaidTotal: number
+    /** Present only where the target is reached with money still owed. */
+    clearedAtTarget?: number
     obligations: StabilityReloadObligation[]
   }
 }
@@ -58,6 +60,7 @@ describe('stability reload parity', () => {
       expect(actual.openRepaidTotal).toBeCloseTo(expected.openRepaidTotal, 2)
       // The reported totals must always account for exactly what is owed.
       expect(actual.openMarkedTotal - actual.openRepaidTotal).toBeCloseTo(actual.outstanding, 2)
+      expect(actual.clearedAtTarget).toBeCloseTo(expected.clearedAtTarget ?? 0, 2)
 
       expect(actual.obligations.length).toBe(expected.obligations.length)
       for (let i = 0; i < expected.obligations.length; i++) {
