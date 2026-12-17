@@ -1067,13 +1067,6 @@ html {
 }
 
 
-/* Skip layout/paint for off-screen ledger rows ("show all cycles" renders up to
-   ~100 at once). The intrinsic size keeps scrollbar geometry stable. */
-.cv-row {
-    content-visibility: auto;
-    contain-intrinsic-size: auto 88px;
-}
-
 @layer base {
     *,
     *::before,

@@ -261,7 +261,7 @@ export const MobileLedgerRow = React.memo(function MobileLedgerRow(props: Ledger
   const deleteLabel = `Delete ${transaction.description}`
 
   return (
-    <div className="cv-row">
+    <div>
       <SwipeableRow
         id={ledgerTransactionRowId(transaction.id, 'mobile')}
         variant="flush"
