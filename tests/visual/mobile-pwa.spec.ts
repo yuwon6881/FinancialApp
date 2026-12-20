@@ -263,7 +263,7 @@ const responsiveRoutes = [
   { path: '/recurring', slug: 'recurring', readyText: 'Bills & subscriptions' },
   { path: '/ledger', slug: 'ledger', readyText: 'Neighbourhood Grocer' },
   { path: '/ledger?all=1', slug: 'ledger-all-cycles', readyText: 'Neighbourhood Grocer' },
-  { path: '/commitments-rewards', slug: 'commitments-rewards', readyText: 'Goals' },
+  { path: '/commitments-rewards', slug: 'commitments-rewards', readyText: 'Commitments' },
   { path: '/settings', slug: 'settings', readyText: 'App Preferences' },
   { path: '/investments', slug: 'investments', readyText: 'Build your investment view' },
   { path: '/vault', slug: 'vault', readyText: '2026-tax-return.pdf' },

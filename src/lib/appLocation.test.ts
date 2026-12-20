@@ -101,7 +101,7 @@ describe('app URL state', () => {
       ['drafts', '/activity/review'],
       ['budget', '/plan/budget'],
       ['recurring', '/plan/bills'],
-      ['wishlist', '/plan/goals'],
+      ['wishlist', '/plan/commitments'],
       ['accounts', '/wealth/accounts'],
       ['investments', '/wealth/investments'],
       ['documents', '/wealth/vault'],
@@ -129,14 +129,30 @@ describe('app URL state', () => {
     expect(window.location.pathname).toBe('/plan/bills')
   })
 
+  it('gives Rewards an address of its own and keeps commitments on Commitments', () => {
+    navigateToAppTab('wishlist', { search: { section: 'rewards' } })
+    expect(window.location.pathname).toBe('/plan/rewards')
+    expect(new URLSearchParams(window.location.search).has('section')).toBe(false)
+    expect(readAppLocation()).toEqual(expect.objectContaining({ tab: 'wishlist' }))
+    expect(readAppLocation().destination.section).toBe('rewards')
+
+    navigateToAppTab('wishlist', { search: { reward: '7' } })
+    expect(window.location.pathname).toBe('/plan/rewards')
+
+    navigateToAppTab('wishlist', { search: { commitment: 'goal-1', reward: null } })
+    expect(window.location.pathname).toBe('/plan/commitments')
+  })
+
   it.each([
     ['/dashboard', 'dashboard', '/today'],
     ['/ledger?tx=abc', 'ledger', '/activity'],
     ['/drafts?draft=d1', 'drafts', '/activity/review'],
     ['/recurring?subscription=s1', 'recurring', '/plan/bills'],
     ['/recurring?section=loans', 'recurring', '/plan/loans'],
-    ['/commitments-rewards?reward=7', 'wishlist', '/plan/goals'],
-    ['/wishlist', 'wishlist', '/plan/goals'],
+    ['/plan/goals', 'wishlist', '/plan/commitments'],
+    ['/plan/goals?section=rewards', 'wishlist', '/plan/rewards'],
+    ['/commitments-rewards?reward=7', 'wishlist', '/plan/rewards'],
+    ['/wishlist', 'wishlist', '/plan/commitments'],
     ['/investments', 'investments', '/wealth/investments'],
     ['/vault', 'documents', '/wealth/vault'],
     ['/reports?focus=category-limits', 'reports', '/insights'],

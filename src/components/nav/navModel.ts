@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react'
 import { ArrowLeftRight, ChartPie, ChartSpline, House, Landmark } from 'lucide-react'
 import type { AppTab } from '../../types'
-import { isLoansLocation } from '../../lib/appLocation'
+import { isLoansLocation, isRewardsLocation } from '../../lib/appLocation'
 
 /**
  * The five Lumen destinations. Every tab belongs to exactly one, except Settings, which is a
@@ -47,7 +47,8 @@ export const DESTINATIONS: readonly Destination[] = [
       { id: 'budget', label: 'Budget', tab: 'budget' },
       { id: 'bills', label: 'Bills', tab: 'recurring', search: { section: 'recurring', loan: null } },
       { id: 'loans', label: 'Loans', tab: 'recurring', search: { section: 'loans', subscription: null } },
-      { id: 'goals', label: 'Goals', tab: 'wishlist' },
+      { id: 'commitments', label: 'Commitments', tab: 'wishlist', search: { section: 'commitments', reward: null } },
+      { id: 'rewards', label: 'Rewards', tab: 'wishlist', search: { section: 'rewards', commitment: null } },
     ],
   },
   {
@@ -73,6 +74,7 @@ export function activeSectionId(destination: Destination, tab: AppTab, pathname:
   const sections = destination.sections
   if (!sections) return null
   if (tab === 'recurring') return isLoansLocation(pathname, search) ? 'loans' : 'bills'
+  if (tab === 'wishlist') return isRewardsLocation(pathname, search) ? 'rewards' : 'commitments'
   return sections.find(section => section.tab === tab)?.id ?? null
 }
 

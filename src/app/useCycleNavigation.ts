@@ -385,7 +385,7 @@ export function useCycleNavigation(options: UseCycleNavigationOptions) {
       setActiveTab('recurring')
       setAutoOpenSubscriptionAdd(true)
     } else if (action === 'wishlist') {
-      setActiveTab('wishlist')
+      setActiveTab('wishlist', { search: { section: 'rewards', commitment: null } })
       setAutoOpenWishlistAdd(true)
     }
   }, [setActiveTab])

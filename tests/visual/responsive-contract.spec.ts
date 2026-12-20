@@ -653,7 +653,10 @@ test('commitments and rewards detail labels are never clipped', async ({ page })
   for (const tab of ['commitments', 'rewards'] as const) {
     await page.goto('/commitments-rewards', { waitUntil: 'domcontentloaded' })
     await page.locator(`#commitments-rewards-panel-commitments > div`).first().waitFor()
-    if (tab === 'rewards') await page.getByRole('tab', { name: /^Rewards/ }).click()
+    if (tab === 'rewards') {
+      await page.getByRole('navigation', { name: 'Plan sections' }).getByRole('button', { name: 'Rewards' }).click()
+      await page.locator(`#commitments-rewards-panel-rewards > div`).first().waitFor()
+    }
     await waitForStableLayout(page)
 
     // Pools and commitments fold their detail behind disclosure buttons on narrow screens. Open
@@ -713,7 +716,7 @@ test.describe('commitment funding in the financial calendar', () => {
       await route.fulfill({ json: { ...savingsGoals[0], appliedAmount: 55 } })
     })
 
-    await page.goto('/plan/goals')
+    await page.goto('/plan/commitments')
     const maintenance = page.locator('#commitment-card-41')
     const insurance = page.locator('#commitment-card-42')
     // Each row's strip names what went in this cycle as its own figure.

@@ -12,12 +12,14 @@ import { useHighlightedElement } from './ui/useHighlightedElement'
 import { CommitmentsSection } from './wishlist/CommitmentsSection'
 import { PoolsPanel, RewardsPoolBar } from './wishlist/RewardsPoolBar'
 import type { ContributeMode } from './wishlist/SavingsGoalContributeSheet'
-import { CommitmentsRewardsTabs, type CommitmentsRewardsTabId } from './wishlist/CommitmentsRewardsTabs'
 import { useCommitmentsRewardsData } from './wishlist/useCommitmentsRewardsData'
 import { RewardsSection } from './wishlist/RewardsSection'
 import { CommitmentsRewardsSheets } from './wishlist/CommitmentsRewardsSheets'
-import { APP_LOCATION_CHANGED_EVENT, updateAppSearch } from '../lib/appLocation'
+import { APP_LOCATION_CHANGED_EVENT, isRewardsLocation } from '../lib/appLocation'
 import { PageHeader } from './ui/PageHeader'
+
+/** Commitments and Rewards share this view; Plan's section row chooses between them by address. */
+type CommitmentsRewardsSectionId = 'commitments' | 'rewards'
 
 // The list leads and the pools sit beside it once the page is wide enough for both; on a phone the
 // pools come first, as one compact panel, so the cycle's "set aside" action is the first thing seen.
@@ -26,14 +28,11 @@ const PANEL_GRID = 'grid min-w-0 items-start gap-5 @5xl:grid-cols-[minmax(0,1fr)
 const POOLS_COLUMN = '@5xl:sticky @5xl:top-6 @5xl:col-start-2 @5xl:row-start-1'
 const LIST_COLUMN = 'min-w-0 @5xl:col-start-1 @5xl:row-start-1'
 
-function parseInitialCommitmentsRewardsTab(highlightedRewardId: string | null | undefined, highlightedCommitmentId: string | null | undefined): CommitmentsRewardsTabId {
+function parseInitialCommitmentsRewardsTab(highlightedRewardId: string | null | undefined, highlightedCommitmentId: string | null | undefined): CommitmentsRewardsSectionId {
   if (highlightedRewardId) return 'rewards'
   if (highlightedCommitmentId) return 'commitments'
   if (typeof window !== 'undefined') {
-    const search = window.location.search
-    const hash = window.location.hash
-    if (search.includes('reward') || hash.includes('reward') || search.includes('section=rewards')) return 'rewards'
-    if (search.includes('commitment') || hash.includes('commitment') || search.includes('section=commitments')) return 'commitments'
+    if (isRewardsLocation(window.location.pathname, window.location.search) || window.location.hash.includes('reward')) return 'rewards'
   }
   return 'commitments'
 }
@@ -163,19 +162,17 @@ export const CommitmentsRewardsView: React.FC<CommitmentsRewardsViewProps> = ({
   const [purchaseError, setPurchaseError] = React.useState('')
   const [completingGoal, setCompletingGoal] = React.useState<SavingsGoal | null>(null)
   const [completionAccountId, setCompletionAccountId] = React.useState('')
-  const [activeTab, setActiveTab] = React.useState<CommitmentsRewardsTabId>(() =>
+  const [activeTab, setActiveTab] = React.useState<CommitmentsRewardsSectionId>(() =>
     parseInitialCommitmentsRewardsTab(highlightedRewardId, highlightedCommitmentId),
   )
 
   React.useEffect(() => {
     const syncFromLocation = () => {
-      const search = window.location.search
-      const hash = window.location.hash
-      if (search.includes('reward') || hash.includes('reward') || search.includes('section=rewards')) {
-        setActiveTab('rewards')
-      } else if (search.includes('commitment') || hash.includes('commitment') || search.includes('section=commitments')) {
-        setActiveTab('commitments')
-      }
+      setActiveTab(
+        isRewardsLocation(window.location.pathname, window.location.search) || window.location.hash.includes('reward')
+          ? 'rewards'
+          : 'commitments',
+      )
     }
     window.addEventListener(APP_LOCATION_CHANGED_EVENT, syncFromLocation)
     window.addEventListener('popstate', syncFromLocation)
@@ -186,21 +183,12 @@ export const CommitmentsRewardsView: React.FC<CommitmentsRewardsViewProps> = ({
   }, [])
 
   // A reward hit has to open the Rewards list before the highlight can find its row, the same
-  // way a loan hit opens the Loans tab. Only an arriving highlight moves the tab; switching by
+  // way a loan hit opens the Loans tab. Only an arriving highlight moves the section; switching by
   // hand afterwards is left alone.
   React.useEffect(() => {
     if (highlightedRewardId) setActiveTab('rewards')
     else if (highlightedCommitmentId) setActiveTab('commitments')
   }, [highlightedCommitmentId, highlightedRewardId])
-
-  const handleTabChange = React.useCallback((nextTab: CommitmentsRewardsTabId) => {
-    if (nextTab !== 'commitments' && highlightedCommitmentId) onClearHighlightedCommitment?.()
-    if (nextTab !== 'rewards' && highlightedRewardId) onClearHighlightedReward?.()
-    setActiveTab(nextTab)
-    // Commitments and Rewards are separate rail destinations: the address follows the tab so the
-    // rail's marker, a reload and a shared link all agree with what is on screen.
-    updateAppSearch({ section: nextTab })
-  }, [highlightedCommitmentId, highlightedRewardId, onClearHighlightedCommitment, onClearHighlightedReward])
 
   useHighlightedElement(
     highlightedCommitmentId ? `commitment-card-${highlightedCommitmentId}` : null,
@@ -325,23 +313,18 @@ export const CommitmentsRewardsView: React.FC<CommitmentsRewardsViewProps> = ({
   return (
     <div className="@container space-y-5">
       <PageHeader
-        title={<span className="flex items-center gap-1">Goals <InfoHint label="this page" text="Set money aside for commitments, then see what is free for rewards." /></span>}
+        title={activeTab === 'commitments'
+          ? <span className="flex items-center gap-1">Commitments <InfoHint label="this page" text="Set money aside each cycle for upcoming goals." /></span>
+          : <span className="flex items-center gap-1">Rewards <InfoHint label="this page" text="Track items you want and claim them with free rewards money." /></span>}
         titleActions={onExplainWithAi && (
             <AskAiButton label="Explain my plan" ariaLabel="Explain my commitments and rewards plan with Ask AI" onClick={onExplainWithAi} />
         )}
       />
 
-      <CommitmentsRewardsTabs
-        activeTab={activeTab}
-        onChange={handleTabChange}
-        commitmentsCount={rewardsPool.activeGoals.length + completedGoals.length}
-        rewardsCount={rewardItems.length}
-      />
-
       {isSwitchingCycle ? (
         <CycleSkeleton variant="wishlist" goalsTab={activeTab} />
       ) : activeTab === 'commitments' ? (
-        <div id="commitments-rewards-panel-commitments" role="tabpanel" aria-labelledby="commitments-rewards-tab-commitments" className={PANEL_GRID}>
+        <div id="commitments-rewards-panel-commitments" className={PANEL_GRID}>
           <PoolsPanel className={POOLS_COLUMN}>
             <RewardsPoolBar
               summary={rewardsPool}
@@ -375,7 +358,7 @@ export const CommitmentsRewardsView: React.FC<CommitmentsRewardsViewProps> = ({
           </div>
         </div>
       ) : (
-        <div id="commitments-rewards-panel-rewards" role="tabpanel" aria-labelledby="commitments-rewards-tab-rewards" className={PANEL_GRID}>
+        <div id="commitments-rewards-panel-rewards" className={PANEL_GRID}>
           <PoolsPanel className={POOLS_COLUMN}>
             <RewardsPoolBar
               summary={rewardsPool}

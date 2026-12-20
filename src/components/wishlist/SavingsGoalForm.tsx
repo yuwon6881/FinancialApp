@@ -1,5 +1,7 @@
+import { AnimatePresence, m, useReducedMotion } from 'framer-motion'
+import { Repeat } from 'lucide-react'
 import { Input } from '../ui/Input'
-import { Checkbox } from '../ui/Checkbox'
+import { PillSwitch } from '../ui/PillSwitch'
 import type { ChangeEvent, FormEvent, ReactNode } from 'react'
 import { CustomSelect } from '../ui/CustomSelect'
 import { DatePicker } from '../ui/DatePicker'
@@ -44,6 +46,13 @@ const RECURRENCE_PRESETS = [
 
 export function SavingsGoalForm(props: SavingsGoalFormProps) {
   const isAdd = props.mode === 'add'
+  const prefersReducedMotion = useReducedMotion()
+  const parsedMonths = Number(props.recurrenceMonths)
+  const repeatSummary = Number.isInteger(parsedMonths) && parsedMonths >= 1
+    ? parsedMonths === 1
+      ? 'Restarts every month after completion.'
+      : `Restarts every ${parsedMonths} months after completion.`
+    : 'Advances the deadline and restarts saving once completed.'
   return (
     <form noValidate onSubmit={props.onSubmit} className="space-y-4 text-xs font-semibold">
       <FormField label="What are you saving for?" required error={props.errors.name}>
@@ -110,49 +119,55 @@ export function SavingsGoalForm(props: SavingsGoalFormProps) {
         />
       </FormField>
 
-      <div className="rounded-control inset-group p-3.5 space-y-3 transition-colors">
-        <div className="flex items-start gap-2.5 select-none">
-          <Checkbox
-            id={`goal-recurring-${props.mode}`}
-            checked={props.isRecurring}
-            onChange={event => props.onRecurringChange(event.target.checked)}
-            className="mt-0.5"
-          />
-          <div className="min-w-0 flex-1">
-            <label htmlFor={`goal-recurring-${props.mode}`} className="text-foreground font-semibold cursor-pointer block text-body">
+      <div
+        className={cn(
+          'overflow-hidden rounded-2xl border transition-colors duration-200',
+          props.isRecurring
+            ? 'border-accent-ink/25 bg-accent/5'
+            : 'border-border/60 bg-muted/10',
+        )}
+      >
+        <div className="flex items-center gap-3 p-3.5">
+          <div
+            className={cn(
+              'grid size-9 shrink-0 place-items-center rounded-xl border transition-colors duration-200',
+              props.isRecurring
+                ? 'border-accent-ink/25 bg-accent/15 text-accent-ink'
+                : 'border-border/60 bg-muted/30 text-muted-foreground',
+            )}
+            aria-hidden="true"
+          >
+            <Repeat className="size-4" />
+          </div>
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <p id={`goal-recurring-label-${props.mode}`} className="text-body font-semibold text-foreground">
               This repeats
-            </label>
-            <p className="text-caption text-muted-foreground font-normal mt-0.5 leading-relaxed">
-              Automatically restarts saving and advances the deadline once completed.
+            </p>
+            <p className="text-caption font-normal leading-relaxed text-muted-foreground">
+              {props.isRecurring
+                ? repeatSummary
+                : 'Advances the deadline and restarts saving once completed.'}
             </p>
           </div>
+          <PillSwitch
+            checked={props.isRecurring}
+            onChange={props.onRecurringChange}
+            ariaLabel="This repeats"
+          />
         </div>
-        {props.isRecurring && (
-          <div className="pt-2.5 border-t border-foreground/10 space-y-3">
-            <FormField
-              label="Repeat every (months)"
-              error={props.errors.recurrence}
-              hint={!props.errors.recurrence ? 'Marking it done moves the deadline forward and restarts saving.' : undefined}
+
+        <AnimatePresence initial={false}>
+          {props.isRecurring && (
+            <m.div
+              key="recurrence-panel"
+              initial={prefersReducedMotion ? { opacity: 1, height: 'auto' } : { opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={prefersReducedMotion ? { opacity: 0, height: 0 } : { opacity: 0, height: 0 }}
+              transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+              className="overflow-hidden"
             >
-              <div className="space-y-2">
-                <div className="flex items-center gap-2">
-                  <Input
-                    type="number"
-                    min={1}
-                    max={120}
-                    inputMode="numeric"
-                    value={props.recurrenceMonths}
-                    onChange={event => {
-                      props.onRecurrenceMonthsChange(event.target.value)
-                      props.onClearError('recurrence')
-                    }}
-                   
-                    className="font-medium [appearance:textfield] flex-1"
-                  />
-                  <span className="text-body font-medium text-muted-foreground shrink-0 pr-1">months</span>
-                </div>
-                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                  <span className="text-caption text-muted-foreground mr-1">Presets:</span>
+              <div className="space-y-3 border-t border-border/50 px-3.5 pb-3.5 pt-3">
+                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4" role="group" aria-label="Repeat cadence presets">
                   {RECURRENCE_PRESETS.map(preset => {
                     const isSelected = props.recurrenceMonths === preset.months
                     return (
@@ -161,12 +176,13 @@ export function SavingsGoalForm(props: SavingsGoalFormProps) {
                         type="button"
                         variant={isSelected ? 'primary' : 'secondary'}
                         size="sm"
+                        aria-pressed={isSelected}
                         onClick={() => {
                           props.onRecurrenceMonthsChange(preset.months)
                           props.onClearError('recurrence')
                         }}
                         className={cn(
-                          'h-7 min-h-7 px-2.5 text-caption font-medium rounded-full cursor-pointer',
+                          'min-h-11 rounded-xl px-2.5 text-caption font-medium lg:min-h-9',
                           isSelected && 'bg-ink text-ink-foreground',
                         )}
                       >
@@ -175,10 +191,34 @@ export function SavingsGoalForm(props: SavingsGoalFormProps) {
                     )
                   })}
                 </div>
+                <FormField
+                  label="Custom interval"
+                  error={props.errors.recurrence}
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="shrink-0 text-label font-medium text-muted-foreground">Every</span>
+                    <Input
+                      type="number"
+                      min={1}
+                      max={120}
+                      inputMode="numeric"
+                      aria-label="Repeat every (months)"
+                      value={props.recurrenceMonths}
+                      onChange={event => {
+                        props.onRecurrenceMonthsChange(event.target.value)
+                        props.onClearError('recurrence')
+                      }}
+                      className="w-24 text-center font-medium tabular-nums [appearance:textfield]"
+                    />
+                    <span className="shrink-0 text-label font-medium text-muted-foreground">
+                      {parsedMonths === 1 ? 'month' : 'months'}
+                    </span>
+                  </div>
+                </FormField>
               </div>
-            </FormField>
-          </div>
-        )}
+            </m.div>
+          )}
+        </AnimatePresence>
       </div>
 
       <ModalActions className="border-t border-border pt-4 mt-6">

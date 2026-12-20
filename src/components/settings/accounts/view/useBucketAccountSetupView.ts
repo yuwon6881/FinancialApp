@@ -91,17 +91,20 @@ const parseAmount = (value: string) => {
 const NEGATIVE_BALANCE_ERROR = 'Account balance cannot be negative.'
 
 // A credit card's balance is below zero while money is owed on it; every other account is held at
-// zero or above.
+// zero or above, except an existing account that already sits below zero and is left unchanged.
 const isNegativeBalanceAllowed = (kind: LedgerAccountKind) => isCreditCardKind(kind)
-const isInvalidTarget = (value: number, kind: LedgerAccountKind) =>
-  Number.isNaN(value) || Math.abs(value) > MAX_MONEY_AMOUNT || (value < 0 && !isNegativeBalanceAllowed(kind))
+const isUnchangedBalance = (target: number, current: number) =>
+  Math.abs(roundMoney(target) - roundMoney(current)) < ACCOUNT_RECONCILIATION_EPSILON
+const isInvalidTarget = (value: number, kind: LedgerAccountKind, unchanged = false) =>
+  Number.isNaN(value) || Math.abs(value) > MAX_MONEY_AMOUNT || (value < 0 && !isNegativeBalanceAllowed(kind) && !unchanged)
 
 // Review stays disabled while a balance is negative, so the reason must appear
 // as the user types. A half-entered calculator expression is not flagged here.
-const liveTargetError = (value: string, kind: LedgerAccountKind) => {
+const liveTargetError = (value: string, kind: LedgerAccountKind, currentBalance?: number) => {
   const parsed = parseAmount(value)
   if (Math.abs(parsed) > MAX_MONEY_AMOUNT) return `Account balance cannot exceed ${MAX_MONEY_AMOUNT_LABEL}.`
-  return parsed < 0 && !isNegativeBalanceAllowed(kind) ? NEGATIVE_BALANCE_ERROR : ''
+  const unchanged = currentBalance !== undefined && isUnchangedBalance(parsed * balanceSign(kind) + 0, currentBalance)
+  return parsed < 0 && !isNegativeBalanceAllowed(kind) && !unchanged ? NEGATIVE_BALANCE_ERROR : ''
 }
 
 // A card row is typed as the amount owed, a positive number, while its stored balance sits below
@@ -165,8 +168,9 @@ export function useBucketAccountSetupView({
   const updateTarget = (id: string, rawValue: string) => {
     const nextValue = maskCurrencyInput(rawValue, targetInputs[id] ?? '')
     setTargetInputs(previous => ({ ...previous, [id]: nextValue }))
-    const kind = bucketAccounts.find(account => account.id === id)?.kind ?? 'Bank'
-    setErrors(previous => ({ ...previous, [id]: liveTargetError(nextValue, kind) }))
+    const account = bucketAccounts.find(candidate => candidate.id === id)
+    const kind = account?.kind ?? 'Bank'
+    setErrors(previous => ({ ...previous, [id]: liveTargetError(nextValue, kind, account?.remaining) }))
   }
 
   const updateDraft = (id: string, change: Partial<Omit<BucketSetupDraftAccount, 'id'>>) => {
@@ -207,7 +211,8 @@ export function useBucketAccountSetupView({
   })), [bucketAccounts, targetInputs])
   const parsedDraftTargets = useMemo(() => drafts.map(draft => ({ ...draft, targetValue: fromBalanceInput(draft.target, draft.kind) })), [drafts])
   const hasInvalidTarget = useMemo(
-    () => parsedExistingTargets.some(account => !account.isArchived && isInvalidTarget(account.target, account.kind))
+    () => parsedExistingTargets.some(account => !account.isArchived
+        && isInvalidTarget(account.target, account.kind, isUnchangedBalance(account.target, account.remaining)))
       || parsedDraftTargets.some(draft => isInvalidTarget(draft.targetValue, draft.kind)),
     [parsedDraftTargets, parsedExistingTargets],
   )
@@ -251,9 +256,10 @@ export function useBucketAccountSetupView({
     }
     for (const account of parsedExistingTargets) {
       if (!account.isArchived) {
+        const unchanged = isUnchangedBalance(account.target, account.remaining)
         if (Number.isNaN(account.target)) nextErrors[account.id] = 'Enter a valid balance.'
         else if (Math.abs(account.target) > MAX_MONEY_AMOUNT) nextErrors[account.id] = `Account balance cannot exceed ${MAX_MONEY_AMOUNT_LABEL}.`
-        else if (account.target < 0 && !isNegativeBalanceAllowed(account.kind)) nextErrors[account.id] = NEGATIVE_BALANCE_ERROR
+        else if (account.target < 0 && !isNegativeBalanceAllowed(account.kind) && !unchanged) nextErrors[account.id] = NEGATIVE_BALANCE_ERROR
       }
     }
     if (!bucketAccounts.some(account => !account.isArchived) && drafts.length === 0) {

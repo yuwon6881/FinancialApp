@@ -66,7 +66,7 @@ const PATH_BY_TAB: Record<AppTab, string> = {
   drafts: '/activity/review',
   budget: '/plan/budget',
   recurring: '/plan/bills',
-  wishlist: '/plan/goals',
+  wishlist: '/plan/commitments',
   accounts: '/wealth/accounts',
   investments: '/wealth/investments',
   documents: '/wealth/vault',
@@ -78,6 +78,9 @@ const PATH_BY_TAB: Record<AppTab, string> = {
 /** Loans live on the Recurring tab but have an address of their own. */
 const LOANS_PATH = '/plan/loans'
 
+/** Rewards share the Commitments view but have an address of their own. */
+const REWARDS_PATH = '/plan/rewards'
+
 /**
  * Every address the app has published before keeps resolving: push notifications (the API still
  * sends `/recurring?subscription=` and `/reports?focus=`), PWA shortcuts, installed home-screen
@@ -88,6 +91,7 @@ const LEGACY_TAB_BY_PATH: Record<string, AppTab> = {
   '/ledger': 'ledger',
   '/drafts': 'drafts',
   '/recurring': 'recurring',
+  '/plan/goals': 'wishlist',
   '/commitments-rewards': 'wishlist',
   '/wishlist': 'wishlist',
   '/investments': 'investments',
@@ -101,6 +105,7 @@ const TAB_BY_PATH = {
   ...LEGACY_TAB_BY_PATH,
   ...Object.fromEntries(Object.entries(PATH_BY_TAB).map(([tab, path]) => [path, tab])),
   [LOANS_PATH]: 'recurring',
+  [REWARDS_PATH]: 'wishlist',
 } as Record<string, AppTab>
 
 const normalizePath = (pathname: string) => (pathname.length > 1 ? pathname.replace(/\/$/, '') : pathname)
@@ -108,6 +113,10 @@ const normalizePath = (pathname: string) => (pathname.length > 1 ? pathname.repl
 /** True when the address names the Loans section, by path or by the older `section` query. */
 export const isLoansLocation = (pathname: string, search: string) =>
   normalizePath(pathname) === LOANS_PATH || search.includes('loan') || search.includes('section=loans')
+
+/** True when the address names the Rewards section, by path or by a reward/section query. */
+export const isRewardsLocation = (pathname: string, search: string) =>
+  normalizePath(pathname) === REWARDS_PATH || search.includes('reward') || search.includes('section=rewards')
 
 const LEDGER_PARAM_KEYS = [
   'filters',
@@ -251,7 +260,12 @@ export const readAppLocation = (): AppLocationState => {
       commitmentId: params.get('commitment'),
       rewardId: params.get('reward'),
       draftId: params.get('draft'),
-      section: params.get('section') ?? (normalizePath(window.location.pathname) === LOANS_PATH ? 'loans' : null),
+      section: params.get('section')
+        ?? (normalizePath(window.location.pathname) === LOANS_PATH
+          ? 'loans'
+          : normalizePath(window.location.pathname) === REWARDS_PATH
+            ? 'rewards'
+            : null),
     },
   }
 }
@@ -328,6 +342,12 @@ export const navigateToAppTab = (tab: AppTab, options: AppNavigationOptions = {}
     if (toLoans) path = LOANS_PATH
     if (params.get('section') === 'loans' || params.get('section') === 'recurring') params.delete('section')
   }
+  if (tab === 'wishlist') {
+    // Rewards and a single reward live at /plan/rewards; Commitments live at /plan/commitments.
+    const toRewards = params.get('section') === 'rewards' || (params.has('reward') && !params.has('commitment'))
+    if (toRewards) path = REWARDS_PATH
+    if (params.get('section') === 'rewards' || params.get('section') === 'commitments') params.delete('section')
+  }
   writeUrl(path, params, options.replace === true)
 }
 
@@ -388,7 +408,9 @@ export const canonicalizeAppLocation = () => {
   const path = normalizePath(window.location.pathname)
   // The automation-only primitive specimen is not a destination; rewriting it would hide it.
   if (path === '/ui-specimen') return
-  const isCanonical = path === PATH_BY_TAB[tab] || (tab === 'recurring' && path === LOANS_PATH)
+  const isCanonical = path === PATH_BY_TAB[tab]
+    || (tab === 'recurring' && path === LOANS_PATH)
+    || (tab === 'wishlist' && path === REWARDS_PATH)
   if (isCanonical && !params.has('view')) return
   // Keep the section (Budget opens on Categories when it came from the old Categories link), except
   // the old `section=accounts`, which the Accounts destination no longer needs.

@@ -154,4 +154,58 @@ describe('BucketAccountSetupSheet', () => {
     const reviewBtn = screen.getByRole('button', { name: 'Review changes' }) as HTMLButtonElement
     expect(reviewBtn.disabled).toBe(true)
   })
+
+  it('allows updating a credit card when an untouched non-card sibling already has a negative balance', async () => {
+    const onReconcileAccounts = vi.fn().mockResolvedValue(undefined)
+    const accountsWithNegativeBank: LedgerAccount[] = [
+      {
+        ...mockAccounts[0],
+        remaining: -50,
+      },
+      {
+        id: 'acct-essentials-card',
+        name: 'Visa',
+        bucket: 'Essentials',
+        kind: 'CreditCard',
+        isArchived: false,
+        remaining: -1000,
+        createdAt: '2026-08-01T00:00:00.000Z',
+        updatedAt: '2026-08-01T00:00:00.000Z',
+      },
+    ]
+
+    render(
+      <BucketAccountSetupSheet
+        isOpen={true}
+        bucket="Essentials"
+        accounts={accountsWithNegativeBank}
+        bucketTotal={-1050}
+        currency="MYR"
+        hideSensitive={false}
+        onClose={vi.fn()}
+        onReconcileAccounts={onReconcileAccounts}
+      />,
+    )
+
+    const cardInput = screen.getByLabelText(/Amount owed for Visa/i)
+    fireEvent.change(cardInput, { target: { value: '125000' } })
+
+    const reviewBtn = screen.getByRole('button', { name: 'Review changes' }) as HTMLButtonElement
+    expect(reviewBtn.disabled).toBe(false)
+    fireEvent.click(reviewBtn)
+
+    const confirmBtn = screen.getByRole('button', { name: 'Apply account setup' })
+    fireEvent.click(confirmBtn)
+
+    await waitFor(() => expect(onReconcileAccounts).toHaveBeenCalledWith(
+      expect.objectContaining({
+        bucket: 'Essentials',
+        expectedBucketTotal: -1050,
+        targets: expect.arrayContaining([
+          expect.objectContaining({ id: 'acct-essentials-1', expectedCurrent: -50, target: -50 }),
+          expect.objectContaining({ id: 'acct-essentials-card', expectedCurrent: -1000, target: -1250 }),
+        ]),
+      }),
+    ))
+  })
 })

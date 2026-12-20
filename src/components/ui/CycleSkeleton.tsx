@@ -205,12 +205,7 @@ export const CycleSkeleton: React.FC<{ variant: PageSkeletonVariant; fullPage?: 
     return (
       <div data-testid="wishlist-skeleton" className="@container space-y-5">
         {fullPage && (
-          <>
-            <PageHeader title={<Skeleton className="h-7 w-24 sm:h-[34px]" />} titleActions={<Skeleton className="h-11 w-32 rounded-full lg:h-9" />} />
-            <div className="flex h-[45px] items-center gap-5 border-b border-border/70 lg:h-[37px]">
-              <Skeleton className="h-4 w-28" /><Skeleton className="h-4 w-20" />
-            </div>
-          </>
+          <PageHeader title={<Skeleton className="h-7 w-36 sm:h-[34px]" />} titleActions={<Skeleton className="h-11 w-32 rounded-full lg:h-9" />} />
         )}
         <div className="grid min-w-0 items-start gap-5 @5xl:grid-cols-[minmax(0,1fr)_22rem] @5xl:gap-6">
           <div className="space-y-3 @5xl:col-start-2 @5xl:row-start-1">

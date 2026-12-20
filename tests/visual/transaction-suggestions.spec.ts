@@ -37,7 +37,7 @@ test('Commitments uses the clipboard check icon', async ({ page }) => {
     }],
   })
   await page.goto('/commitments-rewards', { waitUntil: 'domcontentloaded' })
-  await expect(page.getByRole('heading', { name: 'Goals', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Commitments', level: 1 })).toBeVisible()
   await expect(page.locator('svg.lucide-clipboard-check').first()).toBeVisible()
   await page.screenshot({ path: test.info().outputPath('commitments-icon.png'), fullPage: true })
 })
