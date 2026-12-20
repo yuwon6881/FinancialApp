@@ -206,6 +206,7 @@ type WireStabilityRecovery = Omit<
   | 'repaidTotal'
   | 'essentialsCommitted'
   | 'rewardsCommitted'
+  | 'growthCommitted'
 > & {
   target: WireAmount
   currentBalance: WireAmount
@@ -219,6 +220,7 @@ type WireStabilityRecovery = Omit<
   repaidTotal: WireAmount
   essentialsCommitted: WireAmount
   rewardsCommitted: WireAmount
+  growthCommitted?: WireAmount
   openingObligations?: WireStabilityReloadObligation[]
   recoveryCohorts?: WireStabilityRecoveryCohort[]
   planPoints?: { effectiveAt: string; target: WireAmount }[]

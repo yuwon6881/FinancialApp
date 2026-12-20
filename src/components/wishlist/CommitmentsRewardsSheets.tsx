@@ -75,7 +75,7 @@ export function CommitmentsRewardsSheets(props: Props) {
                 options={[
                   { value: '', label: 'Choose a Rewards account', disabled: true },
                   ...props.accounts
-                    .filter(account => account.bucket === (props.completingGoal?.fundingBucket ?? 'Rewards') && !account.isArchived)
+                    .filter(account => account.bucket === 'Rewards' && !account.isArchived)
                     .map(account => ({ value: account.id, label: account.name })),
                 ]}
                 className="w-full"

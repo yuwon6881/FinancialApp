@@ -52,7 +52,8 @@ export function SavingsGoalForm(props: SavingsGoalFormProps) {
   const isAdd = props.mode === 'add'
   const prefersReducedMotion = useReducedMotion()
   const parsedMonths = Number(props.recurrenceMonths)
-  const repeatSummary = Number.isInteger(parsedMonths) && parsedMonths >= 1
+  // Only an interval the form will accept (1–120 months) is read back as a schedule.
+  const repeatSummary = Number.isInteger(parsedMonths) && parsedMonths >= 1 && parsedMonths <= 120
     ? parsedMonths === 1
       ? 'Restarts every month after completion.'
       : `Restarts every ${parsedMonths} months after completion.`
@@ -154,7 +155,7 @@ export function SavingsGoalForm(props: SavingsGoalFormProps) {
             <Repeat className="size-4" />
           </div>
           <div className="min-w-0 flex-1 space-y-0.5">
-            <p id={`goal-recurring-label-${props.mode}`} className="text-body font-semibold text-foreground">
+            <p className="text-body font-semibold text-foreground">
               This repeats
             </p>
             <p className="text-caption font-normal leading-relaxed text-muted-foreground">
@@ -176,7 +177,7 @@ export function SavingsGoalForm(props: SavingsGoalFormProps) {
               key="recurrence-panel"
               initial={prefersReducedMotion ? { opacity: 1, height: 'auto' } : { opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: 'auto' }}
-              exit={prefersReducedMotion ? { opacity: 0, height: 0 } : { opacity: 0, height: 0 }}
+              exit={{ opacity: 0, height: 0 }}
               transition={prefersReducedMotion ? { duration: 0 } : { duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
               className="overflow-hidden"
             >
@@ -195,10 +196,7 @@ export function SavingsGoalForm(props: SavingsGoalFormProps) {
                           props.onRecurrenceMonthsChange(preset.months)
                           props.onClearError('recurrence')
                         }}
-                        className={cn(
-                          'min-h-11 rounded-xl px-2.5 text-caption font-medium lg:min-h-9',
-                          isSelected && 'bg-ink text-ink-foreground',
-                        )}
+                        className="min-h-11 rounded-xl px-2.5 text-caption font-medium lg:min-h-9"
                       >
                         {preset.label}
                       </Button>

@@ -109,5 +109,7 @@ export interface StabilityRecovery {
   essentialsCommitted: number
   /** Savings-goal funding this cycle still owes, likewise protected. */
   rewardsCommitted: number
+  /** What Growth commitments hold or still need this cycle. Absent from payloads that predate commitments outside Rewards. */
+  growthCommitted?: number
   suggestedDraws: StabilityRecoveryDraw[]
 }

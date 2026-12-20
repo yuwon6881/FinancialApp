@@ -22,6 +22,17 @@ export const cardOwed = (account: Pick<LedgerAccount, 'kind' | 'remaining'>): nu
   isCreditCard(account) ? roundMoney(Math.max(0, -account.remaining)) : 0
 
 /**
+ * A card's balance as a person reads it: what is owed, what is held in credit, or nothing owed.
+ * Clamping to "owed" alone reads an overpaid card as owing zero, which hides a real correction.
+ */
+export const describeCardBalance = (remaining: number, format: (value: number) => string): string => {
+  const rounded = roundMoney(remaining)
+  if (rounded < 0) return `${format(-rounded)} owed`
+  if (rounded > 0) return `${format(rounded)} in credit`
+  return 'nothing owed'
+}
+
+/**
  * What is still due on the card's latest statement, or null when it is not known: no statement day
  * is recorded, or the server has not yet answered for a new one. Charges after the close belong to
  * the next statement, so they come off what is owed; payments and refunds since the close have

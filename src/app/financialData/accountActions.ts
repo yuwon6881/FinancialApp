@@ -147,6 +147,14 @@ export function createLedgerAccountActions(deps: LedgerAccountActionDependencies
             expectedIsArchived: target.isArchived,
           }
     })
+    // The server never sets a non-card below zero, so a reversal that would put an overdraft back
+    // (a settled bill had left the account short, and this reconciliation cleared it) would only
+    // fail on sync. Such a reconciliation is not offered for Undo. Untouched overdrawn siblings
+    // are sent back unchanged and do not count. The kind is compared directly: the card helpers
+    // module is lazy, and this file is on the eager startup path.
+    const undoRestoresOverdraft = undoTargets.some(target =>
+      target.kind !== 'CreditCard' && target.target <= -0.005
+        && Math.abs(target.target - target.expectedCurrent) >= 0.005)
     const undoExpectedBucketTotal = roundMoney(
       undoTargets.reduce((sum, target) => sum + target.expectedCurrent, 0),
     )
@@ -154,7 +162,7 @@ export function createLedgerAccountActions(deps: LedgerAccountActionDependencies
       name: `${input.bucket} account reconciliation`,
       description: `Reconcile ${input.bucket} account balances`,
       reconciliation: input,
-      undoReconciliation: {
+      undoReconciliation: undoRestoresOverdraft ? undefined : {
         ...input,
         operationId: sanitizeReconciliationOperationId(`${input.operationId}-undo`),
         expectedBucketTotal: undoExpectedBucketTotal,

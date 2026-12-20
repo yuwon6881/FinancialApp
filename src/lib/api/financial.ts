@@ -161,6 +161,7 @@ export function mapDashboardCore(data: WireDashboardData, month?: string, year?:
           repaidTotal: deobfuscateAmount(data.stabilityRecovery.repaidTotal),
           essentialsCommitted: deobfuscateAmount(data.stabilityRecovery.essentialsCommitted),
           rewardsCommitted: deobfuscateAmount(data.stabilityRecovery.rewardsCommitted),
+          growthCommitted: data.stabilityRecovery.growthCommitted !== undefined ? deobfuscateAmount(data.stabilityRecovery.growthCommitted) : undefined,
           suggestedDraws: data.stabilityRecovery.suggestedDraws || [],
           planPoints: data.stabilityRecovery.planPoints?.map(point => ({
             effectiveAt: point.effectiveAt,

@@ -83,6 +83,41 @@ describe('AccountsSection', () => {
     })))
   })
 
+  // A Growth correction records what the bank holds, so it goes through, but the review says that
+  // a Growth commitment is left short rather than staying silent.
+  it('warns when a correction leaves a non-Rewards bucket short of its commitments', async () => {
+    const onReconcileAccounts = vi.fn()
+    render(<AccountsSection
+      accounts={[
+        { id: 'growth', name: 'Brokerage cash', bucket: 'Growth', kind: 'Bank', remaining: 1000, isArchived: false, createdAt: '', updatedAt: '' },
+      ]}
+      savingsGoals={[{
+        id: 2, name: 'House deposit', targetAmount: 5000, earmarkedAmount: 800, fundingBucket: 'Growth',
+        status: 'active', priority: 'Medium', targetDate: '2028-01-01',
+        isRecurring: false, recurrenceMonths: 12, cycleFundedAmount: 0, createdAt: '',
+      }]}
+      currency="MYR"
+      hideSensitive={false}
+      onAddAccount={vi.fn()}
+      onUpdateAccount={vi.fn()}
+      onRequestDeleteAccount={vi.fn()}
+      onReconcileAccounts={onReconcileAccounts}
+    />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Brokerage cash' }))
+    const editor = screen.getByRole('dialog', { name: 'Edit account' })
+    fireEvent.change(within(editor).getByRole('textbox', { name: /^Balance today/ }), { target: { value: '500.00' } })
+    fireEvent.click(within(editor).getByRole('button', { name: 'Save changes' }))
+
+    const review = await screen.findByRole('dialog', { name: 'Confirm balance correction' })
+    expect(within(review).getByRole('note').textContent).toMatch(/Commitments hold .*800\.00 of Growth.*300\.00 short/)
+    fireEvent.click(within(review).getByRole('button', { name: 'Apply balance correction' }))
+    await waitFor(() => expect(onReconcileAccounts).toHaveBeenCalledWith(expect.objectContaining({
+      bucket: 'Growth',
+      targets: [expect.objectContaining({ id: 'growth', target: 500 })],
+    })))
+  })
+
   it('clears a local account filter when search navigates to a hidden account', () => {
     const accounts = [
       { id: 'acc-maybank', name: 'Maybank', bucket: 'Essentials', kind: 'Bank', remaining: 100, isArchived: false },

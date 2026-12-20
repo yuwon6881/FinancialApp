@@ -18,6 +18,7 @@ import { activeSectionId, destinationForTab, rememberSection } from '../componen
 import { useAppLocationKey } from '../lib/useAppLocationKey'
 import { deferTabChange } from '../lib/sheetMotion'
 import { ContentViewFallback } from './ContentViewFallback'
+import { pendingBucketBills } from '../lib/freeRewards'
 // Lazy like the views it sits above: the picker's select control is not part of the eager
 // critical path, and the pages that need it are lazily loaded anyway.
 // The section row only exists on hub destinations, so it travels with their lazy views rather than
@@ -461,8 +462,12 @@ export function AuthenticatedTabContent({
             Stability: wishlistDashboardData?.categories?.find(c => c.name === 'Stability')?.target ?? 0,
             Rewards: wishlistDashboardData?.categories?.find(c => c.name === 'Rewards')?.target ?? 400,
           }}
+          // Every bucket holds back its own unsettled bills, as the server's pool does; leaving
+          // Growth or Stability bills out would show their commitments more free money than exists.
           pendingBucketDeductions={{
             Essentials: wishlistPendingEssentialsDeduction,
+            Growth: pendingBucketBills(wishlistDashboardData, 'Growth'),
+            Stability: pendingBucketBills(wishlistDashboardData, 'Stability'),
             Rewards: wishlistPendingRewardsDeduction,
           }}
           pastThreeMonthsRewardsAverage={wishlistDashboardData?.stats?.pastThreeMonthsRewardsAverage ?? 0}

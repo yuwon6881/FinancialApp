@@ -504,7 +504,7 @@ test('global search reveals far commitment and reward cards in place', async ({ 
   await page.getByRole('combobox', { name: 'Search query' }).fill('Search Commitment 12')
   await page.getByRole('option', { name: /^Search Commitment 12 / }).click()
 
-  await expect(page).toHaveURL(/\/plan\/goals\?.*commitment=12/)
+  await expect(page).toHaveURL(/\/plan\/commitments\?.*commitment=12/)
   const commitment = page.locator('#commitment-card-12')
   await expect(commitment).toHaveClass(/search-target-highlight/)
   await expect.poll(() => commitment.evaluate(element => {
@@ -516,7 +516,7 @@ test('global search reveals far commitment and reward cards in place', async ({ 
   await page.getByRole('combobox', { name: 'Search query' }).fill('Search Reward 12')
   await page.getByRole('option', { name: /^Search Reward 12 / }).click()
 
-  await expect(page).toHaveURL(/\/plan\/goals\?.*reward=12/)
+  await expect(page).toHaveURL(/\/plan\/rewards\?.*reward=12/)
   const target = page.locator('#reward-card-12')
   await expect(target).toHaveClass(/search-target-highlight/)
   await expect.poll(() => target.evaluate(element => {

@@ -3,13 +3,13 @@ import type { LedgerAccount, RecurringPayment, SavingsGoal, Transaction, Transac
 import type { LedgerAccountInput } from '../../../app/financialData/accountActions'
 import type { LedgerAccountReconcileInput } from '../../../lib/api/accounts'
 import { formatCurrencyVal } from '../../../lib/utils'
-import { getRewardsAvailability, getRewardsBreakdown } from '../../../lib/freeRewards'
+import { bucketEarmarked, getRewardsAvailability, getRewardsBreakdown } from '../../../lib/freeRewards'
 import { roundMoney } from '../../../lib/money'
 import { CustomConfirmModal } from '../../ui/CustomConfirmModal'
 import { Input } from '../../ui/Input'
 import { SensitiveAmount } from '../../ui/SensitiveAmount'
 import { buildSingleAccountCorrection } from '../../../lib/accountBalanceCorrection'
-import { isCreditCardKind } from '../../../lib/creditCards'
+import { describeCardBalance, isCreditCardKind } from '../../../lib/creditCards'
 import { AccountFormSheet, type AccountFormSaveInput } from './AccountFormSheet'
 import { BucketAccountGroup } from './BucketAccountGroup'
 import { BucketAccountSetupSheet } from './BucketAccountSetupSheet'
@@ -308,6 +308,16 @@ export function AccountsSection({
     ? bucketGroups.find(g => g.bucket === editingAccount.bucket)
     : bucketGroups.find(g => g.bucket === formDefaultBucket)
 
+  // Outside Rewards a correction records what the bank actually holds, so it is never refused, but
+  // the confirmation says when it leaves the bucket short of what its commitments hold.
+  const correctionNewTotal = pendingBalanceCorrection
+    ? roundMoney(pendingBalanceCorrection.bucketTotal + pendingBalanceCorrection.targetBalance - pendingBalanceCorrection.account.remaining)
+    : 0
+  const correctionEarmarked = pendingBalanceCorrection && pendingBalanceCorrection.correction.expectedRewardsCommitted === undefined
+    ? bucketEarmarked(savingsGoals, pendingBalanceCorrection.account.bucket)
+    : 0
+  const correctionShortfall = roundMoney(correctionEarmarked - correctionNewTotal)
+
   return (
     <>
       {/* Wealth › Accounts has no tab row, so this is a named region rather than a tab panel. */}
@@ -435,7 +445,7 @@ export function AccountsSection({
           <div className="space-y-3">
             <p>
               {isCreditCardKind(pendingBalanceCorrection.correction.targets.find(target => target.id === pendingBalanceCorrection.account.id)?.kind)
-                ? <>The amount owed on <span className="font-semibold text-foreground">{pendingBalanceCorrection.account.name}</span> will be corrected from <span className="font-semibold text-foreground">{formatCurrencyVal(Math.max(0, -pendingBalanceCorrection.account.remaining), currency)}</span> to <span className="font-semibold text-foreground">{formatCurrencyVal(Math.max(0, -pendingBalanceCorrection.targetBalance), currency)}</span>.</>
+                ? <>The card balance on <span className="font-semibold text-foreground">{pendingBalanceCorrection.account.name}</span> will be corrected from <span className="font-semibold text-foreground">{describeCardBalance(pendingBalanceCorrection.account.remaining, value => formatCurrencyVal(value, currency))}</span> to <span className="font-semibold text-foreground">{describeCardBalance(pendingBalanceCorrection.targetBalance, value => formatCurrencyVal(value, currency))}</span>.</>
                 : <>The balance for <span className="font-semibold text-foreground">{pendingBalanceCorrection.account.name}</span> will be corrected from <span className="font-semibold text-foreground">{formatCurrencyVal(pendingBalanceCorrection.account.remaining, currency)}</span> to <span className="font-semibold text-foreground">{formatCurrencyVal(pendingBalanceCorrection.targetBalance, currency)}</span>.</>}
             </p>
             <div className="space-y-1.5 rounded-control inset-group p-3 text-label">
@@ -446,7 +456,7 @@ export function AccountsSection({
               <div className="flex items-center justify-between gap-3">
                 <span>New {pendingBalanceCorrection.account.bucket} total</span>
                 <span className="font-semibold text-foreground">
-                  {formatCurrencyVal(roundMoney(pendingBalanceCorrection.bucketTotal + (pendingBalanceCorrection.targetBalance - pendingBalanceCorrection.account.remaining)), currency)}
+                  {formatCurrencyVal(correctionNewTotal, currency)}
                 </span>
               </div>
               {pendingBalanceCorrection.correction.expectedRewardsCommitted !== undefined && (
@@ -473,6 +483,11 @@ export function AccountsSection({
                 />
               </div>
             </div>
+            {correctionShortfall >= 0.005 && (
+              <p role="note" className="text-label leading-relaxed text-muted-foreground">
+                Commitments hold {formatCurrencyVal(correctionEarmarked, currency)} of {pendingBalanceCorrection.account.bucket}, so after this they will be {formatCurrencyVal(correctionShortfall, currency)} short until the bucket is topped up.
+              </p>
+            )}
           </div>
         )}
         onCancel={() => setPendingBalanceCorrection(null)}

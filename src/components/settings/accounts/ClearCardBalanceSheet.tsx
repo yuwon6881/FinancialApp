@@ -182,6 +182,9 @@ export function ClearCardBalanceSheet({
                   value: option.id,
                   label: option.bucket === card.bucket ? option.name : `${option.name} (${option.bucket})`,
                   badge: money(option.remaining),
+                  // Still listed so the user sees why it is not offered: an account holding
+                  // nothing, or already overdrawn, cannot pay any part of the card.
+                  disabled: option.remaining < 0.005,
                 }))}
                 ariaLabel="Account the payment comes from"
                 className="w-full"

@@ -351,11 +351,11 @@ describe('SavingsGoalCard cycle share', () => {
     expect(figure('needed')).toBeUndefined()
   })
 
-  it('shows the saved total and deadline on one meta line, with repeating said by an icon', () => {
+  it('shows the saved total, funding bucket and deadline on one meta line, with repeating said by an icon', () => {
     renderCard({ cyclesRemaining: 5 })
     expect(screen.getByText('repeats every 3 months')).toBeTruthy()
     expect(screen.getByText((_, element) => element?.tagName === 'P'
-      && /^RM 175\.00 of RM 350\.00 · by \w{3} \d{4}$/.test(element.textContent ?? ''))).toBeTruthy()
+      && /^RM 175\.00 of RM 350\.00 · Rewards · by \w{3} \d{4}$/.test(element.textContent ?? ''))).toBeTruthy()
   })
 
   it('shows zero before funding and masks the figures in sensitive mode', () => {

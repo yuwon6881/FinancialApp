@@ -108,6 +108,27 @@ describe('useStabilityTopUpOffer', () => {
     expect(offerFor()).toBe(850)
   })
 
+  // A Growth commitment's earmark is promised money; a top-up drawn from Growth must leave it,
+  // the same way Essentials bills and Rewards commitments are already left alone.
+  it('keeps what Growth commitments hold out of the Growth draw', () => {
+    const offerFor = (growthCommitted?: number) => renderHook(() => useStabilityTopUpOffer({
+      state: { ...getInitialState('2026-08-30', 'Salary'), transactionType: 'inflow', ledgerCategory: 'Income', amount: '1000' },
+      transactions: [],
+      cycleDay: 28,
+      stabilityTopUpContext: { ...context, recovery: { ...recovery, growthCommitted } },
+    })).result.current.topUpOffer
+
+    const unprotected = offerFor()
+    // Growth holds 1,000 and this salary sends it 250; a commitment holding all 1,250 leaves no
+    // Growth money a top-up could take, so Growth caps the safe amount at zero.
+    const protectedOffer = offerFor(1250)
+
+    expect(unprotected?.safeCap ?? 0).toBeGreaterThan(0)
+    expect(unprotected?.limitedBy).not.toBe('Growth')
+    expect(protectedOffer?.safeCap).toBe(0)
+    expect(protectedOffer?.limitedBy).toBe('Growth')
+  })
+
   it('takes a salary moved in from an earlier cycle out of the cap preview balance', () => {
     // Dated Jul 30 (the July cycle), now being moved into the August cycle: the balance still
     // holds its 500 at the old date.

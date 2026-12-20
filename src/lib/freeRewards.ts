@@ -8,6 +8,16 @@ import type { ActiveRecurringPayment, PendingNotification, SavingsGoal } from '.
 export const isActiveGoal = (goal: SavingsGoal): boolean =>
   goal.status === 'active' && !goal.isPendingDelete
 
+/** What open commitments funded from `fundingBucket` hold of that bucket. A goal with no recorded bucket is a Rewards goal. */
+export function bucketEarmarked(goals: readonly SavingsGoal[], fundingBucket: string): number {
+  return Math.round(goals.reduce(
+    (sum, goal) => isActiveGoal(goal) && (goal.fundingBucket ?? 'Rewards') === fundingBucket
+      ? sum + goal.earmarkedAmount
+      : sum,
+    0,
+  ) * 100) / 100
+}
+
 /**
  * Money that is genuinely free for a reward claim. This is the shared calculation for Today,
  * Wishlist and AI actions: the same Rewards balance cannot be spent twice by a goal, a pending
@@ -17,12 +27,7 @@ export function getRewardsBreakdown(
   goals: readonly SavingsGoal[],
   pendingRewards: number,
 ): { goals: number; bills: number; committed: number } {
-  const earmarked = Math.round(goals.reduce(
-    (sum, goal) => isActiveGoal(goal) && (goal.fundingBucket ?? 'Rewards') === 'Rewards'
-      ? sum + goal.earmarkedAmount
-      : sum,
-    0,
-  ) * 100) / 100
+  const earmarked = bucketEarmarked(goals, 'Rewards')
   const bills = Math.round(Math.max(0, pendingRewards) * 100) / 100
   return {
     goals: earmarked,
@@ -103,6 +108,20 @@ export function priorCycleUnpaidAmount(
     return Number.isFinite(bill.amount) ? sum + Math.abs(bill.amount) : sum
   }, 0)
   return Math.round(total * 100) / 100
+}
+
+/**
+ * Everything a bucket still owes in bills: this cycle's unsettled occurrences plus arrears from
+ * earlier cycles, the same total the server's `GetPendingBucketRecurringAsync` holds aside.
+ */
+export function pendingBucketBills(
+  dashboard: { activeRecurringPayments?: readonly ActiveRecurringPayment[]; pendingNotifications?: readonly PendingNotification[] } | null | undefined,
+  fundingBucket: string,
+): number {
+  return Math.round((
+    pendingRecurringAmount(dashboard?.activeRecurringPayments, fundingBucket)
+    + priorCycleUnpaidAmount(dashboard?.pendingNotifications, dashboard?.activeRecurringPayments, fundingBucket)
+  ) * 100) / 100
 }
 
 /**

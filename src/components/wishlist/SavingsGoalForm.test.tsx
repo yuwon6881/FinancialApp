@@ -77,4 +77,25 @@ describe('SavingsGoalForm repeat toggle', () => {
     fireEvent.change(customInput, { target: { value: '18' } })
     expect(props.onRecurrenceMonthsChange).toHaveBeenCalledWith('18')
   })
+
+  // Validation rejects more than 120 months, so the summary must not describe such a schedule.
+  it('does not read an out-of-range interval back as a schedule', () => {
+    renderForm({ isRecurring: true, recurrenceMonths: '200' })
+    expect(screen.queryByText(/Restarts every 200 months/)).toBeNull()
+    expect(screen.getByText('Advances the deadline and restarts saving once completed.')).toBeDefined()
+  })
+})
+
+describe('SavingsGoalForm funding bucket', () => {
+  it('offers all four buckets and names the chosen one in the pace hint', () => {
+    const { props } = renderForm({ fundingBucket: 'Growth' })
+
+    expect(screen.getByText(/of your Growth each cycle/)).toBeDefined()
+    fireEvent.click(screen.getByRole('combobox', { name: 'Commitment funding bucket' }))
+    expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual(
+      expect.arrayContaining(['Essentials', 'Growth', 'Stability', 'Rewards']),
+    )
+    fireEvent.click(screen.getByRole('option', { name: 'Stability' }))
+    expect(props.onFundingBucketChange).toHaveBeenCalledWith('Stability')
+  })
 })

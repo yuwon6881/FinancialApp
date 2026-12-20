@@ -51,11 +51,11 @@ describe('TopNav on a phone', () => {
   it('reopens a destination on the section last visited', () => {
     setWidth(390)
     const onTabChange = vi.fn()
-    sessionStorage.setItem('lumen:last-section:plan', 'goals')
+    sessionStorage.setItem('lumen:last-section:plan', 'rewards')
     render(<TopNav {...baseProps} onTabChange={onTabChange} />)
 
     fireEvent.click(screen.getByRole('button', { name: 'Plan' }))
-    expect(onTabChange).toHaveBeenCalledWith('wishlist', undefined)
+    expect(onTabChange).toHaveBeenCalledWith('wishlist', { search: { section: 'rewards', commitment: null } })
   })
 
   it('opens a destination on its first section when nothing was visited', () => {

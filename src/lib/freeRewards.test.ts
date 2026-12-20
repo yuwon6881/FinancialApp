@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SavingsGoal } from '../types'
-import { calculateFreeRewardsBalance, getRewardsAvailability, pendingRewardsAmount, priorCycleUnpaidAmount, rewardFundingProgress } from './freeRewards'
+import { calculateFreeRewardsBalance, getRewardsAvailability, pendingRewardsAmount, pendingBucketBills, priorCycleUnpaidAmount, rewardFundingProgress } from './freeRewards'
 
 function goal(overrides: Partial<SavingsGoal> = {}): SavingsGoal {
   return {
@@ -80,5 +80,26 @@ describe('priorCycleUnpaidAmount', () => {
   it('ignores settled bills and missing data', () => {
     expect(priorCycleUnpaidAmount([due('gym', '2026-05-20', 120, 'Rewards', 'Paid')], [], 'Rewards')).toBe(0)
     expect(priorCycleUnpaidAmount(undefined, undefined, 'Rewards')).toBe(0)
+  })
+})
+
+// A commitment can draw on Growth or Stability, and the server holds those buckets' bills back
+// from the pool just as it does for Rewards; the page has to use the same total.
+describe('pendingBucketBills', () => {
+  it('adds this cycle\'s unsettled bills to earlier arrears for the named bucket only', () => {
+    const dashboard = {
+      activeRecurringPayments: [
+        { recurringPaymentId: 'robo', dueDate: '2026-07-05', status: 'Pending', amount: 200, ledgerCategory: 'Growth' },
+        { recurringPaymentId: 'rent', dueDate: '2026-07-01', status: 'Pending', amount: 1500, ledgerCategory: 'Essentials' },
+      ],
+      pendingNotifications: [
+        { recurringPaymentId: 'robo', billingDate: '2026-06-05', amount: 150, ledgerCategory: 'Growth', status: 'Pending' },
+        { recurringPaymentId: 'robo', billingDate: '2026-07-05', amount: 200, ledgerCategory: 'Growth', status: 'Pending' },
+      ],
+    } as unknown as Parameters<typeof pendingBucketBills>[0]
+
+    expect(pendingBucketBills(dashboard, 'Growth')).toBe(350)
+    expect(pendingBucketBills(dashboard, 'Stability')).toBe(0)
+    expect(pendingBucketBills(undefined, 'Growth')).toBe(0)
   })
 })

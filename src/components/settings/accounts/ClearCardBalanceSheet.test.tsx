@@ -79,6 +79,17 @@ describe('ClearCardBalanceSheet', () => {
     expect(onConfirm).not.toHaveBeenCalled()
   })
 
+  // An empty or overdrawn account can pay no part of the card, so it is shown but not choosable.
+  it('lists empty and overdrawn accounts as unavailable sources', () => {
+    renderSheet({ accounts: [visa, bank, { ...bank, id: 'cash', name: 'Cash', remaining: 0 }, { ...bank, id: 'old', name: 'Old bank', remaining: -40 }] })
+    fireEvent.click(screen.getByRole('combobox', { name: 'Account the payment comes from' }))
+
+    const disabledOf = (name: RegExp) => screen.getByRole('option', { name }).getAttribute('aria-disabled')
+    expect(disabledOf(/Main bank/)).not.toBe('true')
+    expect(disabledOf(/Cash/)).toBe('true')
+    expect(disabledOf(/Old bank/)).toBe('true')
+  })
+
   it('prefills the full amount owed and pays it in one move after the user chooses a source', () => {
     const { onConfirm, onClose } = renderSheet()
 

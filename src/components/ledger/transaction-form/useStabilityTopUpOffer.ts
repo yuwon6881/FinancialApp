@@ -58,7 +58,7 @@ export function useStabilityTopUpOffer(options: UseStabilityTopUpOfferOptions) {
 
   const topUpBuckets = useMemo(() => [
     { bucket: 'Essentials', alloc: shares.essentialsAlloc, balance: stabilityTopUpContext?.essentialsBalance ?? 0, committed: stabilityTopUpContext?.recovery.essentialsCommitted ?? 0 },
-    { bucket: 'Growth', alloc: shares.growthAlloc, balance: stabilityTopUpContext?.growthBalance ?? 0, committed: 0 },
+    { bucket: 'Growth', alloc: shares.growthAlloc, balance: stabilityTopUpContext?.growthBalance ?? 0, committed: stabilityTopUpContext?.recovery.growthCommitted ?? 0 },
     { bucket: 'Rewards', alloc: shares.rewardsAlloc, balance: stabilityTopUpContext?.rewardsBalance ?? 0, committed: stabilityTopUpContext?.recovery.rewardsCommitted ?? 0 },
   ], [shares.essentialsAlloc, shares.growthAlloc, shares.rewardsAlloc, stabilityTopUpContext])
 

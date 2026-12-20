@@ -97,4 +97,35 @@ describe('handleReconcileAccounts', () => {
       expectedRewardsCommitted: 487.25,
     })
   })
+
+  it('offers no Undo when reversing would put a non-card back below zero', () => {
+    let queue: QueuedOp[] = []
+    const actions = createLedgerAccountActions({
+      accounts: [
+        { id: 'short', name: 'Old bank', bucket: 'Essentials', kind: 'Bank', remaining: -50, isArchived: false, createdAt: '', updatedAt: '' },
+        { id: 'main', name: 'Main bank', bucket: 'Essentials', kind: 'Bank', remaining: 500, isArchived: false, createdAt: '', updatedAt: '' },
+      ],
+      guardSensitive: () => true,
+      enqueue,
+      mutateQueue: update => { queue = update(queue) },
+      snapshotForUndo: vi.fn(),
+      setConfirmModalData: vi.fn(),
+    })
+    const reconcile = (shortTarget: number, mainTarget: number) => actions.handleReconcileAccounts({
+      operationId: `op--`,
+      bucket: 'Essentials',
+      expectedBucketTotal: 450,
+      targets: [
+        { id: 'short', name: 'Old bank', kind: 'Bank', isArchived: false, expectedCurrent: -50, target: shortTarget },
+        { id: 'main', name: 'Main bank', kind: 'Bank', isArchived: false, expectedCurrent: 500, target: mainTarget },
+      ],
+    })
+
+    reconcile(0, 500)
+    expect(queue.at(-1)?.payload?.undoReconciliation).toBeUndefined()
+
+    // The overdrawn sibling is only sent back unchanged, so this reversal is still allowed.
+    reconcile(-50, 400)
+    expect(queue.at(-1)?.payload?.undoReconciliation).toBeDefined()
+  })
 })

@@ -12,7 +12,7 @@ import { focusFirstInvalidField } from '../../ui/formValidation'
 import type { LedgerAccount, LedgerAccountKind } from '../../../types'
 import type { LedgerAccountInput } from '../../../app/financialData/accountActions'
 import { getCategoryBadgeClass } from '../../../lib/categoryColors'
-import { cardOwed, isCreditCardKind } from '../../../lib/creditCards'
+import { cardOwed, describeCardBalance, isCreditCardKind } from '../../../lib/creditCards'
 import { roundMoney } from '../../../lib/money'
 import { MAX_MONEY_AMOUNT, MAX_MONEY_AMOUNT_LABEL } from '../../../lib/moneyLimits'
 import { formatCurrencyVal, maskCurrencyInput } from '../../../lib/utils'
@@ -156,21 +156,25 @@ export function AccountFormSheet({
     : toSigned(parsedBalanceField, isCard)
   const canEditRewardsBalance = isRewardsEdit && rewardsAvailability != null &&
     !account?.isArchived && !isArchived && bucket === 'Rewards'
+  // A card still owing cannot become another kind, in any bucket. In a Rewards edit a typed
+  // free-to-spend change is a separate correction, so only an untouched balance is judged here.
   const isCardConversionBlocked = Boolean(
-    isRewardsEdit && account && isCreditCardKind(account.kind) && !isFreeEdited && !isCard && account.remaining < 0,
+    account && isCreditCardKind(account.kind) && !isCard && account.remaining < 0
+      && (!isRewardsEdit || !isFreeEdited),
   )
-  // A non-card already below zero (a bill settled from it, say) may keep that balance while it is
-  // renamed or otherwise edited; only a new negative amount, or a card turned into one, is refused.
-  const keepsOverdrawnBalance = Boolean(
-    account && !isCreditCardKind(account.kind) && !isCard && account.remaining < 0
+  // The balance the account already has may always be kept while it is renamed or otherwise
+  // edited: a non-card a settled bill left below zero, or a card in credit, whose field reads as a
+  // negative amount owed. Only a new negative entry, or a card turned into a non-card, is refused.
+  const keepsCurrentBalance = Boolean(
+    account && isCreditCardKind(account.kind) === isCard
       && Number.isFinite(parsedBalance) && Math.abs(parsedBalance - account.remaining) < 0.005,
   )
   const isBalanceValid = isRewardsEdit
     ? Number.isFinite(parsedBalanceField) && parsedBalanceField >= 0 && parsedBalanceField <= MAX_MONEY_AMOUNT
-      && (isCard ? parsedBalance >= -MAX_MONEY_AMOUNT : parsedBalance >= 0 || keepsOverdrawnBalance)
+      && (isCard ? parsedBalance >= -MAX_MONEY_AMOUNT : parsedBalance >= 0 || keepsCurrentBalance)
       && parsedBalance <= MAX_MONEY_AMOUNT
     : Number.isFinite(parsedBalanceField) && parsedBalanceField <= MAX_MONEY_AMOUNT
-      && (parsedBalanceField >= 0 || keepsOverdrawnBalance)
+      && (parsedBalanceField >= 0 || keepsCurrentBalance)
   const balanceDiff = isBalanceValid && account ? roundMoney(parsedBalance - account.remaining) : 0
   const isBalanceDirty = isEditing && !account?.isArchived && isBalanceValid && Math.abs(balanceDiff) >= 0.005
   const owesOnCard = Boolean(account && !account.isArchived && cardOwed(account) > 0)
@@ -427,7 +431,7 @@ export function AccountFormSheet({
                   ) : (
                     <span className="font-medium text-accent-ink">
                       {isCard
-                        ? `Was owing ${formatCurrencyVal(Math.max(0, -account.remaining), currency)}`
+                        ? `Was ${describeCardBalance(account.remaining, value => formatCurrencyVal(value, currency))}`
                         : `Was ${formatCurrencyVal(account.remaining, currency)}`} · {bucket} total becomes {formatCurrencyVal(nextBucketTotal, currency)}
                     </span>
                   )}

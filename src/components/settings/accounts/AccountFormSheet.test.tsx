@@ -303,6 +303,45 @@ describe('AccountFormSheet', () => {
       creditLimit: 5000,
     }
 
+    // An overpaid card sits above zero, so its "owed" field reads as a negative amount. Keeping
+    // that balance must stay saveable, and a correction must say what it changes from.
+    it('saves an in-credit card unchanged and describes a correction from its credit', async () => {
+      const onSave = vi.fn()
+      const inCredit: LedgerAccount = { ...mockCard, remaining: 50 }
+      render(
+        <AccountFormSheet isOpen={true} account={inCredit} currency="MYR" onClose={vi.fn()} onSave={onSave} />,
+      )
+
+      const owedInput = screen.getByLabelText(/Owed today \(MYR\)/i) as HTMLInputElement
+      expect(owedInput.value).toBe('-50.00')
+      fireEvent.change(screen.getByDisplayValue('Visa'), { target: { value: 'Visa Platinum' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+      await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
+        name: 'Visa Platinum',
+        targetBalance: undefined,
+      })))
+      expect(screen.queryByText('Account balance cannot be negative.')).toBeNull()
+
+      fireEvent.change(owedInput, { target: { value: '0' } })
+      expect(screen.getByText(/Was .*50\.00 in credit/)).toBeDefined()
+    })
+
+    // Not only Rewards: an Essentials card still owing gets the reason, not a generic sign error.
+    it('explains why an owing Essentials card cannot become a bank account', () => {
+      const onSave = vi.fn()
+      render(
+        <AccountFormSheet isOpen={true} account={mockCard} currency="MYR" onClose={vi.fn()} onSave={onSave} />,
+      )
+
+      fireEvent.click(screen.getByRole('combobox', { name: 'Account type' }))
+      fireEvent.click(screen.getByRole('option', { name: 'Bank account' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+
+      expect(screen.getByText('Pay off what is owed on this card before changing its account type.')).toBeDefined()
+      expect(screen.queryByText('Account balance cannot be negative.')).toBeNull()
+      expect(onSave).not.toHaveBeenCalled()
+    })
+
     // The field reads as what is owed, so a positive entry is stored as a negative balance.
     it('opens a card with what is owed and its limit', async () => {
       const onSave = vi.fn()
@@ -345,7 +384,7 @@ describe('AccountFormSheet', () => {
       const owedInput = screen.getByLabelText(/Owed today \(MYR\)/i) as HTMLInputElement
       expect(owedInput.value).toBe('300.00')
       fireEvent.change(owedInput, { target: { value: '25000' } })
-      expect(screen.getByText(/Was owing .*300\.00/)).toBeDefined()
+      expect(screen.getByText(/Was .*300\.00 owed/)).toBeDefined()
       fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
 
       await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
