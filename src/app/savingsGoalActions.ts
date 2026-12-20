@@ -140,16 +140,19 @@ export async function recordInterestOnGoal(
   }
 }
 
-export async function fundGoalsForCycle(deps: SavingsGoalActionDeps): Promise<void> {
+export async function fundGoalsForCycle(
+  deps: SavingsGoalActionDeps,
+  fundingBucket: import('../types').SavingsGoalFundingBucket = 'Rewards',
+): Promise<void> {
   if (!isOnline()) {
-    showOnlineOnlyMessage(deps, 'Funding goals for a new cycle needs a live connection so the current Rewards balance can be checked.')
+    showOnlineOnlyMessage(deps, `Funding goals for a new cycle needs a live connection so the current ${fundingBucket} balance can be checked.`)
     return
   }
   const { fundSavingsGoalsForCycle } = await import('../lib/api/savingsGoals')
-  const syncIds = ['savings-goals-fund', ...(deps.getActiveGoalIds?.() ?? [])]
+  const syncIds = ['savings-goals-fund', `savings-goals-fund:${fundingBucket}`, ...(deps.getActiveGoalIds?.() ?? [])]
   deps.beginDirectSync?.(syncIds)
   try {
-    const { value: result, hints } = await collectRefreshHints(() => fundSavingsGoalsForCycle())
+    const { value: result, hints } = await collectRefreshHints(() => fundSavingsGoalsForCycle(fundingBucket))
     deps.commitGoals(result.goals)
     await deps.refreshAll(hintedSlices(hints))
     const funded = result.totalGranted > 0
@@ -157,7 +160,7 @@ export async function fundGoalsForCycle(deps: SavingsGoalActionDeps): Promise<vo
       const copy = buildMutationSuccessToast({
         entity: 'Savings Goals',
         action: 'Funded',
-        message: `Commitments were funded for this cycle. ${formatCurrencyVal(result.totalGranted, deps.currency)} was set aside. ${formatCurrencyVal(result.rewardsFreeToSpend, deps.currency)} remains free in Rewards.`,
+        message: `${fundingBucket} commitments were funded for this cycle. ${formatCurrencyVal(result.totalGranted, deps.currency)} was set aside. ${formatCurrencyVal(result.freeToSpend, deps.currency)} remains free in ${fundingBucket}.`,
       })
       const undoAction = result.actionId ? {
         label: 'Undo',
@@ -174,7 +177,7 @@ export async function fundGoalsForCycle(deps: SavingsGoalActionDeps): Promise<vo
               const { value: goals, hints } = await collectRefreshHints(() => undoSavingsGoalsCycleFunding(result.actionId!))
               deps.commitGoals(goals)
               await deps.refreshAll(hintedSlices(hints))
-              const undoCopy = buildUndoSuccessToast('Rewards commitments', 'cycle funding')
+              const undoCopy = buildUndoSuccessToast(`${fundingBucket} commitments`, 'cycle funding')
               deps.showToast(undoCopy.message, undoCopy.title, undoCopy.tone)
             } catch (error) {
               deps.showToast(getErrorMessage(error, 'Cycle funding could not be undone.'), 'Undo failed', 'error')
@@ -187,7 +190,7 @@ export async function fundGoalsForCycle(deps: SavingsGoalActionDeps): Promise<vo
       if (undoAction) deps.showToast(copy.message, copy.title, copy.tone, undoAction)
       else deps.showToast(copy.message, copy.title, copy.tone)
     } else {
-      deps.showToast(`${formatCurrencyVal(result.rewardsFreeToSpend, deps.currency)} remains free in Rewards.`, 'Nothing set aside', 'info')
+      deps.showToast(`${formatCurrencyVal(result.freeToSpend, deps.currency)} remains free in ${fundingBucket}.`, 'Nothing set aside', 'info')
     }
   } catch (error: unknown) {
     deps.showToast(getErrorMessage(error), 'Could not fund your goals', 'error')
@@ -304,8 +307,8 @@ function createPendingCompletionTransaction(goal: SavingsGoal, accountId?: strin
   }
 }
 
-function bucketLabel(goal: SavingsGoal | undefined): 'Essentials' | 'Rewards' {
-  return goal?.fundingBucket === 'Essentials' ? 'Essentials' : 'Rewards'
+function bucketLabel(goal: SavingsGoal | undefined): import('../types').SavingsGoalFundingBucket {
+  return goal?.fundingBucket ?? 'Rewards'
 }
 
 /** Confirmation copy for deleting a goal. Deleting only releases the earmark; no money moves. */

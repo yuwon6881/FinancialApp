@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
-import type { SavingsGoal, WishlistItem } from '../../types'
-import { previewRequiredPerCycle, summarizePool } from '../../lib/savingsGoals'
+import type { SavingsGoal, SavingsGoalFundingBucket, WishlistItem } from '../../types'
+import { SAVINGS_GOAL_FUNDING_BUCKETS } from '../../lib/ledgerCategories'
+import { orderForFunding, previewRequiredPerCycle, summarizePool, type GoalPoolSummary } from '../../lib/savingsGoals'
 import { financialDate } from '../../lib/financialDate'
 import { estimateRewardDate, getActiveWishlistItem, orderRewardsForRail } from '../../lib/wishlist'
 
@@ -10,6 +11,9 @@ interface Options {
   rewardsBalance: number
   rewardsTarget: number
   pendingRewardsDeduction: number
+  bucketBalances?: Partial<Record<SavingsGoalFundingBucket, number>>
+  bucketTargets?: Partial<Record<SavingsGoalFundingBucket, number>>
+  pendingBucketDeductions?: Partial<Record<SavingsGoalFundingBucket, number>>
   pastThreeMonthsRewardsAverage: number
   hasRewardsHistory: boolean
   cycleDay: number
@@ -21,10 +25,43 @@ interface Options {
 export function useCommitmentsRewardsData(options: Options) {
   const todayKey = financialDate()
   const today = useMemo(() => new Date(`${todayKey}T00:00:00`), [todayKey])
-  const rewardsPool = useMemo(
-    () => summarizePool(options.savingsGoals, options.rewardsBalance, options.rewardsTarget, today, options.cycleDay, options.pendingRewardsDeduction, 'Rewards'),
-    [options.savingsGoals, options.rewardsBalance, options.rewardsTarget, today, options.cycleDay, options.pendingRewardsDeduction],
-  )
+  const poolsByBucket = useMemo(() => {
+    const map = new Map<SavingsGoalFundingBucket, GoalPoolSummary>()
+    for (const bucket of SAVINGS_GOAL_FUNDING_BUCKETS) {
+      const balance = options.bucketBalances?.[bucket] ?? (bucket === 'Rewards' ? options.rewardsBalance : 0)
+      const target = options.bucketTargets?.[bucket] ?? (bucket === 'Rewards' ? options.rewardsTarget : 0)
+      const pending = options.pendingBucketDeductions?.[bucket] ?? (bucket === 'Rewards' ? options.pendingRewardsDeduction : 0)
+      map.set(bucket, summarizePool(options.savingsGoals, balance, target, today, options.cycleDay, pending, bucket))
+    }
+    return map
+  }, [
+    options.savingsGoals,
+    options.bucketBalances,
+    options.bucketTargets,
+    options.pendingBucketDeductions,
+    options.rewardsBalance,
+    options.rewardsTarget,
+    options.pendingRewardsDeduction,
+    today,
+    options.cycleDay,
+  ])
+  const rewardsPool = poolsByBucket.get('Rewards')!
+  const bucketPools = useMemo(() => {
+    const activePools = SAVINGS_GOAL_FUNDING_BUCKETS
+      .map(bucket => poolsByBucket.get(bucket)!)
+      .filter(pool => pool.activeGoals.length > 0)
+    return activePools.length > 0 ? activePools : [rewardsPool]
+  }, [poolsByBucket, rewardsPool])
+  const allCommitmentsPool = useMemo<GoalPoolSummary>(() => {
+    const activeGoals = orderForFunding(bucketPools.flatMap(pool => pool.activeGoals))
+    const paces = new Map(bucketPools.flatMap(pool => [...pool.paces.entries()]))
+    return {
+      ...rewardsPool,
+      activeGoals,
+      paces,
+      hasUnfinishedGoals: bucketPools.some(pool => pool.hasUnfinishedGoals),
+    }
+  }, [bucketPools, rewardsPool])
   const completedGoals = useMemo(
     () => options.savingsGoals.filter(goal => goal.status === 'completed'),
     [options.savingsGoals],
@@ -63,6 +100,9 @@ export function useCommitmentsRewardsData(options: Options) {
   return {
     todayKey,
     rewardsPool,
+    poolsByBucket,
+    bucketPools,
+    allCommitmentsPool,
     completedGoals,
     goalPacePreview,
     claimableBalance,

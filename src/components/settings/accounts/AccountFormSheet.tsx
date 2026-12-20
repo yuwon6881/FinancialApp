@@ -157,18 +157,25 @@ export function AccountFormSheet({
   const canEditRewardsBalance = isRewardsEdit && rewardsAvailability != null &&
     !account?.isArchived && !isArchived && bucket === 'Rewards'
   const isCardConversionBlocked = Boolean(
-    isRewardsEdit && account && !isFreeEdited && !isCard && account.remaining < 0,
+    isRewardsEdit && account && isCreditCardKind(account.kind) && !isFreeEdited && !isCard && account.remaining < 0,
+  )
+  // A non-card already below zero (a bill settled from it, say) may keep that balance while it is
+  // renamed or otherwise edited; only a new negative amount, or a card turned into one, is refused.
+  const keepsOverdrawnBalance = Boolean(
+    account && !isCreditCardKind(account.kind) && !isCard && account.remaining < 0
+      && Number.isFinite(parsedBalance) && Math.abs(parsedBalance - account.remaining) < 0.005,
   )
   const isBalanceValid = isRewardsEdit
     ? Number.isFinite(parsedBalanceField) && parsedBalanceField >= 0 && parsedBalanceField <= MAX_MONEY_AMOUNT
-      && (isCard ? parsedBalance >= -MAX_MONEY_AMOUNT : parsedBalance >= 0)
+      && (isCard ? parsedBalance >= -MAX_MONEY_AMOUNT : parsedBalance >= 0 || keepsOverdrawnBalance)
       && parsedBalance <= MAX_MONEY_AMOUNT
     : Number.isFinite(parsedBalanceField) && parsedBalanceField <= MAX_MONEY_AMOUNT
-      && (isCard ? parsedBalanceField >= 0 : parsedBalanceField >= 0)
+      && (parsedBalanceField >= 0 || keepsOverdrawnBalance)
   const balanceDiff = isBalanceValid && account ? roundMoney(parsedBalance - account.remaining) : 0
   const isBalanceDirty = isEditing && !account?.isArchived && isBalanceValid && Math.abs(balanceDiff) >= 0.005
   const owesOnCard = Boolean(account && !account.isArchived && cardOwed(account) > 0)
-  const isArchiveBlocked = isBalanceDirty || (isCard && owesOnCard)
+  const isOverdrawnNonCard = Boolean(account && !account.isArchived && !isCreditCardKind(account.kind) && account.remaining <= -0.005)
+  const isArchiveBlocked = isBalanceDirty || (isCard && owesOnCard) || isOverdrawnNonCard
   const nextBucketTotal = roundMoney(effectiveBucketTotal + balanceDiff)
   const rewardsDisabledHint = account?.isArchived
     ? 'Reopen this account to adjust free-to-spend money.'
@@ -487,7 +494,9 @@ export function AccountFormSheet({
                     ? 'Save the balance correction first.'
                     : isCard && owesOnCard
                       ? 'Pay off this card before closing it.'
-                      : isArchived
+                      : isOverdrawnNonCard
+                        ? 'Bring this account back to zero before closing it.'
+                        : isArchived
                         ? 'Hidden from new entries. Switch off to reopen.'
                         : 'Hides it from new entries. History stays.'}
                 </p>

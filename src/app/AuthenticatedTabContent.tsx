@@ -449,6 +449,22 @@ export function AuthenticatedTabContent({
           rewardsBalance={wishlistRewardsBalance}
           pendingRewardsDeduction={wishlistPendingRewardsDeduction}
           rewardsTarget={wishlistDashboardData?.categories?.find(c => c.name === 'Rewards')?.target ?? 400}
+          bucketBalances={{
+            Essentials: wishlistDashboardData?.categories?.find(c => c.name === 'Essentials')?.remaining ?? 0,
+            Growth: wishlistDashboardData?.categories?.find(c => c.name === 'Growth')?.remaining ?? 0,
+            Stability: wishlistDashboardData?.categories?.find(c => c.name === 'Stability')?.remaining ?? 0,
+            Rewards: wishlistRewardsBalance,
+          }}
+          bucketTargets={{
+            Essentials: wishlistDashboardData?.categories?.find(c => c.name === 'Essentials')?.target ?? 0,
+            Growth: wishlistDashboardData?.categories?.find(c => c.name === 'Growth')?.target ?? 0,
+            Stability: wishlistDashboardData?.categories?.find(c => c.name === 'Stability')?.target ?? 0,
+            Rewards: wishlistDashboardData?.categories?.find(c => c.name === 'Rewards')?.target ?? 400,
+          }}
+          pendingBucketDeductions={{
+            Essentials: wishlistPendingEssentialsDeduction,
+            Rewards: wishlistPendingRewardsDeduction,
+          }}
           pastThreeMonthsRewardsAverage={wishlistDashboardData?.stats?.pastThreeMonthsRewardsAverage ?? 0}
           hasRewardsHistory={wishlistDashboardData?.stats?.hasRewardsHistory ?? false}
           onAddItem={financial.handleAddWishlistItem}

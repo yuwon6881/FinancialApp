@@ -93,14 +93,16 @@ export interface SavingsGoalFundingResult {
 }
 
 /**
- * Runs the Rewards per-cycle waterfall server-side. Deliberately NOT routed through the
+ * Runs the selected bucket's per-cycle waterfall server-side. Deliberately NOT routed through the
  * outbox: the distribution depends on the authoritative bucket balance, which only the server
  * knows, so this is an online-only action rather than an op that could replay against a stale balance.
  */
-export async function fundSavingsGoalsForCycle(): Promise<SavingsGoalFundingResult> {
+export async function fundSavingsGoalsForCycle(
+  fundingBucket: import('../../types').SavingsGoalFundingBucket = 'Rewards',
+): Promise<SavingsGoalFundingResult> {
   const data = await request<WireSavingsGoalFundingResult>('/savings-goals/fund', {
     method: 'POST',
-    ...jsonBody({ fundingBucket: 'Rewards' }),
+    ...jsonBody({ fundingBucket }),
     errorMessage: 'Failed to fund your goals for this cycle',
   })
   invalidateCache()

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react'
-import type { SavingsGoal } from '../../types'
+import type { SavingsGoal, SavingsGoalFundingBucket } from '../../types'
+import { SAVINGS_GOAL_FUNDING_BUCKETS } from '../../lib/ledgerCategories'
 import { useFormDraft } from '../../lib/useFormDraft'
 import { focusFirstInvalidField } from '../ui/formValidation'
 import { financialCalendarDate, financialDate } from '../../lib/financialDate'
@@ -36,6 +37,7 @@ export function useSavingsGoalForm(options: UseSavingsGoalFormOptions) {
   const [nameInput, setNameInput] = useState('')
   const [targetInput, setTargetInput] = useState('')
   const [dateInput, setDateInput] = useState(defaultTargetDate)
+  const [fundingBucketInput, setFundingBucketInput] = useState<SavingsGoalFundingBucket>('Rewards')
   const [priorityInput, setPriorityInput] = useState('Medium')
   const [isRecurringInput, setIsRecurringInput] = useState(false)
   const [recurrenceMonthsInput, setRecurrenceMonthsInput] = useState('12')
@@ -52,11 +54,16 @@ export function useSavingsGoalForm(options: UseSavingsGoalFormOptions) {
     const lower = value.toLowerCase()
     return lower === 'high' ? 'High' : lower === 'low' ? 'Low' : 'Medium'
   }
+  const normalizeBucket = (value: string): SavingsGoalFundingBucket => {
+    const match = SAVINGS_GOAL_FUNDING_BUCKETS.find(bucket => bucket.toLowerCase() === value.toLowerCase())
+    return match ?? 'Rewards'
+  }
 
   const resetFields = useCallback(() => {
     setNameInput('')
     setTargetInput('')
     setDateInput(defaultTargetDate())
+    setFundingBucketInput('Rewards')
     setPriorityInput('Medium')
     setIsRecurringInput(false)
     setRecurrenceMonthsInput('12')
@@ -76,6 +83,7 @@ export function useSavingsGoalForm(options: UseSavingsGoalFormOptions) {
     setNameInput(goal.name)
     setTargetInput(goal.targetAmount.toFixed(2))
     setDateInput(goal.targetDate)
+    setFundingBucketInput(goal.fundingBucket ?? 'Rewards')
     setPriorityInput(goal.priority)
     setIsRecurringInput(goal.isRecurring)
     setRecurrenceMonthsInput(String(goal.recurrenceMonths || 12))
@@ -95,6 +103,7 @@ export function useSavingsGoalForm(options: UseSavingsGoalFormOptions) {
     setNameInput(readText(fields, 'name', ''))
     setTargetInput(readNumber(fields, 'targetAmount', ''))
     setDateInput(readText(fields, 'targetDate', defaultTargetDate()))
+    setFundingBucketInput(normalizeBucket(readText(fields, 'fundingBucket', 'Rewards')))
     setPriorityInput(normalizePriority(readText(fields, 'priority', 'Medium')))
     setIsRecurringInput(readBoolean(fields, 'isRecurring', false))
     setRecurrenceMonthsInput(readNumber(fields, 'recurrenceMonths', '12'))
@@ -114,6 +123,7 @@ export function useSavingsGoalForm(options: UseSavingsGoalFormOptions) {
     setNameInput(readText(changes, 'name', goal.name))
     setTargetInput(readNumber(changes, 'targetAmount', goal.targetAmount.toFixed(2)))
     setDateInput(readText(changes, 'targetDate', goal.targetDate))
+    setFundingBucketInput(normalizeBucket(readText(changes, 'fundingBucket', goal.fundingBucket ?? 'Rewards')))
     setPriorityInput(normalizePriority(readText(changes, 'priority', goal.priority)))
     setIsRecurringInput(readBoolean(changes, 'isRecurring', goal.isRecurring))
     setRecurrenceMonthsInput(readNumber(changes, 'recurrenceMonths', String(goal.recurrenceMonths || 12)))
@@ -134,6 +144,7 @@ export function useSavingsGoalForm(options: UseSavingsGoalFormOptions) {
     nameInput,
     targetInput,
     dateInput,
+    fundingBucketInput,
     priorityInput,
     isRecurringInput,
     recurrenceMonthsInput,
@@ -147,6 +158,7 @@ export function useSavingsGoalForm(options: UseSavingsGoalFormOptions) {
       setNameInput(draft.nameInput)
       setTargetInput(draft.targetInput)
       setDateInput(draft.dateInput)
+      setFundingBucketInput(normalizeBucket(draft.fundingBucketInput ?? 'Rewards'))
       setPriorityInput(draft.priorityInput)
       setIsRecurringInput(draft.isRecurringInput)
       setRecurrenceMonthsInput(draft.recurrenceMonthsInput)
@@ -166,6 +178,7 @@ export function useSavingsGoalForm(options: UseSavingsGoalFormOptions) {
       setNameInput(draft.nameInput)
       setTargetInput(draft.targetInput)
       setDateInput(draft.dateInput)
+      setFundingBucketInput(normalizeBucket(draft.fundingBucketInput ?? goal.fundingBucket ?? 'Rewards'))
       setPriorityInput(draft.priorityInput)
       setIsRecurringInput(draft.isRecurringInput)
       setRecurrenceMonthsInput(draft.recurrenceMonthsInput)
@@ -229,7 +242,7 @@ export function useSavingsGoalForm(options: UseSavingsGoalFormOptions) {
     const goal: Partial<SavingsGoal> = {
       name: nameInput.trim(),
       targetAmount: valid.target,
-      fundingBucket: 'Rewards',
+      fundingBucket: fundingBucketInput,
       targetDate: dateInput,
       priority: priorityInput,
       isRecurring: isRecurringInput,
@@ -252,7 +265,7 @@ export function useSavingsGoalForm(options: UseSavingsGoalFormOptions) {
       ...editingGoal,
       name: nameInput.trim(),
       targetAmount: valid.target,
-      fundingBucket: 'Rewards',
+      fundingBucket: fundingBucketInput,
       targetDate: dateInput,
       priority: priorityInput,
       isRecurring: isRecurringInput,
@@ -291,6 +304,8 @@ export function useSavingsGoalForm(options: UseSavingsGoalFormOptions) {
     releasedByLowerTarget,
     dateInput,
     setDateInput,
+    fundingBucketInput,
+    setFundingBucketInput,
     priorityInput,
     setPriorityInput,
     isRecurringInput,

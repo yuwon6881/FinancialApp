@@ -38,7 +38,7 @@ export interface WishlistItem {
 }
 
 type SavingsGoalStatus = 'active' | 'completed'
-export type SavingsGoalFundingBucket = 'Essentials' | 'Rewards'
+export type SavingsGoalFundingBucket = 'Essentials' | 'Growth' | 'Stability' | 'Rewards'
 
 /**
  * A dated savings commitment funded out of an existing Essentials or Rewards pool.

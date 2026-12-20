@@ -1,6 +1,6 @@
 import { financialDate } from '../lib/financialDate'
 import React from 'react'
-import type { LedgerAccount, WishlistItem, SavingsGoal } from '../types'
+import type { LedgerAccount, SavingsGoalFundingBucket, WishlistItem, SavingsGoal } from '../types'
 import { CycleSkeleton } from './ui/CycleSkeleton'
 import { useSyncStatus } from '../lib/useOptimisticList'
 import { AskAiButton } from './ui/AskAiButton'
@@ -43,6 +43,9 @@ interface CommitmentsRewardsViewProps {
   rewardsBalance: number
   pendingRewardsDeduction?: number
   rewardsTarget: number
+  bucketBalances?: Partial<Record<SavingsGoalFundingBucket, number>>
+  bucketTargets?: Partial<Record<SavingsGoalFundingBucket, number>>
+  pendingBucketDeductions?: Partial<Record<SavingsGoalFundingBucket, number>>
   pastThreeMonthsRewardsAverage: number
   hasRewardsHistory: boolean
   currency?: string
@@ -59,7 +62,7 @@ interface CommitmentsRewardsViewProps {
   /** Resolves to the server's rejection message, or null when the move stuck. */
   onContributeToGoal: (id: number, amount: number) => Promise<string | null> | void
   onRecordGoalInterest?: (id: number, amount: number, accountId: string, operationId: string) => Promise<string | null> | void
-  onFundGoalsForCycle: () => Promise<void> | void
+  onFundGoalsForCycle: (fundingBucket?: SavingsGoalFundingBucket) => Promise<void> | void
   isOffline?: boolean
   formatSensitive?: (val: number) => React.ReactNode
   autoOpenAddModal?: boolean
@@ -104,6 +107,9 @@ export const CommitmentsRewardsView: React.FC<CommitmentsRewardsViewProps> = ({
   rewardsBalance,
   pendingRewardsDeduction = 0,
   rewardsTarget,
+  bucketBalances,
+  bucketTargets,
+  pendingBucketDeductions,
   pastThreeMonthsRewardsAverage,
   hasRewardsHistory,
   currency: currencyProp,
@@ -225,7 +231,8 @@ export const CommitmentsRewardsView: React.FC<CommitmentsRewardsViewProps> = ({
     if (hideSensitive) return
     const goal = savingsGoals.find(item => item.id === id)
     if (!goal) return
-    const matching = accounts.filter(account => account.bucket === 'Rewards' && !account.isArchived)
+    const goalBucket = goal.fundingBucket ?? 'Rewards'
+    const matching = accounts.filter(account => account.bucket === goalBucket && !account.isArchived)
     setCompletionAccountId(matching.length === 1 ? matching[0].id : '')
     setCompletingGoal(goal)
   }
@@ -280,6 +287,9 @@ export const CommitmentsRewardsView: React.FC<CommitmentsRewardsViewProps> = ({
   const {
     todayKey,
     rewardsPool,
+    poolsByBucket,
+    bucketPools,
+    allCommitmentsPool,
     completedGoals,
     goalPacePreview,
     claimableBalance,
@@ -294,6 +304,9 @@ export const CommitmentsRewardsView: React.FC<CommitmentsRewardsViewProps> = ({
     rewardsBalance,
     rewardsTarget,
     pendingRewardsDeduction,
+    bucketBalances,
+    bucketTargets,
+    pendingBucketDeductions,
     pastThreeMonthsRewardsAverage,
     hasRewardsHistory,
     cycleDay,
@@ -326,22 +339,30 @@ export const CommitmentsRewardsView: React.FC<CommitmentsRewardsViewProps> = ({
       ) : activeTab === 'commitments' ? (
         <div id="commitments-rewards-panel-commitments" className={PANEL_GRID}>
           <PoolsPanel className={POOLS_COLUMN}>
-            <RewardsPoolBar
-              summary={rewardsPool}
-              activeView="commitments"
-              expectedInflow={rewardsTarget}
-              formatSensitive={formatSensitive}
-              hideSensitive={hideSensitive}
-              isOffline={isOffline}
-              isFunding={isFunding}
-              onFundCycle={() => { void onFundGoalsForCycle() }}
-              onViewRewardsHistory={onNavigateToLedger ? () => onNavigateToLedger({ category: 'Rewards', showAllCycles: true }) : undefined}
-            />
+            {bucketPools.map(pool => {
+              const bucket = pool.fundingBucket ?? 'Rewards'
+              const isBucketFunding = activeSyncIds.some(id => String(id) === `savings-goals-fund:${bucket}`)
+                || (isFunding && !activeSyncIds.some(id => String(id).startsWith('savings-goals-fund:')))
+              return (
+                <RewardsPoolBar
+                  key={bucket}
+                  summary={pool}
+                  activeView="commitments"
+                  expectedInflow={bucketTargets?.[bucket] ?? (bucket === 'Rewards' ? rewardsTarget : 0)}
+                  formatSensitive={formatSensitive}
+                  hideSensitive={hideSensitive}
+                  isOffline={isOffline}
+                  isFunding={isBucketFunding}
+                  onFundCycle={() => { void onFundGoalsForCycle(bucket) }}
+                  onViewRewardsHistory={onNavigateToLedger ? () => onNavigateToLedger({ category: bucket, showAllCycles: true }) : undefined}
+                />
+              )
+            })}
           </PoolsPanel>
           <div className={LIST_COLUMN}>
             <CommitmentsSection
               highlightedId={highlightedCommitmentId}
-              pool={rewardsPool}
+              pool={allCommitmentsPool}
               completedGoals={completedGoals}
               formatSensitive={formatSensitive}
               hideSensitive={hideSensitive}
@@ -368,7 +389,7 @@ export const CommitmentsRewardsView: React.FC<CommitmentsRewardsViewProps> = ({
               hideSensitive={hideSensitive}
               isOffline={isOffline}
               isFunding={isFunding}
-              onFundCycle={() => { void onFundGoalsForCycle() }}
+              onFundCycle={() => { void onFundGoalsForCycle('Rewards') }}
               onViewRewardsHistory={onNavigateToLedger ? () => onNavigateToLedger({ category: 'Rewards', showAllCycles: true }) : undefined}
             />
           </PoolsPanel>
@@ -420,6 +441,7 @@ export const CommitmentsRewardsView: React.FC<CommitmentsRewardsViewProps> = ({
         interestTarget={interestTarget}
         setInterestTarget={setInterestTarget}
         rewardsPool={rewardsPool}
+        poolsByBucket={poolsByBucket}
         claimableBalance={claimableBalance}
         freeAfterGoalPace={freeAfterGoalPace}
         goalPacePreview={goalPacePreview}

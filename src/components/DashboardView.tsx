@@ -14,6 +14,7 @@ import { InvestmentPlanExceptionCard } from './dashboard/InvestmentPlanException
 import { StabilityRecoveryExceptionCard } from './dashboard/StabilityRecoveryExceptionCard'
 import { StabilityTargetClearedNotice } from './dashboard/StabilityTargetClearedNotice'
 import { RecurringAccountShortfallCard } from './dashboard/RecurringAccountShortfallCard'
+import { UnfundedCommitmentsCard } from './dashboard/UnfundedCommitmentsCard'
 import { NoticeCard } from './ui/NoticeCard'
 import { TodayHero } from './dashboard/TodayHero'
 import { RewardGoalCard } from './dashboard/RewardGoalCard'
@@ -141,6 +142,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             onTransferMoney={onNavigateToTransfer}
             onNavigateToRecurring={openBill}
           />
+          <UnfundedCommitmentsCard
+            savingsGoals={savingsGoals}
+            cycleDay={view.activeSettings.cycleDay || 28}
+            formatSensitive={view.formatSensitive}
+            onOpenCommitments={commitmentId => onNavigate('wishlist', {
+              search: {
+                section: 'commitments',
+                commitment: commitmentId !== undefined ? String(commitmentId) : null,
+                reward: null,
+              },
+            })}
+          />
           {pendingNotificationCount > 0 && (
             <NoticeCard
               tone="attention"
@@ -183,7 +196,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               goal={view.wishlistGoal}
               currency={currency}
               hideSensitive={hideSensitive}
-              onOpen={() => onNavigate('wishlist')}
+              onOpen={() => onNavigate('wishlist', { search: { section: 'rewards', commitment: null } })}
             />
           )}
           <UpcomingBills

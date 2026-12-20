@@ -114,9 +114,16 @@ const normalizePath = (pathname: string) => (pathname.length > 1 ? pathname.repl
 export const isLoansLocation = (pathname: string, search: string) =>
   normalizePath(pathname) === LOANS_PATH || search.includes('loan') || search.includes('section=loans')
 
-/** True when the address names the Rewards section, by path or by a reward/section query. */
-export const isRewardsLocation = (pathname: string, search: string) =>
-  normalizePath(pathname) === REWARDS_PATH || search.includes('reward') || search.includes('section=rewards')
+/**
+ * True when the address names the Rewards section, by path or by query. Uses the same rule as
+ * `navigateToAppTab`, so a link carrying both a commitment and a reward stays on Commitments in
+ * the path, the Plan section row and the page alike.
+ */
+export const isRewardsLocation = (pathname: string, search: string) => {
+  if (normalizePath(pathname) === REWARDS_PATH) return true
+  const params = new URLSearchParams(search)
+  return params.get('section') === 'rewards' || (params.has('reward') && !params.has('commitment'))
+}
 
 const LEDGER_PARAM_KEYS = [
   'filters',

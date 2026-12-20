@@ -45,7 +45,7 @@ export const RewardsPoolBar: React.FC<RewardsPoolBarProps> = ({
   onFundCycle,
   onViewRewardsHistory,
 }) => {
-  const bucketLabel = 'Rewards'
+  const bucketLabel = summary.fundingBucket ?? 'Rewards'
   const committedColor = getCategoryChartColor(bucketLabel)
   // Free money is the absence of a claim, so it is drawn as quiet track rather than a second hue.
   const freeColor = 'color-mix(in srgb, var(--foreground) 20%, transparent)'

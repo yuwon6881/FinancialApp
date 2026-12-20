@@ -171,6 +171,53 @@ describe('AccountFormSheet', () => {
     })
   })
 
+  // A bill settled from a bank account can leave it below zero. That balance is real and has to
+  // stay editable around (a rename, a kind change between non-card kinds), but it cannot be typed
+  // in as a new amount and the account cannot be closed while it hides a shortfall.
+  describe('an overdrawn non-card account', () => {
+    const overdrawn: LedgerAccount = { ...mockAccount, remaining: -50 }
+
+    it('saves a rename while keeping its balance below zero', async () => {
+      const onSave = vi.fn()
+      render(
+        <AccountFormSheet isOpen={true} account={overdrawn} currency="MYR" onClose={vi.fn()} onSave={onSave} />,
+      )
+
+      expect(screen.getByText('Balance unchanged')).toBeDefined()
+      fireEvent.change(screen.getByDisplayValue('Checking'), { target: { value: 'Everyday' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+
+      await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
+        name: 'Everyday',
+        targetBalance: undefined,
+        isArchived: false,
+      })))
+      expect(screen.queryByText('Account balance cannot be negative.')).toBeNull()
+    })
+
+    it('still refuses a different negative balance', () => {
+      const onSave = vi.fn()
+      render(
+        <AccountFormSheet isOpen={true} account={overdrawn} currency="MYR" onClose={vi.fn()} onSave={onSave} />,
+      )
+
+      fireEvent.change(screen.getByDisplayValue('-50.00'), { target: { value: '-20' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+
+      expect(screen.getByText('Account balance cannot be negative.')).toBeDefined()
+      expect(onSave).not.toHaveBeenCalled()
+    })
+
+    it('cannot be closed until it is back to zero', () => {
+      render(
+        <AccountFormSheet isOpen={true} account={overdrawn} currency="MYR" onClose={vi.fn()} onSave={vi.fn()} />,
+      )
+
+      expect(screen.getByText('Bring this account back to zero before closing it.')).toBeDefined()
+      expect((screen.getByLabelText(/Mark account as closed/i) as HTMLInputElement).disabled).toBe(true)
+    })
+  })
+
   it('locks bucket select and closed checkbox when balance is changed in edit mode', async () => {
     const onSave = vi.fn()
     const onClose = vi.fn()
@@ -481,6 +528,28 @@ describe('AccountFormSheet', () => {
 
       expect(screen.getByText('Pay off what is owed on this card before changing its account type.')).toBeDefined()
       expect(onSave).not.toHaveBeenCalled()
+    })
+
+    it('lets an overdrawn Rewards bank account save without calling it a card', async () => {
+      const onSave = vi.fn()
+      const overdrawnBank: LedgerAccount = { ...mockRewardsBank, remaining: -40 }
+      render(
+        <AccountFormSheet
+          isOpen={true}
+          account={overdrawnBank}
+          bucketAccounts={[overdrawnBank, { ...mockRewardsBank, id: 'acct-rewards-2', name: 'Spare', remaining: 500 }]}
+          bucketTotal={460}
+          rewardsAvailability={{ committed: 0, freeToSpend: 460 }}
+          currency="MYR"
+          onClose={vi.fn()}
+          onSave={onSave}
+        />,
+      )
+
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+
+      await waitFor(() => expect(onSave).toHaveBeenCalled())
+      expect(screen.queryByText('Pay off what is owed on this card before changing its account type.')).toBeNull()
     })
 
     it('keeps typed edits intact when background sync refreshes the open account or Rewards availability', () => {

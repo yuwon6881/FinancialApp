@@ -167,6 +167,18 @@ describe('dispatchAiActions — navigation', () => {
     )
   })
 
+  // Commitments and Rewards are separate Plan tabs; a reward draft or delete must land on Rewards
+  // rather than the Commitments list the bare Wishlist tab opens on.
+  it.each([
+    [{ type: 'openAddWishlistDraft' as const, payload: { name: 'Headphones', price: 200 } }],
+    [{ type: 'openEditWishlistDraft' as const, payload: { id: 7, changes: { price: 180 } } }],
+    [{ type: 'requestDeleteWishlist' as const, payload: { id: 7 } }],
+  ])('opens the Rewards tab for %o', async action => {
+    const d = makeDeps()
+    await dispatchAiActions([action], d)
+    expect(d.navigate).toHaveBeenCalledWith({ tab: 'wishlist', section: 'rewards' })
+  })
+
   it('defaults ledger category to Essentials and preserves valid AI category choices', async () => {
     const d = makeDeps()
     await dispatchAiActions([{ type: 'openAddLedgerDraft', payload: {
@@ -404,7 +416,7 @@ describe('dispatchAiActions — wishlist claim', () => {
     await dispatchAiActions([{ type: 'requestPurchaseWishlist', payload: { id: 7 } }], d)
     expect(d.setConfirmModalData).not.toHaveBeenCalled()
     expect(d.showToast).toHaveBeenCalledOnce()
-    expect(d.navigate).toHaveBeenCalledWith({ tab: 'wishlist' })
+    expect(d.navigate).toHaveBeenCalledWith({ tab: 'wishlist', section: 'rewards' })
   })
 
   it('refuses a claim for an item that was already claimed', async () => {

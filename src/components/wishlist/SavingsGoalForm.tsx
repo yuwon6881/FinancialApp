@@ -10,6 +10,8 @@ import { FormField } from '../ui/FormField'
 import { Button } from '../ui/Button'
 import { ModalActions } from '../ui/ModalActions'
 import { cn } from '../../lib/utils'
+import { SAVINGS_GOAL_FUNDING_BUCKETS } from '../../lib/ledgerCategories'
+import type { SavingsGoalFundingBucket } from '../../types'
 
 interface SavingsGoalFormProps {
   mode: 'add' | 'edit'
@@ -17,11 +19,12 @@ interface SavingsGoalFormProps {
   name: string
   target: string
   date: string
+  fundingBucket: SavingsGoalFundingBucket
   priority: string
   isRecurring: boolean
   recurrenceMonths: string
   errors: Record<string, string>
-  /** Surplus a lowered target would hand back to free rewards. Stated, never blocking. */
+  /** Surplus a lowered target would hand back to free bucket money. Stated, never blocking. */
   releasedByLowerTarget: number
   /** What this target and deadline would ask for each cycle, from the shared pacing math. */
   requiredPerCycle: number
@@ -29,6 +32,7 @@ interface SavingsGoalFormProps {
   onNameChange: (value: string) => void
   onTargetChange: (event: ChangeEvent<HTMLInputElement>) => void
   onDateChange: (value: string) => void
+  onFundingBucketChange: (value: SavingsGoalFundingBucket) => void
   onPriorityChange: (value: string) => void
   onRecurringChange: (value: boolean) => void
   onRecurrenceMonthsChange: (value: string) => void
@@ -74,7 +78,7 @@ export function SavingsGoalForm(props: SavingsGoalFormProps) {
           required
           error={props.errors.target}
           hint={!props.errors.target && props.releasedByLowerTarget > 0
-            ? `That is below the ${props.formatSensitive(props.releasedByLowerTarget)} more you have already set aside. Saving returns the difference to your free rewards money.`
+            ? `That is below the ${props.formatSensitive(props.releasedByLowerTarget)} more you have already set aside. Saving returns the difference to your free ${props.fundingBucket} money.`
             : undefined}
         >
           <SmartAmountInput
@@ -100,24 +104,34 @@ export function SavingsGoalForm(props: SavingsGoalFormProps) {
         </FormField>
       </div>
 
-      {/* Commitments are always Rewards money; Essentials is planned through bills. */}
-      <FormField
-        label="Needed by"
-        required
-        error={props.errors.date}
-        hint={!props.errors.date && props.requiredPerCycle > 0
-          ? <>Sets aside about {props.formatSensitive(props.requiredPerCycle)} of your rewards each cycle.</>
-          : undefined}
-      >
-        <DatePicker
-          value={props.date}
-          onChange={value => {
-            props.onDateChange(value)
-            props.onClearError('date')
-          }}
-          className="w-full"
-        />
-      </FormField>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <FormField label="Funded from">
+          <CustomSelect
+            ariaLabel="Commitment funding bucket"
+            value={props.fundingBucket}
+            onChange={props.onFundingBucketChange}
+            options={SAVINGS_GOAL_FUNDING_BUCKETS.map(value => ({ value, label: value }))}
+            className="w-full"
+          />
+        </FormField>
+        <FormField
+          label="Needed by"
+          required
+          error={props.errors.date}
+          hint={!props.errors.date && props.requiredPerCycle > 0
+            ? <>Sets aside about {props.formatSensitive(props.requiredPerCycle)} of your {props.fundingBucket} each cycle.</>
+            : undefined}
+        >
+          <DatePicker
+            value={props.date}
+            onChange={value => {
+              props.onDateChange(value)
+              props.onClearError('date')
+            }}
+            className="w-full"
+          />
+        </FormField>
+      </div>
 
       <div
         className={cn(

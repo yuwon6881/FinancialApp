@@ -212,7 +212,7 @@ describe('fundGoalsForCycle', () => {
       showToast,
     })
 
-    expect(fundSavingsGoalsForCycle).toHaveBeenCalledWith()
+    expect(fundSavingsGoalsForCycle).toHaveBeenCalledWith('Rewards')
     expect(commitGoals).toHaveBeenCalledWith(committedGoals)
     expect(showToast).toHaveBeenCalledWith(
       expect.stringContaining('remains free in Rewards'),

@@ -7,10 +7,7 @@ export function isRecurringLedgerCategory(value: string): value is RecurringLedg
   return (RECURRING_LEDGER_CATEGORIES as readonly string[]).includes(value)
 }
 
-/**
- * Buckets a stored commitment can name. An open commitment is always Rewards money; Essentials
- * survives only on commitments finished before that rule, which stay as history.
- */
-export const SAVINGS_GOAL_FUNDING_BUCKETS = ['Essentials', 'Rewards'] as const
+/** Buckets a commitment can draw from — all four ledger buckets. */
+export const SAVINGS_GOAL_FUNDING_BUCKETS = ['Essentials', 'Growth', 'Stability', 'Rewards'] as const
 
 export type SavingsGoalFundingBucket = typeof SAVINGS_GOAL_FUNDING_BUCKETS[number]

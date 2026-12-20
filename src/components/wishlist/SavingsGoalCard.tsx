@@ -72,12 +72,13 @@ export const SavingsGoalCard: React.FC<SavingsGoalCardProps> = ({
   onAddInterest,
 }) => {
   const pct = goalProgressPercent(goal.targetAmount, goal.targetAmount - goal.earmarkedAmount)
-  const bucketColor = getCategoryChartColor('Rewards')
+  const bucket = goal.fundingBucket ?? 'Rewards'
+  const bucketColor = getCategoryChartColor(bucket)
   const isBusy = isSyncing || isDeleting || goal.isPendingSync === true
 
   const completeLabel = goal.isRecurring ? `Complete this cycle for ${goal.name}` : `Mark ${goal.name} done`
   const completeHint = goal.earmarkedAmount <= 0
-    ? 'Set aside some rewards money before marking this commitment done'
+    ? `Set aside some ${bucket.toLowerCase()} money before marking this commitment done`
     : goal.isRecurring
       ? 'Spend the saved amount and roll the deadline forward'
       : 'Spend the saved amount and mark this commitment done'
@@ -117,6 +118,8 @@ export const SavingsGoalCard: React.FC<SavingsGoalCardProps> = ({
             <span className="font-medium tabular-nums text-foreground">{formatSensitive(goal.earmarkedAmount)}</span>
             {' of '}
             <span className="tabular-nums">{formatSensitive(goal.targetAmount)}</span>
+            <span aria-hidden="true"> · </span>
+            <span>{bucket}</span>
             <span aria-hidden="true"> · </span>
             <span className={cn(status === 'overdue' && 'font-medium text-destructive')}>
               {status === 'overdue' ? `was due ${formatDeadline(goal.targetDate)}` : `by ${formatDeadline(goal.targetDate)}`}

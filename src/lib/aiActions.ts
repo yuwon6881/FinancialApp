@@ -81,6 +81,8 @@ export interface AiNavigationTarget {
   wishlistItemId?: string | null
   /** Commitment (savings goal) to scroll to and highlight on the Wishlist tab. */
   savingsGoalId?: string | null
+  /** Which of the Wishlist tab's two addresses to open; Commitments when absent. */
+  section?: 'commitments' | 'rewards'
 }
 
 /**
@@ -359,7 +361,7 @@ export async function dispatchAiActions(actions: AiUiAction[], deps: AiActionsDe
       setDestination({ tab: 'recurring' })
     } else if (action.type === 'openAddWishlistDraft') {
       deps.setAiWishlistDraft({ nonce: deps.nextNonce(), fields: capitalizePayloadField(payload, 'name') })
-      setDestination({ tab: 'wishlist' })
+      setDestination({ tab: 'wishlist', section: 'rewards' })
     } else if (action.type === 'openAddSavingsGoalDraft') {
       deps.setAiSavingsGoalDraft({ nonce: deps.nextNonce(), fields: capitalizePayloadField(payload, 'name') })
       setDestination({ tab: 'wishlist' })
@@ -394,7 +396,7 @@ export async function dispatchAiActions(actions: AiUiAction[], deps: AiActionsDe
       const changes = payload.changes && typeof payload.changes === 'object' ? payload.changes as Record<string, unknown> : {}
       if (id != null) {
         deps.setAiWishlistEditDraft({ nonce: deps.nextNonce(), id, changes })
-        setDestination({ tab: 'wishlist' })
+        setDestination({ tab: 'wishlist', section: 'rewards' })
       }
     } else if (action.type === 'openEditSavingsGoalDraft') {
       if (deps.hideSensitive) {
@@ -423,7 +425,7 @@ export async function dispatchAiActions(actions: AiUiAction[], deps: AiActionsDe
       const id = getPayloadNumber(payload, 'id')
       if (id != null) {
         deps.requestDeleteWishlistItem(id)
-        setDestination({ tab: 'wishlist' })
+        setDestination({ tab: 'wishlist', section: 'rewards' })
       }
     } else if (action.type === 'toggleRecurring' || action.type === 'updateRecurringReminder') {
       const recurringId = dispatchAiRecurringSettingAction(action, deps)
@@ -466,7 +468,7 @@ export async function dispatchAiActions(actions: AiUiAction[], deps: AiActionsDe
       if (!undoPurchase) {
         if (item.isPurchased) {
           deps.showToast(`"${item.name}" has already been claimed.`, 'Already claimed', 'info')
-          setDestination({ tab: 'wishlist' })
+          setDestination({ tab: 'wishlist', section: 'rewards' })
           continue
         }
         if (deps.getRewardsBalance() < item.price) {
@@ -475,7 +477,7 @@ export async function dispatchAiActions(actions: AiUiAction[], deps: AiActionsDe
             'Not enough in Rewards',
             'warning',
           )
-          setDestination({ tab: 'wishlist' })
+          setDestination({ tab: 'wishlist', section: 'rewards' })
           continue
         }
       }
@@ -496,7 +498,7 @@ export async function dispatchAiActions(actions: AiUiAction[], deps: AiActionsDe
           deps.navigate({ tab: 'wishlist', wishlistItemId: String(item.id) })
         },
       })
-      setDestination({ tab: 'wishlist' })
+      setDestination({ tab: 'wishlist', section: 'rewards' })
     }
   }
   if (finalDestination.target) deps.navigate(finalDestination.target)

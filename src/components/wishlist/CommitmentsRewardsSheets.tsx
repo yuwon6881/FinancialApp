@@ -35,6 +35,7 @@ interface Props {
   contributeTarget: { goal: SavingsGoal; mode: ContributeMode } | null
   setContributeTarget: Dispatch<SetStateAction<{ goal: SavingsGoal; mode: ContributeMode } | null>>
   rewardsPool: GoalPoolSummary
+  poolsByBucket?: Map<import('../../types').SavingsGoalFundingBucket, GoalPoolSummary>
   claimableBalance: number
   freeAfterGoalPace: number
   goalPacePreview: number
@@ -74,7 +75,7 @@ export function CommitmentsRewardsSheets(props: Props) {
                 options={[
                   { value: '', label: 'Choose a Rewards account', disabled: true },
                   ...props.accounts
-                    .filter(account => account.bucket === 'Rewards' && !account.isArchived)
+                    .filter(account => account.bucket === (props.completingGoal?.fundingBucket ?? 'Rewards') && !account.isArchived)
                     .map(account => ({ value: account.id, label: account.name })),
                 ]}
                 className="w-full"
@@ -109,7 +110,7 @@ export function CommitmentsRewardsSheets(props: Props) {
                 options={[
                   { value: '', label: 'Choose an account', disabled: true },
                   ...props.accounts
-                    .filter(account => account.bucket === 'Rewards' && !account.isArchived)
+                    .filter(account => account.bucket === (props.completingGoal?.fundingBucket ?? 'Rewards') && !account.isArchived)
                     .map(account => ({ value: account.id, label: account.name })),
                 ]}
                 className="w-full"
@@ -140,13 +141,13 @@ export function CommitmentsRewardsSheets(props: Props) {
 
       {goalForm.showAddModal && (
         <BottomSheet isOpen title="Add Commitment" onClose={goalForm.closeAddModal} maxWidthClassName="max-w-md">
-          <SavingsGoalForm mode="add" currency={props.currency} name={goalForm.nameInput} target={goalForm.targetInput} date={goalForm.dateInput} priority={goalForm.priorityInput} isRecurring={goalForm.isRecurringInput} recurrenceMonths={goalForm.recurrenceMonthsInput} errors={goalForm.errors} releasedByLowerTarget={goalForm.releasedByLowerTarget} requiredPerCycle={props.goalPacePreview} formatSensitive={props.formatSensitive} onNameChange={goalForm.setNameInput} onTargetChange={goalForm.handleTargetChange} onDateChange={goalForm.setDateInput} onPriorityChange={goalForm.setPriorityInput} onRecurringChange={goalForm.setIsRecurringInput} onRecurrenceMonthsChange={goalForm.setRecurrenceMonthsInput} onClearError={field => goalForm.setErrors(previous => ({ ...previous, [field]: '' }))} onCancel={goalForm.closeAddModal} onSubmit={goalForm.handleSaveAdd} />
+          <SavingsGoalForm mode="add" currency={props.currency} name={goalForm.nameInput} target={goalForm.targetInput} date={goalForm.dateInput} fundingBucket={goalForm.fundingBucketInput} priority={goalForm.priorityInput} isRecurring={goalForm.isRecurringInput} recurrenceMonths={goalForm.recurrenceMonthsInput} errors={goalForm.errors} releasedByLowerTarget={goalForm.releasedByLowerTarget} requiredPerCycle={props.goalPacePreview} formatSensitive={props.formatSensitive} onNameChange={goalForm.setNameInput} onTargetChange={goalForm.handleTargetChange} onDateChange={goalForm.setDateInput} onFundingBucketChange={goalForm.setFundingBucketInput} onPriorityChange={goalForm.setPriorityInput} onRecurringChange={goalForm.setIsRecurringInput} onRecurrenceMonthsChange={goalForm.setRecurrenceMonthsInput} onClearError={field => goalForm.setErrors(previous => ({ ...previous, [field]: '' }))} onCancel={goalForm.closeAddModal} onSubmit={goalForm.handleSaveAdd} />
         </BottomSheet>
       )}
 
       {goalForm.showEditModal && goalForm.editingGoal && (
         <BottomSheet isOpen title="Edit Commitment" onClose={goalForm.closeEditModal} maxWidthClassName="max-w-md">
-          <SavingsGoalForm mode="edit" currency={props.currency} name={goalForm.nameInput} target={goalForm.targetInput} date={goalForm.dateInput} priority={goalForm.priorityInput} isRecurring={goalForm.isRecurringInput} recurrenceMonths={goalForm.recurrenceMonthsInput} errors={goalForm.errors} releasedByLowerTarget={goalForm.releasedByLowerTarget} requiredPerCycle={props.goalPacePreview} formatSensitive={props.formatSensitive} onNameChange={goalForm.setNameInput} onTargetChange={goalForm.handleTargetChange} onDateChange={goalForm.setDateInput} onPriorityChange={goalForm.setPriorityInput} onRecurringChange={goalForm.setIsRecurringInput} onRecurrenceMonthsChange={goalForm.setRecurrenceMonthsInput} onClearError={field => goalForm.setErrors(previous => ({ ...previous, [field]: '' }))} onCancel={goalForm.closeEditModal} onSubmit={goalForm.handleSaveEdit} />
+          <SavingsGoalForm mode="edit" currency={props.currency} name={goalForm.nameInput} target={goalForm.targetInput} date={goalForm.dateInput} fundingBucket={goalForm.fundingBucketInput} priority={goalForm.priorityInput} isRecurring={goalForm.isRecurringInput} recurrenceMonths={goalForm.recurrenceMonthsInput} errors={goalForm.errors} releasedByLowerTarget={goalForm.releasedByLowerTarget} requiredPerCycle={props.goalPacePreview} formatSensitive={props.formatSensitive} onNameChange={goalForm.setNameInput} onTargetChange={goalForm.handleTargetChange} onDateChange={goalForm.setDateInput} onFundingBucketChange={goalForm.setFundingBucketInput} onPriorityChange={goalForm.setPriorityInput} onRecurringChange={goalForm.setIsRecurringInput} onRecurrenceMonthsChange={goalForm.setRecurrenceMonthsInput} onClearError={field => goalForm.setErrors(previous => ({ ...previous, [field]: '' }))} onCancel={goalForm.closeEditModal} onSubmit={goalForm.handleSaveEdit} />
         </BottomSheet>
       )}
 
@@ -165,23 +166,27 @@ export function CommitmentsRewardsSheets(props: Props) {
         />
       )}
 
-      {props.contributeTarget && (
-        <SavingsGoalContributeSheet
-          goal={props.contributeTarget.goal}
-          mode={props.contributeTarget.mode}
-          currency={props.currency}
-          available={props.rewardsPool.unassigned}
-          suggestedTopUp={props.rewardsPool.paces.get(props.contributeTarget.goal.id)?.outstandingThisCycle ?? 0}
-          suggestedRelease={props.rewardsPool.paces.get(props.contributeTarget.goal.id)?.requiredPerCycle ?? 0}
-          formatSensitive={props.formatSensitive}
-          onClose={() => props.setContributeTarget(null)}
-          onConfirm={async amount => {
-            const rejection = await props.onContributeToGoal(props.contributeTarget!.goal.id, amount)
-            if (!rejection) props.setContributeTarget(null)
-            return rejection ?? null
-          }}
-        />
-      )}
+      {props.contributeTarget && (() => {
+        const targetBucket = props.contributeTarget.goal.fundingBucket ?? 'Rewards'
+        const targetPool = props.poolsByBucket?.get(targetBucket) ?? props.rewardsPool
+        return (
+          <SavingsGoalContributeSheet
+            goal={props.contributeTarget.goal}
+            mode={props.contributeTarget.mode}
+            currency={props.currency}
+            available={targetPool.unassigned}
+            suggestedTopUp={targetPool.paces.get(props.contributeTarget.goal.id)?.outstandingThisCycle ?? 0}
+            suggestedRelease={targetPool.paces.get(props.contributeTarget.goal.id)?.requiredPerCycle ?? 0}
+            formatSensitive={props.formatSensitive}
+            onClose={() => props.setContributeTarget(null)}
+            onConfirm={async amount => {
+              const rejection = await props.onContributeToGoal(props.contributeTarget!.goal.id, amount)
+              if (!rejection) props.setContributeTarget(null)
+              return rejection ?? null
+            }}
+          />
+        )
+      })()}
 
       {itemForm.showEditModal && itemForm.editingItem && (
         <BottomSheet isOpen title="Edit Reward" onClose={itemForm.closeEditModal} maxWidthClassName="max-w-md">

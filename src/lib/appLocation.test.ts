@@ -4,6 +4,7 @@ import {
   canonicalizeAppLocation,
   ledgerRouteSearch,
   navigateToAppTab,
+  isRewardsLocation,
   readAppLocation,
   updateAppSearch,
 } from './appLocation'
@@ -141,6 +142,19 @@ describe('app URL state', () => {
 
     navigateToAppTab('wishlist', { search: { commitment: 'goal-1', reward: null } })
     expect(window.location.pathname).toBe('/plan/commitments')
+  })
+
+  // The Plan section row and the page read the section from this; it must agree with the path
+  // navigateToAppTab chose, and an unrelated query that happens to contain "reward" is not a hit.
+  it.each([
+    ['/plan/rewards', '', true],
+    ['/plan/commitments', '?section=rewards', true],
+    ['/plan/commitments', '?reward=7', true],
+    ['/plan/commitments', '?commitment=goal-1&reward=7', false],
+    ['/plan/commitments', '?commitment=reward-pocket', false],
+    ['/plan/commitments', '', false],
+  ])('reads %s%s as Rewards: %s', (pathname, search, expected) => {
+    expect(isRewardsLocation(pathname, search)).toBe(expected)
   })
 
   it.each([
