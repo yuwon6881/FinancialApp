@@ -65,7 +65,7 @@ describe('ForecastView', () => {
     expect(document.querySelector('details')).toBeNull()
     fireEvent.click(includedButton)
     const dialog = screen.getByRole('dialog', { name: 'What’s included' })
-    expect(within(dialog).getByText(/Unpaid bills and loan instalments are included/)).toBeTruthy()
+    expect(within(dialog).getByText(/Unpaid bills and loan instalments due before the end are included/)).toBeTruthy()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close what’s included' }))
     expect(screen.queryByRole('dialog', { name: 'What’s included' })).toBeNull()
     expect(screen.getByRole('heading', { name: 'Dec 2026' })).toBeTruthy()
@@ -216,9 +216,34 @@ describe('ForecastView', () => {
     }))
     renderView()
 
-    expect(await screen.findByText('Shortfall')).toBeTruthy()
+    expect(await screen.findByText('Ends the cycle below zero')).toBeTruthy()
     expect(screen.queryByText(/runs short/)).toBeNull()
     expect(screen.queryByRole('list', { name: 'Shortfalls' })).toBeNull()
+  })
+
+  it('marks Stability in the cycle that reaches its target', async () => {
+    fetchCashFlowForecast.mockResolvedValue(response({
+      forecast: { cycles: [cycle({ start: '2026-12-28', end: '2027-01-27', stabilityTargetReached: true })], incomeKnown: true, everydaySpendingIncluded: true, stabilityTargetReachedOn: '2027-01-05' },
+    }))
+    renderView()
+
+    expect(await screen.findByText('Reaches its target in this cycle')).toBeTruthy()
+  })
+
+  it('keeps marker meaning for screen readers but draws no icon once markers are switched off', async () => {
+    fetchCashFlowForecast.mockResolvedValue(response({
+      forecast: { cycles: [cycle({ closing: buckets(-800), shortBuckets: ['Essentials'] })], incomeKnown: true, everydaySpendingIncluded: false, stabilityTargetReachedOn: null },
+    }))
+    renderView()
+    const label = await screen.findByText('Ends the cycle below zero')
+    expect(label.parentElement?.querySelector('svg')).not.toBeNull()
+    expect(label.parentElement?.className).not.toContain('sr-only')
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Show markers beside categories' }))
+    expect(screen.getByRole('switch', { name: 'Show markers beside categories' }).getAttribute('aria-checked')).toBe('false')
+    expect(screen.getByText('Ends the cycle below zero').parentElement?.className).toContain('sr-only')
+    expect(localStorage.getItem('forecast_indicators:test-account')).toBe('false')
+    localStorage.removeItem('forecast_indicators:test-account')
   })
 
   it('hides amounts and scenario inputs in sensitive mode', async () => {

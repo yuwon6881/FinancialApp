@@ -4,23 +4,24 @@ import type { ForecastCycle } from '../types'
 import { useAppPrefs } from '../contexts/AppContext'
 import {
   FORECAST_MAX_ITEMS,
-  formatForecastDate,
   formatForecastRange,
   hasScenarioAdjustments,
   hasWhatIfChanges,
 } from '../lib/forecastScenario'
 import { financialDate } from '../lib/financialDate'
 import { useForecastView } from './forecast/view/useForecastView'
+import { ForecastAssumptions } from './forecast/ForecastAssumptions'
+import { useForecastIndicatorPref } from './forecast/view/useForecastIndicatorPref'
 import { ForecastScenarioPanel } from './forecast/ForecastScenarioPanel'
 import { ForecastTimeline } from './forecast/ForecastTimeline'
 import { ForecastWhatIfSheet } from './forecast/ForecastWhatIfSheet'
 import { AlertBanner } from './ui/AlertBanner'
-import { AmountText } from './ui/AmountText'
 import { BottomSheet } from './ui/BottomSheet'
 import { Button } from './ui/Button'
 import { IconButton } from './ui/IconButton'
 import { PageContainer } from './ui/PageContainer'
 import { PageHeader } from './ui/PageHeader'
+import { PillSwitch } from './ui/PillSwitch'
 import { ForecastCyclesSkeleton } from './ui/skeletons/ForecastPageSkeleton'
 
 export function ForecastView({ account }: { account: string }) {
@@ -51,6 +52,7 @@ function MissingInputsNotice({ incomeKnown, everydaySpendingIncluded, canEdit }:
 function ForecastWorkspace({ account, currency, masked }: { account: string; currency: string; masked: boolean }) {
   const view = useForecastView(account, currency)
   const [assumptionsOpen, setAssumptionsOpen] = useState(false)
+  const [showIndicators, setShowIndicators] = useForecastIndicatorPref(account)
   const [adjusting, setAdjusting] = useState<ForecastCycle | null>(null)
   const { scenario, forecast } = view
   const today = forecast?.today ?? financialDate()
@@ -103,6 +105,12 @@ function ForecastWorkspace({ account, currency, masked }: { account: string; cur
                 <RotateCcw className="size-4" aria-hidden="true" /> Reset adjustments
               </Button>
             )}
+            {!masked && projection && (
+              <span className="inline-flex items-center gap-1 text-caption text-muted-foreground">
+                Markers
+                <PillSwitch checked={showIndicators} onChange={setShowIndicators} ariaLabel="Show markers beside categories" />
+              </span>
+            )}
             {forecast && projection && (
               <Button type="button" variant="tertiary" size="sm" aria-haspopup="dialog" onClick={() => setAssumptionsOpen(true)}>
                 <Info className="size-4" aria-hidden="true" /> What’s included
@@ -117,7 +125,7 @@ function ForecastWorkspace({ account, currency, masked }: { account: string; cur
         <div aria-busy={view.isLoading}>
           {forecast && projection
             ? <ForecastTimeline key={masked ? 'hidden' : 'visible'} cycles={projection.cycles} currency={currency} masked={masked}
-                targetReachedOn={projection.stabilityTargetReachedOn}
+                targetReachedOn={projection.stabilityTargetReachedOn} showIndicators={showIndicators}
                 skippedBills={forecast.skippedBills} selectedSkippedBills={scenario.skippedBills} onToggleBill={view.toggleBill}
                 onAdjustCycle={scenario.items.length + 2 <= FORECAST_MAX_ITEMS ? setAdjusting : undefined} />
             : !view.error && <div role="status" aria-label="Loading forecast"><ForecastCyclesSkeleton /></div>}
@@ -135,18 +143,7 @@ function ForecastWorkspace({ account, currency, masked }: { account: string; cur
             </IconButton>
           )}
         >
-          <ul className="list-disc space-y-2 pb-1 pl-5 text-body text-muted-foreground">
-            <li>Unpaid bills and loan instalments are included. Overdue amounts count today. Paused bills are excluded.</li>
-            <li>Each loan stops once it’s repaid, and an interest-only loan’s remaining balance is due with its last instalment.</li>
-            <li>Starting next cycle, income follows your allocation settings and everyday spending comes out of Essentials once per cycle.</li>
-            <li>Stability repayment instalments are excluded.</li>
-            {forecast.stabilityTarget > 0 && !masked && (
-              <li>
-                Stability’s target is <AmountText value={forecast.stabilityTarget} currency={currency} />.
-                {projection.stabilityTargetReachedOn && <> It’s first projected to reach that on {formatForecastDate(projection.stabilityTargetReachedOn)}.</>}
-              </li>
-            )}
-          </ul>
+          <ForecastAssumptions forecast={forecast} currency={currency} masked={masked} skippedCount={forecast.skippedBills.length} />
         </BottomSheet>
       )}
       {adjusting && !masked && (

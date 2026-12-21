@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react'
-import { AlertTriangle, ChevronRight, ShieldCheck, SlidersHorizontal, X } from 'lucide-react'
+import { ChevronRight, SlidersHorizontal, X } from 'lucide-react'
 import type { ForecastCycle, ForecastLine, ForecastSkippedBill } from '../../types'
 import { FORECAST_BUCKETS } from '../../types'
+import { forecastIndicator } from '../../lib/forecastIndicators'
 import { formatForecastDate, formatForecastRange } from '../../lib/forecastScenario'
+import { ForecastIndicatorIcon } from './ForecastIndicatorIcon'
 import { AmountText } from '../ui/AmountText'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
@@ -36,11 +38,12 @@ function toTimelineLines(lines: readonly ForecastLine[]): ForecastLine[] {
   return result
 }
 
-function ForecastCycleCard({ cycle, currency, masked, targetReachedOn, lines, selectedSkippedBills, onToggleBill, onAdjust }: {
+function ForecastCycleCard({ cycle, currency, masked, targetReachedOn, showIndicators, lines, selectedSkippedBills, onToggleBill, onAdjust }: {
   cycle: ForecastCycle
   currency: string
   masked: boolean
   targetReachedOn: string | null
+  showIndicators: boolean
   lines: ForecastLine[]
   selectedSkippedBills: ReadonlySet<string>
   onToggleBill: (billKey: string) => void
@@ -51,7 +54,6 @@ function ForecastCycleCard({ cycle, currency, masked, targetReachedOn, lines, se
   const skippedCount = lines.filter(line =>
     line.kind === 'Bill' && line.sourceId !== null && selectedSkippedBills.has(line.sourceId)).length
   const range = formatForecastRange(cycle.start, cycle.end)
-  const isMilestone = targetReachedOn !== null && targetReachedOn >= cycle.start && targetReachedOn <= cycle.end
 
   return (
     <Panel as="li" className="@container flex min-w-0 flex-col gap-3 p-3.5 sm:p-4">
@@ -60,9 +62,8 @@ function ForecastCycleCard({ cycle, currency, masked, targetReachedOn, lines, se
           <h3 className="text-subsection text-foreground">{cycle.label}</h3>
           <p className="text-caption text-muted-foreground">{range}</p>
         </div>
-        {!masked && (isMilestone || onAdjust) && (
+        {!masked && onAdjust && (
           <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-            {isMilestone && <Badge tone="success"><ShieldCheck className="size-3" aria-hidden="true" /> Stability target reached</Badge>}
             {onAdjust && (
               <Button variant="tertiary" size="sm" onClick={onAdjust} aria-label={`Adjust ${cycle.label}`} className="-my-1">
                 <SlidersHorizontal className="size-4" aria-hidden="true" /> Adjust
@@ -73,22 +74,20 @@ function ForecastCycleCard({ cycle, currency, masked, targetReachedOn, lines, se
       </div>
 
       <dl className="grid grid-cols-2 gap-x-3 gap-y-2 @xl:grid-cols-4">
-        {FORECAST_BUCKETS.map(bucket => (
+        {FORECAST_BUCKETS.map(bucket => {
+          const indicator = masked ? null : forecastIndicator(cycle, bucket, targetReachedOn)
+          return (
           <div key={bucket} className="min-w-0">
             <dt className="flex items-center gap-1 text-caption text-muted-foreground">
               {bucket}
-              {!masked && cycle.shortBuckets.includes(bucket) && (
-                <span className="text-destructive" title="Shortfall">
-                  <AlertTriangle className="size-3" aria-hidden="true" />
-                  <span className="sr-only">Shortfall</span>
-                </span>
-              )}
+              {indicator && <ForecastIndicatorIcon indicator={indicator} showIcon={showIndicators} />}
             </dt>
             <dd className="text-subsection">
               <AmountText value={cycle.closing[bucket]} currency={currency} isMasked={masked} />
             </dd>
           </div>
-        ))}
+          )
+        })}
       </dl>
 
       {!masked && (
@@ -149,12 +148,13 @@ function ForecastCycleCard({ cycle, currency, masked, targetReachedOn, lines, se
 }
 
 export function ForecastTimeline({
-  cycles, currency, masked, targetReachedOn, skippedBills, selectedSkippedBills, onToggleBill, onAdjustCycle,
+  cycles, currency, masked, targetReachedOn, showIndicators, skippedBills, selectedSkippedBills, onToggleBill, onAdjustCycle,
 }: {
   cycles: ForecastCycle[]
   currency: string
   masked: boolean
   targetReachedOn: string | null
+  showIndicators: boolean
   skippedBills: ForecastSkippedBill[]
   selectedSkippedBills: string[]
   onToggleBill: (billKey: string) => void
@@ -182,7 +182,7 @@ export function ForecastTimeline({
       <ol aria-label="Forecast by cycle" className="grid auto-rows-fr gap-3 @min-[48rem]:grid-cols-2">
         {cycles.map((cycle, index) => (
           <ForecastCycleCard key={cycle.start} cycle={cycle} currency={currency} masked={masked}
-            targetReachedOn={targetReachedOn} selectedSkippedBills={skippedKeys} onToggleBill={onToggleBill}
+            targetReachedOn={targetReachedOn} showIndicators={showIndicators} selectedSkippedBills={skippedKeys} onToggleBill={onToggleBill}
             lines={linesByCycle[index]} onAdjust={onAdjustCycle && (() => onAdjustCycle(cycle))} />
         ))}
       </ol>
