@@ -114,7 +114,6 @@ export function useProjectedFinancialData(deps: ProjectionDependencies) {
       recovery,
       baseTransactions: transactions,
       projectedTransactions: projected,
-      stabilityAlloc: dashboardData.setting.stabilityAlloc,
       projectedBalance: recovery.currentBalance,
       planPoints,
     })

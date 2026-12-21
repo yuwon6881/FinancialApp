@@ -1,6 +1,6 @@
 import { computeIncomeLedgerCategory, type IncomeSplitPlan } from '../../../lib/incomeSplit'
 import { isStabilityReloadFormDrawdown } from '../../../lib/stabilityRecovery'
-import { STABILITY_RECOVERY_PLAN_CYCLES } from '../../../lib/stabilityRecoveryPacing'
+import { STABILITY_RECOVERY_PLAN_CYCLES } from '../../../lib/stabilityRecoveryConstants'
 import type { TransactionFormState } from './transactionFormReducer'
 
 export { financialDate as getTodayDateString } from '../../../lib/financialDate'

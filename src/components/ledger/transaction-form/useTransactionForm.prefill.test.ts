@@ -123,6 +123,26 @@ describe('applying a computed share to the transaction sheet', () => {
     expect(result.current.state.accountId).toBeFalsy()
     expect(result.current.state.counterAccountId).toBeFalsy()
   })
+  it('opens a put-back transfer into Stability with its amount, without a capture', async () => {
+    const { result } = renderHook(() => useTransactionForm(createOptions({
+      autoOpenTxType: 'transfer',
+      autoOpenPrefill: {
+        transactionType: 'transfer',
+        transferTarget: 'Stability',
+        amount: '180.00',
+        description: 'Put back into emergency fund',
+      },
+    })))
+
+    await act(async () => result.current.openFresh())
+
+    expect(result.current.state.transactionType).toBe('transfer')
+    expect(result.current.state.transferTarget).toBe('Stability')
+    expect(result.current.state.amount).toBe('180.00')
+    expect(result.current.state.description).toBe('Put back into emergency fund')
+    expect(result.current.state.captureId).toBeFalsy()
+  })
+
   it('edits an open edit in place instead of reopening a blank create', async () => {
     const { result } = renderHook(() => useTransactionForm(createOptions()))
 

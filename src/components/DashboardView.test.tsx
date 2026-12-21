@@ -84,7 +84,6 @@ const makeProps = (overrides: Partial<React.ComponentProps<typeof DashboardView>
   onToggleBalanceAmounts: vi.fn(),
   pendingNotificationCount: 2,
   onOpenNotifications: vi.fn(),
-  onNavigateToLedger: vi.fn(),
   wishlist,
   ...overrides,
 })

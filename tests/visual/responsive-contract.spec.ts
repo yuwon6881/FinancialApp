@@ -1,67 +1,33 @@
 import { expect, test } from '@playwright/test'
-import { establishSession, mockApi, seedDraftTransaction, vaultDocuments, waitForStableLayout, openTransactionForm } from './visualTestSupport'
-import { behindRecovery, coveredRecovery } from './recoveryFixtures'
+import { establishSession, mockApi, seedDraftTransaction, stabilityRecoveryFixture, vaultDocuments, waitForStableLayout, openTransactionForm } from './visualTestSupport'
 import { DENSE_CONTENT_BREAKPOINT } from '../../src/lib/breakpoints'
 
-test('behind recovery says why the ask is bigger than one installment', async ({ page }) => {
-  await mockApi(page, { stabilityRecovery: behindRecovery })
-  await page.goto('/dashboard', { waitUntil: 'domcontentloaded' })
-  await expect(page.getByText('Behind schedule')).toBeVisible()
-  await expect(page.getByText(/of it is from an earlier installment/)).toBeVisible()
-  await page.getByRole('button', { name: 'See recovery details' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Emergency fund recovery details' })
-  await expect(dialog.getByText(/installment .*150\.00 plus.*60\.00 carried over/)).toBeVisible()
-  await expect(dialog.getByText(/Due this cycle .*160\.00/)).toBeVisible()
-  await expect(dialog.getByText(/Due this cycle .*50\.00/)).toBeVisible()
+test('emergency fund page fits the window and keeps its actions reachable', async ({ page }) => {
+  await mockApi(page, { stabilityRecovery: stabilityRecoveryFixture })
+  await page.goto('/plan/emergency-fund', { waitUntil: 'domcontentloaded' })
+  const action = page.getByRole('button', { name: /Put back now/ })
+  await expect(action).toBeVisible()
+  // Centre it so the phone's bottom bar is not what the hit test lands on.
+  await action.evaluate(element => element.scrollIntoView({ block: 'center' }))
   await waitForStableLayout(page)
-  const bounds = await dialog.evaluate(element => {
-    const rect = element.getBoundingClientRect()
-    return { left: rect.left, right: rect.right, width: window.innerWidth,
-      overflow: element.scrollWidth > element.clientWidth + 1 }
-  })
-  expect(bounds.left).toBeGreaterThanOrEqual(0)
-  expect(bounds.right).toBeLessThanOrEqual(bounds.width)
-  expect(bounds.overflow).toBe(false)
-  const close = dialog.getByRole('button', { name: 'Close', exact: true })
-  await close.scrollIntoViewIfNeeded()
-  await expect(close).toBeVisible()
-  await close.click()
-  await expect(dialog).toHaveCount(0)
-})
 
-test('covered recovery separates this cycle from the remaining balance', async ({ page }) => {
-  await mockApi(page, { stabilityRecovery: coveredRecovery })
-  await page.goto('/dashboard', { waitUntil: 'domcontentloaded' })
-  await page.getByRole('button', { name: 'See recovery details' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Emergency fund recovery details' })
-  await expect(dialog.getByRole('heading', { name: 'This cycle' })).toBeVisible()
-  await expect(dialog.getByText('Covered for this cycle. Plan runs through the Nov 2026 cycle.')).toBeVisible()
-  await expect(dialog.getByText(/416\.23 of.*416\.23/)).toBeVisible()
-  await expect(dialog.getByText('Jul 2026 cycle')).toHaveCount(0)
-  await expect(dialog.getByText('Fully put back')).toHaveCount(0)
-  await expect(dialog.getByText('Aug 2026 withdrawal · Plan ends Nov 2026')).toBeVisible()
-  await expect(dialog.locator('time')).toHaveCount(0)
-  await dialog.getByText('Calculation').click()
-  await expect(dialog.getByText('Original withdrawals')).toBeVisible()
-  await waitForStableLayout(page)
-  const bounds = await dialog.evaluate(element => {
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+  expect(overflow).toBeLessThanOrEqual(1)
+  const box = await action.boundingBox()
+  const compact = (page.viewportSize()?.width ?? 0) < 1024
+  expect(box?.height ?? 0).toBeGreaterThanOrEqual(compact ? 44 : 36)
+  // The action row sits on the trailing edge.
+  const row = await action.evaluate(element => {
+    const parent = element.parentElement!.getBoundingClientRect()
     const rect = element.getBoundingClientRect()
-    return { left: rect.left, right: rect.right, width: window.innerWidth,
-      overflow: element.scrollWidth > element.clientWidth + 1 }
+    return parent.right - rect.right
   })
-  expect(bounds.left).toBeGreaterThanOrEqual(0)
-  expect(bounds.right).toBeLessThanOrEqual(bounds.width)
-  expect(bounds.overflow).toBe(false)
-  const close = dialog.getByRole('button', { name: 'Close', exact: true })
-  await close.scrollIntoViewIfNeeded()
-  await expect(close).toBeVisible()
-  const hit = await close.evaluate(element => {
+  expect(row).toBeLessThanOrEqual(1)
+  const hit = await action.evaluate(element => {
     const rect = element.getBoundingClientRect()
     return element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
   })
   expect(hit).toBe(true)
-  await close.click()
-  await expect(dialog).toHaveCount(0)
 })
 
 const routes = [

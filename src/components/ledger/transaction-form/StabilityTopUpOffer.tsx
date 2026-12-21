@@ -28,8 +28,8 @@ interface StabilityTopUpOfferProps {
  *
  * A decision, never a default: it renders unticked every time the form opens, because how much a
  * person can spare varies cycle to cycle and a pre-ticked box would move money they did not
- * choose to move. The amount is editable up to the whole outstanding shortfall — the paced
- * instalment is a suggestion, not a limit, and a small dip should not need three cycles.
+ * choose to move. The suggestion is this cycle's payment less what this income's usual Stability
+ * share already puts back; the amount is editable up to everything still owed.
  */
 export function StabilityTopUpOffer({
   offer,
@@ -73,7 +73,7 @@ export function StabilityTopUpOffer({
           <span>Put money back into your emergency fund</span>
           <InfoHint
             label="What putting money back means"
-            text="Money you took out of your emergency fund can be put back from this income. Tick the box, then choose how much."
+            text="Money you took out of your emergency fund can be put back from this income. Your usual Stability share already counts; this is extra on top of it."
           />
         </label>
       </div>
@@ -109,7 +109,11 @@ export function StabilityTopUpOffer({
         <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
           {offer.isDeferred
             ? <>Putting this back starts next cycle, so nothing is asked for now. You can still put some back early.</>
-            : <>This cycle&rsquo;s planned amount is covered. You can still choose to put back more.</>}
+            : offer.requestedTopUp > 0
+              ? <>Bills and savings goals already need the rest of this income, so nothing extra is suggested. You can still choose an amount.</>
+              : offer.coveredBySalaryShare > 0
+                ? <>Your usual share ({money(offer.coveredBySalaryShare)}) already covers this cycle&rsquo;s payment. You can still put back more.</>
+                : <>This cycle&rsquo;s payment is covered. You can still choose to put back more.</>}
         </p>
       )}
 

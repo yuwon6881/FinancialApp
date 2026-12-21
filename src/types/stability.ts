@@ -27,89 +27,78 @@ export interface StabilityReloadObligation {
   repaymentCycles?: number | null
 }
 
-/**
- * A Stability recovery schedule for withdrawals with the same origin cycle and term.
- * Repayment starts after the money left; the spending cycle itself is `isDeferred`.
- */
-export interface StabilityRecoveryCohort {
+/** Where the IOU stands this cycle. */
+export type StabilityIouStatus = 'clear' | 'deferred' | 'covered' | 'due'
+
+/** One marked withdrawal on the IOU, oldest first. */
+export interface StabilityIouWithdrawal {
+  transactionId: string
+  /** The withdrawal's own date, as `yyyy-MM-dd`. */
+  date: string
+  description: string
   originCycleKey: string
-  repaymentCycles?: number | null
-  /** Earliest marked withdrawal in this cohort, as `yyyy-MM-dd`. */
-  fromDate: string
-  transactionCount: number
-  remainingShortfall: number
-  cyclesRemaining: number
-  /** This cohort's share before the cycle's combined reimbursements are credited. */
-  requiredThisCycle: number
-  isOverdue: boolean
-  /** The spending cycle itself: the plan is known but has not opened, so nothing is due yet. */
-  isDeferred?: boolean
+  originalAmount: number
+  /** What it still owed when the cycle opened; its whole amount when it left during the cycle. */
+  remainingAtStart: number
+  remainingAmount: number
+  repaymentCycles: number
+  /** What it adds to each cycle's payment: its amount over its term, rounded up to the cent. */
+  share: number
 }
 
 /**
- * The explicit ledger obligation created by marked emergency-fund drawdowns, and the part that
- * has already been put back. Ordinary salary allocation does not repay a marked drawdown.
+ * The emergency-fund IOU: money taken out of Stability and marked to be put back. Every withdrawal
+ * adds a share to one fixed payment per cycle from the cycle after it left, and every non-adjustment
+ * inflow (the salary share included) puts money back, oldest withdrawal first. A missed payment is
+ * never carried forward.
  */
 export interface StabilityRecovery {
   isActive: boolean
   /**
-   * What is still being asked back: the full original amount of every drawdown that still owes
-   * money. A drawdown put back in full leaves this figure entirely, so `markedTotal - repaidTotal`
-   * always equals `outstandingShortfall`.
+   * The full original amount of every withdrawal that still owes money. One put back in full leaves
+   * this figure entirely, so `markedTotal - repaidTotal` always equals `outstandingShortfall`.
    */
   markedTotal: number
   target: number
   currentBalance: number
+  /** Everything still owed. */
   outstandingShortfall: number
   /** Authoritative obligation carried into the selected cycle; used for exact optimistic replay. */
   openingOutstanding?: number
   /** Oldest carried obligation date, when the server has one. */
   openingOldestDate?: string
-  /**
-   * The carried obligations themselves, so an optimistic replay starts from the same queue the
-   * server did. Without the identities the client seeds one anonymous entry and cannot tell a
-   * partly-repaid carried drawdown from one already put back in full.
-   */
+  /** The carried obligations themselves, so an optimistic replay starts from the server's queue. */
   openingObligations?: StabilityReloadObligation[]
-  /** Origin-cycle schedules contributing this cycle or still carrying money forward. */
-  recoveryCohorts?: StabilityRecoveryCohort[]
-  cyclesRemaining: number
-  requiredThisCycle: number
-  toppedUpThisCycle: number
-  outstandingThisCycle: number
-  /**
-   * The part of `requiredThisCycle` that is earlier installments not yet put back, so the card can
-   * say why the ask is more than one installment. Absent on payloads from before it was sent.
-   */
-  carriedThisCycle?: number
-  /** The repayment window has passed and money is still owed. Distinct from the final cycle. */
-  isOverdue: boolean
-  /**
-   * Every plan that still owes money opens in a later cycle, so nothing is due now. Not the same as
-   * being ahead of the plan: nothing was funded, nothing was due — which the amounts on their own
-   * cannot tell apart.
-   */
-  isDeferred?: boolean
-  lastDrawdownCycleKey?: string
-  /** What has gone back against the drawdowns counted in `markedTotal`. */
+  /** The `yyyy-MM` cycle these figures describe. */
+  cycleKey: string
+  /** This cycle's fixed payment: each open withdrawal's share, from the cycle after it left. */
+  paymentThisCycle: number
+  /** What has gone back this cycle, salary share included. */
+  putBackThisCycle: number
+  /** What is still due this cycle. */
+  dueThisCycle: number
+  /** Next cycle's payment if exactly this cycle's is put back. */
+  paymentNextCycle: number
+  /** Money is owed but every withdrawal left this cycle, so the first payment is next cycle. */
+  isDeferred: boolean
+  status: StabilityIouStatus
+  /** Cycles left if exactly the payment goes back each cycle; zero when nothing is owed. */
+  estimatedCyclesLeft: number
+  estimatedClearCycleKey?: string
+  withdrawals: StabilityIouWithdrawal[]
+  /** What has gone back against the withdrawals counted in `markedTotal`. */
   repaidTotal: number
-  /** Exact date of the oldest marked drawdown that is still outstanding, as `yyyy-MM-dd`. */
+  /** Exact date of the oldest marked withdrawal still owing, as `yyyy-MM-dd`. */
   recoveryFromDate?: string
-  /**
-   * The Stability targets the server's replay of this cycle used, oldest first (the one in force at
-   * the cycle's start plus each revision saved during it). Absent from older payloads.
-   */
+  /** The Stability targets the server's replay of this cycle used, oldest first. */
   planPoints?: { effectiveAt: string; target: number }[]
-  /**
-   * What the fund reaching its target dropped from put-back plans during this cycle. Today uses it
-   * to say a plan ended because the fund is full. Absent from older payloads.
-   */
+  /** What the fund reaching its target dropped from the IOU during this cycle. */
   clearedAtTargetThisCycle?: number
   /** Bills this cycle still owes, which the proposed draw must stay above. */
   essentialsCommitted: number
   /** Savings-goal funding this cycle still owes, likewise protected. */
   rewardsCommitted: number
-  /** What Growth commitments hold or still need this cycle. Absent from payloads that predate commitments outside Rewards. */
+  /** What Growth commitments hold or still need this cycle. */
   growthCommitted?: number
   suggestedDraws: StabilityRecoveryDraw[]
 }

@@ -54,6 +54,11 @@ export interface StabilityReloadReplay {
    * put-back in the same movement. Mirrors the server's `ClearedAtTarget`.
    */
   clearedAtTarget: number
+  /**
+   * The fund reached its target at least once this run, settling every withdrawal owed before then
+   * -- including ones already put back in full. Mirrors the server's `ReachedTargetThisRun`.
+   */
+  reachedTargetThisRun: boolean
 }
 
 export const normalizeReloadIntent = (intent: string | null | undefined): StabilityReloadIntent =>
@@ -107,39 +112,28 @@ export function stabilityReloadStatusLabel(
 
 function describeReloadMovement(
   transaction: Transaction,
-  stabilityAlloc: number,
   change = bucketAmount(transaction, 'Stability'),
 ): StabilityReloadMovement | null {
   if (change === 0) return null
-  const normalSalaryShare = isIncomeLedgerCategory(transaction.ledgerCategory) && transaction.amount > 0
-    ? Math.max(0, transaction.amount * stabilityAlloc)
-    : 0
+  const isAdjustment = transaction.isAccountBalanceAdjustment === true
   return {
     id: String(transaction.id),
     date: transaction.date,
     postedAt: transaction.postedAt,
     change,
-    repayment: transaction.isAccountBalanceAdjustment
-      ? 0
-      : change > 0
-      ? isIncomeLedgerCategory(transaction.ledgerCategory) && transaction.stabilityRecoveryTopUpAmount != null
-        ? Math.max(0, transaction.stabilityRecoveryTopUpAmount)
-        : Math.max(0, change - normalSalaryShare)
-      : 0,
+    // Every non-adjustment inflow puts money back: the salary share, an accepted top-up and a
+    // transfer in all count. Whole cents, matching the server.
+    repayment: !isAdjustment && change > 0 ? Math.round(change * 100) / 100 : 0,
     repaymentCycles: transaction.stabilityRepaymentCycles,
-    marked: transaction.isAccountBalanceAdjustment !== true
-      && change < 0 && normalizeReloadIntent(transaction.stabilityReloadIntent) !== 'NotRequired',
+    marked: !isAdjustment && change < 0 && normalizeReloadIntent(transaction.stabilityReloadIntent) !== 'NotRequired',
   }
 }
 
 /**
  * Describes logical Stability movements in the same order as the server replay. Generated salary
- * children are grouped with their parent so ordinary salary allocation is not counted as a reload.
+ * children are grouped with their parent so a salary is not replayed twice.
  */
-export function describeStabilityReloadMovements(
-  transactions: Transaction[],
-  stabilityAlloc: number | ((transaction: Transaction) => number),
-): StabilityReloadMovement[] {
+export function describeStabilityReloadMovements(transactions: Transaction[]): StabilityReloadMovement[] {
   // Ordinal on the id tie-break, matching the server's StringComparer.Ordinal. This is FIFO
   // posting order, so a disagreement repays a different obligation first.
   const ordered = [...transactions].sort((left, right) =>
@@ -157,12 +151,9 @@ export function describeStabilityReloadMovements(
     const child = isIncomeLedgerCategory(transaction.ledgerCategory)
       ? stabilityChildren.get(String(transaction.id))
       : undefined
-    const allocation = typeof stabilityAlloc === 'function'
-      ? stabilityAlloc(transaction)
-      : stabilityAlloc
     const movement = child
-      ? describeReloadMovement(transaction, allocation, bucketAmount(child, 'Stability'))
-      : describeReloadMovement(transaction, allocation)
+      ? describeReloadMovement(transaction, bucketAmount(child, 'Stability'))
+      : describeReloadMovement(transaction)
     if (movement) movements.push(movement)
   }
   return movements
@@ -210,6 +201,7 @@ export function replayStabilityReload(
   let repaidThisRun = 0
   const repaidByObligationThisRun = new Map<string, number>()
   let clearedAtTarget = 0
+  let reachedTargetThisRun = false
 
   const points = (planPoints?.length ? [...planPoints] : [{
     effectiveAt: '1970-01-01T00:00:00.000Z',
@@ -229,6 +221,7 @@ export function replayStabilityReload(
     .sort((a, b) => a.timestamp !== b.timestamp ? a.timestamp - b.timestamp : a.index - b.index)
 
   const clearAtTarget = () => {
+    reachedTargetThisRun = true
     clearedAtTarget = Math.round((clearedAtTarget + outstandingNow()) * 100) / 100
     for (const entry of queue) {
       if (!entry.id) continue
@@ -344,6 +337,7 @@ export function replayStabilityReload(
     repaidByObligationThisRun: Object.fromEntries(repaidByObligationThisRun),
     paidInFull,
     clearedAtTarget,
+    reachedTargetThisRun,
     // Map iteration is insertion/FIFO order. The server's cycle cache carries open entries in this
     // exact order; sorting by id swaps same-day withdrawals and completes the wrong Ledger row.
     obligations: [...obligations.values()],

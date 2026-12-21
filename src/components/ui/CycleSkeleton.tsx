@@ -17,6 +17,7 @@ import { PageHeader } from './PageHeader'
 import { AccountsPageSkeleton, BudgetSkeleton, SettingsPageSkeleton } from './skeletons/SettingsPageSkeletons'
 import { InvestmentPageSkeleton, VaultPageSkeleton } from './skeletons/WealthPageSkeletons'
 import { ForecastPageSkeleton } from './skeletons/ForecastPageSkeleton'
+import { EmergencyFundPageSkeleton } from './skeletons/EmergencyFundPageSkeleton'
 
 const LedgerToolbarSkeleton: React.FC = () => (
   <PageHeader
@@ -66,7 +67,7 @@ const DraftRowSkeleton: React.FC = () => (
   </div>
 )
 
-export type PageSkeletonVariant = 'dashboard' | 'reports' | 'ledger' | 'recurring' | 'wishlist' | 'drafts' | 'settings' | 'budget' | 'budget-categories' | 'accounts' | 'loans' | 'investments' | 'documents' | 'forecast'
+export type PageSkeletonVariant = 'dashboard' | 'reports' | 'ledger' | 'recurring' | 'wishlist' | 'drafts' | 'settings' | 'budget' | 'budget-categories' | 'accounts' | 'loans' | 'investments' | 'documents' | 'forecast' | 'emergency-fund'
 
 const PanelSkeleton = ({ height = 'h-40' }: { height?: string }) => (
   <div className={`${panelClass} p-5`}>
@@ -225,6 +226,7 @@ export const CycleSkeleton: React.FC<{ variant: PageSkeletonVariant; fullPage?: 
   if (variant === 'investments') return <InvestmentPageSkeleton />
   if (variant === 'documents') return <VaultPageSkeleton />
   if (variant === 'forecast') return <ForecastPageSkeleton />
+  if (variant === 'emergency-fund') return <EmergencyFundPageSkeleton />
 
   return (
     <section data-testid="drafts-skeleton" className="max-w-5xl space-y-4 sm:space-y-5" aria-label="Loading draft transactions">

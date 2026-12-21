@@ -19,6 +19,7 @@ import { useAppLocationKey } from '../lib/useAppLocationKey'
 import { deferTabChange } from '../lib/sheetMotion'
 import { ContentViewFallback } from './ContentViewFallback'
 import { pendingBucketBills } from '../lib/freeRewards'
+import { financialDate } from '../lib/financialDate'
 // Lazy like the views it sits above: the picker's select control is not part of the eager
 // critical path, and the pages that need it are lazily loaded anyway.
 // The section row only exists on hub destinations, so it travels with their lazy views rather than
@@ -37,6 +38,7 @@ const DraftStagingView = lazy(() => import('../components/DraftStagingView').the
 const InvestmentsView = lazy(() => import('../components/InvestmentsView').then(module => ({ default: module.InvestmentsView })))
 const DocumentsView = lazy(() => import('../components/DocumentsView').then(module => ({ default: module.DocumentsView })))
 const ForecastView = lazy(() => import('../components/ForecastView').then(module => ({ default: module.ForecastView })))
+const EmergencyFundView = lazy(() => import('../components/EmergencyFundView').then(module => ({ default: module.EmergencyFundView })))
 
 export interface AuthenticatedTabContentProps {
   prefs: ReturnType<typeof useAppPreferences>
@@ -78,7 +80,7 @@ export interface AuthenticatedTabContentProps {
   unsyncedChangeCount: number
   draftCount: number
   handleOutsideCycleSave: (date: string) => void
-  openLinkedVaultTransaction: (transactionId: string) => Promise<void>
+  openLinkedVaultTransaction: (transactionId: string, failureMessage?: string) => Promise<void>
 }
 
 export function AuthenticatedTabContent({
@@ -227,11 +229,6 @@ export function AuthenticatedTabContent({
           onToggleBalanceAmounts={handleToggleBalanceAmounts}
           pendingNotificationCount={currentPendingNotificationsCount}
           onOpenNotifications={() => dialogs.setShowLoginModal(true)}
-          onNavigateToLedger={options => nav.handleNavigateToLedger({
-            ...options,
-            targetMonth: currentCycleMonth,
-            targetYear: currentCycleYear,
-          })}
           wishlist={financial.allWishlist}
           savingsGoals={financial.allSavingsGoals}
           isSwitchingCycle={isCurrentCycleLoading || !todayDashboardData}
@@ -589,6 +586,41 @@ export function AuthenticatedTabContent({
       )}
 
       {prefs.activeTab === 'forecast' && <ForecastView account={session.username} />}
+
+      {prefs.activeTab === 'stability' && (
+        <EmergencyFundView
+          recovery={todayDashboardData?.stabilityRecovery}
+          stabilityAlloc={todayDashboardData?.setting?.stabilityAlloc ?? 0.15}
+          overflowRedirect={todayDashboardData?.setting?.stabilityOverflowRedirect}
+          currency={todayDashboardData?.setting?.currency || 'USD'}
+          hideSensitive={prefs.hideSensitive || prefs.hideFinancialFigures}
+          isLoading={isCurrentCycleLoading || !todayDashboardData}
+          onPutBack={amount => {
+            nav.setAutoOpenLedgerPrefill({
+              transactionType: 'transfer',
+              transferTarget: 'Stability',
+              // Masked figures stay out of the form too; the reader types the amount.
+              amount: amount > 0 && !(prefs.hideSensitive || prefs.hideFinancialFigures) ? amount.toFixed(2) : undefined,
+              description: 'Put back into emergency fund',
+            })
+            nav.setAutoOpenLedgerTxType('transfer')
+            nav.setAutoOpenLedgerAdd(true)
+            prefs.setActiveTab('ledger')
+          }}
+          onOpenTransaction={withdrawal => void openLinkedVaultTransaction(
+            withdrawal.transactionId,
+            'This withdrawal could not be opened. It may have been deleted.',
+          )}
+          onViewMovements={fromDate => nav.handleNavigateToLedger({
+            category: 'Stability',
+            startDate: fromDate,
+            endDate: financialDate(),
+            showAllCycles: true,
+            range: 'all',
+          })}
+          onEditRules={() => prefs.setActiveTab('budget')}
+        />
+      )}
     </div>
     </Suspense>
     </div>

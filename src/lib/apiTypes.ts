@@ -14,6 +14,7 @@ import type {
   TrendPoint,
   TodayPlanInsights,
   CategoryLimitProgress,
+  StabilityIouWithdrawal,
   StabilityRecovery,
   StabilityReloadObligation,
   WishlistItem,
@@ -181,26 +182,30 @@ type WireStabilityReloadObligation = Omit<
   remainingAmount: WireAmount
 }
 
-type WireStabilityRecoveryCohort = Omit<
-  NonNullable<StabilityRecovery['recoveryCohorts']>[number],
-  'remainingShortfall' | 'requiredThisCycle'
+type WireStabilityIouWithdrawal = Omit<
+  StabilityIouWithdrawal,
+  'originalAmount' | 'remainingAtStart' | 'remainingAmount' | 'share'
 > & {
-  remainingShortfall: WireAmount
-  requiredThisCycle: WireAmount
+  originalAmount: WireAmount
+  remainingAtStart: WireAmount
+  remainingAmount: WireAmount
+  share: WireAmount
 }
 
 type WireStabilityRecovery = Omit<
   StabilityRecovery,
   | 'openingObligations'
-  | 'recoveryCohorts'
+  | 'withdrawals'
   | 'planPoints'
   | 'target'
   | 'currentBalance'
   | 'outstandingShortfall'
-  | 'requiredThisCycle'
-  | 'toppedUpThisCycle'
-  | 'outstandingThisCycle'
-  | 'carriedThisCycle'
+  | 'openingOutstanding'
+  | 'paymentThisCycle'
+  | 'putBackThisCycle'
+  | 'dueThisCycle'
+  | 'paymentNextCycle'
+  | 'estimatedClearCycleKey'
   | 'clearedAtTargetThisCycle'
   | 'markedTotal'
   | 'repaidTotal'
@@ -211,10 +216,12 @@ type WireStabilityRecovery = Omit<
   target: WireAmount
   currentBalance: WireAmount
   outstandingShortfall: WireAmount
-  requiredThisCycle: WireAmount
-  toppedUpThisCycle: WireAmount
-  outstandingThisCycle: WireAmount
-  carriedThisCycle?: WireAmount
+  openingOutstanding?: WireAmount | null
+  paymentThisCycle: WireAmount
+  putBackThisCycle: WireAmount
+  dueThisCycle: WireAmount
+  paymentNextCycle: WireAmount
+  estimatedClearCycleKey?: string | null
   clearedAtTargetThisCycle?: WireAmount
   markedTotal: WireAmount
   repaidTotal: WireAmount
@@ -222,7 +229,7 @@ type WireStabilityRecovery = Omit<
   rewardsCommitted: WireAmount
   growthCommitted?: WireAmount
   openingObligations?: WireStabilityReloadObligation[]
-  recoveryCohorts?: WireStabilityRecoveryCohort[]
+  withdrawals?: WireStabilityIouWithdrawal[]
   planPoints?: { effectiveAt: string; target: WireAmount }[]
 }
 

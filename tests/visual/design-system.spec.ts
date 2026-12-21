@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { coveredRecovery } from './recoveryFixtures'
+import { coveredRecovery, deferredRecovery } from './recoveryFixtures'
 
 import type { InvestmentActivity, SavingsGoal, WishlistItem } from '../../src/types'
 import {
@@ -15,19 +15,16 @@ test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-07-30T10:00:00+08:00'))
 })
 
-test('covered recovery shows active spending cycles without completed cycles', async ({ page }) => {
+// Covered cycles need nothing from the reader, so Today stays quiet; the page still has it all.
+test('a covered emergency fund payment stays off Today', async ({ page }) => {
   await establishSession(page)
   await mockApi(page, { stabilityRecovery: coveredRecovery })
   await page.goto('/dashboard', { waitUntil: 'domcontentloaded' })
-  const card = page.getByRole('region', { name: 'Emergency fund recovery' })
-  await expect(card.getByText('This cycle covered')).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Needs attention' }).getByText('Emergency fund recovery')).toHaveCount(0)
-  await page.getByRole('button', { name: 'See recovery details' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Emergency fund recovery details' })
-  await expect(dialog.getByRole('heading', { name: 'This cycle' })).toBeVisible()
-  await expect(dialog.getByText('Covered for this cycle. Plan runs through the Nov 2026 cycle.')).toBeVisible()
-  await waitForStableLayout(page)
-  await expect(dialog).toHaveScreenshot('stability-recovery-covered.png')
+  await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Emergency fund payment due' })).toHaveCount(0)
+
+  await page.goto('/plan/emergency-fund', { waitUntil: 'domcontentloaded' })
+  await expect(page.getByRole('region', { name: 'Putting money back' }).getByText('This cycle covered')).toBeVisible()
 })
 
 async function openGlobalSearch(page: import('@playwright/test').Page) {
@@ -109,62 +106,47 @@ test('canonical Lumen interface specimen', async ({ page }) => {
   await expect(page).toHaveScreenshot('lumen-interface-specimen.png', { fullPage: true })
 })
 
-// The three reported figures are one subtraction and are only legible if they read as adjacent
-// rows. The dashboard keeps that secondary detail out of the default card; the button opens a
-// contained sheet with the same breakdown at phone width.
-test('emergency fund recovery card reads as one subtraction', async ({ page }) => {
+// Today names only what is due and hands off to the Emergency fund page for the rest.
+test('emergency fund payment due on Today opens the plan', async ({ page }) => {
   await establishSession(page)
   await mockApi(page, { stabilityRecovery: stabilityRecoveryFixture })
   await page.goto('/dashboard', { waitUntil: 'domcontentloaded' })
 
-  const card = page.getByRole('region', { name: /Emergency fund recovery/ })
-  await expect(card).toBeVisible()
-  if (test.info().project.name === 'mobile-light' || test.info().project.name === 'mobile-dark') {
-    await expect(card).toHaveScreenshot('stability-recovery-plan-card.png')
-  }
-  await expect(card.getByText('Original withdrawals')).toHaveCount(0)
-  await card.getByRole('button', { name: 'See recovery details' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Emergency fund recovery details' })
-  await expect(dialog).toBeVisible()
-  await expect(dialog.getByText('Total still to put back')).toBeVisible()
+  const card = page.getByRole('region', { name: 'Emergency fund payment due' })
+  await expect(card.getByText(/Put back .*105\.59 this cycle/)).toBeVisible()
   await waitForStableLayout(page)
+  await expect(card).toHaveScreenshot('stability-payment-due.png')
 
-  await expect(dialog).toHaveScreenshot('stability-recovery-card.png')
+  await card.getByRole('button', { name: /View plan/ }).click()
+  await expect(page).toHaveURL(/\/plan\/emergency-fund(\?|$)/)
+  await expect(page.getByRole('heading', { name: /Emergency fund/, level: 1 })).toBeVisible()
 })
 
-// The cycle the money left in: the plan is known, it just has not opened. The card has to report
-// the shortfall without asking for a share of it or marking this cycle as covered
-// that every other zero-ask cycle earns.
-test('emergency fund recovery card reports a plan that starts next cycle', async ({ page }) => {
+// One amount owed, one payment per cycle, and the withdrawals it is made of.
+test('emergency fund page lays out the IOU', async ({ page }) => {
   await establishSession(page)
-  await mockApi(page, {
-    stabilityRecovery: {
-      ...stabilityRecoveryFixture,
-      isDeferred: true,
-      toppedUpThisCycle: 0,
-      requiredThisCycle: 0,
-      outstandingThisCycle: 0,
-      recoveryCohorts: [{
-        originCycleKey: '2026-08',
-        fromDate: '2026-08-09',
-        transactionCount: 2,
-        remainingShortfall: 351.77,
-        cyclesRemaining: 3,
-        requiredThisCycle: 0,
-        isOverdue: false,
-        isDeferred: true,
-      }],
-    },
-  })
-  await page.goto('/dashboard', { waitUntil: 'domcontentloaded' })
+  await mockApi(page, { stabilityRecovery: stabilityRecoveryFixture })
+  await page.goto('/plan/emergency-fund', { waitUntil: 'domcontentloaded' })
 
-  const card = page.getByRole('region', { name: /Emergency fund recovery/ })
-  // Exact: the sentence under the badge says "starts next cycle" too.
-  await expect(card.getByText('Starts next cycle', { exact: true })).toBeVisible()
-  await expect(card.getByText(/recovery starts next cycle/)).toBeVisible()
+  const iou = page.getByRole('region', { name: 'Putting money back' })
+  await expect(iou.getByText('Payment due')).toBeVisible()
+  await expect(iou.getByText('about 3 cycles')).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Withdrawals being put back' }).getByText('Vet visit')).toBeVisible()
   await waitForStableLayout(page)
+  await expect(page.locator('main')).toHaveScreenshot('emergency-fund-page.png')
+})
 
-  await expect(card).toHaveScreenshot('stability-recovery-deferred.png')
+// The cycle the money left in: owed, but nothing asked for until next cycle.
+test('emergency fund page reports a plan that starts next cycle', async ({ page }) => {
+  await establishSession(page)
+  await mockApi(page, { stabilityRecovery: deferredRecovery })
+  await page.goto('/plan/emergency-fund', { waitUntil: 'domcontentloaded' })
+
+  const iou = page.getByRole('region', { name: 'Putting money back' })
+  await expect(iou.getByText('Starts next cycle', { exact: true })).toBeVisible()
+  await expect(iou.getByText(/first payment is next cycle/)).toBeVisible()
+  await waitForStableLayout(page)
+  await expect(iou).toHaveScreenshot('emergency-fund-deferred.png')
 })
 
 // Reaching the target settles every put-back plan, so the recovery card goes away. This notice
@@ -179,9 +161,12 @@ test('emergency fund back at target says the plan ended there', async ({ page })
       repaidTotal: 0,
       currentBalance: 10_000,
       outstandingShortfall: 0,
-      requiredThisCycle: 0,
-      toppedUpThisCycle: 0,
-      outstandingThisCycle: 0,
+      status: 'clear',
+      paymentThisCycle: 0,
+      putBackThisCycle: 0,
+      dueThisCycle: 0,
+      estimatedCyclesLeft: 0,
+      withdrawals: [],
       clearedAtTargetThisCycle: 2_625,
     },
   })
@@ -189,7 +174,7 @@ test('emergency fund back at target says the plan ended there', async ({ page })
 
   const notice = page.getByRole('region', { name: 'Emergency fund back at target' })
   await expect(notice.getByText(/no longer needs to go back/)).toBeVisible()
-  await expect(page.getByRole('region', { name: /Emergency fund recovery/ })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Emergency fund payment due' })).toHaveCount(0)
   await waitForStableLayout(page)
   await expect(notice).toHaveScreenshot('stability-target-cleared.png')
 

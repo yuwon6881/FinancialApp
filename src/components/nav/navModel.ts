@@ -42,11 +42,12 @@ export const DESTINATIONS: readonly Destination[] = [
     id: 'plan',
     label: 'Plan',
     Icon: ChartPie,
-    tabs: ['budget', 'recurring', 'wishlist'],
+    tabs: ['budget', 'recurring', 'stability', 'wishlist'],
     sections: [
       { id: 'budget', label: 'Budget', tab: 'budget' },
       { id: 'bills', label: 'Bills', tab: 'recurring', search: { section: 'recurring', loan: null } },
       { id: 'loans', label: 'Loans', tab: 'recurring', search: { section: 'loans', subscription: null } },
+      { id: 'emergency-fund', label: 'Emergency fund', tab: 'stability' },
       { id: 'commitments', label: 'Commitments', tab: 'wishlist', search: { section: 'commitments', reward: null } },
       { id: 'rewards', label: 'Rewards', tab: 'wishlist', search: { section: 'rewards', commitment: null } },
     ],

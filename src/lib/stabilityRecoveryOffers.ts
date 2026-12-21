@@ -16,8 +16,13 @@ export interface RecoveryDraw {
 }
 
 export interface RecoveryOffer {
-  /** What the cycle's pace asked for, before any cap. */
+  /** What this cycle still needs after this income's own Stability share, before any cap. */
   requestedTopUp: number
+  /**
+   * This income's usual Stability share when it covers the whole of this cycle's due payment, so the
+   * form can say so with the figure the split preview shows; zero otherwise.
+   */
+  coveredBySalaryShare: number
   /**
    * The amount the offer starts on. The **whole** remaining shortfall when this pay packet can
    * absorb it without touching committed money, otherwise just this cycle's share. Spreading a
@@ -44,7 +49,10 @@ export interface RecoveryOffer {
   draws: RecoveryDraw[]
 }
 
-const floorToCent = (value: number) => Math.floor(value * 100) / 100
+// The nudge absorbs binary float error (3000 * 0.14 is 420.00000000000006) so the client floors to
+// the same cent as the server's exact decimals. Shares carry four decimals and amounts two, so no
+// real figure sits that close below a cent boundary.
+const floorToCent = (value: number) => Math.floor(value * 100 + 1e-6) / 100
 
 /**
  * Splits an amount across the contributing buckets by their configured share, pushing the rounding
@@ -104,12 +112,16 @@ export function proposeTopUp(
   const roomAfterNormal = recovery.target > 0
     ? Math.max(0, recovery.target - recovery.currentBalance - normalStabilityContribution)
     : Number.POSITIVE_INFINITY
-  // Ordinary salary clears the queue only through actual target attainment. Below the target it
-  // does not reduce the explicit obligation or the amount the opted-in extra may repay.
+  // The ordinary share already puts money back, so the extra only covers what it leaves owed.
   if (recovery.target > 0 && roomAfterNormal <= 0) return null
-  const reloadCapacity = Math.min(recovery.outstandingShortfall, affordable, roomAfterNormal)
+  const owedAfterShare = Math.max(0, recovery.outstandingShortfall - normalStabilityContribution)
+  const reloadCapacity = Math.min(owedAfterShare, affordable, roomAfterNormal)
   if (reloadCapacity <= 0) return null
-  const requestedTopUp = Math.min(Math.max(0, recovery.outstandingThisCycle), reloadCapacity)
+  const due = Math.max(0, recovery.dueThisCycle)
+  const coveredBySalaryShare = due > 0 && normalStabilityContribution >= due
+    ? floorToCent(normalStabilityContribution)
+    : 0
+  const requestedTopUp = Math.min(Math.max(0, due - normalStabilityContribution), reloadCapacity)
 
   // The largest amount that still leaves every bucket its committed money.
   let safeCap = affordable
@@ -136,7 +148,7 @@ export function proposeTopUp(
   const trivialRemainder = incomeAmount * stabilityAlloc
   const wholeShortfallFits =
     requestedTopUp > 0 &&
-    reloadCapacity === recovery.outstandingShortfall &&
+    reloadCapacity === owedAfterShare &&
     reloadCapacity <= safeCap && reloadCapacity <= trivialRemainder
   const proposedTopUp = wholeShortfallFits
     ? Math.max(0, floorToCent(reloadCapacity))
@@ -145,11 +157,12 @@ export function proposeTopUp(
   const isReduced = !wholeShortfallFits && proposedTopUp < requestedTopUp
   const isDeferred = Boolean(recovery.isDeferred)
   if (maxTopUp <= 0) {
-    return { requestedTopUp, proposedTopUp: 0, maxTopUp: 0, safeCap, isReduced, isDeferred, limitedBy, draws: [] }
+    return { requestedTopUp, coveredBySalaryShare, proposedTopUp: 0, maxTopUp: 0, safeCap, isReduced, isDeferred, limitedBy, draws: [] }
   }
 
   return {
     requestedTopUp,
+    coveredBySalaryShare,
     proposedTopUp,
     maxTopUp,
     safeCap,

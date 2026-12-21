@@ -4,7 +4,7 @@ import { Button } from '../../ui/Button'
 import { CustomSelect } from '../../ui/CustomSelect'
 import { FormField } from '../../ui/FormField'
 import { getMonthCycleLabel, getMonthLabel } from '../../../lib/monthCycleLabel'
-import { cycleKeyForDate, STABILITY_RECOVERY_PLAN_CYCLES } from '../../../lib/stabilityRecoveryPacing'
+import { cycleKeyForDate, STABILITY_RECOVERY_PLAN_CYCLES } from '../../../lib/stabilityRecoveryConstants'
 import { stabilityRepaymentPresets, stabilityRepaymentTermOptions } from '../../../lib/stabilityRepaymentTerms'
 import { formatCurrencyVal } from '../../../lib/utils'
 import type { StabilityReloadIntent } from '../../../types'
@@ -52,7 +52,7 @@ export const StabilityReloadIntentCard: React.FC<StabilityReloadIntentCardProps>
   const origin = cycleKeyForDate(date, cycleDay)
   const schedule = origin ? repaymentWindowLabel(origin, repaymentCycles) : undefined
   const cents = Math.round(Math.abs(Number(amount)) * 100)
-  // The cumulative schedule rounds to cents, so individual installments may differ by a cent.
+  // Each cycle asks this share, rounded up to the cent, so the last payment can be a little smaller.
   const share = !hideSensitive && cents > 0
     ? formatCurrencyVal(Math.ceil(cents / repaymentCycles) / 100, currency)
     : null
@@ -65,7 +65,7 @@ export const StabilityReloadIntentCard: React.FC<StabilityReloadIntentCardProps>
         Money out of your emergency fund
         <InfoHint
           label="Emergency-fund putting-back choice"
-          text="Choose I'll put this back to start a repayment plan next financial cycle. Any unpaid part of an installment is added to the next cycle's amount due. If your fund reaches its target before the plan ends, the rest of the plan is cleared. Choose spent for good if you won't reimburse the fund."
+          text="Choose I'll put this back to add it to your emergency fund IOU, paid back by a fixed amount each cycle from next cycle. Everything going into the fund counts, including your salary share. If the fund reaches its target first, the rest is cleared. Choose spent for good if you won't put it back."
         />
       </p>
       <div

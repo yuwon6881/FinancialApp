@@ -193,5 +193,6 @@ test('income put-back previews the before and after split in the transaction she
   await expect.poll(() => dialog.evaluate(panel => panel.scrollWidth - panel.clientWidth)).toBeLessThanOrEqual(1)
   await table.screenshot({ path: test.info().outputPath('income-put-back-preview.png') })
   await dialog.getByRole('button', { name: /^All RM/ }).click()
-  await expect(fund.nth(2)).toHaveText(/501\.77/)
+  // Everything still owed less what this income's own 150 share already puts back.
+  await expect(fund.nth(2)).toHaveText(/351\.77/)
 })

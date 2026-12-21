@@ -97,13 +97,10 @@ export function useStabilityTopUpOffer(options: UseStabilityTopUpOfferOptions) {
         recovery: recoveryForOffer,
         baseTransactions: transactions,
         projectedTransactions: withoutOriginal,
-        stabilityAlloc: stabilityTopUpContext?.stabilityAlloc ?? 0,
         projectedBalance: recoveryForOffer.currentBalance - originalStabilityContribution,
         planPoints: stabilityTopUpContext?.planPoints,
         currentCycleKey: stabilityTopUpContext?.currentCycleKey,
-        // Required for the origin-cycle cohort plan. Without it projectStabilityRecovery cannot
-        // place an obligation in its cycle and silently falls back to the pre-cohort single
-        // window, so this offer would ask for more than the dashboard's combined plan.
+        // Places each withdrawal in its cycle; without it the offer falls back to the server plan.
         cycleDay: stabilityTopUpContext?.cycleDay,
       })
     }
@@ -129,6 +126,7 @@ export function useStabilityTopUpOffer(options: UseStabilityTopUpOfferOptions) {
     if (!Number.isFinite(saved) || saved <= 0) return null
     return {
       requestedTopUp: saved,
+      coveredBySalaryShare: 0,
       proposedTopUp: saved,
       maxTopUp: saved,
       safeCap: saved,

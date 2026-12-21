@@ -1,4 +1,4 @@
-import { MAX_STABILITY_REPAYMENT_CYCLES } from './stabilityRecoveryPacing'
+import { MAX_STABILITY_REPAYMENT_CYCLES } from './stabilityRecoveryConstants'
 
 const termOption = (cycles: number) => ({ value: cycles, label: cycles === 1 ? '1 cycle' : cycles + ' cycles' })
 

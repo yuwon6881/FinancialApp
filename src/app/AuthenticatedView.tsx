@@ -167,7 +167,10 @@ export function AuthenticatedView({
       }
     : undefined
 
-  const openLinkedVaultTransaction = async (transactionId: string) => {
+  const openLinkedVaultTransaction = async (
+    transactionId: string,
+    failureMessage = 'The transaction this document was attached to could not be opened. It may have been deleted.',
+  ) => {
     const cannotOpen = (message: string) => dialogs.showToast(message, 'Linked transaction', 'warning')
     const opened = await openLedgerTransaction({
       transactionId,
@@ -177,7 +180,7 @@ export function AuthenticatedView({
       navigate: nav.handleNavigateToLedger,
     })
     if (!opened) {
-      cannotOpen('The transaction this document was attached to could not be opened. It may have been deleted.')
+      cannotOpen(failureMessage)
     }
   }
 

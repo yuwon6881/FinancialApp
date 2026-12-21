@@ -190,7 +190,7 @@ async function fulfill(route: Route, body: unknown, status = 200) {
  */
 export const stabilityRecoveryFixture = {
   isActive: true,
-  // 676.77 taken out and not yet fully back, 325 of it already returned, 351.77 still short. The
+  // 676.77 taken out and not yet fully back, 325 of it already returned, 351.77 still owed. The
   // drawdown that was put back in full is deliberately absent from all three.
   markedTotal: 676.77,
   repaidTotal: 325,
@@ -199,13 +199,27 @@ export const stabilityRecoveryFixture = {
   outstandingShortfall: 351.77,
   openingOutstanding: 0,
   openingObligations: [],
-  cyclesRemaining: 3,
-  requiredThisCycle: 117.26,
-  toppedUpThisCycle: 520,
-  outstandingThisCycle: 0,
-  isOverdue: false,
-  lastDrawdownCycleKey: '2026-08',
-  recoveryFromDate: '2026-08-09',
+  cycleKey: '2026-07',
+  // Each withdrawal's share: 450 over 3 cycles and 226.77 over 3 cycles, rounded up to the cent.
+  paymentThisCycle: 225.59,
+  putBackThisCycle: 120,
+  dueThisCycle: 105.59,
+  paymentNextCycle: 200.59,
+  isDeferred: false,
+  status: 'due',
+  estimatedCyclesLeft: 3,
+  estimatedClearCycleKey: '2026-09',
+  withdrawals: [
+    {
+      transactionId: 'withdrawal-car', date: '2026-06-09', description: 'Car repair', originCycleKey: '2026-06',
+      originalAmount: 450, remainingAtStart: 245, remainingAmount: 125, repaymentCycles: 3, share: 150,
+    },
+    {
+      transactionId: 'withdrawal-vet', date: '2026-06-20', description: 'Vet visit', originCycleKey: '2026-06',
+      originalAmount: 226.77, remainingAtStart: 226.77, remainingAmount: 226.77, repaymentCycles: 3, share: 75.59,
+    },
+  ],
+  recoveryFromDate: '2026-06-09',
   essentialsCommitted: 0,
   rewardsCommitted: 0,
   suggestedDraws: [

@@ -1,7 +1,7 @@
 import React from 'react'
 import { BellRing, ChevronRight } from 'lucide-react'
-import type { AppNavigationOptions, LedgerRouteRange } from '../lib/appLocation'
-import type { DashboardData, SavingsGoal, WishlistItem, AppTab, InvestmentAllocationOverview, StabilityReloadFilter } from '../types'
+import type { AppNavigationOptions } from '../lib/appLocation'
+import type { DashboardData, SavingsGoal, WishlistItem, AppTab, InvestmentAllocationOverview } from '../types'
 import { CycleSkeleton } from './ui/CycleSkeleton'
 import { useAppPrefs } from '../contexts/AppContext'
 import { CategoryWatchExceptionCard } from './dashboard/CategoryWatchExceptionCard'
@@ -9,7 +9,6 @@ import { useDashboardView } from './dashboard/useDashboardView'
 import { Button } from './ui/Button'
 import { PageHeader } from './ui/PageHeader'
 import { getCycleProgress, MONTH_NAMES } from '../lib/cycle'
-import { describeStabilityRecovery } from '../lib/stabilityRecoveryNarrative'
 import { InvestmentPlanExceptionCard } from './dashboard/InvestmentPlanExceptionCard'
 import { StabilityRecoveryExceptionCard } from './dashboard/StabilityRecoveryExceptionCard'
 import { StabilityTargetClearedNotice } from './dashboard/StabilityTargetClearedNotice'
@@ -33,17 +32,6 @@ interface DashboardViewProps {
   onToggleBalanceAmounts: () => void
   pendingNotificationCount: number
   onOpenNotifications: () => void
-  onNavigateToLedger?: (options: {
-    category?: string | null;
-    date?: string | null;
-    startDate?: string | null;
-    endDate?: string | null;
-    txType?: 'inflow' | 'outflow' | null;
-    range?: LedgerRouteRange;
-    highlightedTxId?: string | null;
-    showAllCycles?: boolean;
-    reloadFilter?: StabilityReloadFilter;
-  }) => void
   wishlist?: WishlistItem[]
   savingsGoals?: SavingsGoal[]
   isSwitchingCycle?: boolean
@@ -62,7 +50,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onToggleBalanceAmounts,
   pendingNotificationCount,
   onOpenNotifications,
-  onNavigateToLedger,
   wishlist = [],
   savingsGoals = [],
   isSwitchingCycle = false,
@@ -102,15 +89,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const openBill = onNavigateToRecurring ?? (() => onNavigate('recurring'))
   const hasOutstandingBills = view.activeRecurring.some(payment => payment.status === 'Pending' || payment.status === 'PartiallyPaid')
   const recovery = dashboardData?.stabilityRecovery
-  const recoveryCovered = recovery && describeStabilityRecovery(recovery).status === 'covered'
-  const recoveryCard = (
-    <StabilityRecoveryExceptionCard
-      recovery={recovery}
-      formatSensitive={view.formatSensitive}
-      isMasked={hideSensitive}
-      onNavigateToLedger={onNavigateToLedger}
-    />
-  )
 
   return (
     <div className="@container space-y-8">
@@ -175,7 +153,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             isMasked={hideSensitive}
             onOpenCategoryLimits={category => (onNavigateToCategoryLimits ? onNavigateToCategoryLimits(category) : onNavigate('reports'))}
           />
-          {!recoveryCovered && recoveryCard}
+          <StabilityRecoveryExceptionCard
+            recovery={recovery}
+            formatSensitive={view.formatSensitive}
+            onOpenEmergencyFund={() => onNavigate('stability')}
+          />
           <StabilityTargetClearedNotice
             recovery={recovery}
             cycleKey={`${view.activeSettings.selectedYear}-${view.activeSettings.selectedMonth}`}
@@ -186,8 +168,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <VaultRetentionNotice review={retentionReview} onOpenVault={() => onNavigate('documents')} />
         </div>
       </section>
-
-      {recoveryCovered && recoveryCard}
 
       {(view.wishlistGoal || hasOutstandingBills) && (
         <div className="grid grid-cols-1 items-start gap-6 @3xl:grid-cols-2">

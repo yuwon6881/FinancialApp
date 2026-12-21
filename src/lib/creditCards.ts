@@ -1,6 +1,6 @@
 import type { LedgerAccount, LedgerAccountKind, StabilityReloadIntent, Transaction, TransactionCategory } from '../types'
 import { roundMoney } from './money'
-import { STABILITY_RECOVERY_PLAN_CYCLES } from './stabilityRecoveryPacing'
+import { STABILITY_RECOVERY_PLAN_CYCLES } from './stabilityRecoveryConstants'
 
 
 // A credit card is a ledger account whose balance may sit below zero: the negative balance is what

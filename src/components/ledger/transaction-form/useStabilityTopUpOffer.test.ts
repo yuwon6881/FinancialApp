@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { renderHook } from '@testing-library/react'
 import type { StabilityRecovery } from '../../../types'
+import { stabilityRecoveryFixture } from '../../../test/fixtures/stabilityRecovery'
 import { getInitialState } from './transactionFormReducer'
 import {
   hasSavedTopUpCycleMismatch,
@@ -9,22 +10,17 @@ import {
 } from './useStabilityTopUpOffer'
 import type { StabilityTopUpContext } from './useTransactionFormOptions'
 
-const recovery: StabilityRecovery = {
+const recovery: StabilityRecovery = stabilityRecoveryFixture({
   isActive: true,
   markedTotal: 1000,
-  target: 10000,
   currentBalance: 9000,
   outstandingShortfall: 1000,
-  cyclesRemaining: 3,
-  requiredThisCycle: 333.34,
-  toppedUpThisCycle: 0,
-  outstandingThisCycle: 333.34,
-  isOverdue: false,
-  repaidTotal: 0,
-  essentialsCommitted: 0,
-  rewardsCommitted: 0,
-  suggestedDraws: [],
-}
+  cycleKey: '2026-09',
+  paymentThisCycle: 333.34,
+  dueThisCycle: 333.34,
+  status: 'due',
+  estimatedCyclesLeft: 3,
+})
 
 const context: StabilityTopUpContext = {
   recovery,
@@ -99,7 +95,7 @@ describe('useStabilityTopUpOffer', () => {
         ...context,
         planHistory: history,
         transactions: [salary],
-        recovery: { ...recovery, currentBalance: 8000, outstandingThisCycle: 1000 },
+        recovery: { ...recovery, currentBalance: 8000, dueThisCycle: 1000 },
       },
     })).result.current.topUpOffer?.maxTopUp
 
@@ -180,7 +176,6 @@ describe('useStabilityTopUpOffer', () => {
         currentBalance: 9000,
         target: 10000,
         outstandingShortfall: 1000,
-        lastDrawdownCycleKey: '2026-08',
       },
     }
 
@@ -212,7 +207,7 @@ describe('useStabilityTopUpOffer', () => {
     expect(withPoints.current.topUpOffer).toBeNull()
   })
 
-  it('offers the missed and current installments while the new withdrawal is deferred', () => {
+  it('lets the salary\'s own share cover the one fixed payment while a new withdrawal waits', () => {
     const originalSalary = {
       id: 'salary-1',
       date: '2026-08-30',
@@ -263,7 +258,6 @@ describe('useStabilityTopUpOffer', () => {
             currentBalance: 9000,
             markedTotal: 900,
             outstandingShortfall: 900,
-            lastDrawdownCycleKey: '2026-06',
             openingOutstanding: 600,
             openingOldestDate: '2026-06-30',
             openingObligations: [{
@@ -277,9 +271,11 @@ describe('useStabilityTopUpOffer', () => {
       }),
     )
 
-    // June's 600 has two unpaid 200 installments. August's 300 starts the following cycle.
-    expect(result.current.topUpOffer?.requestedTopUp).toBe(400)
-    expect(result.current.topUpOffer?.proposedTopUp).toBe(400)
+    // June's 600 asks 200 this cycle -- a missed earlier payment is not added on -- and August's
+    // 300 starts next cycle. This salary's own 300 Stability share already covers the 200, so the form names the whole 300.
+    expect(result.current.topUpOffer?.coveredBySalaryShare).toBe(300)
+    expect(result.current.topUpOffer?.requestedTopUp).toBe(0)
+    expect(result.current.topUpOffer?.proposedTopUp).toBe(0)
     expect(result.current.topUpOffer?.isDeferred).toBe(false)
   })
 })

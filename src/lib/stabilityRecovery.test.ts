@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import {
   isRecoveryActive,
   buildStabilityPlanPoints,
-  computeRecoveryCohortPlan,
   projectStabilityRecovery,
   projectStabilityReloadStatuses,
   replayStabilityReload,
@@ -13,14 +12,11 @@ import {
 } from './stabilityRecovery'
 import type { StabilityRecovery, Transaction } from '@/types'
 
-// Mirrors StabilityRecoveryPlannerTests.cs case for case, so drift between the two
-// implementations shows up as a failing pair rather than a quiet disagreement.
-
 // A raw fold over described movements, with no FIFO discharge and no target clearing. Deliberately
 // test-only: it is the right shape for asserting the per-movement description rules below and the
 // wrong shape for any reported total, because a settled drawdown still contributes to it.
-const summarize = (transactions: Transaction[], stabilityAlloc: number) =>
-  describeStabilityReloadMovements(transactions, stabilityAlloc).reduce(
+const summarize = (transactions: Transaction[]) =>
+  describeStabilityReloadMovements(transactions).reduce(
     (accumulated, movement) => ({
       markedAmount: accumulated.markedAmount + (movement.marked ? Math.max(0, -movement.change) : 0),
       repaidAmount: accumulated.repaidAmount + movement.repayment,
@@ -34,12 +30,15 @@ const recovery = (overrides: Partial<StabilityRecovery> = {}): StabilityRecovery
   target: 10000,
   currentBalance: 7000,
   outstandingShortfall: 3000,
-  cyclesRemaining: 3,
-  requiredThisCycle: 1000,
-  toppedUpThisCycle: 0,
-  outstandingThisCycle: 1000,
-  isOverdue: false,
-  lastDrawdownCycleKey: '2026-06',
+  cycleKey: '2026-07',
+  paymentThisCycle: 1000,
+  putBackThisCycle: 0,
+  dueThisCycle: 1000,
+  paymentNextCycle: 1000,
+  isDeferred: false,
+  status: 'due',
+  estimatedCyclesLeft: 3,
+  withdrawals: [],
   repaidTotal: 0,
   essentialsCommitted: 0,
   rewardsCommitted: 0,
@@ -70,116 +69,6 @@ const transaction = (overrides: Partial<Transaction>): Transaction => ({
   ...overrides,
 })
 
-describe('independent Stability recovery cohorts', () => {
-  it('gives a second-cycle drawdown its own three-cycle window', () => {
-    const plan = computeRecoveryCohortPlan({
-      cohorts: [
-        {
-          originCycleKey: '2026-06', fromDate: '2026-06-04', transactionCount: 1,
-          remainingShortfall: 600, repaidThisCycle: 0, originalAmount: 600,
-        },
-        {
-          originCycleKey: '2026-07', fromDate: '2026-07-04', transactionCount: 1,
-          remainingShortfall: 300, repaidThisCycle: 0, originalAmount: 300,
-        },
-      ],
-      currentCycleKey: '2026-07',
-      outstandingShortfall: 900,
-      toppedUpThisCycle: 0,
-    })
-
-    // June is on its first instalment; July's own plan opens next cycle and asks for nothing yet.
-    expect(plan.cohorts.map(cohort => cohort.cyclesRemaining)).toEqual([3, 3])
-    expect(plan.cohorts.map(cohort => cohort.isDeferred)).toEqual([false, true])
-    expect(plan.cohorts.map(cohort => cohort.requiredThisCycle)).toEqual([200, 0])
-    expect(plan.requiredThisCycle).toBe(200)
-    expect(plan.outstandingThisCycle).toBe(200)
-    // One live cohort keeps the combined plan live.
-    expect(plan.isDeferred).toBe(false)
-  })
-
-  // The reported complaint: the fund was tapped this cycle and the plan asked for a third of it
-  // back out of income that had already been split and largely spent.
-  it('asks for nothing in the cycle the money left the fund', () => {
-    const plan = computeRecoveryCohortPlan({
-      cohorts: [
-        {
-          originCycleKey: '2026-07', fromDate: '2026-07-04', transactionCount: 2,
-          remainingShortfall: 300, repaidThisCycle: 0, originalAmount: 300,
-        },
-      ],
-      currentCycleKey: '2026-07',
-      outstandingShortfall: 300,
-      toppedUpThisCycle: 0,
-    })
-
-    expect(plan.isDeferred).toBe(true)
-    expect(plan.requiredThisCycle).toBe(0)
-    expect(plan.outstandingThisCycle).toBe(0)
-    // The plan is known, it has just not opened: all three instalments are still ahead.
-    expect(plan.cyclesRemaining).toBe(3)
-    expect(plan.isOverdue).toBe(false)
-  })
-
-  it('starts the first instalment in the cycle after the money left', () => {
-    const plan = computeRecoveryCohortPlan({
-      cohorts: [
-        {
-          originCycleKey: '2026-07', fromDate: '2026-07-04', transactionCount: 1,
-          remainingShortfall: 300, repaidThisCycle: 0, originalAmount: 300,
-        },
-      ],
-      currentCycleKey: '2026-08',
-      outstandingShortfall: 300,
-      toppedUpThisCycle: 0,
-    })
-
-    expect(plan.isDeferred).toBe(false)
-    expect(plan.requiredThisCycle).toBe(100)
-    expect(plan.cyclesRemaining).toBe(3)
-  })
-
-  it('credits money put back early without opening the plan', () => {
-    const plan = computeRecoveryCohortPlan({
-      cohorts: [
-        {
-          originCycleKey: '2026-07', fromDate: '2026-07-04', transactionCount: 1,
-          remainingShortfall: 200, repaidThisCycle: 100, originalAmount: 300,
-        },
-      ],
-      currentCycleKey: '2026-07',
-      outstandingShortfall: 200,
-      toppedUpThisCycle: 100,
-    })
-
-    expect(plan.isDeferred).toBe(true)
-    expect(plan.requiredThisCycle).toBe(0)
-    expect(plan.outstandingThisCycle).toBe(0)
-  })
-
-  it('credits reimbursements against the combined cohort requirement', () => {
-    const plan = computeRecoveryCohortPlan({
-      cohorts: [
-        {
-          originCycleKey: '2026-06', fromDate: '2026-06-04', transactionCount: 1,
-          remainingShortfall: 500, repaidThisCycle: 100, originalAmount: 600,
-        },
-        {
-          originCycleKey: '2026-07', fromDate: '2026-07-04', transactionCount: 1,
-          remainingShortfall: 300, repaidThisCycle: 0, originalAmount: 300,
-        },
-      ],
-      currentCycleKey: '2026-07',
-      outstandingShortfall: 800,
-      toppedUpThisCycle: 100,
-    })
-
-    // A third of the 600 June still owed before this cycle's 100 went back, less that 100.
-    expect(plan.requiredThisCycle).toBe(200)
-    expect(plan.outstandingThisCycle).toBe(100)
-  })
-})
-
 describe('isRecoveryActive', () => {
   it('is false when there is nothing to put back', () => {
     expect(isRecoveryActive(undefined)).toBe(false)
@@ -193,27 +82,38 @@ describe('isRecoveryActive', () => {
 })
 
 describe('proposeTopUp', () => {
-  it('keeps the full reload offer when the normal share stays below the target', () => {
-    const offer = proposeTopUp(
-      recovery({ outstandingShortfall: 100, outstandingThisCycle: 100 }), 1000, buckets(), 0.15
-    )!
-
-    expect(offer.maxTopUp).toBe(100)
-    expect(offer.proposedTopUp).toBe(100)
+  it('offers nothing when the usual share already puts back everything owed', () => {
+    expect(proposeTopUp(
+      recovery({ outstandingShortfall: 100, dueThisCycle: 100 }), 1000, buckets(), 0.15
+    )).toBeNull()
   })
 
-  it('does not let the normal share reduce the explicit reload obligation', () => {
+  it('nets the usual Stability share out of both the suggestion and the ceiling', () => {
     const offer = proposeTopUp(
-      recovery({ outstandingShortfall: 200, outstandingThisCycle: 200 }), 1000, buckets(), 0.15
+      recovery({ outstandingShortfall: 200, dueThisCycle: 200 }), 1000, buckets(), 0.15
     )!
 
-    expect(offer.maxTopUp).toBe(200)
-    expect(offer.proposedTopUp).toBe(200)
+    // 150 does not cover the 200 due, so the form does not claim it does.
+    expect(offer.coveredBySalaryShare).toBe(0)
+    expect(offer.requestedTopUp).toBe(50)
+    expect(offer.maxTopUp).toBe(50)
+    expect(offer.proposedTopUp).toBe(50)
+  })
+
+  it('says when the usual share covers this cycle while money is still owed', () => {
+    const offer = proposeTopUp(
+      recovery({ outstandingShortfall: 900, dueThisCycle: 100 }), 1000, buckets(), 0.15
+    )!
+
+    // The whole share, as the split preview shows it, not just the part the payment needed.
+    expect(offer.coveredBySalaryShare).toBe(150)
+    expect(offer.proposedTopUp).toBe(0)
+    expect(offer.maxTopUp).toBe(750)
   })
 
   it('splits the draw across the three buckets in proportion', () => {
     const offer = proposeTopUp(
-      recovery({ outstandingShortfall: 3000, outstandingThisCycle: 170 }), 1000, buckets()
+      recovery({ outstandingShortfall: 3000, dueThisCycle: 170 }), 1000, buckets()
     )!
 
     expect(offer.proposedTopUp).toBe(170)
@@ -223,17 +123,9 @@ describe('proposeTopUp', () => {
     expect(drawFor(offer.draws, 'Rewards')).toBe(20)
   })
 
-  it('offers the whole small reload when the normal share does not reach the target', () => {
-    const offer = proposeTopUp(
-      recovery({ outstandingShortfall: 70, outstandingThisCycle: 23.34 }), 1000, buckets(), 0.15
-    )!
-
-    expect(offer.proposedTopUp).toBe(70)
-  })
-
   it('hides the offer when the normal share actually reaches the target', () => {
     expect(proposeTopUp(
-      recovery({ currentBalance: 9900, outstandingShortfall: 100, outstandingThisCycle: 100 }),
+      recovery({ currentBalance: 9900, outstandingShortfall: 100, dueThisCycle: 100 }),
       1000,
       buckets(),
       0.15,
@@ -242,18 +134,31 @@ describe('proposeTopUp', () => {
 
   // The spread exists for real raids, so a big one must not default to being cleared at once just
   // because no bills happen to be recorded this cycle.
-  it('keeps the paced default on a big raid but lets the user raise it', () => {
+  it('floors the ceiling to the same cent as the server despite float error', () => {
+    // 3000 * 0.14 is 420.00000000000006 in binary floating point; the server's decimals say 420.
     const offer = proposeTopUp(
-      recovery({ outstandingShortfall: 3000, outstandingThisCycle: 1000 }), 10000, buckets(), 0.15
+      recovery({ currentBalance: 8000, outstandingShortfall: 500, dueThisCycle: 500 }),
+      3000,
+      buckets(),
+      0.14,
     )!
 
-    expect(offer.proposedTopUp).toBe(1000)
-    expect(offer.maxTopUp).toBe(1500)
+    expect(offer.maxTopUp).toBe(80)
+    expect(offer.proposedTopUp).toBe(80)
+  })
+
+  it('keeps the per-cycle default on a big withdrawal but lets the user raise it', () => {
+    const offer = proposeTopUp(
+      recovery({ outstandingShortfall: 3000, dueThisCycle: 1000 }), 5000, buckets(), 0.15
+    )!
+
+    expect(offer.proposedTopUp).toBe(250)
+    expect(offer.maxTopUp).toBe(2250)
   })
 
   it('never lets the ceiling exceed what the three buckets receive', () => {
     const offer = proposeTopUp(
-      recovery({ outstandingShortfall: 3000, outstandingThisCycle: 1000 }), 100, buckets()
+      recovery({ outstandingShortfall: 3000, dueThisCycle: 1000 }), 100, buckets()
     )!
 
     expect(offer.maxTopUp).toBe(85)
@@ -261,7 +166,7 @@ describe('proposeTopUp', () => {
 
   it('reports a safe cap below the ceiling when money is already committed', () => {
     const offer = proposeTopUp(
-      recovery({ outstandingShortfall: 3000, outstandingThisCycle: 1000 }),
+      recovery({ outstandingShortfall: 3000, dueThisCycle: 1000 }),
       1000,
       buckets({ Essentials: { balance: 200, committed: 600 } })
     )!
@@ -273,14 +178,14 @@ describe('proposeTopUp', () => {
 
   it('never draws more than the three buckets actually receive', () => {
     // 100 of income only sends 85 their way, however much the pace wants.
-    const offer = proposeTopUp(recovery({ outstandingThisCycle: 1000 }), 100, buckets())!
+    const offer = proposeTopUp(recovery({ dueThisCycle: 1000 }), 100, buckets())!
 
     expect(offer.proposedTopUp).toBe(85)
   })
 
   it('holds the draw back so Essentials still covers its bills', () => {
     const offer = proposeTopUp(
-      recovery({ outstandingThisCycle: 500 }),
+      recovery({ dueThisCycle: 500 }),
       1000,
       buckets({ Essentials: { balance: 200, committed: 600 } })
     )!
@@ -293,7 +198,7 @@ describe('proposeTopUp', () => {
 
   it('holds the draw back so savings goals still get their cycle', () => {
     const offer = proposeTopUp(
-      recovery({ outstandingThisCycle: 500 }),
+      recovery({ dueThisCycle: 500 }),
       1000,
       buckets({ Rewards: { balance: 0, committed: 90 } })
     )!
@@ -304,7 +209,7 @@ describe('proposeTopUp', () => {
 
   it('offers nothing when every penny is already promised', () => {
     const offer = proposeTopUp(
-      recovery({ outstandingThisCycle: 500 }),
+      recovery({ dueThisCycle: 500 }),
       1000,
       buckets({ Essentials: { balance: 0, committed: 500 } })
     )!
@@ -316,7 +221,7 @@ describe('proposeTopUp', () => {
 
   it('rounds the offer down so a cap is never exceeded', () => {
     const offer = proposeTopUp(
-      recovery({ outstandingThisCycle: 500 }),
+      recovery({ dueThisCycle: 500 }),
       1000,
       buckets({ Essentials: { balance: 0, committed: 499.995 } })
     )!
@@ -325,7 +230,7 @@ describe('proposeTopUp', () => {
   })
 
   it('ignores a bucket set to zero percent without dividing by zero', () => {
-    const offer = proposeTopUp(recovery({ outstandingThisCycle: 200 }), 1000, [
+    const offer = proposeTopUp(recovery({ dueThisCycle: 200 }), 1000, [
       { bucket: 'Essentials', alloc: 0.6, balance: 1000, committed: 0 },
       { bucket: 'Growth', alloc: 0, balance: 1000, committed: 0 },
       { bucket: 'Rewards', alloc: 0.25, balance: 1000, committed: 0 },
@@ -336,7 +241,7 @@ describe('proposeTopUp', () => {
   })
 
   it('keeps the draws summing to the offer through rounding', () => {
-    const offer = proposeTopUp(recovery({ outstandingThisCycle: 100.03 }), 1000, buckets())!
+    const offer = proposeTopUp(recovery({ dueThisCycle: 100.03 }), 1000, buckets())!
 
     const total = offer.draws.reduce((sum, draw) => sum + draw.amount, 0)
     expect(Math.abs(total - offer.proposedTopUp)).toBeLessThan(0.005)
@@ -350,15 +255,15 @@ describe('proposeTopUp', () => {
 
   it('keeps an optional amount available after this cycle\'s pace is covered', () => {
     const offer = proposeTopUp(
-      recovery({ outstandingShortfall: 600, outstandingThisCycle: 0, toppedUpThisCycle: 1000 }),
+      recovery({ outstandingShortfall: 600, dueThisCycle: 0, putBackThisCycle: 1000 }),
       1000,
       buckets(),
       0.15,
     )!
 
     expect(offer.proposedTopUp).toBe(0)
-    expect(offer.maxTopUp).toBe(600)
-    expect(offer.safeCap).toBe(600)
+    expect(offer.maxTopUp).toBe(450)
+    expect(offer.safeCap).toBe(450)
     expect(offer.draws).toEqual([])
   })
 })
@@ -379,7 +284,6 @@ describe('stability reload projection', () => {
       }),
       baseTransactions: [],
       projectedTransactions: [putBack],
-      stabilityAlloc: 0.15,
       projectedBalance: 10000,
       currentCycleKey: '2026-07',
       cycleDay: 1,
@@ -397,7 +301,6 @@ describe('stability reload projection', () => {
       }),
       baseTransactions: [],
       projectedTransactions: [],
-      stabilityAlloc: 0.15,
       projectedBalance: 10000,
       currentCycleKey: '2026-07',
       cycleDay: 1,
@@ -406,13 +309,13 @@ describe('stability reload projection', () => {
     expect(projected.clearedAtTargetThisCycle).toBe(2625)
   })
 
-  it('uses pooled credit from a fully repaid withdrawal carried by the API', () => {
+  it('drops a paid-off withdrawal\'s share without lending it to the next one', () => {
     const projected = projectStabilityRecovery({
       recovery: recovery({
         currentBalance: 2700,
         openingOutstanding: 300,
         outstandingShortfall: 300,
-        toppedUpThisCycle: 0,
+        putBackThisCycle: 0,
         openingObligations: [
           { transactionId: 'older', date: '2026-01-04', originalAmount: 300, remainingAmount: 0, repaymentCycles: 6 },
           { transactionId: 'newer', date: '2026-02-04', originalAmount: 300, remainingAmount: 300, repaymentCycles: 3 },
@@ -420,16 +323,15 @@ describe('stability reload projection', () => {
       }),
       baseTransactions: [],
       projectedTransactions: [],
-      stabilityAlloc: 0.15,
       projectedBalance: 2700,
       currentCycleKey: '2026-03',
       cycleDay: 1,
     })
 
     expect(projected.outstandingShortfall).toBe(300)
-    expect(projected.outstandingThisCycle).toBe(0)
+    expect(projected.dueThisCycle).toBe(100)
   })
-  it('keeps carried installments in the quote when a pending reimbursement is applied', () => {
+  it('applies a pending put-back to this cycle\'s fixed payment, with no carry-over', () => {
     const repayment = transaction({
       id: 'repayment', date: '2027-01-18', amount: 25, ledgerCategory: 'Stability',
     })
@@ -438,7 +340,7 @@ describe('stability reload projection', () => {
         currentBalance: 2640,
         openingOutstanding: 360,
         outstandingShortfall: 360,
-        toppedUpThisCycle: 0,
+        putBackThisCycle: 0,
         openingObligations: [
           { transactionId: 'first', date: '2026-11-04', originalAmount: 300, remainingAmount: 260, repaymentCycles: 3 },
           { transactionId: 'second', date: '2026-12-14', originalAmount: 100, remainingAmount: 100, repaymentCycles: 2 },
@@ -446,7 +348,6 @@ describe('stability reload projection', () => {
       }),
       baseTransactions: [],
       projectedTransactions: [repayment],
-      stabilityAlloc: 0.15,
       projectedBalance: 2665,
       currentCycleKey: '2027-01',
       cycleDay: 1,
@@ -454,63 +355,54 @@ describe('stability reload projection', () => {
 
     expect(projected).toMatchObject({
       outstandingShortfall: 335,
-      requiredThisCycle: 210,
-      carriedThisCycle: 60,
-      toppedUpThisCycle: 25,
-      outstandingThisCycle: 185,
+      paymentThisCycle: 150,
+      putBackThisCycle: 25,
+      dueThisCycle: 125,
     })
   })
 
   it('keeps the API quote and carry-over when the opening obligations are unavailable', () => {
     const projected = projectStabilityRecovery({
       recovery: recovery({
-        lastDrawdownCycleKey: '2026-07',
         markedTotal: 300,
         outstandingShortfall: 300,
         currentBalance: 7000,
         openingOutstanding: 300,
-        toppedUpThisCycle: 0,
-        cyclesRemaining: 7,
-        requiredThisCycle: 100,
-        outstandingThisCycle: 100,
-        carriedThisCycle: 60,
+        putBackThisCycle: 0,
+        paymentThisCycle: 100,
+        dueThisCycle: 100,
       }),
       baseTransactions: [],
       projectedTransactions: [],
-      stabilityAlloc: 0.15,
       projectedBalance: 7000,
       currentCycleKey: '2026-08',
     })
 
-    expect(projected.cyclesRemaining).toBe(7)
-    expect(projected.requiredThisCycle).toBe(100)
-    expect(projected.outstandingThisCycle).toBe(100)
-    expect(projected.carriedThisCycle).toBe(60)
+    expect(projected.paymentThisCycle).toBe(100)
+    expect(projected.dueThisCycle).toBe(100)
   })
 
   it('asks for nothing on the fallback path while the drawdown cycle is still on screen', () => {
     const projected = projectStabilityRecovery({
       recovery: recovery({
-        lastDrawdownCycleKey: '2026-07',
         markedTotal: 300,
         outstandingShortfall: 300,
         currentBalance: 7000,
         openingOutstanding: 300,
-        toppedUpThisCycle: 0,
-        requiredThisCycle: 0,
-        outstandingThisCycle: 0,
+        putBackThisCycle: 0,
+        paymentThisCycle: 0,
+        dueThisCycle: 0,
         isDeferred: true,
       }),
       baseTransactions: [],
       projectedTransactions: [],
-      stabilityAlloc: 0.15,
       projectedBalance: 7000,
       currentCycleKey: '2026-07',
     })
 
     expect(projected.isDeferred).toBe(true)
-    expect(projected.requiredThisCycle).toBe(0)
-    expect(projected.outstandingThisCycle).toBe(0)
+    expect(projected.paymentThisCycle).toBe(0)
+    expect(projected.dueThisCycle).toBe(0)
     expect(projected.outstandingShortfall).toBe(300)
   })
 
@@ -531,11 +423,52 @@ describe('stability reload projection', () => {
       }),
       baseTransactions: [transfer, drawdown],
       projectedTransactions: [drawdown],
-      stabilityAlloc: 0.15,
       projectedBalance: -300,
     })
 
     expect(projected.outstandingShortfall).toBe(300)
+  })
+
+  it.each([
+    ['a put-back', false],
+    ['a balance correction', true],
+  ])('starts a withdrawal taken after %s reached the target on its own next cycle', (_name, isAccountBalanceAdjustment) => {
+    const filled = transaction({
+      id: 'filled', date: '2026-04-01', amount: 600,
+      ledgerCategory: isAccountBalanceAdjustment ? 'Stability' : 'Transfer:Growth->Stability',
+      isAccountBalanceAdjustment,
+    })
+    const drawdown = transaction({
+      id: 'w2', date: '2026-04-15', amount: -300,
+      ledgerCategory: 'Stability', stabilityReloadIntent: 'Required', stabilityRepaymentCycles: 3,
+    })
+    const projected = projectStabilityRecovery({
+      recovery: recovery({
+        currentBalance: 9400,
+        markedTotal: 600,
+        outstandingShortfall: 600,
+        openingOutstanding: 600,
+        cycleKey: '2026-04',
+        openingObligations: [
+          { transactionId: 'w1', date: '2026-03-10', originalAmount: 600, remainingAmount: 600, repaymentCycles: 3 },
+        ],
+      }),
+      baseTransactions: [],
+      projectedTransactions: [filled, drawdown],
+      projectedBalance: 9700,
+      currentCycleKey: '2026-04',
+      cycleDay: 1,
+    })
+
+    expect(projected).toMatchObject({
+      outstandingShortfall: 300,
+      status: 'deferred',
+      isDeferred: true,
+      paymentThisCycle: 0,
+      dueThisCycle: 0,
+      paymentNextCycle: 100,
+      estimatedCyclesLeft: 3,
+    })
   })
 
   it('clears an inherited obligation when a lowered target already contains the fund', () => {
@@ -548,7 +481,6 @@ describe('stability reload projection', () => {
       }),
       baseTransactions: [],
       projectedTransactions: [],
-      stabilityAlloc: 0.15,
       projectedBalance: 9500,
     })
 
@@ -576,11 +508,10 @@ describe('stability reload projection', () => {
         markedTotal: 0,
         currentBalance: 900,
         outstandingShortfall: 0,
-        toppedUpThisCycle: 0,
+        putBackThisCycle: 0,
       }),
       baseTransactions: [transfer],
       projectedTransactions: [transfer, drawdown],
-      stabilityAlloc: 0.15,
       projectedBalance: 600,
     })
 
@@ -607,7 +538,7 @@ describe('stability reload projection', () => {
         outstandingShortfall: 100,
         currentBalance: 1900,
         target: 10000,
-        toppedUpThisCycle: 0,
+        putBackThisCycle: 0,
         openingOutstanding: 100,
         openingOldestDate: '2026-06-04',
         openingObligations: [{
@@ -616,11 +547,9 @@ describe('stability reload projection', () => {
           remainingAmount: 100,
           date: '2026-06-04',
         }],
-        lastDrawdownCycleKey: '2026-06',
       }),
       baseTransactions: [],
       projectedTransactions: [drawdown, repayment],
-      stabilityAlloc: 0.15,
       projectedBalance: 1700,
       currentCycleKey: '2026-07',
       cycleDay: 1,
@@ -629,8 +558,6 @@ describe('stability reload projection', () => {
     expect(projected.outstandingShortfall).toBe(300)
     expect(projected.markedTotal).toBe(300)
     expect(projected.repaidTotal).toBe(0)
-    // The anchor moves off the settled June drawdown, so the window is not reported overdue.
-    expect(projected.lastDrawdownCycleKey).toBe('2026-07')
     expect(projected.recoveryFromDate).toBe('2026-07-04')
   })
 
@@ -646,7 +573,7 @@ describe('stability reload projection', () => {
         outstandingShortfall: 500,
         currentBalance: 500,
         target: 10000,
-        toppedUpThisCycle: 0,
+        putBackThisCycle: 0,
         openingOutstanding: 500,
         openingOldestDate: '2026-06-04',
         openingObligations: [{
@@ -655,11 +582,9 @@ describe('stability reload projection', () => {
           remainingAmount: 500,
           date: '2026-06-04',
         }],
-        lastDrawdownCycleKey: '2026-06',
       }),
       baseTransactions: [],
       projectedTransactions: [repayment],
-      stabilityAlloc: 0.15,
       projectedBalance: 700,
       currentCycleKey: '2026-07',
       cycleDay: 1,
@@ -668,7 +593,6 @@ describe('stability reload projection', () => {
     expect(projected.markedTotal).toBe(500)
     expect(projected.repaidTotal).toBe(200)
     expect(projected.outstandingShortfall).toBe(300)
-    expect(projected.lastDrawdownCycleKey).toBe('2026-06')
     expect(projected.recoveryFromDate).toBe('2026-06-04')
   })
 
@@ -689,13 +613,12 @@ describe('stability reload projection', () => {
     })
     const base = recovery({
       markedTotal: 0, repaidTotal: 0, outstandingShortfall: 0, isActive: false,
-      currentBalance: 2000, target: 10000, toppedUpThisCycle: 400, openingOutstanding: 0,
+      currentBalance: 2000, target: 10000, putBackThisCycle: 400, openingOutstanding: 0,
     })
     const projected = projectStabilityRecovery({
       recovery: base,
       baseTransactions: [settled, back],
       projectedTransactions: [settled, back, queued],
-      stabilityAlloc: 0.15,
       projectedBalance: 1750,
       currentCycleKey: '2026-07',
       cycleDay: 1,
@@ -722,14 +645,13 @@ describe('stability reload projection', () => {
         ],
         target: 0,
         currentBalance: 0,
-        toppedUpThisCycle: 0,
+        putBackThisCycle: 0,
       }),
       baseTransactions: [],
       projectedTransactions: [transaction({
         id: 'repayment', date: '2026-07-05', amount: 120,
         ledgerCategory: 'Transfer:Growth->Stability',
       })],
-      stabilityAlloc: 0.15,
       projectedBalance: 120,
       currentCycleKey: '2026-07',
       cycleDay: 1,
@@ -753,14 +675,13 @@ describe('stability reload projection', () => {
         ],
         target: 0,
         currentBalance: 0,
-        toppedUpThisCycle: 0,
+        putBackThisCycle: 0,
       }),
       baseTransactions: [],
       projectedTransactions: [transaction({
         id: 'repayment', date: '2026-07-05', amount: 50,
         ledgerCategory: 'Transfer:Growth->Stability',
       })],
-      stabilityAlloc: 0.15,
       projectedBalance: 50,
       currentCycleKey: '2026-07',
       cycleDay: 1,
@@ -817,10 +738,10 @@ describe('stability reload projection', () => {
       transaction({ id: 'required', amount: -500, stabilityReloadIntent: 'Unanswered' }),
       transaction({ id: 'spent', amount: -200, stabilityReloadIntent: 'NotRequired' }),
     ]
-    expect(summarize(rows, 0.15)).toEqual({ markedAmount: 500, repaidAmount: 0 })
+    expect(summarize(rows)).toEqual({ markedAmount: 500, repaidAmount: 0 })
   })
 
-  it('does not count ordinary salary allocation as putting a marked amount back', () => {
+  it('counts the ordinary salary share as putting money back', () => {
     const salary = transaction({
       id: 'salary',
       amount: 4000,
@@ -831,34 +752,34 @@ describe('stability reload projection', () => {
       amount: 600,
       ledgerCategory: 'Transfer:Income->Stability',
     })
-    expect(summarize([salary, child], 0.15).repaidAmount).toBe(0)
+    expect(summarize([salary, child]).repaidAmount).toBe(600)
   })
 
-  it('counts explicit extra salary money, transfers in, and positive adjustments as repayment', () => {
+  it('counts every inflow as repayment: salary share, transfers in and positive adjustments', () => {
     const salary = transaction({ id: 'salary', amount: 4000, ledgerCategory: 'Income' })
     const child = transaction({ id: 'salary-split-Stability', amount: 1100, ledgerCategory: 'Transfer:Income->Stability' })
     const transfer = transaction({ id: 'transfer', amount: 100, ledgerCategory: 'Transfer:Growth->Stability' })
     const adjustment = transaction({ id: 'adjustment', amount: 50, ledgerCategory: 'Stability' })
-    expect(summarize([salary, child, transfer, adjustment], 0.15).repaidAmount).toBe(650)
+    expect(summarize([salary, child, transfer, adjustment]).repaidAmount).toBe(1250)
   })
 
   it('does not treat account balance corrections as put-back money', () => {
     const correction = transaction({
       id: 'balance-correction', amount: 50, isAccountBalanceAdjustment: true,
     })
-    expect(summarize([correction], 0.15)).toEqual({ markedAmount: 0, repaidAmount: 0 })
+    expect(summarize([correction])).toEqual({ markedAmount: 0, repaidAmount: 0 })
   })
 
-  it('uses a saved salary reimbursement when the plan allocation later changes', () => {
+  it('counts the whole salary share whatever extra top-up was saved on the income', () => {
     const salary = transaction({
       id: 'salary', amount: 4000, ledgerCategory: 'Income', stabilityRecoveryTopUpAmount: 30,
     })
     const child = transaction({ id: 'salary-split-Stability', amount: 600, ledgerCategory: 'Transfer:Income->Stability' })
 
-    expect(summarize([salary, child], 0.10).repaidAmount).toBe(30)
+    expect(summarize([salary, child]).repaidAmount).toBe(600)
   })
 
-  it('keeps the marked obligation after ordinary salary reaches an old high point below target', () => {
+  it('puts a withdrawal back from the ordinary salary share below the target', () => {
     const currentRecovery = recovery({ markedTotal: 500, currentBalance: 5500, outstandingShortfall: 500 })
     const salary = transaction({ id: 'salary', amount: 5333.33, ledgerCategory: 'Income' })
     const child = transaction({ id: 'salary-split-Stability', amount: 600, ledgerCategory: 'Transfer:Income->Stability' })
@@ -866,11 +787,9 @@ describe('stability reload projection', () => {
       recovery: currentRecovery,
       baseTransactions: [],
       projectedTransactions: [salary, child],
-      stabilityAlloc: 0.15,
       projectedBalance: 6100,
     })
-    expect(projected.outstandingShortfall).toBe(500)
-    expect(projected.repaidTotal).toBe(0)
+    expect(projected.outstandingShortfall).toBe(0)
   })
 
   it('clears the marked obligation when the target is reached', () => {
@@ -881,7 +800,6 @@ describe('stability reload projection', () => {
       recovery: currentRecovery,
       baseTransactions: [],
       projectedTransactions: [salary, child],
-      stabilityAlloc: 0.25,
       projectedBalance: 10000,
     })
     expect(projected.outstandingShortfall).toBe(0)
@@ -903,7 +821,6 @@ describe('stability reload projection', () => {
       }),
       baseTransactions: [],
       projectedTransactions: rows,
-      stabilityAlloc: 0.15,
       projectedBalance: -150,
     })
 
@@ -938,7 +855,6 @@ describe('stability reload projection', () => {
         amount: 200,
         ledgerCategory: 'Transfer:Growth->Stability',
       })],
-      stabilityAlloc: 0.15,
       projectedBalance: 1000,
       planPoints: points,
     })
@@ -946,21 +862,17 @@ describe('stability reload projection', () => {
   })
 
   it('replays a synced mid-cycle target raise from the server timeline, not the cycle-end target', () => {
-    // Target 1000 until Jun 4, then 2000 (already synced). An ordinary salary on Jun 2 filled the
-    // fund to the old target, which cleared the May obligation on the server.
+    // Target 1000 until Jun 4, then 2000 (already synced). A balance correction on Jun 2 -- which
+    // is not a put-back -- filled the fund to the old target, clearing the May obligation.
     const serverPoints = [
       { effectiveAt: '1970-01-01T00:00:00.000Z', target: 1000 },
       { effectiveAt: '2026-06-04T09:00:00.000Z', target: 2000 },
     ]
-    const salary = transaction({
-      id: 'salary', date: '2026-06-02', postedAt: '2026-06-02T08:00:00.000Z', amount: 1000,
-      ledgerCategory: 'Income', stabilityRecoveryTopUpAmount: 0,
+    const correction = transaction({
+      id: 'correction', date: '2026-06-02', postedAt: '2026-06-02T08:00:00.000Z', amount: 150,
+      ledgerCategory: 'Stability', isAccountBalanceAdjustment: true,
     })
-    const child = transaction({
-      id: 'salary-split-Stability', date: '2026-06-02', postedAt: '2026-06-02T08:00:00.000Z', amount: 150,
-      ledgerCategory: 'Transfer:Income->Stability',
-    })
-    const movements = describeStabilityReloadMovements([salary, child], 0.15)
+    const movements = describeStabilityReloadMovements([correction])
     const opening = { outstanding: 100, obligations: [{ transactionId: 'may', originalAmount: 100, remainingAmount: 100, date: '2026-05-20' }] }
 
     const withTimeline = replayStabilityReload(opening, 900, 2000, movements,

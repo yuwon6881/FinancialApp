@@ -304,7 +304,7 @@ describe('TransactionFormFields', () => {
           message: 'This amount leaves your Essentials bucket short of covering upcoming bills this cycle.',
         }}
         topUpOffer={{
-          requestedTopUp: 100,
+          coveredBySalaryShare: 0, requestedTopUp: 100,
           proposedTopUp: 100,
           maxTopUp: 300,
           safeCap: 250,

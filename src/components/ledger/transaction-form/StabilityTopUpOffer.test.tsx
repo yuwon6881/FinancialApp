@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { StabilityTopUpOffer } from './StabilityTopUpOffer'
 
 const offer = {
+  coveredBySalaryShare: 0,
   requestedTopUp: 0,
   proposedTopUp: 0,
   maxTopUp: 600,
@@ -18,6 +19,41 @@ const income = {
 }
 
 describe('StabilityTopUpOffer', () => {
+  it('does not call the payment covered when committed money held the suggestion at zero', () => {
+    render(
+      <StabilityTopUpOffer
+        offer={{ ...offer, requestedTopUp: 100, coveredBySalaryShare: 0, isReduced: true, limitedBy: 'Essentials' }}
+        accepted={false}
+        onToggle={vi.fn()}
+        amount=""
+        onAmountChange={vi.fn()}
+        income={income}
+        currency="USD"
+        hideSensitive={false}
+      />,
+    )
+
+    expect(screen.getByText(/Bills and savings goals already need the rest of this income/)).toBeTruthy()
+    expect(screen.queryByText(/covered/)).toBeNull()
+  })
+
+  it('says when this income\'s usual share already covers the payment', () => {
+    render(
+      <StabilityTopUpOffer
+        offer={{ ...offer, coveredBySalaryShare: 150 }}
+        accepted={false}
+        onToggle={vi.fn()}
+        amount=""
+        onAmountChange={vi.fn()}
+        income={income}
+        currency="USD"
+        hideSensitive={false}
+      />,
+    )
+
+    expect(screen.getByText(/Your usual share \(\$150\.00\) already covers this cycle’s payment/)).toBeTruthy()
+  })
+
   it('keeps a no-default optional reimbursement visible after the cycle plan is covered', () => {
     const onToggle = vi.fn()
     render(
@@ -33,7 +69,7 @@ describe('StabilityTopUpOffer', () => {
       />,
     )
 
-    expect(screen.getByText(/This cycle’s planned amount is covered/i)).toBeTruthy()
+    expect(screen.getByText(/This cycle’s payment is covered/i)).toBeTruthy()
     expect(screen.queryByText(/Suggested:/i)).toBeNull()
     fireEvent.click(screen.getByRole('checkbox'))
     expect(onToggle).toHaveBeenCalledWith(true)

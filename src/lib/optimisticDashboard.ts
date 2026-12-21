@@ -113,7 +113,6 @@ export function computeOptimisticDashboard(
         recovery: data.stabilityRecovery,
         baseTransactions: baseCycleTransactions,
         projectedTransactions: projectedCycleTransactions,
-        stabilityAlloc: data.setting.stabilityAlloc,
         projectedBalance,
         planPoints: stabilityPlanPoints,
         currentCycleKey: `${data.setting.selectedYear}-${String(selectedMonth).padStart(2, '0')}`,

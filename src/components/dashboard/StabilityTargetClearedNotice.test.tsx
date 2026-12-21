@@ -1,26 +1,11 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { StabilityRecovery } from '../../types'
+import { stabilityRecoveryFixture } from '../../test/fixtures/stabilityRecovery'
 import { StabilityTargetClearedNotice } from './StabilityTargetClearedNotice'
 
-const recovery = (overrides: Partial<StabilityRecovery> = {}): StabilityRecovery => ({
-  isActive: false,
-  markedTotal: 0,
-  target: 10000,
-  currentBalance: 10000,
-  outstandingShortfall: 0,
-  cyclesRemaining: 0,
-  requiredThisCycle: 0,
-  toppedUpThisCycle: 0,
-  outstandingThisCycle: 0,
-  isOverdue: false,
-  repaidTotal: 0,
-  essentialsCommitted: 0,
-  rewardsCommitted: 0,
-  suggestedDraws: [],
-  clearedAtTargetThisCycle: 2625,
-  ...overrides,
-})
+const recovery = (overrides: Partial<StabilityRecovery> = {}): StabilityRecovery =>
+  stabilityRecoveryFixture({ clearedAtTargetThisCycle: 2625, ...overrides })
 
 const format = (value: number) => `$${value.toFixed(2)}`
 

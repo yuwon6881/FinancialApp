@@ -1,17 +1,10 @@
-// Emergency-fund recovery: how much of what left the fund to ask back, and how much of a given
-// pay packet can safely provide it.
-//
-// Mirrors `Services/Stability/StabilityRecoveryPlanner.cs` the same way `savingsGoals.ts` mirrors
-// `SavingsGoalPacing.cs`. The server owns the pace (it can see the fund's whole history); this
-// module owns only the part that has to answer while the user types an amount, and the server
-// re-derives the split authoritatively on save.
+// Emergency-fund IOU projection: replays the cycle with queued work against the same opening queue
+// the server used, then rebuilds the plan with `stabilityIou.ts`, so optimistic figures match what
+// the server will report once the work syncs.
 
-import type { StabilityRecovery, Transaction } from '@/types'
-import {
-  type RecoveryCohortInput,
-  computeRecoveryCohortPlan,
-  cycleKeyForDate,
-} from './stabilityRecoveryPacing'
+import type { StabilityIouWithdrawal, StabilityRecovery, Transaction } from '@/types'
+import { cycleKeyForDate } from './stabilityRecoveryConstants'
+import { computeStabilityIouPlan, type StabilityIouEntry } from './stabilityIou'
 import {
   type StabilityReloadMovement,
   type StabilityReloadPlanPoint,
@@ -21,26 +14,9 @@ import {
   replayStabilityReload,
 } from './stabilityRecoveryReplay'
 
-export * from './stabilityRecoveryPacing'
+export * from './stabilityRecoveryConstants'
 export * from './stabilityRecoveryReplay'
 export * from './stabilityRecoveryOffers'
-
-function allocationFromPlanPoints(
-  points: StabilityReloadPlanPoint[] | undefined,
-  fallback: number,
-  transaction: Transaction,
-) {
-  if (!points?.some(point => point.stabilityAlloc !== undefined)) return fallback
-  const timestamp = Date.parse(transaction.postedAt || `${transaction.date}T00:00:00.000Z`)
-  let selected = fallback
-  for (const point of [...points].sort((left, right) =>
-    Date.parse(left.effectiveAt) - Date.parse(right.effectiveAt))) {
-    const pointTimestamp = Date.parse(point.effectiveAt)
-    if (Number.isFinite(pointTimestamp) && pointTimestamp > timestamp) break
-    if (point.stabilityAlloc !== undefined) selected = point.stabilityAlloc
-  }
-  return selected
-}
 
 /**
  * Rebuilds the opening queue the server replayed from. The carried obligations are authoritative
@@ -78,17 +54,11 @@ export function projectStabilityReloadStatuses(input: {
   recovery: StabilityRecovery
   baseTransactions: Transaction[]
   projectedTransactions: Transaction[]
-  stabilityAlloc: number
   projectedBalance: number
   planPoints?: StabilityReloadPlanPoint[]
 }): Transaction[] {
-  const allocation = (transaction: Transaction) => allocationFromPlanPoints(
-    input.planPoints,
-    input.stabilityAlloc,
-    transaction,
-  )
-  const baseMovements = describeStabilityReloadMovements(input.baseTransactions, allocation)
-  const projectedMovements = describeStabilityReloadMovements(input.projectedTransactions, allocation)
+  const baseMovements = describeStabilityReloadMovements(input.baseTransactions)
+  const projectedMovements = describeStabilityReloadMovements(input.projectedTransactions)
   const projectedNetChange = projectedMovements.reduce((sum, movement) => sum + movement.change, 0)
   const replay = replayStabilityReload(
     openingStateFor(input.recovery, baseMovements),
@@ -120,34 +90,37 @@ export function projectStabilityReloadStatuses(input: {
   })
 }
 
+/** The IOU fields of a recovery with nothing owed. */
+function clearedPlan(recovery: StabilityRecovery): Partial<StabilityRecovery> {
+  return {
+    paymentThisCycle: 0,
+    dueThisCycle: 0,
+    paymentNextCycle: 0,
+    isDeferred: false,
+    status: 'clear',
+    estimatedCyclesLeft: 0,
+    estimatedClearCycleKey: undefined,
+    withdrawals: recovery.withdrawals.filter(withdrawal => withdrawal.remainingAtStart > 0)
+      .map(withdrawal => ({ ...withdrawal, remainingAmount: 0 })),
+  }
+}
+
 /**
  * Replays the projected cycle against the same opening state as the server, so every reported figure
- * is derived rather than accumulated. Totals come from the replay's own per-obligation view: adding
- * this cycle's delta onto the previous total instead compounded the server's figure, and both counted
- * drawdowns that had already been put back in full.
+ * is derived rather than accumulated, then prices the IOU with the shared planner.
  */
 export function projectStabilityRecovery(input: {
   recovery: StabilityRecovery
   baseTransactions: Transaction[]
   projectedTransactions: Transaction[]
-  stabilityAlloc: number
   projectedBalance: number
   planPoints?: StabilityReloadPlanPoint[]
   currentCycleKey?: string
-  /**
-   * Needed to place the oldest still-owing drawdown in its cycle, which is what the pace is anchored
-   * on. Without it the anchor falls back to "this cycle if this run marked anything", which is only
-   * right when nothing older is still owed.
-   */
+  /** Places each withdrawal in its cycle. Without it the server's plan stands. */
   cycleDay?: number
 }): StabilityRecovery {
-  const allocation = (transaction: Transaction) => allocationFromPlanPoints(
-    input.planPoints,
-    input.stabilityAlloc,
-    transaction,
-  )
-  const baseMovements = describeStabilityReloadMovements(input.baseTransactions, allocation)
-  const projectedMovements = describeStabilityReloadMovements(input.projectedTransactions, allocation)
+  const baseMovements = describeStabilityReloadMovements(input.baseTransactions)
+  const projectedMovements = describeStabilityReloadMovements(input.projectedTransactions)
   const opening = openingStateFor(input.recovery, baseMovements)
   const baseNetChange = baseMovements.reduce((sum, movement) => sum + movement.change, 0)
   const projectedNetChange = projectedMovements.reduce((sum, movement) => sum + movement.change, 0)
@@ -166,96 +139,88 @@ export function projectStabilityRecovery(input: {
     input.planPoints,
   )
   const outstandingShortfall = projectedReplay.outstanding
-  const markedTotal = projectedReplay.openMarkedTotal
-  const repaidTotal = projectedReplay.openRepaidTotal
-  const toppedUpThisCycle = Math.max(
+  const putBackThisCycle = Math.max(
     0,
-    input.recovery.toppedUpThisCycle + projectedReplay.repaidThisRun - baseReplay.repaidThisRun,
+    Math.round((input.recovery.putBackThisCycle + projectedReplay.repaidThisRun - baseReplay.repaidThisRun) * 100) / 100,
   )
-  // Anchored on the oldest drawdown that still owes money, which FIFO order puts at the head of the
-  // queue. Anchoring on "did this run mark anything" let a drawdown already put back in full keep
-  // driving the deadline, and reported the recovery as overdue on money that was already back.
   const anchorDate = outstandingShortfall > 0 ? projectedReplay.oldestOutstandingDate : undefined
-  const anchorCycleKey = anchorDate !== undefined && input.cycleDay !== undefined
-    ? cycleKeyForDate(anchorDate, input.cycleDay)
-    : undefined
-  // Without a date to place (a carried obligation from before identities were sent) or a cycleDay to
-  // place it with, the server's anchor stands: it is authoritative, and resetting it here would
-  // quietly hand back a full window for money that has been owed for cycles. This cycle only takes
-  // the anchor when nothing was carried in for an older drawdown to hold it.
-  const lastDrawdownCycleKey = outstandingShortfall <= 0
-    ? undefined
-    : anchorCycleKey
-      ?? (opening.outstanding <= 0 && projectedReplay.markedThisRun > 0 && input.currentCycleKey
-        ? input.currentCycleKey
-        : input.recovery.lastDrawdownCycleKey)
-  const cohortInputs: RecoveryCohortInput[] = []
-  for (const obligation of projectedReplay.obligations) {
-    const repaidThisCycle = Math.max(
-      0,
-      projectedReplay.repaidByObligationThisRun[obligation.transactionId] ?? 0,
-    )
-    if (obligation.remainingAmount <= 0 && !projectedReplay.paidInFull.has(obligation.transactionId)) continue
-    if (input.cycleDay === undefined || !obligation.date) continue
-    const originCycleKey = cycleKeyForDate(obligation.date, input.cycleDay)
-    if (!originCycleKey) continue
-    cohortInputs.push({
-      originCycleKey,
-      fromDate: obligation.date,
-      repaymentCycles: obligation.repaymentCycles,
-      transactionCount: 1,
-      remainingShortfall: obligation.remainingAmount,
-      repaidThisCycle,
-      originalAmount: obligation.originalAmount,
-    })
-  }
-  const hasCompleteCohortDetail = input.currentCycleKey !== undefined
-    && cohortInputs.length > 0
-    && Math.abs(cohortInputs.reduce((sum, cohort) => sum + cohort.remainingShortfall, 0) - outstandingShortfall) < 0.005
-  const cohortPlan = hasCompleteCohortDetail
-    ? computeRecoveryCohortPlan({
-      cohorts: cohortInputs,
-      currentCycleKey: input.currentCycleKey!,
-      outstandingShortfall,
-      toppedUpThisCycle,
-    })
-    : undefined
-  // Without complete dated obligations, the server's quote is the only available schedule.
-  const requiredThisCycle = cohortPlan?.requiredThisCycle
-    ?? (outstandingShortfall > 0 ? input.recovery.requiredThisCycle : 0)
-
   const effectiveTarget = input.planPoints?.length
     ? input.planPoints[input.planPoints.length - 1].target
     : input.recovery.target
 
-  return {
+  const common: StabilityRecovery = {
     ...input.recovery,
     target: effectiveTarget,
-    markedTotal,
-    repaidTotal,
+    markedTotal: projectedReplay.openMarkedTotal,
+    repaidTotal: projectedReplay.openRepaidTotal,
     currentBalance: input.projectedBalance,
     outstandingShortfall,
-    lastDrawdownCycleKey,
-    recoveryCohorts: outstandingShortfall <= 0 ? [] : cohortPlan?.cohorts ?? input.recovery.recoveryCohorts,
-    cyclesRemaining: cohortPlan?.cyclesRemaining ?? input.recovery.cyclesRemaining,
-    isOverdue: cohortPlan?.isOverdue ?? (outstandingShortfall > 0 && input.recovery.isOverdue),
-    isDeferred: cohortPlan?.isDeferred ?? (outstandingShortfall > 0 && input.recovery.isDeferred),
-    toppedUpThisCycle,
-    // Same delta as the top-up: the server's figure plus whatever queued work adds to it.
+    putBackThisCycle,
+    isActive: outstandingShortfall > 0,
+    // Same delta as the put-back: the server's figure plus whatever queued work adds to it.
     clearedAtTargetThisCycle: Math.max(
       0,
       (input.recovery.clearedAtTargetThisCycle ?? 0) + projectedReplay.clearedAtTarget - baseReplay.clearedAtTarget,
     ),
-    requiredThisCycle,
-    outstandingThisCycle: cohortPlan?.outstandingThisCycle ?? Math.max(
-      0,
-      Math.min(requiredThisCycle - toppedUpThisCycle, outstandingShortfall),
-    ),
-    carriedThisCycle: cohortPlan?.carriedThisCycle
-      ?? (outstandingShortfall > 0 ? input.recovery.carriedThisCycle : 0),
-    isActive: outstandingShortfall > 0,
     // The same obligations the totals were measured over, so "see every movement since then" lands
     // on exactly the rows those figures came from.
     recoveryFromDate: anchorDate ?? (outstandingShortfall > 0 ? input.recovery.recoveryFromDate : undefined),
+  }
+
+  const currentCycleKey = input.currentCycleKey ?? input.recovery.cycleKey
+  const atStart = new Map((input.recovery.openingObligations ?? [])
+    .map(obligation => [obligation.transactionId, obligation.remainingAmount]))
+  const known = new Map<string, StabilityIouWithdrawal>(input.recovery.withdrawals.map(item => [item.transactionId, item]))
+  const rows = new Map([...input.baseTransactions, ...input.projectedTransactions].map(row => [String(row.id), row]))
+  const entries: (StabilityIouEntry & { date: string })[] = []
+  for (const obligation of projectedReplay.obligations) {
+    if (!obligation.date || input.cycleDay === undefined) continue
+    const originCycleKey = cycleKeyForDate(obligation.date, input.cycleDay)
+    if (!originCycleKey) continue
+    const remainingAtStart = atStart.get(obligation.transactionId) ?? obligation.originalAmount
+    // Reaching the target settled everything owed before it and reset what counts as put back, so
+    // a settled withdrawal must not keep charging its share this cycle. Same rule as the server.
+    if (obligation.remainingAmount <= 0 && (remainingAtStart <= 0 || projectedReplay.reachedTargetThisRun)) continue
+    entries.push({
+      id: obligation.transactionId,
+      date: obligation.date,
+      originCycleKey,
+      originalAmount: obligation.originalAmount,
+      remainingAtStart,
+      remaining: obligation.remainingAmount,
+      repaymentCycles: obligation.repaymentCycles,
+    })
+  }
+  const owedByEntries = entries.reduce((sum, entry) => sum + Math.max(0, entry.remaining), 0)
+  const hasCompleteDetail = Boolean(currentCycleKey)
+    && (outstandingShortfall <= 0 || (entries.length > 0 && Math.abs(owedByEntries - outstandingShortfall) < 0.005))
+
+  if (!hasCompleteDetail) {
+    // Without dated obligations the server's plan is the only available one.
+    return outstandingShortfall > 0 ? common : { ...common, ...clearedPlan(input.recovery) }
+  }
+
+  const plan = computeStabilityIouPlan({ currentCycleKey, putBackThisCycle, entries })
+  return {
+    ...common,
+    cycleKey: currentCycleKey,
+    paymentThisCycle: plan.paymentThisCycle,
+    dueThisCycle: plan.dueThisCycle,
+    paymentNextCycle: plan.paymentNextCycle,
+    isDeferred: plan.isDeferred,
+    status: plan.status,
+    estimatedCyclesLeft: plan.estimatedCyclesLeft,
+    estimatedClearCycleKey: plan.estimatedClearCycleKey ?? undefined,
+    withdrawals: entries.map((entry, index) => ({
+      transactionId: entry.id,
+      date: entry.date,
+      description: known.get(entry.id)?.description ?? rows.get(entry.id)?.description ?? '',
+      originCycleKey: entry.originCycleKey,
+      originalAmount: plan.entries[index].originalAmount,
+      remainingAtStart: entry.remainingAtStart,
+      remainingAmount: plan.entries[index].remaining,
+      repaymentCycles: plan.entries[index].repaymentCycles,
+      share: plan.entries[index].share,
+    })),
   }
 }
