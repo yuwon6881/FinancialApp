@@ -83,6 +83,39 @@ describe('BucketsSection', () => {
     expect(screen.queryByText('Projected')).toBeNull()
   })
 
+  it('shows what commitments hold in a bucket other than Rewards', () => {
+    renderBuckets({
+      categories: [mockCategories[0]],
+      pendingDeductionsByCategory: { Essentials: 30 },
+      savingsGoals: [{
+        id: 2, name: 'Car service', targetAmount: 400, earmarkedAmount: 100,
+        fundingBucket: 'Essentials', targetDate: '2026-12-01', priority: 'Medium',
+        status: 'active', isRecurring: false, recurrenceMonths: 12,
+        cycleFundedAmount: 0, createdAt: '2026-09-01T00:00:00Z',
+      }],
+    })
+
+    expect(screen.getByText('Held for commitments')).toBeTruthy()
+    expect(screen.getByText('Free after bills and commitments')).toBeTruthy()
+    // 372.35 balance, less 30 pending and 100 held.
+    expect(screen.getByText('RM 242.35')).toBeTruthy()
+  })
+
+  it('does not apply today’s commitments outside Rewards to a historical cycle', () => {
+    renderBuckets({
+      categories: [mockCategories[0]],
+      isCurrentCycle: false,
+      savingsGoals: [{
+        id: 2, name: 'Car service', targetAmount: 400, earmarkedAmount: 100,
+        fundingBucket: 'Essentials', targetDate: '2026-12-01', priority: 'Medium',
+        status: 'active', isRecurring: false, recurrenceMonths: 12,
+        cycleFundedAmount: 0, createdAt: '2026-09-01T00:00:00Z',
+      }],
+    })
+
+    expect(screen.queryByText('Held for commitments')).toBeNull()
+  })
+
   it('does not apply today’s Rewards commitments to a historical cycle', () => {
     renderBuckets({
       categories: [rewardsCategory],

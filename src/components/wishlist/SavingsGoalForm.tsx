@@ -26,6 +26,8 @@ interface SavingsGoalFormProps {
   errors: Record<string, string>
   /** Surplus a lowered target would hand back to free bucket money. Stated, never blocking. */
   releasedByLowerTarget: number
+  /** Where that surplus goes: the bucket the goal is in now, even when this edit moves it. */
+  releasedToBucket?: SavingsGoalFundingBucket
   /** What this target and deadline would ask for each cycle, from the shared pacing math. */
   requiredPerCycle: number
   formatSensitive: (value: number) => ReactNode
@@ -79,7 +81,7 @@ export function SavingsGoalForm(props: SavingsGoalFormProps) {
           required
           error={props.errors.target}
           hint={!props.errors.target && props.releasedByLowerTarget > 0
-            ? `That is below the ${props.formatSensitive(props.releasedByLowerTarget)} more you have already set aside. Saving returns the difference to your free ${props.fundingBucket} money.`
+            ? `That is below the ${props.formatSensitive(props.releasedByLowerTarget)} more you have already set aside. Saving returns the difference to your free ${props.releasedToBucket ?? props.fundingBucket} money.`
             : undefined}
         >
           <SmartAmountInput

@@ -61,6 +61,18 @@ describe('useSavingsGoalForm', () => {
     expect(onUpdateGoal).toHaveBeenCalledWith(7, expect.objectContaining({ targetAmount: 250 }))
   })
 
+  // The server keeps the clamped earmark and moves it; the surplus stays in the bucket it came from.
+  it('names the bucket the surplus returns to, not the one the goal is moving to', () => {
+    const { result } = setup()
+
+    act(() => { result.current.handleOpenEditModal({ ...goal, fundingBucket: 'Essentials' }) })
+    act(() => { typeAmount(result.current, '250') })
+    act(() => { result.current.setFundingBucketInput('Growth') })
+
+    expect(result.current.releasedByLowerTarget).toBe(150)
+    expect(result.current.releasedToBucket).toBe('Essentials')
+  })
+
   it('has nothing to release while the target still covers the money set aside', () => {
     const { result } = setup()
 

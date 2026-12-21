@@ -139,10 +139,14 @@ export function projectStabilityRecovery(input: {
     input.planPoints,
   )
   const outstandingShortfall = projectedReplay.outstanding
-  const putBackThisCycle = Math.max(
-    0,
-    Math.round((input.recovery.putBackThisCycle + projectedReplay.repaidThisRun - baseReplay.repaidThisRun) * 100) / 100,
-  )
+  // Reaching the target restarts the count, so once the projected cycle reaches it the server's
+  // figure (which may predate that) no longer applies: only what went back since then counts.
+  const putBackThisCycle = projectedReplay.reachedTargetThisRun
+    ? projectedReplay.repaidThisRun
+    : Math.max(
+      0,
+      Math.round((input.recovery.putBackThisCycle + projectedReplay.repaidThisRun - baseReplay.repaidThisRun) * 100) / 100,
+    )
   const anchorDate = outstandingShortfall > 0 ? projectedReplay.oldestOutstandingDate : undefined
   const effectiveTarget = input.planPoints?.length
     ? input.planPoints[input.planPoints.length - 1].target

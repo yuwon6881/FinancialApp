@@ -290,6 +290,8 @@ export function useSavingsGoalForm(options: UseSavingsGoalFormOptions) {
   const releasedByLowerTarget = editingGoal && Number.isFinite(target) && target < editingGoal.earmarkedAmount
     ? editingGoal.earmarkedAmount - target
     : 0
+  // UpdateGoalAsync moves only the clamped earmark, so a surplus returns to the goal's current bucket.
+  const releasedToBucket: SavingsGoalFundingBucket = editingGoal?.fundingBucket ?? 'Rewards'
 
   return {
     showAddModal,
@@ -302,6 +304,7 @@ export function useSavingsGoalForm(options: UseSavingsGoalFormOptions) {
     targetInput,
     handleTargetChange,
     releasedByLowerTarget,
+    releasedToBucket,
     dateInput,
     setDateInput,
     fundingBucketInput,

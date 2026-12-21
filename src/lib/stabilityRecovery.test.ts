@@ -293,6 +293,35 @@ describe('stability reload projection', () => {
     expect(projected.clearedAtTargetThisCycle).toBe(2500)
   })
 
+  it('starts this cycle\'s put-back over when a queued target change clears what is owed', () => {
+    // 300 already went back this cycle. A queued lower target then contains the fund, which settles
+    // everything and restarts the count, so a later queued withdrawal has had nothing put back yet.
+    const putBack = transaction({ id: 'put-back', date: '2026-07-02', postedAt: '2026-07-02T09:00:00.000Z', amount: 300 })
+    const withdrawal = transaction({ id: 'raid-2', date: '2026-07-05', postedAt: '2026-07-05T09:00:00.000Z', amount: -500 })
+    const projected = projectStabilityRecovery({
+      recovery: recovery({
+        currentBalance: 7300,
+        putBackThisCycle: 300,
+        openingOutstanding: 3000,
+        openingObligations: [
+          { transactionId: 'raid', date: '2026-06-01', originalAmount: 3000, remainingAmount: 3000, repaymentCycles: 3 },
+        ],
+      }),
+      baseTransactions: [putBack],
+      projectedTransactions: [putBack, withdrawal],
+      projectedBalance: 6800,
+      planPoints: [
+        { effectiveAt: '1970-01-01T00:00:00.000Z', target: 10000 },
+        { effectiveAt: '2026-07-03T00:00:00.000Z', target: 7000 },
+      ],
+      currentCycleKey: '2026-07',
+      cycleDay: 1,
+    })
+
+    expect(projected.outstandingShortfall).toBe(500)
+    expect(projected.putBackThisCycle).toBe(0)
+  })
+
   it('keeps the server\'s cleared amount when nothing new is queued', () => {
     const projected = projectStabilityRecovery({
       recovery: recovery({

@@ -3,7 +3,7 @@ import { ChevronDown, ChevronRight, TrendingUp, Wallet } from 'lucide-react'
 import type { AppTab, CategorySummary, SavingsGoal } from '../../types'
 import type { NavigateToLedgerOptions } from '../dashboard/types'
 import { getCategoryChartColor } from '../../lib/categoryColors'
-import { getRewardsAvailability } from '../../lib/freeRewards'
+import { bucketEarmarked, getRewardsAvailability } from '../../lib/freeRewards'
 import { cn, SENSITIVE_AMOUNT_MASK } from '../../lib/utils'
 import { AmountText } from '../ui/AmountText'
 import { Button } from '../ui/Button'
@@ -132,6 +132,10 @@ export function BucketsSection({
           const plan = planMeter(bucket)
           const freeShare = rewards && bucket.remaining > 0 ? Math.min(1, rewards.freeToSpend / bucket.remaining) : null
           const projected = bucket.remaining - pending
+          // Rewards already folds its commitments into "Reserved"; every other bucket names them here.
+          // Today's earmarks describe today's balances, so a past cycle shows none.
+          const held = isCurrentCycle && bucket.name !== 'Rewards' ? bucketEarmarked(savingsGoals, bucket.name) : 0
+          const freeAfterHeld = Math.round(Math.max(0, projected - held) * 100) / 100
           const income = bucket.incomeAllocated ?? bucket.target
           // Whatever income and spending do not explain: transfers between buckets, adjustments, refunds.
           const moves = bucket.netChange - income + (bucket.spent ?? 0)
@@ -233,6 +237,16 @@ export function BucketsSection({
                         label="Projected"
                         value={amount(projected)}
                         className={cn('font-semibold', balanceTone(projected))}
+                      />
+                    </>
+                  )}
+                  {held > 0 && (
+                    <>
+                      <DetailRow label="Held for commitments" value={signed(-held)} />
+                      <DetailRow
+                        label="Free after bills and commitments"
+                        value={amount(freeAfterHeld)}
+                        className={cn('font-semibold', !amountsMasked && freeAfterHeld > 0 && POSITIVE_AMOUNT)}
                       />
                     </>
                   )}
