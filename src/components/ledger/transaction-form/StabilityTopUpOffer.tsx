@@ -110,7 +110,7 @@ export function StabilityTopUpOffer({
           {offer.isDeferred
             ? <>Putting this back starts next cycle, so nothing is asked for now. You can still put some back early.</>
             : offer.requestedTopUp > 0
-              ? <>Bills and savings goals already need the rest of this income, so nothing extra is suggested. You can still choose an amount.</>
+              ? <>Bills and commitments already need the rest of this income, so nothing extra is suggested. You can still choose an amount.</>
               : offer.coveredBySalaryShare > 0
                 ? <>Your usual share ({money(offer.coveredBySalaryShare)}) already covers this cycle&rsquo;s payment. You can still put back more.</>
                 : <>This cycle&rsquo;s payment is covered. You can still choose to put back more.</>}

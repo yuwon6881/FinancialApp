@@ -33,7 +33,7 @@ describe('StabilityTopUpOffer', () => {
       />,
     )
 
-    expect(screen.getByText(/Bills and savings goals already need the rest of this income/)).toBeTruthy()
+    expect(screen.getByText(/Bills and commitments already need the rest of this income/)).toBeTruthy()
     expect(screen.queryByText(/covered/)).toBeNull()
   })
 

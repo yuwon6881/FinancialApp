@@ -12,7 +12,7 @@ export interface AiChatMessage {
 }
 
 const AI_ACTION_TYPES = [
-  'openLedger', 'openDashboard', 'openRecurring', 'openWishlist', 'openReports', 'openInvestments',
+  'openLedger', 'openDashboard', 'openRecurring', 'openWishlist', 'openEmergencyFund', 'openReports', 'openInvestments',
   'openAddLedgerDraft', 'openAddRecurringDraft', 'openAddWishlistDraft', 'openEditLedgerDraft',
   'openEditRecurringDraft', 'openEditWishlistDraft', 'openAddSavingsGoalDraft', 'openEditSavingsGoalDraft',
   'requestDeleteLedger', 'requestDeleteRecurring', 'requestDeleteWishlist', 'requestConfirmRecurringBill',

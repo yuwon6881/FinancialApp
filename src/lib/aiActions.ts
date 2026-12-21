@@ -71,7 +71,7 @@ export const AI_MUTATION_TYPES = new Set<AiUiAction['type']>([
  * than on the tab changing value).
  */
 export interface AiNavigationTarget {
-  tab: 'dashboard' | 'reports' | 'investments' | 'recurring' | 'wishlist' | 'ledger' | 'drafts'
+  tab: 'dashboard' | 'reports' | 'investments' | 'recurring' | 'stability' | 'wishlist' | 'ledger' | 'drafts'
   /** Recurring payment to scroll to and highlight on the Recurring tab. */
   recurringId?: string | null
   /** Transaction to scroll to and highlight in the ledger list. */
@@ -302,12 +302,21 @@ export async function dispatchAiActions(actions: AiUiAction[], deps: AiActionsDe
       setDestination({ tab: 'reports', cycleKey: cycle ? `${cycle.year}-${String(MONTH_NAMES.indexOf(cycle.month) + 1).padStart(2, '0')}` : null })
     } else if (action.type === 'openInvestments') {
       setDestination({ tab: 'investments' })
+    } else if (action.type === 'openEmergencyFund') {
+      setDestination({ tab: 'stability' })
     } else if (action.type === 'openRecurring') {
       const recurringId = getPayloadString(payload, 'id')
       setDestination(recurringId ? { tab: 'recurring', recurringId } : { tab: 'recurring' })
     } else if (action.type === 'openWishlist') {
       const savingsGoalId = getPayloadNumber(payload, 'savingsGoalId')
-      setDestination(savingsGoalId != null ? { tab: 'wishlist', savingsGoalId: String(savingsGoalId) } : { tab: 'wishlist' })
+      const section = getPayloadString(payload, 'section')
+      if (savingsGoalId != null) {
+        setDestination({ tab: 'wishlist', savingsGoalId: String(savingsGoalId) })
+      } else if (section === 'rewards' || section === 'commitments') {
+        setDestination({ tab: 'wishlist', section })
+      } else {
+        setDestination({ tab: 'wishlist' })
+      }
     } else if (action.type === 'openLedger' || action.type === 'openLedgerExport') {
       const month = getPayloadString(payload, 'month')
       const year = getPayloadNumber(payload, 'year')

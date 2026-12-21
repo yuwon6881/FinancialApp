@@ -92,7 +92,7 @@ const ReloadIntentChip = ({
   const isPending = !settled
   return (
     <span
-      title={`Stability recovery status: ${label}`}
+      title={`Emergency fund status: ${label}`}
       className={`inline-flex max-w-full shrink-0 items-center gap-1 text-caption font-medium whitespace-nowrap ${isPending ? 'text-accent-ink' : 'text-muted-foreground'}`}
     >
       <span className={`size-1.5 shrink-0 rounded-full ${isPending ? 'bg-accent-ink' : 'bg-muted-foreground/60'}`} aria-hidden="true" />

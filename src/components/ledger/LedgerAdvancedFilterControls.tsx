@@ -178,9 +178,9 @@ export const LedgerAdvancedFilterControls: React.FC<LedgerAdvancedFilterControls
         <div className="space-y-2 rounded-xl border border-border/60 bg-background/50 p-2.5">
           {onReloadFilterChange && (
             <div className="flex items-center justify-between gap-2">
-              <span className="min-w-0 text-xs font-medium text-foreground">Emergency reload</span>
+              <span className="min-w-0 text-xs font-medium text-foreground">Emergency fund</span>
               <CustomSelect<StabilityReloadFilter>
-                ariaLabel="Emergency fund reload filter"
+                ariaLabel="Emergency fund put-back filter"
                 value={reloadFilter ?? 'all'}
                 onChange={onReloadFilterChange}
                 options={[

@@ -127,7 +127,7 @@ export function useTransactionFormSubmit(options: UseTransactionFormSubmitOption
         dispatch({
           type: 'SET_ERRORS',
           errors: {
-            stabilityTopUpAmount: 'Remove this reimbursement before moving the salary to another cycle.',
+            stabilityTopUpAmount: 'Remove this emergency-fund put-back before moving the salary to another cycle.',
           },
         })
         focusFirstInvalidField(e.currentTarget)
@@ -137,7 +137,7 @@ export function useTransactionFormSubmit(options: UseTransactionFormSubmitOption
         dispatch({
           type: 'SET_ERRORS',
           errors: {
-            stabilityTopUpAmount: 'Enter a valid reimbursement within the available maximum.',
+            stabilityTopUpAmount: 'Enter a valid put-back amount within the available maximum.',
           },
         })
         focusFirstInvalidField(e.currentTarget)

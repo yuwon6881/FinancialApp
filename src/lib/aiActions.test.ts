@@ -325,6 +325,20 @@ describe('dispatchAiActions — ledger filters', () => {
     expect(goal.navigate).toHaveBeenCalledWith({ tab: 'wishlist', savingsGoalId: '7' })
   })
 
+  it('routes openEmergencyFund and openWishlist sections to the matching Plan pages', async () => {
+    const emergency = makeDeps()
+    await dispatchAiActions([{ type: 'openEmergencyFund', payload: {} }], emergency)
+    expect(emergency.navigate).toHaveBeenCalledWith({ tab: 'stability' })
+
+    const rewards = makeDeps()
+    await dispatchAiActions([{ type: 'openWishlist', payload: { section: 'rewards' } }], rewards)
+    expect(rewards.navigate).toHaveBeenCalledWith({ tab: 'wishlist', section: 'rewards' })
+
+    const commitments = makeDeps()
+    await dispatchAiActions([{ type: 'openWishlist', payload: { section: 'commitments' } }], commitments)
+    expect(commitments.navigate).toHaveBeenCalledWith({ tab: 'wishlist', section: 'commitments' })
+  })
+
   it('searches every cycle with the ledger\'s own all range', async () => {
     const d = makeDeps()
     await dispatchAiActions([{ type: 'openLedger', payload: { search: 'haircut', allCycles: true } }], d)

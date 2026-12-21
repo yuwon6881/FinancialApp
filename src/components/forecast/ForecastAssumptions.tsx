@@ -58,7 +58,7 @@ export function ForecastAssumptions({ forecast, currency, masked, skippedCount }
       <section aria-labelledby="forecast-excluded-title" className="space-y-2">
         <h3 id="forecast-excluded-title" className="text-label text-foreground">Not counted</h3>
         <ul className="list-disc space-y-2 pl-5 text-body text-muted-foreground">
-          <li>Stability repayment instalments, and any one-off spending you haven’t entered.</li>
+          <li>Extra emergency-fund put-backs beyond your usual Stability share, and any one-off spending you haven’t entered.</li>
           <li>Investment gains and losses, interest, and prices. Balances come only from the categories above.</li>
           {forecast.stabilityTarget > 0 && !masked && <StabilityTargetNote forecast={forecast} currency={currency} />}
         </ul>

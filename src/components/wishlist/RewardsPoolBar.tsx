@@ -17,7 +17,7 @@ const toCents = (value: number) => Math.round(value * 100) / 100
 interface RewardsPoolBarProps {
   summary: GoalPoolSummary
   activeView?: 'commitments' | 'rewards'
-  /** This cycle's Rewards budget — what commitments are paced against. */
+  /** This cycle's budget for the bucket — what commitments are paced against. */
   expectedInflow: number
   formatSensitive: (value: number) => React.ReactNode
   hideSensitive: boolean
@@ -282,7 +282,7 @@ interface PoolsPanelProps {
 }
 
 /**
- * The Rewards pool as a panel of rows rather than a tall card, so it reads as the page's summary
+ * Bucket pools rendered as a panel of rows rather than a tall card, so they read as the page's summary
  * column beside the list.
  */
 export const PoolsPanel: React.FC<PoolsPanelProps> = ({ children, className }) => (

@@ -133,6 +133,57 @@ describe('getBucketOutflowWarning', () => {
     expect(warning?.message).toContain('takes your emergency fund below its target')
   })
 
+  it('warns when Growth outflow dips into commitment earmarks alone or with pending bills', () => {
+    const earmarksOnly = {
+      categories: [cat('Growth', 1000)],
+      savingsGoals: [goal({ fundingBucket: 'Growth', earmarkedAmount: 400 })],
+    }
+    const earmarkWarning = getBucketOutflowWarning({ bucket: 'Growth', amount: 750, context: earmarksOnly })
+    expect(earmarkWarning?.bucket).toBe('Growth')
+    expect(earmarkWarning?.shortfall).toBe(150)
+    expect(earmarkWarning?.message).toBe('This amount dips into your Growth commitment earmarks.')
+
+    const withBills = {
+      categories: [cat('Growth', 1000)],
+      activeRecurringPayments: [bill('Growth', 250)],
+      savingsGoals: [goal({ fundingBucket: 'Growth', earmarkedAmount: 400 })],
+    }
+    const combinedWarning = getBucketOutflowWarning({ bucket: 'Growth', amount: 500, context: withBills })
+    expect(combinedWarning?.shortfall).toBe(150)
+    expect(combinedWarning?.message).toBe('This amount leaves your Growth bucket short of covering upcoming bills and commitments this cycle.')
+
+    const billsOnly = {
+      categories: [cat('Growth', 1000)],
+      activeRecurringPayments: [bill('Growth', 300)],
+    }
+    const billsWarning = getBucketOutflowWarning({ bucket: 'Growth', amount: 800, context: billsOnly })
+    expect(billsWarning?.shortfall).toBe(100)
+    expect(billsWarning?.message).toBe('This amount leaves your Growth bucket short of covering upcoming bills this cycle.')
+  })
+
+  it('warns when Stability outflow dips into commitment earmarks with or without a target', () => {
+    const withoutTarget = {
+      categories: [cat('Stability', 1000)],
+      savingsGoals: [goal({ fundingBucket: 'Stability', earmarkedAmount: 600 })],
+    }
+    const earmarkOnly = getBucketOutflowWarning({ bucket: 'Stability', amount: 500, context: withoutTarget })
+    expect(earmarkOnly?.shortfall).toBe(100)
+    expect(earmarkOnly?.message).toBe('This amount dips into your Stability commitment earmarks.')
+
+    const withTarget = {
+      categories: [cat('Stability', 1000)],
+      targetStabilityFund: 800,
+      savingsGoals: [goal({ fundingBucket: 'Stability', earmarkedAmount: 600 })],
+    }
+    const both = getBucketOutflowWarning({ bucket: 'Stability', amount: 500, context: withTarget })
+    expect(both?.shortfall).toBe(300)
+    expect(both?.message).toBe('This amount dips into your Stability commitment earmarks and leaves your emergency fund below its target.')
+
+    const targetOnly = getBucketOutflowWarning({ bucket: 'Stability', amount: 300, context: withTarget })
+    expect(targetOnly?.shortfall).toBe(100)
+    expect(targetOnly?.message).toBe('This takes your emergency fund below its target.')
+  })
+
   it('handles edit mode by crediting back existing amount in the source bucket', () => {
     const context = {
       categories: [cat('Essentials', 400)], // Remaining after 100 was already spent
