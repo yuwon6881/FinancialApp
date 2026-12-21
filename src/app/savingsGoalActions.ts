@@ -71,7 +71,7 @@ export async function contributeToGoal(
       recordName: deps.getGoalName(id),
       messageSuffix: appliedAmount > 0
         ? `${formatCurrencyVal(Math.abs(appliedAmount), deps.currency)} was moved into this goal.`
-        : `${formatCurrencyVal(Math.abs(appliedAmount), deps.currency)} was released back to free ${bucketLabel(deps.getGoal?.(id))}.`,
+        : `${formatCurrencyVal(Math.abs(appliedAmount), deps.currency)} was released back to ${freeMoneyOf(deps.getGoal?.(id))}.`,
     })
     const undoAmount = -appliedAmount
     deps.showToast(copy.message, copy.title, copy.tone, {
@@ -234,7 +234,7 @@ export async function completeGoal(deps: SavingsGoalActionDeps, id: number, acco
       entity: 'Savings Goal',
       action: result.goal.isRecurring ? 'Rolled Forward' : 'Completed',
       recordName: result.goal.name,
-      messageSuffix: `${spent} was spent from ${bucketLabel(result.goal)} and recorded in your ledger.`,
+      messageSuffix: `${spent} was spent from ${result.goal.fundingBucket} and recorded in your ledger.`,
     })
     deps.showToast(copy.message, copy.title, copy.tone, {
       label: 'Undo',
@@ -298,7 +298,7 @@ function createPendingCompletionTransaction(goal: SavingsGoal, accountId?: strin
     postedAt,
     description: `Completed commitment: ${goal.name}`,
     category: 'Other',
-    ledgerCategory: bucketLabel(goal),
+    ledgerCategory: goal.fundingBucket,
     amount: -Math.abs(goal.earmarkedAmount),
     savingsGoalId: goal.id,
     accountId: accountId ?? null,
@@ -307,8 +307,9 @@ function createPendingCompletionTransaction(goal: SavingsGoal, accountId?: strin
   }
 }
 
-function bucketLabel(goal: SavingsGoal | undefined): import('../types').SavingsGoalFundingBucket {
-  return goal?.fundingBucket ?? 'Rewards'
+/** Where released money goes, named when the goal is known. */
+function freeMoneyOf(goal: SavingsGoal | undefined): string {
+  return goal ? `free ${goal.fundingBucket}` : 'its bucket'
 }
 
 /** Confirmation copy for deleting a goal. Deleting only releases the earmark; no money moves. */
@@ -316,8 +317,8 @@ export function describeDeleteGoal(goal: SavingsGoal | undefined, currency: stri
   return {
     title: 'Delete Savings Goal',
     message: goal && goal.earmarkedAmount > 0
-      ? `Delete "${goal.name}"? ${formatCurrencyVal(goal.earmarkedAmount, currency)} returns to free ${bucketLabel(goal)}; no ledger money moves.`
-      : `Delete "${goal?.name || 'this savings goal'}"? This removes the commitment from your ${bucketLabel(goal).toLowerCase()} pool.`,
+      ? `Delete "${goal.name}"? ${formatCurrencyVal(goal.earmarkedAmount, currency)} returns to free ${goal.fundingBucket}; no ledger money moves.`
+      : `Delete "${goal?.name || 'this savings goal'}"? This removes the commitment from ${goal ? `your ${goal.fundingBucket.toLowerCase()} pool` : 'its pool'}.`,
     confirmText: 'Delete',
   }
 }
@@ -328,13 +329,13 @@ export function describeCompleteGoal(goal: SavingsGoal | undefined, currency: st
   if (goal?.isRecurring) {
     return {
       title: 'Complete This Round',
-      message: `Mark "${goal.name}" done? ${amount} is recorded in ${bucketLabel(goal)}. The deadline moves forward ${goal.recurrenceMonths} month(s); deleting that entry restores this round.`,
+      message: `Mark "${goal.name}" done? ${amount} is recorded in ${goal.fundingBucket}. The deadline moves forward ${goal.recurrenceMonths} month(s); deleting that entry restores this round.`,
       confirmText: 'Roll Forward',
     }
   }
   return {
     title: 'Complete Savings Goal',
-    message: `Mark "${goal?.name || 'this goal'}" done? ${amount} is recorded in ${bucketLabel(goal)}. Deleting that ledger entry restores the commitment.`,
+    message: `Mark "${goal?.name || 'this goal'}" done? ${amount} is recorded in ${goal?.fundingBucket ?? 'its bucket'}. Deleting that ledger entry restores the commitment.`,
     confirmText: 'Complete',
   }
 }

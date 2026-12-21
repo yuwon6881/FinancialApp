@@ -35,6 +35,7 @@ const visible = (matcher: Parameters<typeof screen.queryAllByText>[0]) =>
 const goal: SavingsGoal = {
   id: 7,
   name: 'Car Maintenance',
+  fundingBucket: 'Rewards',
   targetAmount: 350,
   earmarkedAmount: 175,
   targetDate: '2026-09-15',
@@ -79,7 +80,8 @@ const asMobile = () => {
 }
 
 const summary = (over: Partial<GoalPoolSummary> = {}): GoalPoolSummary => ({
-  rewardsBalance: 550.4,
+  fundingBucket: 'Rewards',
+  balance: 550.4,
   totalEarmarked: 175,
   unassigned: 375.4,
   requiredPerCycleTotal: 175,
@@ -222,7 +224,7 @@ describe('RewardsPoolBar cycle share', () => {
   // The breakdown is arithmetic: balance, less what is held for bills and commitments, gives what is
   // free; on the Rewards tab, less what this cycle's commitments still need, gives what is safe.
   it('spells the rewards breakdown out down to what is safe to spend', () => {
-    renderRewardsBar({ rewardsBalance: 1000, billsReserved: 50, totalEarmarked: 300, unassigned: 700, outstandingThisCycleTotal: 120 })
+    renderRewardsBar({ balance: 1000, billsReserved: 50, totalEarmarked: 300, unassigned: 700, outstandingThisCycleTotal: 120 })
     openDetails()
     const rows = [...document.querySelectorAll('dl > div')].map(row => [row.querySelector('dt')?.textContent, row.querySelector('dd')?.textContent])
     expect(rows).toEqual([
@@ -302,7 +304,7 @@ describe('RewardsPoolBar cycle share', () => {
   })
 
   it('leads with over-commitment and keeps the guidance in the detail tail', () => {
-    renderBar({ rewardsBalance: 120, totalEarmarked: 175, unassigned: 0 })
+    renderBar({ balance: 120, totalEarmarked: 175, unassigned: 0 })
     expect(screen.getByText(/claim RM 55\.00 more than your rewards holds/)).toBeTruthy()
 
     openDetails()

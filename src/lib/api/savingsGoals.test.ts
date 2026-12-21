@@ -23,12 +23,12 @@ describe('savings-goal API contract', () => {
     })
     vi.stubGlobal('fetch', fetchMock)
 
-    const result = await fundSavingsGoalsForCycle()
+    const result = await fundSavingsGoalsForCycle('Rewards')
 
     expect(String(fetchMock.mock.calls[0][0])).toContain('/savings-goals/fund')
     expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({ fundingBucket: 'Rewards' })
     expect(result.actionId).toBe('fund-action-1')
-    expect(result.rewardsFreeToSpend).toBe(deobfuscateAmount(125))
+    expect(result.freeToSpend).toBe(deobfuscateAmount(125))
   })
 
   it('obfuscates every amount in a restore, including the cycle funded tally', async () => {
@@ -41,7 +41,7 @@ describe('savings-goal API contract', () => {
     vi.stubGlobal('fetch', fetchMock)
 
     await restoreDeletedSavingsGoal({
-      id: 7, name: 'Trip', targetAmount: 900, earmarkedAmount: 300, cycleFundedAmount: 125,
+      id: 7, name: 'Trip', fundingBucket: 'Rewards', targetAmount: 900, earmarkedAmount: 300, cycleFundedAmount: 125,
       targetDate: '2026-12-01', priority: 'Medium', status: 'active', isRecurring: false, recurrenceMonths: 0,
       createdAt: '2026-01-01T00:00:00.000Z',
     }, 'op-1')

@@ -236,7 +236,7 @@ export const buildSearchResults = (
   const commitments = collect(data.savingsGoals, tokens, goal => isPendingDelete(goal) ? null : ({
     fields: [
       ...field('title', goal.name),
-      ...field('keyword', goal.fundingBucket ?? 'Rewards'),
+      ...field('keyword', goal.fundingBucket),
       ...dateFields(goal.targetDate),
       ...amounts(goal.targetAmount),
     ],

@@ -110,7 +110,7 @@ export function CommitmentsRewardsSheets(props: Props) {
                 options={[
                   { value: '', label: 'Choose an account', disabled: true },
                   ...props.accounts
-                    .filter(account => account.bucket === (props.completingGoal?.fundingBucket ?? 'Rewards') && !account.isArchived)
+                    .filter(account => account.bucket === props.completingGoal?.fundingBucket && !account.isArchived)
                     .map(account => ({ value: account.id, label: account.name })),
                 ]}
                 className="w-full"
@@ -167,7 +167,7 @@ export function CommitmentsRewardsSheets(props: Props) {
       )}
 
       {props.contributeTarget && (() => {
-        const targetBucket = props.contributeTarget.goal.fundingBucket ?? 'Rewards'
+        const targetBucket = props.contributeTarget.goal.fundingBucket
         const targetPool = props.poolsByBucket?.get(targetBucket) ?? props.rewardsPool
         return (
           <SavingsGoalContributeSheet

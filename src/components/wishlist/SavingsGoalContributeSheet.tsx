@@ -50,7 +50,7 @@ export const SavingsGoalContributeSheet: React.FC<SavingsGoalContributeSheetProp
   onConfirm,
 }) => {
   const isTopUp = mode === 'topUp'
-  const fundingBucket = goal.fundingBucket ?? 'Rewards'
+  const fundingBucket = goal.fundingBucket
   const bucketLabel = fundingBucket.toLowerCase()
   // The most this move can be: free rewards (capped by what the goal still needs) for a top-up, or
   // everything the goal currently holds for a release. Both directions normally default to one

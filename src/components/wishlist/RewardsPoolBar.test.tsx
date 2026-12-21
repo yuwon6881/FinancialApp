@@ -8,6 +8,7 @@ import { RewardsPoolBar } from './RewardsPoolBar'
 const goal: SavingsGoal = {
   id: 7,
   name: 'Car Maintenance',
+  fundingBucket: 'Rewards',
   targetAmount: 350,
   earmarkedAmount: 175,
   targetDate: '2026-09-15',
@@ -31,7 +32,8 @@ const pace: GoalPace = {
 }
 
 const createSummary = (over: Partial<GoalPoolSummary> = {}): GoalPoolSummary => ({
-  rewardsBalance: 550.4,
+  fundingBucket: 'Rewards',
+  balance: 550.4,
   totalEarmarked: 175,
   unassigned: 375.4,
   requiredPerCycleTotal: 175,

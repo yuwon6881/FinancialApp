@@ -83,7 +83,7 @@ export function useSavingsGoalForm(options: UseSavingsGoalFormOptions) {
     setNameInput(goal.name)
     setTargetInput(goal.targetAmount.toFixed(2))
     setDateInput(goal.targetDate)
-    setFundingBucketInput(goal.fundingBucket ?? 'Rewards')
+    setFundingBucketInput(goal.fundingBucket)
     setPriorityInput(goal.priority)
     setIsRecurringInput(goal.isRecurring)
     setRecurrenceMonthsInput(String(goal.recurrenceMonths || 12))
@@ -123,7 +123,7 @@ export function useSavingsGoalForm(options: UseSavingsGoalFormOptions) {
     setNameInput(readText(changes, 'name', goal.name))
     setTargetInput(readNumber(changes, 'targetAmount', goal.targetAmount.toFixed(2)))
     setDateInput(readText(changes, 'targetDate', goal.targetDate))
-    setFundingBucketInput(normalizeBucket(readText(changes, 'fundingBucket', goal.fundingBucket ?? 'Rewards')))
+    setFundingBucketInput(normalizeBucket(readText(changes, 'fundingBucket', goal.fundingBucket)))
     setPriorityInput(normalizePriority(readText(changes, 'priority', goal.priority)))
     setIsRecurringInput(readBoolean(changes, 'isRecurring', goal.isRecurring))
     setRecurrenceMonthsInput(readNumber(changes, 'recurrenceMonths', String(goal.recurrenceMonths || 12)))
@@ -178,7 +178,7 @@ export function useSavingsGoalForm(options: UseSavingsGoalFormOptions) {
       setNameInput(draft.nameInput)
       setTargetInput(draft.targetInput)
       setDateInput(draft.dateInput)
-      setFundingBucketInput(normalizeBucket(draft.fundingBucketInput ?? goal.fundingBucket ?? 'Rewards'))
+      setFundingBucketInput(normalizeBucket(draft.fundingBucketInput ?? goal.fundingBucket))
       setPriorityInput(draft.priorityInput)
       setIsRecurringInput(draft.isRecurringInput)
       setRecurrenceMonthsInput(draft.recurrenceMonthsInput)
@@ -291,7 +291,7 @@ export function useSavingsGoalForm(options: UseSavingsGoalFormOptions) {
     ? editingGoal.earmarkedAmount - target
     : 0
   // UpdateGoalAsync moves only the clamped earmark, so a surplus returns to the goal's current bucket.
-  const releasedToBucket: SavingsGoalFundingBucket = editingGoal?.fundingBucket ?? 'Rewards'
+  const releasedToBucket: SavingsGoalFundingBucket | undefined = editingGoal?.fundingBucket
 
   return {
     showAddModal,

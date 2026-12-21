@@ -8,6 +8,7 @@ function goal(overrides: Partial<SavingsGoal> = {}): SavingsGoal {
   return {
     id: 1,
     name: 'Goal',
+    fundingBucket: 'Rewards',
     targetAmount: 1000,
     earmarkedAmount: 0,
     targetDate: '2026-08-05',
@@ -23,9 +24,9 @@ function goal(overrides: Partial<SavingsGoal> = {}): SavingsGoal {
 
 describe('summarizePool', () => {
   it('nets free money into the pacing warning', () => {
-    const summary = summarizePool([goal()], 5000, 0, today, 1)
+    const summary = summarizePool([goal()], 5000, 0, today, 1, 0, 'Rewards')
 
-    expect(summary.rewardsBalance).toBe(5000)
+    expect(summary.balance).toBe(5000)
     expect(summary.totalEarmarked).toBe(0)
     expect(summary.unassigned).toBe(5000)
     expect(summary.requiredPerCycleTotal).toBe(500)
@@ -37,9 +38,9 @@ describe('summarizePool', () => {
     const summary = summarizePool([
       goal({ id: 1, earmarkedAmount: 300 }),
       goal({ id: 2, status: 'completed', earmarkedAmount: 200 }),
-    ], 1000, 0, today, 1, 150)
+    ], 1000, 0, today, 1, 150, 'Rewards')
 
-    expect(summary.rewardsBalance).toBe(850)
+    expect(summary.balance).toBe(850)
     expect(summary.totalEarmarked).toBe(300)
     expect(summary.unassigned).toBe(550)
     expect(summary.activeGoals.map(item => item.id)).toEqual([1])

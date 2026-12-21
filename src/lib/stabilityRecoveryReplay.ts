@@ -31,9 +31,6 @@ export interface StabilityReloadReplay {
   oldestOutstandingDate?: string
   markedThisRun: number
   repaidThisRun: number
-  /** FIFO attribution used only to hold each origin-cycle cohort's current requirement stable. */
-  repaidByObligationThisRun: Record<string, number>
-  paidInFull: ReadonlySet<string>
   /**
    * Retained after they are fully discharged so per-row status can still say "complete"; only the
    * two totals below drop them.
@@ -165,7 +162,6 @@ export function replayStabilityReload(
     outstanding: number
     oldestOutstandingDate?: string
     obligations?: StabilityReloadObligation[]
-    paidInFull?: ReadonlySet<string>
   },
   openingBalance: number,
   target: number,
@@ -177,13 +173,11 @@ export function replayStabilityReload(
 ): StabilityReloadReplay {
   const queue: { id?: string; date?: string; amount: number }[] = []
   const obligations = new Map<string, StabilityReloadObligation>()
-  const paidInFull = new Set<string>()
   if (opening.obligations?.length) {
     for (const obligation of opening.obligations) {
-      if (obligation.remainingAmount > 0)
-        queue.push({ id: obligation.transactionId, date: obligation.date, amount: obligation.remainingAmount })
-      else if (opening.paidInFull?.has(obligation.transactionId)) paidInFull.add(obligation.transactionId)
-      else continue
+      // A withdrawal settled in an earlier cycle has nothing left to repay or report.
+      if (obligation.remainingAmount <= 0) continue
+      queue.push({ id: obligation.transactionId, date: obligation.date, amount: obligation.remainingAmount })
       obligations.set(obligation.transactionId, { ...obligation })
     }
     // The aggregate is authoritative for the amount, matching the server: detail that accounts for
@@ -199,7 +193,6 @@ export function replayStabilityReload(
   let running = openingBalance
   let markedThisRun = 0
   let repaidThisRun = 0
-  const repaidByObligationThisRun = new Map<string, number>()
   let clearedAtTarget = 0
   let reachedTargetThisRun = false
 
@@ -232,8 +225,6 @@ export function replayStabilityReload(
     // Attainment settles everything: nothing is owed, so nothing is reported as owed. Only
     // markedThisRun survives, as an audit total of what left the fund during this run.
     repaidThisRun = 0
-    repaidByObligationThisRun.clear()
-    paidInFull.clear()
   }
 
   const applyPlanPoint = (point: StabilityReloadPlanPoint) => {
@@ -284,18 +275,11 @@ export function replayStabilityReload(
           const discharged = roundCents(Math.min(oldest.amount, remaining))
           remaining = roundCents(Math.max(0, remaining - discharged))
           const left = roundCents(Math.max(0, oldest.amount - discharged))
-          if (oldest.id) {
-            const obligation = obligations.get(oldest.id)
-            if (obligation) obligations.set(oldest.id, {
-              ...obligation,
-              remainingAmount: roundCents(Math.max(0, obligation.remainingAmount - discharged)),
-            })
-            repaidByObligationThisRun.set(
-              oldest.id,
-              roundCents((repaidByObligationThisRun.get(oldest.id) ?? 0) + discharged),
-            )
-            if (left === 0) paidInFull.add(oldest.id)
-          }
+          const obligation = oldest.id ? obligations.get(oldest.id) : undefined
+          if (obligation) obligations.set(obligation.transactionId, {
+            ...obligation,
+            remainingAmount: roundCents(Math.max(0, obligation.remainingAmount - discharged)),
+          })
           if (left > 0) queue.unshift({ ...oldest, amount: left })
         }
         repaidThisRun = roundCents(repaidThisRun + repayment)
@@ -334,8 +318,6 @@ export function replayStabilityReload(
     oldestOutstandingDate: queue[0]?.date,
     markedThisRun,
     repaidThisRun,
-    repaidByObligationThisRun: Object.fromEntries(repaidByObligationThisRun),
-    paidInFull,
     clearedAtTarget,
     reachedTargetThisRun,
     // Map iteration is insertion/FIFO order. The server's cycle cache carries open entries in this

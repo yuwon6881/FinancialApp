@@ -8,7 +8,7 @@
 // two sides agree to the cent.
 
 import type { StabilityIouStatus } from '@/types'
-import { MAX_STABILITY_REPAYMENT_CYCLES, STABILITY_RECOVERY_PLAN_CYCLES } from './stabilityRecoveryConstants'
+import { MAX_STABILITY_REPAYMENT_CYCLES, DEFAULT_STABILITY_REPAYMENT_CYCLES } from './stabilityRecoveryConstants'
 
 export type { StabilityIouStatus }
 
@@ -55,7 +55,7 @@ const toCents = (value: number) => Math.round((Number.isFinite(value) ? value : 
 const fromCents = (cents: number) => cents / 100
 
 export function stabilityIouTerm(repaymentCycles: number | null | undefined) {
-  const term = repaymentCycles ?? STABILITY_RECOVERY_PLAN_CYCLES
+  const term = repaymentCycles ?? DEFAULT_STABILITY_REPAYMENT_CYCLES
   return Math.min(MAX_STABILITY_REPAYMENT_CYCLES, Math.max(1, Math.trunc(term)))
 }
 

@@ -82,7 +82,6 @@ export interface WireSavingsGoalFundingResult {
   goals?: WireSavingsGoal[]
   totalGranted: WireAmount
   freeToSpend: WireAmount
-  rewardsFreeToSpend?: WireAmount
 }
 
 export interface WireSavingsGoalFundingUndoResult {

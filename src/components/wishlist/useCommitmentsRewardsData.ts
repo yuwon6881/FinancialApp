@@ -11,9 +11,9 @@ interface Options {
   rewardsBalance: number
   rewardsTarget: number
   pendingRewardsDeduction: number
-  bucketBalances?: Partial<Record<SavingsGoalFundingBucket, number>>
-  bucketTargets?: Partial<Record<SavingsGoalFundingBucket, number>>
-  pendingBucketDeductions?: Partial<Record<SavingsGoalFundingBucket, number>>
+  bucketBalances: Record<SavingsGoalFundingBucket, number>
+  bucketTargets: Record<SavingsGoalFundingBucket, number>
+  pendingBucketDeductions: Record<SavingsGoalFundingBucket, number>
   pastThreeMonthsRewardsAverage: number
   hasRewardsHistory: boolean
   cycleDay: number
@@ -28,10 +28,15 @@ export function useCommitmentsRewardsData(options: Options) {
   const poolsByBucket = useMemo(() => {
     const map = new Map<SavingsGoalFundingBucket, GoalPoolSummary>()
     for (const bucket of SAVINGS_GOAL_FUNDING_BUCKETS) {
-      const balance = options.bucketBalances?.[bucket] ?? (bucket === 'Rewards' ? options.rewardsBalance : 0)
-      const target = options.bucketTargets?.[bucket] ?? (bucket === 'Rewards' ? options.rewardsTarget : 0)
-      const pending = options.pendingBucketDeductions?.[bucket] ?? (bucket === 'Rewards' ? options.pendingRewardsDeduction : 0)
-      map.set(bucket, summarizePool(options.savingsGoals, balance, target, today, options.cycleDay, pending, bucket))
+      map.set(bucket, summarizePool(
+        options.savingsGoals,
+        options.bucketBalances[bucket],
+        options.bucketTargets[bucket],
+        today,
+        options.cycleDay,
+        options.pendingBucketDeductions[bucket],
+        bucket,
+      ))
     }
     return map
   }, [
@@ -39,9 +44,6 @@ export function useCommitmentsRewardsData(options: Options) {
     options.bucketBalances,
     options.bucketTargets,
     options.pendingBucketDeductions,
-    options.rewardsBalance,
-    options.rewardsTarget,
-    options.pendingRewardsDeduction,
     today,
     options.cycleDay,
   ])

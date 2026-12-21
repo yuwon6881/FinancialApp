@@ -213,6 +213,7 @@ describe('DashboardView focused Today experience', () => {
     const savingsGoals: SavingsGoal[] = [{
       id: 7,
       name: 'Car service',
+      fundingBucket: 'Rewards',
       targetAmount: 500,
       earmarkedAmount: 300,
       targetDate: '2026-12-01',

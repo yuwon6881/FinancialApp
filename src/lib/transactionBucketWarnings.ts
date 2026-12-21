@@ -75,7 +75,7 @@ export function getBucketOutflowWarning({
   const earmarkedGoals = roundMoney(
     (context.savingsGoals ?? []).reduce((sum, goal) => {
       if (!isActiveGoal(goal)) return sum
-      const goalBucket = goal.fundingBucket ?? 'Rewards'
+      const goalBucket = goal.fundingBucket
       return goalBucket.toLowerCase() === bucket.toLowerCase()
         ? sum + Math.max(0, goal.earmarkedAmount)
         : sum

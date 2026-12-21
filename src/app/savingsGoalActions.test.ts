@@ -20,6 +20,7 @@ vi.mock('../lib/api/transactions', () => ({
 const goal: SavingsGoal = {
   id: 7,
   name: 'Car service',
+  fundingBucket: 'Rewards',
   targetAmount: 1200,
   earmarkedAmount: 0,
   targetDate: '2026-12-20',
@@ -182,7 +183,7 @@ describe('completeGoal', () => {
 describe('fundGoalsForCycle', () => {
   it('reports the available balance without claiming every commitment is funded when nothing was granted', async () => {
     vi.mocked(fundSavingsGoalsForCycle).mockResolvedValue({
-      goals: [goal], totalGranted: 0, freeToSpend: 0, rewardsFreeToSpend: 0,
+      goals: [goal], totalGranted: 0, freeToSpend: 0,
     })
     const showToast = vi.fn()
     await fundGoalsForCycle({
@@ -198,7 +199,6 @@ describe('fundGoalsForCycle', () => {
       goals: committedGoals,
       totalGranted: 100,
       freeToSpend: 50,
-      rewardsFreeToSpend: 50,
     })
     const commitGoals = vi.fn()
     const showToast = vi.fn()
@@ -228,7 +228,6 @@ describe('fundGoalsForCycle', () => {
       goals: fundedGoals,
       totalGranted: 100,
       freeToSpend: 50,
-      rewardsFreeToSpend: 50,
     })
     vi.mocked(undoSavingsGoalsCycleFunding).mockResolvedValue([goal])
     const commitGoals = vi.fn()

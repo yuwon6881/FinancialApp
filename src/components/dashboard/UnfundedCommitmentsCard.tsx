@@ -43,7 +43,7 @@ export function UnfundedCommitmentsCard({
     unfunded.reduce((sum, entry) => sum + entry.pace.outstandingThisCycle, 0) * 100,
   ) / 100
   const primary = unfunded[0].goal
-  const primaryBucket = primary.fundingBucket ?? 'Rewards'
+  const primaryBucket = primary.fundingBucket
   const othersCount = unfunded.length - 1
   const count = unfunded.length
 

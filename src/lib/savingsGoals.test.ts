@@ -22,6 +22,7 @@ function newGoal(overrides: Partial<SavingsGoal> = {}): SavingsGoal {
   return {
     id: 1,
     name: 'Goal',
+    fundingBucket: 'Rewards',
     targetAmount: 1000,
     earmarkedAmount: 0,
     targetDate: '2026-12-01',
@@ -278,7 +279,7 @@ describe('summarizePool', () => {
       newGoal({ id: 2, name: 'House deposit', targetAmount: 60000, earmarkedAmount: 2000, targetDate: '2032-07-01' }),
     ]
 
-    const summary = summarizePool(goals, 3000, 800, TODAY, CYCLE_DAY)
+    const summary = summarizePool(goals, 3000, 800, TODAY, CYCLE_DAY, 0, 'Rewards')
 
     expect(summary.totalEarmarked).toBe(2400)
     // This — not the 3000 — is what a wishlist reward can actually be claimed against.
@@ -306,7 +307,7 @@ describe('summarizePool', () => {
       }),
     ]
 
-    const summary = summarizePool(goals, 3000, 800, TODAY, CYCLE_DAY)
+    const summary = summarizePool(goals, 3000, 800, TODAY, CYCLE_DAY, 0, 'Rewards')
 
     expect(summary.outstandingThisCycleTotal).toBe(0)
     // Still an unfinished goal overall — it just does not need anything more this cycle.
@@ -317,7 +318,7 @@ describe('summarizePool', () => {
   it('reports no unfinished goals once everything is fully funded', () => {
     const goals = [newGoal({ id: 1, targetAmount: 500, earmarkedAmount: 500 })]
 
-    const summary = summarizePool(goals, 3000, 800, TODAY, CYCLE_DAY)
+    const summary = summarizePool(goals, 3000, 800, TODAY, CYCLE_DAY, 0, 'Rewards')
 
     expect(summary.hasUnfinishedGoals).toBe(false)
     expect(summary.outstandingThisCycleTotal).toBe(0)
@@ -326,7 +327,7 @@ describe('summarizePool', () => {
   it('reports no shortfall when the inflow covers every commitment', () => {
     const goals = [newGoal({ id: 1, targetAmount: 1200, earmarkedAmount: 400, targetDate: '2026-09-20' })]
 
-    const summary = summarizePool(goals, 3000, 800, TODAY, CYCLE_DAY)
+    const summary = summarizePool(goals, 3000, 800, TODAY, CYCLE_DAY, 0, 'Rewards')
 
     expect(summary.paceShortfall).toBe(0)
   })
@@ -335,7 +336,7 @@ describe('summarizePool', () => {
     // 800 needed this cycle, 100 of inflow, and the pool holds nothing free once the earmark is out.
     const goals = [newGoal({ id: 1, targetAmount: 1000, earmarkedAmount: 200, targetDate: '2026-07-30' })]
 
-    const summary = summarizePool(goals, 200, 100, TODAY, CYCLE_DAY)
+    const summary = summarizePool(goals, 200, 100, TODAY, CYCLE_DAY, 0, 'Rewards')
 
     expect(summary.unassigned).toBe(0)
     expect(summary.requiredPerCycleTotal).toBe(800)
@@ -349,7 +350,7 @@ describe('summarizePool', () => {
       newGoal({ id: 3, targetAmount: 500, earmarkedAmount: 100 }),
     ]
 
-    const summary = summarizePool(goals, 1000, 400, TODAY, CYCLE_DAY)
+    const summary = summarizePool(goals, 1000, 400, TODAY, CYCLE_DAY, 0, 'Rewards')
 
     // A goal queued for deletion has already released its claim optimistically.
     expect(summary.totalEarmarked).toBe(100)
@@ -363,7 +364,7 @@ describe('summarizePool', () => {
       newGoal({ id: 2, targetAmount: 100, earmarkedAmount: 0.2 }),
     ]
 
-    const summary = summarizePool(goals, 0.3, 0, TODAY, CYCLE_DAY)
+    const summary = summarizePool(goals, 0.3, 0, TODAY, CYCLE_DAY, 0, 'Rewards')
 
     expect(summary.totalEarmarked).toBe(0.3)
     expect(summary.unassigned).toBe(0)
@@ -377,9 +378,10 @@ describe('summarizePool', () => {
       TODAY,
       CYCLE_DAY,
       150,
+      'Rewards',
     )
 
-    expect(summary.rewardsBalance).toBe(850)
+    expect(summary.balance).toBe(850)
     expect(summary.unassigned).toBe(550)
   })
 

@@ -7,6 +7,7 @@ import { useSavingsGoalForm } from './useSavingsGoalForm'
 const goal: SavingsGoal = {
   id: 7,
   name: 'Car Maintenance',
+  fundingBucket: 'Rewards',
   targetAmount: 1200,
   earmarkedAmount: 400,
   targetDate: '2030-09-20',

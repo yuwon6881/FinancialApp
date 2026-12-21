@@ -1,6 +1,6 @@
 import { computeIncomeLedgerCategory, type IncomeSplitPlan } from '../../../lib/incomeSplit'
 import { isStabilityReloadFormDrawdown } from '../../../lib/stabilityRecovery'
-import { STABILITY_RECOVERY_PLAN_CYCLES } from '../../../lib/stabilityRecoveryConstants'
+import { DEFAULT_STABILITY_REPAYMENT_CYCLES } from '../../../lib/stabilityRecoveryConstants'
 import type { TransactionFormState } from './transactionFormReducer'
 
 export { financialDate as getTodayDateString } from '../../../lib/financialDate'
@@ -57,7 +57,7 @@ export function mapFormToTransaction(
     stabilityRecoveryTopUpAmount: isIncome ? Math.max(0, options.recoveryTopUp ?? 0) : undefined,
     stabilityReloadIntent: reloadIntent,
     stabilityRepaymentCycles: reloadIntent === 'Required'
-      ? state.stabilityRepaymentCycles ?? STABILITY_RECOVERY_PLAN_CYCLES
+      ? state.stabilityRepaymentCycles ?? DEFAULT_STABILITY_REPAYMENT_CYCLES
       : undefined,
     // The income parent is a bucket-level source record. Its generated children carry the
     // four explicit receiving-account placements instead.

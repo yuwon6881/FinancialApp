@@ -37,7 +37,6 @@ function openingStateFor(
       outstanding: detailedOutstanding,
       oldestOutstandingDate: recovery.openingOldestDate ?? open.find(obligation => obligation.remainingAmount > 0)?.date,
       obligations: open,
-      paidInFull: new Set(open.filter(obligation => obligation.remainingAmount === 0).map(obligation => obligation.transactionId)),
     }
   }
   const outstanding = recovery.openingOutstanding ?? Math.max(

@@ -12,6 +12,7 @@ vi.stubGlobal('ResizeObserver', class {
 const goal: SavingsGoal = {
   id: 7,
   name: 'Car service',
+  fundingBucket: 'Rewards',
   targetAmount: 3000,
   earmarkedAmount: 1000,
   targetDate: '2026-10-15',

@@ -1,10 +1,10 @@
 // Shared emergency-fund repayment constants and the cycle a withdrawal belongs to. Mirrors
-// `FinancialConstants.StabilityRecoveryCycles` / `MaxStabilityRepaymentCycles` on the server.
+// `FinancialConstants.DefaultStabilityRepaymentCycles` / `MaxStabilityRepaymentCycles` on the server.
 
 import { getCycleYearAndMonthForDate } from './cycle'
 
-/** The term a withdrawal saved before terms existed is repaid over. */
-export const STABILITY_RECOVERY_PLAN_CYCLES = 3
+/** The put-back term of a withdrawal with none of its own: the form default and older withdrawals. */
+export const DEFAULT_STABILITY_REPAYMENT_CYCLES = 3
 export const MAX_STABILITY_REPAYMENT_CYCLES = 24
 
 /** The cycle a `yyyy-MM-dd` date belongs to, as a `yyyy-MM` key. */

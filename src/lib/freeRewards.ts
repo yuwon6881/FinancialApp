@@ -8,10 +8,10 @@ import type { ActiveRecurringPayment, PendingNotification, SavingsGoal } from '.
 export const isActiveGoal = (goal: SavingsGoal): boolean =>
   goal.status === 'active' && !goal.isPendingDelete
 
-/** What open commitments funded from `fundingBucket` hold of that bucket. A goal with no recorded bucket is a Rewards goal. */
+/** What open commitments funded from `fundingBucket` hold of that bucket. */
 export function bucketEarmarked(goals: readonly SavingsGoal[], fundingBucket: string): number {
   return Math.round(goals.reduce(
-    (sum, goal) => isActiveGoal(goal) && (goal.fundingBucket ?? 'Rewards') === fundingBucket
+    (sum, goal) => isActiveGoal(goal) && goal.fundingBucket === fundingBucket
       ? sum + goal.earmarkedAmount
       : sum,
     0,

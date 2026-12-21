@@ -93,7 +93,8 @@ export function cyclesRemaining(
 }
 
 export function computePace(
-  goal: SavingsGoal,
+  // Pacing depends only on amounts and dates, never on which bucket holds the money.
+  goal: Omit<SavingsGoal, 'fundingBucket'>,
   today: Date,
   cycleDay: number,
   currentCycleKey: string,
@@ -158,7 +159,7 @@ export function previewRequiredPerCycle(
 ): number {
   if (!(targetAmount > 0) || !targetDate) return 0
   const released = Math.max(0, earmarkedAmount - targetAmount)
-  const draft: SavingsGoal = {
+  const draft: Omit<SavingsGoal, 'fundingBucket'> = {
     id: 0,
     name: '',
     targetAmount,
@@ -184,11 +185,11 @@ export function goalProgressPercent(target: number, remaining: number): number {
 
 export interface GoalPoolSummary {
   /** The selected bucket balance after pending bills are held aside — one pool, shared by commitments and spending alike. */
-  rewardsBalance: number
+  balance: number
   billsReserved?: number
   /** Sum of every active goal's claim on it. */
   totalEarmarked: number
-  /** What is genuinely free to spend on a reward right now. */
+  /** What is genuinely free in the bucket right now. */
   unassigned: number
   /** What every active goal needs this cycle to stay on pace. */
   requiredPerCycleTotal: number
@@ -219,8 +220,8 @@ export interface GoalPoolSummary {
   paces: Map<number, GoalPace>
   /** Cycle key the tallies above are measured against. */
   currentCycleKey: string
-  /** The existing budget bucket represented by this summary; omitted by older callers means Rewards. */
-  fundingBucket?: SavingsGoalFundingBucket
+  /** The budget bucket this summary describes. */
+  fundingBucket: SavingsGoalFundingBucket
 }
 
 /**
@@ -230,15 +231,15 @@ export interface GoalPoolSummary {
  */
 export function summarizePool(
   goals: SavingsGoal[],
-  rewardsBalance: number,
+  balance: number,
   expectedInflow: number,
   today: Date,
   cycleDay: number,
-  pendingRewards = 0,
-  fundingBucket: SavingsGoalFundingBucket = 'Rewards',
+  pending: number,
+  fundingBucket: SavingsGoalFundingBucket,
 ): GoalPoolSummary {
   const activeGoals = orderForFunding(goals.filter(goal =>
-    isActiveGoal(goal) && (goal.fundingBucket ?? 'Rewards') === fundingBucket))
+    isActiveGoal(goal) && goal.fundingBucket === fundingBucket))
   const currentCycleKey = cycleKeyFor(today, cycleDay)
   const paces = new Map<number, GoalPace>()
   let totalEarmarked = 0
@@ -257,21 +258,21 @@ export function summarizePool(
     if (!pace.isFunded) hasUnfinishedGoals = true
   }
 
-  const availableRewards = toCents(Math.max(0, rewardsBalance - Math.max(0, pendingRewards)))
-  const freeRewards = fundingBucket === 'Rewards'
-    ? calculateFreeRewardsBalance(rewardsBalance, activeGoals, pendingRewards)
-    : toCents(Math.max(0, availableRewards - totalEarmarked))
+  const available = toCents(Math.max(0, balance - Math.max(0, pending)))
+  const free = fundingBucket === 'Rewards'
+    ? calculateFreeRewardsBalance(balance, activeGoals, pending)
+    : toCents(Math.max(0, available - totalEarmarked))
 
   return {
-    rewardsBalance: availableRewards,
-    billsReserved: toCents(Math.max(0, pendingRewards)),
+    balance: available,
+    billsReserved: toCents(Math.max(0, pending)),
     totalEarmarked,
-    unassigned: freeRewards,
+    unassigned: free,
     requiredPerCycleTotal,
     fundedThisCycleTotal,
     outstandingThisCycleTotal,
     paceShortfall: toCents(
-      Math.max(0, requiredPerCycleTotal - Math.max(0, expectedInflow) - freeRewards),
+      Math.max(0, requiredPerCycleTotal - Math.max(0, expectedInflow) - free),
     ),
     hasUnfinishedGoals,
     activeGoals,

@@ -89,7 +89,6 @@ export interface SavingsGoalFundingResult {
   goals: SavingsGoal[]
   totalGranted: number
   freeToSpend: number
-  rewardsFreeToSpend: number
 }
 
 /**
@@ -98,7 +97,7 @@ export interface SavingsGoalFundingResult {
  * knows, so this is an online-only action rather than an op that could replay against a stale balance.
  */
 export async function fundSavingsGoalsForCycle(
-  fundingBucket: import('../../types').SavingsGoalFundingBucket = 'Rewards',
+  fundingBucket: import('../../types').SavingsGoalFundingBucket,
 ): Promise<SavingsGoalFundingResult> {
   const data = await request<WireSavingsGoalFundingResult>('/savings-goals/fund', {
     method: 'POST',
@@ -111,7 +110,6 @@ export async function fundSavingsGoalsForCycle(
     goals: (data.goals || []).map(deobfuscateSavingsGoal),
     totalGranted: deobfuscateAmount(data.totalGranted),
     freeToSpend: deobfuscateAmount(data.freeToSpend),
-    rewardsFreeToSpend: deobfuscateAmount(data.rewardsFreeToSpend ?? data.freeToSpend),
   }
 }
 

@@ -6,6 +6,7 @@ function goal(overrides: Partial<SavingsGoal> = {}): SavingsGoal {
   return {
     id: 1,
     name: 'Goal',
+    fundingBucket: 'Rewards',
     targetAmount: 1000,
     earmarkedAmount: 300,
     targetDate: '2026-09-20',

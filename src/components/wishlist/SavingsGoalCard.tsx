@@ -72,7 +72,7 @@ export const SavingsGoalCard: React.FC<SavingsGoalCardProps> = ({
   onAddInterest,
 }) => {
   const pct = goalProgressPercent(goal.targetAmount, goal.targetAmount - goal.earmarkedAmount)
-  const bucket = goal.fundingBucket ?? 'Rewards'
+  const bucket = goal.fundingBucket
   const bucketColor = getCategoryChartColor(bucket)
   const isBusy = isSyncing || isDeleting || goal.isPendingSync === true
 

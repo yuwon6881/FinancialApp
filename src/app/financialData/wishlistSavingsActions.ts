@@ -259,7 +259,7 @@ export function createWishlistSavingsActions(deps: WishlistSavingsActionDependen
   }
 
   const handleFundSavingsGoalsForCycle = async (
-    fundingBucket: import('../../types').SavingsGoalFundingBucket = 'Rewards',
+    fundingBucket: import('../../types').SavingsGoalFundingBucket,
   ) => {
     if (!guardSensitive()) return
     const syncIds = ['savings-goals-fund', `savings-goals-fund:${fundingBucket}`, ...getActiveGoalIds()]

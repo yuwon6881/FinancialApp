@@ -52,8 +52,8 @@ export interface SavingsGoal {
   name: string
   targetAmount: number
   earmarkedAmount: number
-  /** Existing ledger bucket that holds this goal's earmark; older cached rows mean Rewards. */
-  fundingBucket?: SavingsGoalFundingBucket
+  /** The ledger bucket that holds this goal's earmark. */
+  fundingBucket: SavingsGoalFundingBucket
   /** 'YYYY-MM-DD' — the date the money needs to be ready. Drives the required-per-cycle pace. */
   targetDate: string
   priority: string // High, Medium, Low

@@ -15,6 +15,7 @@ describe('goal pacing parity fixture', () => {
       const goal: SavingsGoal = {
         id: input.goal.id,
         name: 'Parity goal',
+        fundingBucket: 'Rewards',
         targetAmount: input.goal.targetAmount,
         earmarkedAmount: input.goal.earmarkedAmount,
         targetDate: input.targetDate,

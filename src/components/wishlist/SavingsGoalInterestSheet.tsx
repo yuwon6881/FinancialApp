@@ -32,7 +32,7 @@ export const SavingsGoalInterestSheet: React.FC<SavingsGoalInterestSheetProps> =
   onClose,
   onConfirm,
 }) => {
-  const bucket = goal.fundingBucket ?? 'Rewards'
+  const bucket = goal.fundingBucket
   const qualifyingAccounts = accounts.filter(
     account => account.bucket === bucket && !account.isArchived && account.kind !== 'CreditCard',
   )

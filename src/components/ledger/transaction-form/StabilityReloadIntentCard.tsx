@@ -4,7 +4,7 @@ import { Button } from '../../ui/Button'
 import { CustomSelect } from '../../ui/CustomSelect'
 import { FormField } from '../../ui/FormField'
 import { getMonthCycleLabel, getMonthLabel } from '../../../lib/monthCycleLabel'
-import { cycleKeyForDate, STABILITY_RECOVERY_PLAN_CYCLES } from '../../../lib/stabilityRecoveryConstants'
+import { cycleKeyForDate, DEFAULT_STABILITY_REPAYMENT_CYCLES } from '../../../lib/stabilityRecoveryConstants'
 import { stabilityRepaymentPresets, stabilityRepaymentTermOptions } from '../../../lib/stabilityRepaymentTerms'
 import { formatCurrencyVal } from '../../../lib/utils'
 import type { StabilityReloadIntent } from '../../../types'
@@ -46,7 +46,7 @@ export const StabilityReloadIntentCard: React.FC<StabilityReloadIntentCardProps>
   onIntentChange,
   onRepaymentCyclesChange,
 }) => {
-  const repaymentCycles = chosenCycles ?? STABILITY_RECOVERY_PLAN_CYCLES
+  const repaymentCycles = chosenCycles ?? DEFAULT_STABILITY_REPAYMENT_CYCLES
   const [choosingOther, setChoosingOther] = useState(false)
   const isCustomTerm = choosingOther || !stabilityRepaymentPresets.some(option => option.value === repaymentCycles)
   const origin = cycleKeyForDate(date, cycleDay)

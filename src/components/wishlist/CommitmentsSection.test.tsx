@@ -5,7 +5,8 @@ import type { SavingsGoal } from '../../types'
 import { CommitmentsSection } from './CommitmentsSection'
 
 const basePool: GoalPoolSummary = {
-  rewardsBalance: 5000,
+  fundingBucket: 'Rewards',
+  balance: 5000,
   totalEarmarked: 0,
   unassigned: 5000,
   requiredPerCycleTotal: 0,
