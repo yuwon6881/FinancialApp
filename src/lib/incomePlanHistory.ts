@@ -10,6 +10,8 @@ import type { IncomeAllocations } from './incomeSplitProjection'
 
 export interface DatedIncomePlan extends IncomeAllocations {
   stabilityOverflowRedirect: string
+  /** The Stability target of the same plan: it caps the split like the shares shape it. */
+  stabilityTarget: number
 }
 
 type PlanBase = IncomeAllocations & { stabilityOverflowRedirect?: string | null }
@@ -80,6 +82,7 @@ export function historicalIncomePlan(
       revision.stabilityAlloc,
     ),
     stabilityOverflowRedirect: revision.stabilityOverflowRedirect ?? base.stabilityOverflowRedirect ?? '',
+    stabilityTarget: revision.target,
   }
 }
 

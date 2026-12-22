@@ -82,6 +82,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     savingsGoals,
     hideSensitive,
     hideBalanceAmounts,
+    isCurrentCycle,
   })
 
   // The end-of-cycle summary only makes sense for a cycle that has actually closed. Offer the

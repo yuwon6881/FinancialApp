@@ -37,6 +37,25 @@ describe('StabilityTargetClearedNotice', () => {
     expect(container.firstChild).toBeNull()
   })
 
+  it('stays hidden once the fund is below its current target, or has none', () => {
+    const { container, rerender } = render(
+      <StabilityTargetClearedNotice recovery={recovery({ target: 12000 })} cycleKey="2026-07" formatSensitive={format} />,
+    )
+    expect(container.firstChild).toBeNull()
+    rerender(<StabilityTargetClearedNotice recovery={recovery({ target: 0 })} cycleKey="2026-07" formatSensitive={format} />)
+    expect(container.firstChild).toBeNull()
+  })
+
+  it('does not carry one account\'s dismissal over to another', () => {
+    const { container, rerender } = render(
+      <StabilityTargetClearedNotice recovery={recovery()} cycleKey="2026-07" account="ana" formatSensitive={format} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    expect(container.firstChild).toBeNull()
+    rerender(<StabilityTargetClearedNotice recovery={recovery()} cycleKey="2026-07" account="ben" formatSensitive={format} />)
+    expect(screen.getByRole('region', { name: 'Stability fund back at target' })).toBeTruthy()
+  })
+
   it('stays dismissed for that cycle only', () => {
     const { container, unmount } = render(
       <StabilityTargetClearedNotice recovery={recovery()} cycleKey="2026-07" formatSensitive={format} />,

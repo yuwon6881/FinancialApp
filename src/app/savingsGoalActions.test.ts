@@ -126,6 +126,7 @@ describe('completeGoal', () => {
       ledgerCategory: 'Rewards',
       amount: -1200,
       savingsGoalId: goal.id,
+      stabilityReloadIntent: 'NotRequired',
       isPendingSync: true,
     })
     expect(beginDirectSync).toHaveBeenCalledWith([String(goal.id), pending.id])
@@ -363,7 +364,7 @@ describe('contributeToGoal', () => {
 
   it('reports and undoes the amount the server applied, not the amount requested', async () => {
     // The goal needed only 100 more, so the server clamped a 900 top-up to 100.
-    vi.mocked(contributeToSavingsGoal).mockResolvedValue({ goal: { ...goal, earmarkedAmount: 1200 }, appliedAmount: 100 })
+    vi.mocked(contributeToSavingsGoal).mockResolvedValue({ goal: { ...goal, earmarkedAmount: 1200 }, appliedAmount: 100, appliedCycleFunding: 40 })
     const showToast = vi.fn()
 
     await contributeToGoal({
@@ -376,10 +377,42 @@ describe('contributeToGoal', () => {
       showToast,
     }, goal.id, 900)
 
+    // The amount on screen goes with the request, so a retry after a lost answer cannot move it twice.
+    expect(contributeToSavingsGoal).toHaveBeenCalledWith(goal.id, 900, { expectedEarmarkedAmount: 0 })
     expect(showToast.mock.calls[0]?.[0]).toContain('100.00')
     expect(showToast.mock.calls[0]?.[0]).not.toContain('900.00')
     showToast.mock.calls[0]?.[3]?.onAction()
-    await vi.waitFor(() => expect(contributeToSavingsGoal).toHaveBeenLastCalledWith(goal.id, -100))
+    await vi.waitFor(() => expect(contributeToSavingsGoal).toHaveBeenLastCalledWith(goal.id, -100, { cycleFundingChange: -40 }))
+  })
+
+  it('shows the move that went through even when the page cannot refresh afterwards', async () => {
+    const moved = { ...goal, earmarkedAmount: 50 }
+    vi.mocked(contributeToSavingsGoal).mockResolvedValue({ goal: moved, appliedAmount: 50 })
+    vi.mocked(fetchSavingsGoals).mockRejectedValue(new Error('offline'))
+    const commitGoal = vi.fn()
+
+    const error = await contributeToGoal({
+      currency: 'MYR', commitGoals: vi.fn(), commitGoal, getGoalName: () => goal.name, getGoal: () => goal,
+      refreshAll: vi.fn().mockResolvedValue(undefined), showToast: vi.fn(),
+    }, goal.id, 50)
+
+    expect(error).toBeNull()
+    expect(commitGoal).toHaveBeenCalledWith(moved)
+  })
+
+  it('shows what the server holds when it refuses a move from a stale page', async () => {
+    const current = { ...goal, earmarkedAmount: 300 }
+    vi.mocked(contributeToSavingsGoal).mockRejectedValue(Object.assign(new Error('Car service has changed. Check it and try again.'), { status: 409 }))
+    vi.mocked(fetchSavingsGoals).mockResolvedValue([current])
+    const commitGoals = vi.fn()
+
+    const error = await contributeToGoal({
+      currency: 'MYR', commitGoals, commitGoal: vi.fn(), getGoalName: () => goal.name, getGoal: () => goal,
+      refreshAll: vi.fn(), showToast: vi.fn(),
+    }, goal.id, 50)
+
+    expect(error).toBe('Car service has changed. Check it and try again.')
+    expect(commitGoals).toHaveBeenCalledWith([current])
   })
 
   it('offers no Undo when the server moved nothing', async () => {

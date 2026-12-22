@@ -620,7 +620,7 @@ test('commitments and rewards detail labels are never clipped', async ({ page })
     await page.goto('/commitments-rewards', { waitUntil: 'domcontentloaded' })
     await page.locator(`#commitments-rewards-panel-commitments > div`).first().waitFor()
     if (tab === 'rewards') {
-      await page.getByRole('navigation', { name: 'Plan sections' }).getByRole('button', { name: 'Rewards' }).click()
+      await page.getByRole('navigation', { name: 'Savings pages' }).getByRole('button', { name: 'Rewards' }).click()
       await page.locator(`#commitments-rewards-panel-rewards > div`).first().waitFor()
     }
     await waitForStableLayout(page)

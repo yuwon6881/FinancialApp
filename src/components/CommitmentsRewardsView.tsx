@@ -3,12 +3,15 @@ import React from 'react'
 import type { LedgerAccount, SavingsGoalFundingBucket, WishlistItem, SavingsGoal } from '../types'
 import { CycleSkeleton } from './ui/CycleSkeleton'
 import { useSyncStatus } from '../lib/useOptimisticList'
+import { Plus } from 'lucide-react'
 import { AskAiButton } from './ui/AskAiButton'
+import { Button } from './ui/Button'
 import { InfoHint } from './ui/InfoHint'
 import { useAppContext } from '../contexts/AppContext'
 import { useWishlistForm } from './wishlist/useWishlistForm'
 import { useSavingsGoalForm } from './wishlist/useSavingsGoalForm'
 import { useHighlightedElement } from './ui/useHighlightedElement'
+import { CommitmentsCyclePanel } from './wishlist/CommitmentsCyclePanel'
 import { CommitmentsSection } from './wishlist/CommitmentsSection'
 import { PoolsPanel, RewardsPoolBar } from './wishlist/RewardsPoolBar'
 import type { ContributeMode } from './wishlist/SavingsGoalContributeSheet'
@@ -17,6 +20,7 @@ import { RewardsSection } from './wishlist/RewardsSection'
 import { CommitmentsRewardsSheets } from './wishlist/CommitmentsRewardsSheets'
 import { APP_LOCATION_CHANGED_EVENT, isRewardsLocation } from '../lib/appLocation'
 import { PageHeader } from './ui/PageHeader'
+import { useIsExpanded } from '../lib/breakpoints'
 
 /** Commitments and Rewards share this view; Plan's section row chooses between them by address. */
 type CommitmentsRewardsSectionId = 'commitments' | 'rewards'
@@ -44,7 +48,6 @@ interface CommitmentsRewardsViewProps {
   pendingRewardsDeduction?: number
   rewardsTarget: number
   bucketBalances: Record<SavingsGoalFundingBucket, number>
-  bucketTargets: Record<SavingsGoalFundingBucket, number>
   pendingBucketDeductions: Record<SavingsGoalFundingBucket, number>
   pastThreeMonthsRewardsAverage: number
   hasRewardsHistory: boolean
@@ -108,7 +111,6 @@ export const CommitmentsRewardsView: React.FC<CommitmentsRewardsViewProps> = ({
   pendingRewardsDeduction = 0,
   rewardsTarget,
   bucketBalances,
-  bucketTargets,
   pendingBucketDeductions,
   pastThreeMonthsRewardsAverage,
   hasRewardsHistory,
@@ -160,6 +162,7 @@ export const CommitmentsRewardsView: React.FC<CommitmentsRewardsViewProps> = ({
       ? (activeSyncIdProp ? [activeSyncIdProp] : [])
       : (app.activeSyncIds?.length ? app.activeSyncIds : (app.activeSyncId ? [app.activeSyncId] : [])))
   const deletingId = deletingIdProp ?? app.deletingId
+  const isExpanded = useIsExpanded()
   const { isSyncing: isItemSyncing, isDeleting: isItemDeleting } = useSyncStatus(wishlist, activeSyncIds, deletingId)
 
   const [purchasingItem, setPurchasingItem] = React.useState<WishlistItem | null>(null)
@@ -258,40 +261,13 @@ export const CommitmentsRewardsView: React.FC<CommitmentsRewardsViewProps> = ({
     onAiEditDraftConsumed,
   })
 
-  const goalForm = useSavingsGoalForm({
-    goals: savingsGoals,
-    hideSensitive,
-    onAddGoal,
-    onUpdateGoal,
-    onStartEditPending,
-    aiDraft: aiSavingsGoalDraft,
-    aiEditDraft: aiSavingsGoalEditDraft,
-    onAiDraftConsumed: onAiSavingsGoalDraftConsumed,
-    onAiEditDraftConsumed: onAiSavingsGoalEditDraftConsumed,
-  })
-
-  const { isSyncing: isGoalSyncing, isDeleting: isGoalDeleting } = useSyncStatus(savingsGoals, activeSyncIds, deletingId)
-  const isFunding = activeSyncIds.some(id => String(id) === 'savings-goals-fund')
-  const [contributeTarget, setContributeTarget] = React.useState<{ goal: SavingsGoal; mode: ContributeMode } | null>(null)
-  const [interestTarget, setInterestTarget] = React.useState<SavingsGoal | null>(null)
-
-  React.useEffect(() => {
-    if (!hideSensitive) return
-    setPurchasingItem(null)
-    setContributeTarget(null)
-    setInterestTarget(null)
-    // Its account picker and confirm action belong to an unmasked session too.
-    setCompletingGoal(null)
-  }, [hideSensitive])
-
   const {
     todayKey,
     rewardsPool,
     poolsByBucket,
     bucketPools,
-    allCommitmentsPool,
+    commitmentsCycle,
     completedGoals,
-    goalPacePreview,
     claimableBalance,
     freeAfterGoalPace,
     activeItem,
@@ -305,15 +281,43 @@ export const CommitmentsRewardsView: React.FC<CommitmentsRewardsViewProps> = ({
     rewardsTarget,
     pendingRewardsDeduction,
     bucketBalances,
-    bucketTargets,
     pendingBucketDeductions,
     pastThreeMonthsRewardsAverage,
     hasRewardsHistory,
     cycleDay,
-    goalTargetInput: goalForm.targetInput,
-    editingGoal: goalForm.editingGoal,
-    goalDateInput: goalForm.dateInput,
   })
+
+  const goalForm = useSavingsGoalForm({
+    goals: savingsGoals,
+    hideSensitive,
+    cycleDay,
+    freeInBucket: bucket => poolsByBucket.get(bucket)?.unassigned ?? 0,
+    onAddGoal,
+    onUpdateGoal,
+    onStartEditPending,
+    aiDraft: aiSavingsGoalDraft,
+    aiEditDraft: aiSavingsGoalEditDraft,
+    onAiDraftConsumed: onAiSavingsGoalDraftConsumed,
+    onAiEditDraftConsumed: onAiSavingsGoalEditDraftConsumed,
+  })
+
+  const { isSyncing: isGoalSyncing, isDeleting: isGoalDeleting } = useSyncStatus(savingsGoals, activeSyncIds, deletingId)
+  // A run started for every bucket at once has no bucket of its own to mark.
+  const isBucketFunding = (bucket: SavingsGoalFundingBucket) =>
+    activeSyncIds.some(id => String(id) === `savings-goals-fund:${bucket}`)
+    || (activeSyncIds.some(id => String(id) === 'savings-goals-fund')
+      && !activeSyncIds.some(id => String(id).startsWith('savings-goals-fund:')))
+  const [contributeTarget, setContributeTarget] = React.useState<{ goal: SavingsGoal; mode: ContributeMode } | null>(null)
+  const [interestTarget, setInterestTarget] = React.useState<SavingsGoal | null>(null)
+
+  React.useEffect(() => {
+    if (!hideSensitive) return
+    setPurchasingItem(null)
+    setContributeTarget(null)
+    setInterestTarget(null)
+    // Its account picker and confirm action belong to an unmasked session too.
+    setCompletingGoal(null)
+  }, [hideSensitive])
 
   const handleToggleActive = async (item: WishlistItem) => {
     if (hideSensitive) return
@@ -323,49 +327,60 @@ export const CommitmentsRewardsView: React.FC<CommitmentsRewardsViewProps> = ({
     })
   }
 
+  const addCommitment = activeTab === 'commitments' && (
+    <Button
+      variant="secondary"
+      size="sm"
+      className="max-sm:size-11 max-sm:p-0"
+      onClick={goalForm.handleOpenAddModal}
+      disabled={hideSensitive}
+      title={hideSensitive ? 'Unhide balances to add a commitment' : undefined}
+      aria-label="Add commitment"
+    >
+      <Plus className="size-4" aria-hidden /> <span className="max-sm:hidden">Add commitment</span>
+    </Button>
+  )
+
   return (
     <div className="@container space-y-5">
       <PageHeader
         title={activeTab === 'commitments'
           ? <span className="flex items-center gap-1">Commitments <InfoHint label="this page" text="Set money aside each cycle for upcoming goals." /></span>
           : <span className="flex items-center gap-1">Rewards <InfoHint label="this page" text="Track items you want and claim them with free rewards money." /></span>}
-        titleActions={onExplainWithAi && (
-            <AskAiButton label="Explain my plan" ariaLabel="Explain my commitments and rewards plan with Ask AI" onClick={onExplainWithAi} />
+        titleActions={(
+          <>
+            {onExplainWithAi && (
+              <AskAiButton label="Explain my plan" ariaLabel="Explain my commitments and rewards plan with Ask AI" onClick={onExplainWithAi} />
+            )}
+            {!isExpanded && addCommitment}
+          </>
         )}
+        // The title's own actions reach the trailing edge until the header becomes a single row at
+        // the expanded tier; from there this slot is the one that sits on it.
+        actions={isExpanded ? addCommitment : undefined}
       />
 
       {isSwitchingCycle ? (
         <CycleSkeleton variant="wishlist" goalsTab={activeTab} />
       ) : activeTab === 'commitments' ? (
-        <div id="commitments-rewards-panel-commitments" className={PANEL_GRID}>
-          <PoolsPanel className={POOLS_COLUMN}>
-            {bucketPools.map(pool => {
-              const bucket = pool.fundingBucket
-              const isBucketFunding = activeSyncIds.some(id => String(id) === `savings-goals-fund:${bucket}`)
-                || (isFunding && !activeSyncIds.some(id => String(id).startsWith('savings-goals-fund:')))
-              return (
-                <RewardsPoolBar
-                  key={bucket}
-                  summary={pool}
-                  activeView="commitments"
-                  expectedInflow={bucketTargets[bucket]}
-                  formatSensitive={formatSensitive}
-                  hideSensitive={hideSensitive}
-                  isOffline={isOffline}
-                  isFunding={isBucketFunding}
-                  onFundCycle={() => { void onFundGoalsForCycle(bucket) }}
-                  onViewRewardsHistory={onNavigateToLedger ? () => onNavigateToLedger({ category: bucket, showAllCycles: true }) : undefined}
-                />
-              )
-            })}
-          </PoolsPanel>
+        <div id="commitments-rewards-panel-commitments" className={bucketPools.length > 0 ? PANEL_GRID : undefined}>
+          {bucketPools.length > 0 && (
+            <CommitmentsCyclePanel
+              className={POOLS_COLUMN}
+              summary={commitmentsCycle}
+              formatSensitive={formatSensitive}
+              hideSensitive={hideSensitive}
+            />
+          )}
           <div className={LIST_COLUMN}>
             <CommitmentsSection
               highlightedId={highlightedCommitmentId}
-              pool={allCommitmentsPool}
+              pools={bucketPools}
               completedGoals={completedGoals}
               formatSensitive={formatSensitive}
               hideSensitive={hideSensitive}
+              isOffline={isOffline}
+              isBucketFunding={isBucketFunding}
               isGoalSyncing={isGoalSyncing}
               isGoalDeleting={isGoalDeleting}
               onAddGoal={goalForm.handleOpenAddModal}
@@ -375,6 +390,8 @@ export const CommitmentsRewardsView: React.FC<CommitmentsRewardsViewProps> = ({
               onTopUp={target => setContributeTarget({ goal: target, mode: 'topUp' })}
               onRelease={target => setContributeTarget({ goal: target, mode: 'release' })}
               onAddInterest={onRecordGoalInterest ? (target => setInterestTarget(target)) : undefined}
+              onFundCycle={bucket => { void onFundGoalsForCycle(bucket) }}
+              onViewHistory={onNavigateToLedger ? bucket => onNavigateToLedger({ category: bucket, showAllCycles: true }) : undefined}
             />
           </div>
         </div>
@@ -383,12 +400,10 @@ export const CommitmentsRewardsView: React.FC<CommitmentsRewardsViewProps> = ({
           <PoolsPanel className={POOLS_COLUMN}>
             <RewardsPoolBar
               summary={rewardsPool}
-              activeView="rewards"
-              expectedInflow={rewardsTarget}
               formatSensitive={formatSensitive}
               hideSensitive={hideSensitive}
               isOffline={isOffline}
-              isFunding={isFunding}
+              isFunding={isBucketFunding('Rewards')}
               onFundCycle={() => { void onFundGoalsForCycle('Rewards') }}
               onViewRewardsHistory={onNavigateToLedger ? () => onNavigateToLedger({ category: 'Rewards', showAllCycles: true }) : undefined}
             />
@@ -444,7 +459,6 @@ export const CommitmentsRewardsView: React.FC<CommitmentsRewardsViewProps> = ({
         poolsByBucket={poolsByBucket}
         claimableBalance={claimableBalance}
         freeAfterGoalPace={freeAfterGoalPace}
-        goalPacePreview={goalPacePreview}
         currency={currency}
         hideSensitive={hideSensitive}
         isOffline={isOffline}

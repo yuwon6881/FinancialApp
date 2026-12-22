@@ -2,61 +2,23 @@ import React from 'react'
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import type { SavingsGoal } from '../../types'
-import type { GoalPace, GoalPoolSummary } from '../../lib/savingsGoals'
+import { summarizePool } from '../../lib/savingsGoals'
 import { RewardsPoolBar } from './RewardsPoolBar'
 
-const goal: SavingsGoal = {
-  id: 7,
-  name: 'Car Maintenance',
-  fundingBucket: 'Rewards',
-  targetAmount: 350,
-  earmarkedAmount: 175,
-  targetDate: '2026-09-15',
-  priority: 'Medium',
-  status: 'active',
-  isRecurring: true,
-  recurrenceMonths: 3,
-  cycleFundedAmount: 175,
-  createdAt: '2026-01-01T00:00:00.000Z',
-}
-
-const pace: GoalPace = {
-  goalId: 7,
-  remaining: 175,
-  cyclesRemaining: 2,
-  requiredPerCycle: 175,
-  fundedThisCycle: 175,
-  outstandingThisCycle: 0,
-  isOverdue: false,
-  isFunded: false,
-}
-
-const createSummary = (over: Partial<GoalPoolSummary> = {}): GoalPoolSummary => ({
-  fundingBucket: 'Rewards',
-  balance: 550.4,
-  totalEarmarked: 175,
-  unassigned: 375.4,
-  requiredPerCycleTotal: 175,
-  fundedThisCycleTotal: 75,
-  outstandingThisCycleTotal: 100,
-  paceShortfall: 0,
-  hasUnfinishedGoals: true,
-  activeGoals: [goal],
-  paces: new Map([[7, pace]]),
-  currentCycleKey: '2026-08',
-  ...over,
+const today = new Date(2026, 7, 10)
+const goal = (over: Partial<SavingsGoal> = {}): SavingsGoal => ({
+  id: 7, name: 'Car Maintenance', fundingBucket: 'Rewards', targetAmount: 420, earmarkedAmount: 300, targetDate: '2026-08-20',
+  priority: 'Medium', status: 'active', isRecurring: false, recurrenceMonths: 12, cycleFundedAmount: 0, createdAt: '2026-01-01T00:00:00.000Z', ...over,
 })
-
 const money = (value: number) => `RM ${value.toFixed(2)}`
 
 function renderBar(
-  over: Partial<GoalPoolSummary> = {},
+  { goals = [goal()], balance = 1050, bills = 50 }: { goals?: SavingsGoal[]; balance?: number; bills?: number } = {},
   props: Partial<React.ComponentProps<typeof RewardsPoolBar>> = {},
 ) {
   return render(
     <RewardsPoolBar
-      summary={createSummary(over)}
-      expectedInflow={0}
+      summary={summarizePool(goals, balance, today, 1, bills, 'Rewards')}
       formatSensitive={money}
       hideSensitive={false}
       isOffline={false}
@@ -66,63 +28,62 @@ function renderBar(
   )
 }
 
-describe('RewardsPoolBar Set aside action', () => {
-  it('shows an enabled "Set aside" button when there are unfinished goals, outstanding > 0 and unassigned > 0', () => {
-    renderBar({
-      hasUnfinishedGoals: true,
-      outstandingThisCycleTotal: 100,
-      unassigned: 50,
-    })
+const breakdown = () => [...document.querySelectorAll('dl > div')]
+  .map(row => [row.querySelector('dt')?.textContent, row.querySelector('dd')?.textContent])
+
+describe('RewardsPoolBar', () => {
+  it('spells the breakdown out down to what is safe to spend', () => {
+    renderBar()
+    expect(breakdown()).toEqual([
+      ['Rewards balance', 'RM 1050.00'],
+      ['Bills still to pay', '− RM 50.00'],
+      ['Set aside for commitments', '− RM 300.00'],
+      ['Free to spend', 'RM 700.00'],
+      ['Due to commitments', '− RM 120.00'],
+      ['Safe to spend', 'RM 580.00'],
+    ])
+    expect(screen.getByText('RM 580.00', { selector: 'span.text-title' })).toBeTruthy()
+  })
+
+  it('leads the bar with free money and marks what this cycle still owes', () => {
+    const { container, unmount } = renderBar()
+    const keys = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>('[data-pool-segment]')].map(item => item.dataset.poolSegment)
+    expect(keys(container)).toEqual(['free', 'due', 'committed'])
+    unmount()
+    expect(keys(renderBar({ goals: [goal({ earmarkedAmount: 420 })] }).container)).toEqual(['free', 'committed'])
+  })
+
+  it('offers the amount that will really move, and nothing when nothing can', () => {
+    const { unmount } = renderBar()
+    expect(screen.getByRole('button', { name: 'Set aside RM 120.00' })).toHaveProperty('disabled', false)
+    unmount()
+
+    const partly = renderBar({ balance: 390 })
+    expect(screen.getByRole('button', { name: 'Set aside RM 40.00' })).toBeTruthy()
+    expect(screen.getByText('Commitments need RM 80.00 more than is free this cycle.')).toBeTruthy()
+    partly.unmount()
+
+    const none = renderBar({ balance: 350 })
+    expect(screen.queryByRole('button', { name: /^Set aside/ })).toBeNull()
+    none.unmount()
+
+    renderBar({ goals: [goal({ earmarkedAmount: 420 })] })
+    expect(screen.queryByRole('button', { name: /^Set aside/ })).toBeNull()
+  })
+
+  it('keeps the button while its request is in flight', () => {
+    renderBar({ balance: 350 }, { isFunding: true })
     const button = screen.getByRole('button', { name: /^Set aside/ })
-    expect(button).toBeTruthy()
-    expect((button as HTMLButtonElement).disabled).toBe(false)
+    expect(button.getAttribute('aria-busy')).toBe('true')
+    expect(button).toHaveProperty('disabled', true)
   })
 
-  it('does not show a button whose name starts with "Set aside" when goals are unfinished, outstanding > 0, but unassigned = 0', () => {
-    renderBar({
-      hasUnfinishedGoals: true,
-      outstandingThisCycleTotal: 100,
-      unassigned: 0,
-    })
-    expect(screen.queryByRole('button', { name: /^Set aside/ })).toBeNull()
+  it('counts bills and a balance below zero into what is overclaimed', () => {
+    const { unmount } = renderBar({ balance: 330 })
+    expect(screen.getByText('Bills and commitments claim RM 20.00 more than Rewards holds')).toBeTruthy()
+    unmount()
+    renderBar({ balance: -10 })
+    expect(screen.getByText('Bills and commitments claim RM 360.00 more than Rewards holds')).toBeTruthy()
+    expect(breakdown()[0]).toEqual(['Rewards balance', 'RM -10.00'])
   })
-
-  it('does not show a "Set aside" button when the cycle is fully funded (outstandingThisCycleTotal = 0)', () => {
-    renderBar({
-      hasUnfinishedGoals: true,
-      outstandingThisCycleTotal: 0,
-      unassigned: 50,
-    })
-    expect(screen.queryByRole('button', { name: /^Set aside/ })).toBeNull()
-  })
-
-  it('keeps the button visible while a funding request is in flight', () => {
-    renderBar(
-      {
-        hasUnfinishedGoals: true,
-        outstandingThisCycleTotal: 100,
-        unassigned: 0,
-      },
-      { isFunding: true },
-    )
-    expect(screen.getByRole('button', { name: /Setting aside/ })).toBeTruthy()
-  })
-
-  it('hides the button if fundableNow is NaN', () => {
-    renderBar({
-      hasUnfinishedGoals: true,
-      outstandingThisCycleTotal: Number.NaN,
-      unassigned: 50,
-    })
-    expect(screen.queryByRole('button', { name: /^Set aside/ })).toBeNull()
-  })
-})
-it('does not let surplus funding on one goal cover another goal in cycle progress', () => {
-  renderBar({ requiredPerCycleTotal: 200, fundedThisCycleTotal: 200, outstandingThisCycleTotal: 100 })
-  expect(screen.getByText(/50%/).parentElement?.textContent).toContain('RM 100.00 of RM 200.00')
-})
-
-it('keeps incomplete progress below 100% when only cents remain', () => {
-  renderBar({ requiredPerCycleTotal: 200, fundedThisCycleTotal: 199.99, outstandingThisCycleTotal: 0.01 })
-  expect(screen.getByText(/99%/)).toBeTruthy()
 })

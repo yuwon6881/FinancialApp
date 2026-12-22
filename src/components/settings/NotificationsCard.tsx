@@ -12,39 +12,7 @@ import { Button } from '../ui/Button'
 import { InfoHint } from '../ui/InfoHint'
 import { ToggleButton } from '../ui/ToggleButton'
 import { PushDevicesList } from './PushDevicesList'
-import { cn } from '../../lib/utils'
-import { panelClass } from '../ui/panelStyles'
-
-/**
- * One switch and everything that describes it, in a fixed shape: icon, name, busy badge,
- * a single line of explanation, control on the right.
- *
- * The rows here used to be written out longhand, and each drifted into carrying a different amount
- * of prose — the panel read as unrelated settings stacked rather than one list. A shared row also
- * caps the explanation at one line by construction, which is the actual fix for a panel that had
- * grown too wordy to scan.
- */
-const NotificationRow: React.FC<{
-  icon: React.ReactNode
-  title: string
-  description: string
-  hint?: React.ReactNode
-  control: React.ReactNode
-}> = ({ icon, title, description, hint, control }) => (
-  <div className="flex items-start justify-between gap-3">
-    <div className="flex min-w-0 flex-1 gap-2">
-      <span className="mt-0.5 shrink-0 text-muted-foreground" aria-hidden="true">{icon}</span>
-      <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="truncate text-body font-medium text-foreground sm:text-sm">{title}</span>
-        <span className="text-xs leading-snug text-muted-foreground">{description}</span>
-      </span>
-    </div>
-    <div className="flex shrink-0 items-center gap-1.5">
-      {hint}
-      {control}
-    </div>
-  </div>
-)
+import { SettingsCard, SettingsRow } from './SettingsRow'
 
 export interface NotificationsCardProps {
   pushSupported: boolean
@@ -76,18 +44,11 @@ export const NotificationsCard: React.FC<NotificationsCardProps> = (props) => {
   const deviceUnavailable = !props.pushSupported
 
   return (
-    <section
-      aria-labelledby="settings-notifications-heading"
-      className={cn(panelClass, 'space-y-3 p-4 sm:space-y-4 sm:p-5')}
-    >
-      <div className="border-b border-border pb-2.5 sm:pb-3">
-        <h3 id="settings-notifications-heading" className="text-subsection text-foreground">Notifications</h3>
-      </div>
-
-      <div className="space-y-2.5 sm:space-y-3">
+    <SettingsCard headingId="settings-notifications-heading" title="Notifications">
+      <div className="space-y-2">
         {/* The two kinds are independent settings on equal footing. Turning either on is what asks
             the browser or native app for notification permission. */}
-        <NotificationRow
+        <SettingsRow
           icon={<BellRing className="size-4" />}
           title={BILL_REMINDER_PUSH_TITLE}
           description={BILL_REMINDER_PUSH_DESCRIPTION}
@@ -114,7 +75,7 @@ export const NotificationsCard: React.FC<NotificationsCardProps> = (props) => {
           kind="Bill reminders"
         />
 
-        <NotificationRow
+        <SettingsRow
           icon={<Gauge className="size-4" />}
           title={CATEGORY_LIMIT_PUSH_TITLE}
           description={CATEGORY_LIMIT_PUSH_DESCRIPTION}
@@ -138,19 +99,16 @@ export const NotificationsCard: React.FC<NotificationsCardProps> = (props) => {
         {/* Offered only when there is nothing to watch, which is the one state where it is the fix
             rather than a permanent extra link under a working switch. */}
         {!props.hasSpendingGuides && (
-          <div className="ml-6 space-y-1">
-            <p className="text-xs font-medium leading-snug text-muted-foreground">
+          <div className="space-y-1 pl-6.5">
+            <p className="text-caption text-muted-foreground">
               You have not set a planned amount for any category yet, so there is nothing to alert on.
             </p>
             {props.onNavigateToCategoryLimits && (
-              <Button
-                variant="tertiary"
-                type="button"
-                onClick={props.onNavigateToCategoryLimits}
-                className="inline-flex items-center gap-1 text-caption font-semibold text-accent-ink hover:underline"
-              >
-                Set planned amounts per category <ChevronRight className="size-3" aria-hidden="true" />
-              </Button>
+              <div className="flex justify-end">
+                <Button variant="tertiary" size="sm" type="button" onClick={props.onNavigateToCategoryLimits} className="-mr-3 text-accent-ink">
+                  Set planned amounts per category <ChevronRight className="size-3.5" aria-hidden="true" />
+                </Button>
+              </div>
             )}
           </div>
         )}
@@ -183,7 +141,7 @@ export const NotificationsCard: React.FC<NotificationsCardProps> = (props) => {
           </div>
         </details>
       </div>
-    </section>
+    </SettingsCard>
   )
 }
 
@@ -195,7 +153,7 @@ export const NotificationsCard: React.FC<NotificationsCardProps> = (props) => {
 const OtherDevicesNote: React.FC<{ show: boolean; kind: string }> = ({ show, kind }) => {
   if (!show) return null
   return (
-    <p className="ml-6 text-xs font-medium leading-snug text-muted-foreground">
+    <p className="pl-6.5 text-caption text-muted-foreground">
       {otherDevicesHaveItOn(kind)}
     </p>
   )

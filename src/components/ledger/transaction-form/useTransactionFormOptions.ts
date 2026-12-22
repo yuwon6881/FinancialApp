@@ -5,6 +5,7 @@ import type {
   IncomePlanRevision,
   LedgerAccount,
   SavingsGoal,
+  SavingsGoalFundingBucket,
   StabilityRecovery,
   Transaction,
   TransactionCategory,
@@ -56,7 +57,7 @@ export interface UseTransactionFormOptions {
   stabilityOverflowRedirect: string
   stabilityTopUpContext?: StabilityTopUpContext
   savingsGoals?: SavingsGoal[]
-  reservedBills?: Record<'Essentials' | 'Rewards', number>
+  reservedBills?: Record<SavingsGoalFundingBucket, number>
   activeRecurringPayments?: ActiveRecurringPayment[]
   ledgerSummaries?: CategorySummary[]
   onAddTransaction: (

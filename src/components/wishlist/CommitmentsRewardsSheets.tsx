@@ -38,7 +38,6 @@ interface Props {
   poolsByBucket?: Map<import('../../types').SavingsGoalFundingBucket, GoalPoolSummary>
   claimableBalance: number
   freeAfterGoalPace: number
-  goalPacePreview: number
   currency: string
   hideSensitive: boolean
   isOffline?: boolean
@@ -141,13 +140,13 @@ export function CommitmentsRewardsSheets(props: Props) {
 
       {goalForm.showAddModal && (
         <BottomSheet isOpen title="Add Commitment" onClose={goalForm.closeAddModal} maxWidthClassName="max-w-md">
-          <SavingsGoalForm mode="add" currency={props.currency} name={goalForm.nameInput} target={goalForm.targetInput} date={goalForm.dateInput} fundingBucket={goalForm.fundingBucketInput} priority={goalForm.priorityInput} isRecurring={goalForm.isRecurringInput} recurrenceMonths={goalForm.recurrenceMonthsInput} errors={goalForm.errors} releasedByLowerTarget={goalForm.releasedByLowerTarget} requiredPerCycle={props.goalPacePreview} formatSensitive={props.formatSensitive} onNameChange={goalForm.setNameInput} onTargetChange={goalForm.handleTargetChange} onDateChange={goalForm.setDateInput} onFundingBucketChange={goalForm.setFundingBucketInput} onPriorityChange={goalForm.setPriorityInput} onRecurringChange={goalForm.setIsRecurringInput} onRecurrenceMonthsChange={goalForm.setRecurrenceMonthsInput} onClearError={field => goalForm.setErrors(previous => ({ ...previous, [field]: '' }))} onCancel={goalForm.closeAddModal} onSubmit={goalForm.handleSaveAdd} />
+          <SavingsGoalForm mode="add" currency={props.currency} name={goalForm.nameInput} target={goalForm.targetInput} date={goalForm.dateInput} fundingBucket={goalForm.fundingBucketInput} priority={goalForm.priorityInput} isRecurring={goalForm.isRecurringInput} recurrenceMonths={goalForm.recurrenceMonthsInput} errors={goalForm.errors} releasedByLowerTarget={goalForm.releasedByLowerTarget} requiredPerCycle={goalForm.requiredPerCycle} formatSensitive={props.formatSensitive} onNameChange={goalForm.setNameInput} onTargetChange={goalForm.handleTargetChange} onDateChange={goalForm.setDateInput} onFundingBucketChange={goalForm.setFundingBucketInput} onPriorityChange={goalForm.setPriorityInput} onRecurringChange={goalForm.setIsRecurringInput} onRecurrenceMonthsChange={goalForm.setRecurrenceMonthsInput} onClearError={field => goalForm.setErrors(previous => ({ ...previous, [field]: '' }))} onCancel={goalForm.closeAddModal} onSubmit={goalForm.handleSaveAdd} />
         </BottomSheet>
       )}
 
       {goalForm.showEditModal && goalForm.editingGoal && (
         <BottomSheet isOpen title="Edit Commitment" onClose={goalForm.closeEditModal} maxWidthClassName="max-w-md">
-          <SavingsGoalForm mode="edit" currency={props.currency} name={goalForm.nameInput} target={goalForm.targetInput} date={goalForm.dateInput} fundingBucket={goalForm.fundingBucketInput} priority={goalForm.priorityInput} isRecurring={goalForm.isRecurringInput} recurrenceMonths={goalForm.recurrenceMonthsInput} errors={goalForm.errors} releasedByLowerTarget={goalForm.releasedByLowerTarget} releasedToBucket={goalForm.releasedToBucket} requiredPerCycle={props.goalPacePreview} formatSensitive={props.formatSensitive} onNameChange={goalForm.setNameInput} onTargetChange={goalForm.handleTargetChange} onDateChange={goalForm.setDateInput} onFundingBucketChange={goalForm.setFundingBucketInput} onPriorityChange={goalForm.setPriorityInput} onRecurringChange={goalForm.setIsRecurringInput} onRecurrenceMonthsChange={goalForm.setRecurrenceMonthsInput} onClearError={field => goalForm.setErrors(previous => ({ ...previous, [field]: '' }))} onCancel={goalForm.closeEditModal} onSubmit={goalForm.handleSaveEdit} />
+          <SavingsGoalForm mode="edit" currency={props.currency} name={goalForm.nameInput} target={goalForm.targetInput} date={goalForm.dateInput} fundingBucket={goalForm.fundingBucketInput} priority={goalForm.priorityInput} isRecurring={goalForm.isRecurringInput} recurrenceMonths={goalForm.recurrenceMonthsInput} errors={goalForm.errors} releasedByLowerTarget={goalForm.releasedByLowerTarget} releasedToBucket={goalForm.releasedToBucket} requiredPerCycle={goalForm.requiredPerCycle} formatSensitive={props.formatSensitive} onNameChange={goalForm.setNameInput} onTargetChange={goalForm.handleTargetChange} onDateChange={goalForm.setDateInput} onFundingBucketChange={goalForm.setFundingBucketInput} onPriorityChange={goalForm.setPriorityInput} onRecurringChange={goalForm.setIsRecurringInput} onRecurrenceMonthsChange={goalForm.setRecurrenceMonthsInput} onClearError={field => goalForm.setErrors(previous => ({ ...previous, [field]: '' }))} onCancel={goalForm.closeEditModal} onSubmit={goalForm.handleSaveEdit} />
         </BottomSheet>
       )}
 

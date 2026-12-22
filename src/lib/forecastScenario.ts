@@ -12,6 +12,10 @@ export const FORECAST_MAX_CYCLES = 12
 export const FORECAST_DEFAULT_CYCLES = 4
 export const FORECAST_MAX_ITEMS = 50
 export const FORECAST_LABEL_MAX = 80
+export const FORECAST_CYCLE_OPTIONS = Array.from({ length: FORECAST_MAX_CYCLES - FORECAST_MIN_CYCLES + 1 }, (_, index) => {
+  const value = index + FORECAST_MIN_CYCLES
+  return { value, label: value === 1 ? '1 cycle ahead' : `${value} cycles ahead` }
+})
 const FORECAST_MAX_AMOUNT = 100_000_000
 
 const DRAFT_KEY = 'financial-app:forecast-scenario:v2:'

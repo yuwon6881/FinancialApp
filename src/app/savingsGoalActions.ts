@@ -11,7 +11,7 @@
 
 import type { SavingsGoal, Transaction } from '../types'
 import type { ToastAction } from '../components/ui/ToastViewport'
-import { getErrorMessage } from '../lib/errors'
+import { getErrorMessage, getStatus } from '../lib/errors'
 import { buildMutationSuccessToast, buildUndoSuccessToast } from '../lib/mutationToast'
 import { financialDate } from '../lib/financialDate'
 import { createFinalId } from '../lib/outbox'
@@ -54,10 +54,16 @@ export async function contributeToGoal(
     return null
   }
   const { contributeToSavingsGoal, fetchSavingsGoals } = await import('../lib/api/savingsGoals')
+  // What the user was looking at. If a first attempt went through and only its answer was lost, the
+  // server now holds something else and refuses the retry instead of moving the money twice.
+  const expectedEarmarkedAmount = deps.getGoal?.(id)?.earmarkedAmount
   deps.beginDirectSync?.([id])
   try {
-    const { value: { appliedAmount }, hints } = await collectRefreshHints(() => contributeToSavingsGoal(id, amount))
-    deps.commitGoals(await fetchSavingsGoals())
+    const { value: { goal, appliedAmount, appliedCycleFunding }, hints } = await collectRefreshHints(
+      () => contributeToSavingsGoal(id, amount, { expectedEarmarkedAmount }))
+    // The move is done from here on. The answer already carries the goal, so nothing that fails
+    // afterwards can report it as refused and invite a second one.
+    deps.commitGoal(goal)
     await deps.refreshAll(hintedSlices(hints))
     // The server clamps a top-up at the target and a release at zero, so describe and reverse
     // what it applied rather than what was typed.
@@ -84,9 +90,10 @@ export async function contributeToGoal(
         deps.beginDirectSync?.([id])
         void (async () => {
           try {
-            const { contributeToSavingsGoal, fetchSavingsGoals } = await import('../lib/api/savingsGoals')
-            const { hints } = await collectRefreshHints(() => contributeToSavingsGoal(id, undoAmount))
-            deps.commitGoals(await fetchSavingsGoals())
+            const { contributeToSavingsGoal } = await import('../lib/api/savingsGoals')
+            const { value: undone, hints } = await collectRefreshHints(() => contributeToSavingsGoal(id, undoAmount,
+              appliedCycleFunding === undefined ? {} : { cycleFundingChange: -appliedCycleFunding }))
+            deps.commitGoal(undone.goal)
             await deps.refreshAll(hintedSlices(hints))
             const undoCopy = buildUndoSuccessToast(deps.getGoalName(id) ?? 'goal', 'savings goal')
             deps.showToast(undoCopy.message, undoCopy.title, undoCopy.tone)
@@ -100,6 +107,10 @@ export async function contributeToGoal(
     })
     return null
   } catch (error: unknown) {
+    // A refusal means this page is behind the server, so show what it holds now beside the message.
+    if (getStatus(error) === 409) {
+      await fetchSavingsGoals().then(deps.commitGoals, () => undefined)
+    }
     // The likeliest failure is the server rejecting an over-commit against a balance the client
     // thought was larger. Surface its message rather than a generic one.
     return getErrorMessage(error, 'That money could not be moved.')
@@ -302,6 +313,8 @@ function createPendingCompletionTransaction(goal: SavingsGoal, accountId?: strin
     amount: -Math.abs(goal.earmarkedAmount),
     savingsGoalId: goal.id,
     accountId: accountId ?? null,
+    // Planned spending, never money owed back to the Stability fund; the server records the same.
+    stabilityReloadIntent: 'NotRequired',
     excludeFromAutocomplete: true,
     isPendingSync: true,
   }

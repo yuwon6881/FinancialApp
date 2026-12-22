@@ -65,6 +65,18 @@ function cspMetaPlugin(apiUrl: string | undefined, realtimeUrl: string | undefin
   }
 }
 
+// Capacitor plugins whose every import sits behind a native-platform check, plus the
+// implementation half of secure storage, whose index the auth layer imports eagerly. The PWA never
+// runs any of this. `@capacitor/app` and `@capacitor/haptics` are left out: the browser build uses
+// both through their web implementations.
+const NATIVE_ONLY_PLUGIN = new RegExp([
+  '@capacitor/(?:browser|camera|filesystem|keyboard|push-notifications|share|status-bar|synapse)/',
+  '@capacitor-community/fcm/',
+  '@capgo/capacitor-passkey/',
+  '@aparajita/capacitor-biometric-auth/',
+  '@aparajita/capacitor-secure-storage/dist/esm/(?:base|native|web)\\.',
+].map(name => `/node_modules/${name}`).join('|'))
+
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
@@ -177,7 +189,8 @@ export default defineConfig(({ mode }) => {
         // stays a lazy import in PdfDocumentPreview and is fetched on demand when online.
         // Neon Realtime needs a network connection. Import it on demand after launch.
         // Firebase Web Push (FCM) also requires a live network and is dynamically imported on demand.
-        globIgnores: ['**/UiSpecimen-*.js', '**/pdf-*.js', '**/financial-realtime-*.js', '**/firebase-push-*.js'],
+        // The native plugins never run in a browser, so installing them cost every PWA ~45 kB.
+        globIgnores: ['**/UiSpecimen-*.js', '**/pdf-*.js', '**/financial-realtime-*.js', '**/firebase-push-*.js', '**/native-plugins-*.js'],
       }
     })] : []),
     // Opt-in bundle breakdown: ANALYZE=1 npm run build -> stats.html (not emitted otherwise).
@@ -253,6 +266,11 @@ export default defineConfig(({ mode }) => {
         manualChunks(id: string) {
           if (/[/\\]src[/\\]lib[/\\]subscribeToFinancialRevision\.ts$|[/\\]node_modules[/\\]@neon[/\\]realtime[/\\]/.test(id)) return 'financial-realtime'
           if (/[/\\]node_modules[/\\](?:firebase|@firebase)[/\\]/.test(id)) return 'firebase-push'
+          // One named chunk lets the service worker leave them out of the install (see globIgnores).
+          if (!isNativeBuild && NATIVE_ONLY_PLUGIN.test(id.replaceAll('\\', '/'))) return 'native-plugins'
+          // The passkey plugin imports this one too, and chunking follows dependencies: without a home of
+          // its own beside the Capacitor core, it would drag every native plugin onto the startup path.
+          if (!isNativeBuild && /[/\\]node_modules[/\\]@capacitor[/\\]app[/\\]dist[/\\]esm[/\\]index\.js$/.test(id)) return 'api-client'
           if (id.includes('node_modules')) {
             if (id.includes('react-dom') || id.includes('/react/') || id.includes('\\react\\')) return 'vendor-react'
             // framer-motion is deliberately NOT pinned to a single chunk. main.tsx

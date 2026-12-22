@@ -1,5 +1,6 @@
 import type { CashFlowForecast } from '../../types'
 import { FORECAST_INDICATOR_LABELS, type ForecastIndicatorKind } from '../../lib/forecastIndicators'
+import { committedFor } from '../../lib/forecastOutlook'
 import { formatForecastDate } from '../../lib/forecastScenario'
 import { AmountText } from '../ui/AmountText'
 import { FORECAST_INDICATOR_ICONS } from './forecastIndicatorStyles'
@@ -30,13 +31,21 @@ export function ForecastAssumptions({ forecast, currency, masked, skippedCount }
   masked: boolean
   skippedCount: number
 }) {
-  const { incomeKnown, everydaySpendingIncluded } = forecast.forecast
+  const { incomeKnown, everydaySpendingIncluded, cycles, stabilityPutBackOn } = forecast.forecast
+  const pay = forecast.incomeThisCycle
+  const hasCommitments = cycles.some(cycle => committedFor(cycle, 'Total') > 0)
+  const owes = (cycles[0]?.stabilityOwed ?? 0) > 0 || Boolean(stabilityPutBackOn)
   return (
     <div className="space-y-4 pb-1">
       <section aria-labelledby="forecast-included-title" className="space-y-2">
         <h3 id="forecast-included-title" className="text-label text-foreground">Counted</h3>
         <ul className="list-disc space-y-2 pl-5 text-body text-muted-foreground">
-          <li>Today’s balance in each category is the starting point. This cycle’s pay is already in it.</li>
+          <li>
+            Today’s balance in each category is the starting point.{' '}
+            {pay === 0
+              ? 'No pay is recorded this cycle yet, so none is counted until next cycle.'
+              : 'Pay recorded this cycle is already in it, and no more is added until next cycle.'}
+          </li>
           <li>
             Unpaid bills and loan instalments due before the end are included. Overdue amounts count today.
             Paused bills are left out{skippedCount > 0 && `, and so are the ${skippedCount} you skipped here`}.
@@ -52,6 +61,11 @@ export function ForecastAssumptions({ forecast, currency, masked, skippedCount }
               ? 'From next cycle, the everyday spending you entered comes out of Essentials once per cycle.'
               : 'No everyday spending is counted after this cycle, because none was entered.'}
           </li>
+          {hasCommitments && (
+            <li>Commitments keep their money in the balance. “After commitments” assumes each cycle’s share is set aside on time.</li>
+          )}
+          {owes && <li>Money going into Stability puts back what you owe it, the salary share included.</li>}
+          {forecast.stabilityTarget > 0 && !masked && <StabilityTargetNote forecast={forecast} currency={currency} />}
           <li>Anything you add under Scenario or Adjust counts. It never changes your records.</li>
         </ul>
       </section>
@@ -60,7 +74,6 @@ export function ForecastAssumptions({ forecast, currency, masked, skippedCount }
         <ul className="list-disc space-y-2 pl-5 text-body text-muted-foreground">
           <li>Extra Stability fund put-backs beyond your usual salary share, and any one-off spending you haven’t entered.</li>
           <li>Investment gains and losses, interest, and prices. Balances come only from the categories above.</li>
-          {forecast.stabilityTarget > 0 && !masked && <StabilityTargetNote forecast={forecast} currency={currency} />}
         </ul>
       </section>
       {!masked && (

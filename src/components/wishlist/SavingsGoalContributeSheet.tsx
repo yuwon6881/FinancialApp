@@ -114,13 +114,11 @@ export const SavingsGoalContributeSheet: React.FC<SavingsGoalContributeSheetProp
       maxWidthClassName="max-w-md"
     >
       <form noValidate onSubmit={event => { void handleConfirm(event) }} className="space-y-4 py-2">
-        <div className="p-4 rounded-xl bg-violet-500/10 border border-pink-500/20 flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <h4 className="font-semibold text-sm text-foreground truncate">{goal.name}</h4>
-            <span className="text-xs text-muted-foreground font-medium">
-              {formatSensitive(goal.earmarkedAmount)} of {formatSensitive(goal.targetAmount)} set aside
-            </span>
-          </div>
+        <div className="min-w-0 rounded-control inset-group p-4">
+          <h4 className="truncate text-body font-medium text-foreground">{goal.name}</h4>
+          <p className="mt-0.5 text-caption tabular-nums text-muted-foreground">
+            {formatSensitive(goal.earmarkedAmount)} of {formatSensitive(goal.targetAmount)} set aside
+          </p>
         </div>
 
         <FormField
@@ -147,20 +145,16 @@ export const SavingsGoalContributeSheet: React.FC<SavingsGoalContributeSheetProp
         </FormField>
 
         {isTopUp && (
-          <p className="text-xs text-muted-foreground font-medium">
-            If this cycle stays short, the missing amount is recalculated across the cycles left before the deadline. Once the deadline arrives, the full amount still missing is due.
+          <p className="text-caption text-muted-foreground">
+            Anything short this cycle is spread over the cycles left before the deadline.
           </p>
         )}
 
         <ModalActions className="pt-2">
-          <Button variant="secondary" className="rounded-xl py-2.5" onClick={onClose} disabled={busy}>
+          <Button variant="secondary" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button
-            type="submit"
-            className="rounded-xl py-2.5"
-            disabled={busy}
-          >
+          <Button type="submit" disabled={busy}>
             {isTopUp ? 'Set Aside' : 'Release'}
           </Button>
         </ModalActions>

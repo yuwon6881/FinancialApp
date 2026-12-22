@@ -246,6 +246,58 @@ describe('ForecastView', () => {
     localStorage.removeItem('forecast_indicators:test-account')
   })
 
+  it('gives one verdict and lets each balance be read on its own', async () => {
+    fetchCashFlowForecast.mockResolvedValue(response({
+      forecast: {
+        cycles: [cycle({
+          opening: { Essentials: 1000, Growth: 500, Stability: 0, Rewards: 0 },
+          closing: { Essentials: 700, Growth: 500, Stability: 0, Rewards: 0 },
+          lines: [
+            { date: '2026-12-05', label: 'Rent', bucket: 'Essentials', amount: -1200, kind: 'Bill', sourceId: 'rent:2026-12-05' },
+            { date: '2026-12-20', label: 'Refund', bucket: 'Essentials', amount: 900, kind: 'Scenario', sourceId: null },
+          ],
+          shortBuckets: ['Essentials'],
+          committed: { Essentials: 0, Growth: 120, Stability: 0, Rewards: 0 },
+        })],
+        incomeKnown: true, everydaySpendingIncluded: true, stabilityTargetReachedOn: null,
+      },
+    }))
+    renderView()
+
+    const outlook = within(await screen.findByRole('region', { name: 'Outlook' }))
+    expect(outlook.getByText(/Essentials goes below zero on/).textContent).toMatch(/2026/)
+    expect(outlook.getByRole('img').getAttribute('aria-label')).toMatch(/^Total goes from RM\s1,500\.00 today to RM\s1,200\.00/)
+    fireEvent.click(outlook.getByRole('tab', { name: 'Essentials, goes below zero' }))
+    expect(outlook.getByRole('img').getAttribute('aria-label')).toMatch(/Its lowest is -RM\s200\.00/)
+    fireEvent.click(outlook.getByRole('tab', { name: 'Growth' }))
+    expect(outlook.getByText('Balance')).toBeTruthy()
+    expect(outlook.getAllByText('After commitments')).toHaveLength(2)
+  })
+
+  it('offers figures from the records only as suggestions, and counts late pay with one tap', async () => {
+    fetchCashFlowForecast.mockResolvedValue(response({
+      incomeThisCycle: 5500,
+      forecast: { cycles: [cycle({ start: '2026-11-23', end: '2026-11-27', isCurrent: true })], incomeKnown: false, everydaySpendingIncluded: false, stabilityTargetReachedOn: null },
+    }))
+    const { unmount } = renderView()
+    fireEvent.click(await screen.findByRole('button', { name: 'Income per cycle: use this cycle' }))
+    expect((screen.getByLabelText('Income per cycle') as HTMLInputElement).value).toBe('5500.00')
+    await waitFor(() => expect(lastScenario().incomePerCycle).toBe(5500))
+    expect(screen.queryByText(/pay isn’t recorded yet/)).toBeNull()
+    unmount()
+
+    fetchCashFlowForecast.mockResolvedValue(response({
+      incomeThisCycle: 0,
+      forecast: { cycles: [cycle({ start: '2026-11-23', end: '2026-11-27', isCurrent: true })], incomeKnown: true, everydaySpendingIncluded: true, stabilityTargetReachedOn: null },
+    }))
+    renderView()
+    fireEvent.click(await screen.findByRole('button', { name: /^Count RM\s5,500\.00 this cycle$/ }))
+    await waitFor(() => expect(lastScenario().items).toEqual([
+      expect.objectContaining({ label: 'This cycle’s pay', amount: 5500, bucket: null, date: '2026-11-23' }),
+    ]))
+    expect(screen.queryByText(/pay isn’t recorded yet/)).toBeNull()
+  })
+
   it('hides amounts and scenario inputs in sensitive mode', async () => {
     renderView(true)
     await screen.findByRole('heading', { name: 'Dec 2026' })
@@ -253,6 +305,8 @@ describe('ForecastView', () => {
     expect(screen.queryByLabelText('Income per cycle')).toBeNull()
     expect(screen.getByText(/Amounts are hidden/)).toBeTruthy()
     expect(screen.queryByText(/830/)).toBeNull()
+    expect(document.body.innerHTML).not.toMatch(/830|1,000/)
+    expect(screen.queryByText(/below zero/)).toBeNull()
     expect(screen.queryByText('Gym')).toBeNull()
     expect(screen.queryByRole('button', { name: /Activity ·/ })).toBeNull()
     expect(screen.queryByText(/runs short/)).toBeNull()

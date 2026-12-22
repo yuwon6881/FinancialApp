@@ -2,12 +2,15 @@
 // the server used, then rebuilds the plan with `stabilityIou.ts`, so optimistic figures match what
 // the server will report once the work syncs.
 
-import type { StabilityIouWithdrawal, StabilityRecovery, Transaction } from '@/types'
+import type { StabilityIouWithdrawal, StabilityRecovery, StabilityReloadStatus, Transaction } from '@/types'
+import { openingAfterEarlierChanges } from './stabilityCarriedChanges'
 import { cycleKeyForDate } from './stabilityRecoveryConstants'
 import { computeStabilityIouPlan, type StabilityIouEntry } from './stabilityIou'
 import {
   type StabilityReloadMovement,
+  type StabilityReloadOpening,
   type StabilityReloadPlanPoint,
+  type StabilityReloadReplay,
   describeStabilityReloadMovements,
   isStabilityReloadDrawdown,
   normalizeReloadIntent,
@@ -26,7 +29,7 @@ export * from './stabilityRecoveryOffers'
 function openingStateFor(
   recovery: StabilityRecovery,
   baseMovements: StabilityReloadMovement[],
-): Parameters<typeof replayStabilityReload>[0] {
+): StabilityReloadOpening {
   const open = recovery.openingObligations ?? []
   const detailedOutstanding = open.reduce((sum, obligation) => sum + obligation.remainingAmount, 0)
   const identitiesAreUnique = new Set(open.map(obligation => obligation.transactionId)).size === open.length
@@ -48,44 +51,62 @@ function openingStateFor(
   return { outstanding, oldestOutstandingDate: recovery.openingOldestDate ?? recovery.recoveryFromDate }
 }
 
-/** Applies a projected FIFO replay to each visible drawdown row. */
+function statusInReplay(replay: StabilityReloadReplay, transaction: Transaction): StabilityReloadStatus | undefined {
+  if (!isStabilityReloadDrawdown(transaction)) return undefined
+  if (normalizeReloadIntent(transaction.stabilityReloadIntent) === 'NotRequired') return 'NotRequired'
+  const obligation = replay.obligations.find(item => item.transactionId === String(transaction.id))
+  if (!obligation) return undefined
+  const original = Math.max(0, obligation.originalAmount)
+  const remaining = Math.max(0, Math.min(original, obligation.remainingAmount))
+  return remaining <= 0 ? 'Complete' : remaining < original ? 'PartlyRepaid' : 'Outstanding'
+}
+
+/**
+ * Projects queued work onto each visible withdrawal's status.
+ *
+ * The server states a status as of today, and this replay knows only the cycle on screen: money
+ * that went back in a later cycle is invisible to it. So the server's answer stands unless queued
+ * work changes what this cycle's own replay says about the row.
+ */
 export function projectStabilityReloadStatuses(input: {
+  /** The projected recovery, whose opening queue already carries queued changes. */
   recovery: StabilityRecovery
+  /** The server's own recovery; defaults to `recovery` when nothing is queued. */
+  baseRecovery?: StabilityRecovery
   baseTransactions: Transaction[]
   projectedTransactions: Transaction[]
   projectedBalance: number
   planPoints?: StabilityReloadPlanPoint[]
 }): Transaction[] {
-  const baseMovements = describeStabilityReloadMovements(input.baseTransactions)
-  const projectedMovements = describeStabilityReloadMovements(input.projectedTransactions)
-  const projectedNetChange = projectedMovements.reduce((sum, movement) => sum + movement.change, 0)
-  const replay = replayStabilityReload(
-    openingStateFor(input.recovery, baseMovements),
-    input.projectedBalance - projectedNetChange,
-    input.recovery.target,
-    projectedMovements,
+  const replayOf = (
+    recovery: StabilityRecovery, transactions: Transaction[], balance: number, planPoints?: StabilityReloadPlanPoint[],
+  ) => {
+    const movements = describeStabilityReloadMovements(transactions)
+    return replayStabilityReload(
+      openingStateFor(recovery, movements),
+      balance - movements.reduce((sum, movement) => sum + movement.change, 0),
+      recovery.target,
+      movements,
+      planPoints,
+    )
+  }
+  const baseRecovery = input.baseRecovery ?? input.recovery
+  const base = replayOf(baseRecovery, input.baseTransactions, baseRecovery.currentBalance, baseRecovery.planPoints)
+  const projected = replayOf(
+    input.recovery,
+    // A row waiting to be deleted no longer takes money out or puts any back.
+    input.projectedTransactions.filter(transaction => !transaction.isPendingDelete),
+    input.projectedBalance,
     input.planPoints,
   )
-  const obligations = new Map(replay.obligations.map(obligation => [obligation.transactionId, obligation]))
+  const baseRows = new Map(input.baseTransactions.map(transaction => [String(transaction.id), transaction]))
   return input.projectedTransactions.map(transaction => {
-    if (!isStabilityReloadDrawdown(transaction)) {
-      return { ...transaction, stabilityReloadStatus: undefined }
-    }
-    if (normalizeReloadIntent(transaction.stabilityReloadIntent) === 'NotRequired') {
-      return { ...transaction, stabilityReloadStatus: 'NotRequired' }
-    }
-    const obligation = obligations.get(String(transaction.id))
-    if (!obligation) return { ...transaction, stabilityReloadStatus: transaction.stabilityReloadStatus ?? 'Outstanding' }
-    const original = Math.max(0, obligation.originalAmount)
-    const remaining = Math.max(0, Math.min(original, obligation.remainingAmount))
-    return {
-      ...transaction,
-      stabilityReloadStatus: remaining <= 0
-        ? 'Complete'
-        : remaining < original
-          ? 'PartlyRepaid'
-          : 'Outstanding',
-    }
+    if (!isStabilityReloadDrawdown(transaction)) return { ...transaction, stabilityReloadStatus: undefined }
+    const reported = transaction.stabilityReloadStatus ?? undefined
+    const next = statusInReplay(projected, transaction)
+    const baseRow = baseRows.get(String(transaction.id))
+    const unchanged = reported !== undefined && baseRow !== undefined && statusInReplay(base, baseRow) === next
+    return { ...transaction, stabilityReloadStatus: unchanged ? reported : next ?? reported ?? 'Outstanding' }
   })
 }
 
@@ -117,10 +138,15 @@ export function projectStabilityRecovery(input: {
   currentCycleKey?: string
   /** Places each withdrawal in its cycle. Without it the server's plan stands. */
   cycleDay?: number
+  /** Rows dated before the cycle, as the server has them and with queued work applied. */
+  earlier?: { base: Transaction[]; projected: Transaction[] }
 }): StabilityRecovery {
   const baseMovements = describeStabilityReloadMovements(input.baseTransactions)
   const projectedMovements = describeStabilityReloadMovements(input.projectedTransactions)
   const opening = openingStateFor(input.recovery, baseMovements)
+  const projectedOpening = input.earlier
+    ? openingAfterEarlierChanges(opening, input.earlier.base, input.earlier.projected)
+    : opening
   const baseNetChange = baseMovements.reduce((sum, movement) => sum + movement.change, 0)
   const projectedNetChange = projectedMovements.reduce((sum, movement) => sum + movement.change, 0)
   const baseReplay = replayStabilityReload(
@@ -128,10 +154,12 @@ export function projectStabilityRecovery(input: {
     input.recovery.currentBalance - baseNetChange,
     input.recovery.target,
     baseMovements,
-    input.planPoints,
+    // The targets the given figures were computed under. Queued target changes belong only to the
+    // projected side, or what they settle would cancel out of the difference between the two.
+    input.recovery.planPoints,
   )
   const projectedReplay = replayStabilityReload(
-    opening,
+    projectedOpening,
     input.projectedBalance - projectedNetChange,
     input.recovery.target,
     projectedMovements,
@@ -168,13 +196,21 @@ export function projectStabilityRecovery(input: {
     // The same obligations the totals were measured over, so "see every movement since then" lands
     // on exactly the rows those figures came from.
     recoveryFromDate: anchorDate ?? (outstandingShortfall > 0 ? input.recovery.recoveryFromDate : undefined),
+    // What these figures were replayed from, so projecting them again starts from the same place.
+    planPoints: input.planPoints?.map(({ effectiveAt, target }) => ({ effectiveAt, target })) ?? input.recovery.planPoints,
+    ...(projectedOpening !== opening && {
+      openingObligations: projectedOpening.obligations,
+      openingOutstanding: projectedOpening.outstanding,
+      openingOldestDate: projectedOpening.obligations?.[0]?.date,
+    }),
   }
 
   const currentCycleKey = input.currentCycleKey ?? input.recovery.cycleKey
-  const atStart = new Map((input.recovery.openingObligations ?? [])
+  const atStart = new Map((projectedOpening.obligations ?? input.recovery.openingObligations ?? [])
     .map(obligation => [obligation.transactionId, obligation.remainingAmount]))
   const known = new Map<string, StabilityIouWithdrawal>(input.recovery.withdrawals.map(item => [item.transactionId, item]))
-  const rows = new Map([...input.baseTransactions, ...input.projectedTransactions].map(row => [String(row.id), row]))
+  const rows = new Map([...input.baseTransactions, ...(input.earlier?.projected ?? []), ...input.projectedTransactions]
+    .map(row => [String(row.id), row]))
   const entries: (StabilityIouEntry & { date: string })[] = []
   for (const obligation of projectedReplay.obligations) {
     if (!obligation.date || input.cycleDay === undefined) continue

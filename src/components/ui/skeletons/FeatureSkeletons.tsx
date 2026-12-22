@@ -88,19 +88,47 @@ export const ReportBucketsSkeleton: React.FC = () => (
   </div>
 )
 
-/**
- * Commitments and rewards as lists of equal progress rows: ring, title and meta, a two-line strip
- * (a fixed column on a wide list, stacked under on a narrow one), and the actions.
- */
-export const GoalsSectionSkeleton: React.FC<{ kind: 'commitments' | 'rewards'; items?: number }> = ({ kind, items = 3 }) => (
+/** Commitments: this cycle's summary, then one bucket panel holding its rows. */
+export const CommitmentsCycleSkeleton: React.FC = () => (
+  <div data-testid="wishlist-pool-skeleton" className={cn(panelClass, 'space-y-4 px-4 py-4 sm:px-5 sm:py-5')}>
+    <div className="space-y-1.5"><Skeleton className="h-4 w-44 max-w-full" /><Skeleton className="h-8 w-36" /></div>
+    <div className="space-y-2"><Skeleton className="h-2 w-full rounded-full" /><Skeleton className="h-3.5 w-48 max-w-full" /></div>
+    <Skeleton className="h-4 w-52 max-w-full" />
+  </div>
+)
+
+export const CommitmentPoolSkeleton: React.FC = () => (
+  <section className={cn(panelClass, '@container overflow-hidden')}>
+    <div className="space-y-3 px-4 py-4 sm:px-5">
+      <div className="flex items-center gap-3">
+        <Skeleton className="size-10 shrink-0 rounded-[0.75rem]" />
+        <div className="min-w-0 flex-1 space-y-1.5"><Skeleton className="h-5 w-24" /><Skeleton className="h-3.5 w-32 max-w-full" /></div>
+      </div>
+      <Skeleton className="h-2 w-full rounded-full" />
+      <div className="flex flex-wrap items-center justify-between gap-3"><Skeleton className="h-4 w-64 max-w-full" /><Skeleton className="ml-auto h-11 w-36 rounded-full lg:h-9" /></div>
+    </div>
+    <div className="divide-y divide-border/60 border-t border-border/60">
+      {[0, 1, 2].map(row => (
+        <div key={row} data-kind="commitments" className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-3 px-4 py-4 sm:px-5 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,20rem)_auto] @2xl:items-center @2xl:gap-x-6">
+          <div className="min-w-0 space-y-2"><Skeleton className="h-4 w-40 max-w-full" /><Skeleton className="h-3 w-44 max-w-full" /></div>
+          <div className="col-span-2 row-start-2 space-y-2 @2xl:col-span-1 @2xl:col-start-2 @2xl:row-start-1"><Skeleton className="h-4 w-full" /><Skeleton className="h-2 w-full rounded-full" /><Skeleton className="h-3 w-full" /></div>
+          <div className="col-start-2 row-start-1 flex gap-1 @2xl:col-start-3"><Skeleton className="size-11 rounded-full lg:size-9" /><Skeleton className="size-11 rounded-full lg:size-9" /></div>
+        </div>
+      ))}
+    </div>
+  </section>
+)
+
+/** Rewards as a list of equal progress rows: ring, title and meta, a two-line strip, and the actions. */
+export const RewardsListSkeleton: React.FC = () => (
   <section className="space-y-3">
     <div className="flex items-center justify-between gap-3 px-1">
       <Skeleton className="h-5 w-32" />
       <Skeleton className="size-11 rounded-full sm:h-9 sm:w-36" />
     </div>
     <div className={cn(panelClass, '@container divide-y divide-border/60 p-0')}>
-      {Array.from({ length: items }, (_, i) => (
-        <div key={i} data-kind={kind} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2.5 py-3.5 pl-4 pr-2 sm:pl-5 sm:pr-3 @2xl:grid-cols-[auto_minmax(0,1fr)_minmax(0,19rem)_auto] @2xl:gap-x-4">
+      {[0, 1, 2].map(row => (
+        <div key={row} data-kind="rewards" className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2.5 py-3.5 pl-4 pr-2 sm:pl-5 sm:pr-3 @2xl:grid-cols-[auto_minmax(0,1fr)_minmax(0,19rem)_auto] @2xl:gap-x-4">
           <Skeleton className="size-11 shrink-0 rounded-full" />
           <div className="min-w-0 space-y-2"><Skeleton className="h-4 w-40 max-w-full" /><Skeleton className="h-3 w-32 max-w-full" /></div>
           <Skeleton className="col-span-3 row-start-2 h-[3.25rem] rounded-control @2xl:col-span-1 @2xl:col-start-3 @2xl:row-start-1" />

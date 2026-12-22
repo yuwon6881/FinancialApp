@@ -7,7 +7,7 @@ import { AppProvider } from '../contexts/AppProvider'
 import type { AppContextValue } from '../contexts/AppContext'
 import { LaunchReady } from './LaunchReady'
 import { ViewFallback, CycleSkeletonFallback } from './AppShellComponents'
-import { getPageSkeletonVariant } from './pageSkeletonUtils'
+import { getGoalsSkeletonTab, getPageSkeletonVariant } from './pageSkeletonUtils'
 import type { useAppSession } from './useAppSession'
 import type { useAppPreferences } from './useAppPreferences'
 import type { useAppDialogs } from './useAppDialogs'
@@ -119,7 +119,7 @@ export const AppGateways: React.FC<AppGatewaysProps> = ({
               </div>
             </div>
             <Suspense fallback={<CycleSkeletonFallback />}>
-              <CycleSkeleton variant={getPageSkeletonVariant(prefs.activeTab)} fullPage />
+              <CycleSkeleton variant={getPageSkeletonVariant(prefs.activeTab)} goalsTab={getGoalsSkeletonTab()} fullPage />
             </Suspense>
           </PageContainer>
         </div>

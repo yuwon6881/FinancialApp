@@ -183,8 +183,16 @@ if (!fs.existsSync(distAssetsPath)) {
 // projection, which the eager data hook runs on every render, and queued settings carry the time
 // they were made. Same 7 eager chunks -- nothing lazy moved onto the startup path; restores the
 // ~1.5 kB variance margin.
-const CRITICAL_PATH_LIMIT_KB = 234.0
+// 236.5: raised from 234.0 (233.95 measured at the previous commit, 234.97 after). Queued changes now
+// project onto Stability withdrawals carried in from earlier cycles (lib/stabilityCarriedChanges),
+// which has to run beside the other offline previews the eager data hook builds on every render, and
+// the navigation model learned Plan's grouped sections. Same 7 eager chunks -- nothing lazy moved onto
+// the startup path; restores the ~1.5 kB variance margin.
+const CRITICAL_PATH_LIMIT_KB = 236.5
 const PRECACHE_RAW_LIMIT_KB = 3 * 1024
+// The Capacitor build ships its files inside the app and has no service worker, so there is no
+// install to cap: only the startup and per-chunk limits apply to it.
+const isNativeBuild = process.argv.includes('--native')
 
 function criticalPathChunks(files) {
   const entry = files.find(f => /^index-.*\.js$/.test(f))
@@ -265,15 +273,18 @@ const precacheFiles = walkFiles(path.join(process.cwd(), 'dist')).filter(filePat
   if (/^pdf-.*\.js$/.test(name)) return false
   if (/^financial-realtime-.*\.js$/.test(name)) return false
   if (/^firebase-push-.*\.js$/.test(name)) return false
+  if (/^native-plugins-.*\.js$/.test(name)) return false
   return precacheExtensions.has(path.extname(name)) || /^geist-latin-wght-normal-.*\.woff2$/.test(name)
 })
-const precacheRawKb = precacheFiles.reduce((sum, filePath) => sum + fs.statSync(filePath).size, 0) / 1024
-const precachePassed = precacheRawKb <= PRECACHE_RAW_LIMIT_KB
-console.log(
-  `${precachePassed ? '[PASS]' : '[FAIL]'} PWA precache raw size (${precacheFiles.length} files): ` +
-  `${precacheRawKb.toFixed(2)} kB (limit: ${PRECACHE_RAW_LIMIT_KB} kB)`
-)
-if (!precachePassed) failed = true
+if (!isNativeBuild) {
+  const precacheRawKb = precacheFiles.reduce((sum, filePath) => sum + fs.statSync(filePath).size, 0) / 1024
+  const precachePassed = precacheRawKb <= PRECACHE_RAW_LIMIT_KB
+  console.log(
+    `${precachePassed ? '[PASS]' : '[FAIL]'} PWA precache raw size (${precacheFiles.length} files): ` +
+    `${precacheRawKb.toFixed(2)} kB (limit: ${PRECACHE_RAW_LIMIT_KB} kB)`
+  )
+  if (!precachePassed) failed = true
+}
 
 if (failed) {
   console.error('\nError: One or more bundle budgets exceeded!')

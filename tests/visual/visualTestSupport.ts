@@ -204,11 +204,11 @@ export const stabilityRecoveryFixture = {
   paymentThisCycle: 225.59,
   putBackThisCycle: 120,
   dueThisCycle: 105.59,
-  paymentNextCycle: 200.59,
+  paymentNextCycle: 95,
   isDeferred: false,
   status: 'due',
-  estimatedCyclesLeft: 3,
-  estimatedClearCycleKey: '2026-09',
+  estimatedCyclesLeft: 4,
+  estimatedClearCycleKey: '2026-10',
   withdrawals: [
     {
       transactionId: 'withdrawal-car', date: '2026-06-09', description: 'Car repair', originCycleKey: '2026-06',
@@ -413,6 +413,14 @@ export async function waitForStableLayout(page: Page) {
  */
 export async function disableTransitions(page: Page) {
   await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; }' })
+}
+
+/** A first load fetches the shell, the data and the page's own chunk before anything is on screen. */
+export const FIRST_LOAD = { timeout: 15_000 }
+
+/** An element taller than the screen is captured with the floating bars wherever the scroll left them. */
+export async function hideFloatingBars(page: Page) {
+  await page.addStyleTag({ content: '.app-chrome { visibility: hidden !important; }' })
 }
 
 export async function establishSession(page: Page) {

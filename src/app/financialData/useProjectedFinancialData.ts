@@ -112,6 +112,7 @@ export function useProjectedFinancialData(deps: ProjectionDependencies) {
     )
     return projectStabilityReloadStatuses({
       recovery,
+      baseRecovery: dashboardData.stabilityRecovery,
       baseTransactions: transactions,
       projectedTransactions: projected,
       projectedBalance: recovery.currentBalance,

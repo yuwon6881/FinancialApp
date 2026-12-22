@@ -43,12 +43,45 @@ describe('EmergencyFundView', () => {
     const iou = screen.getByRole('region', { name: 'Putting money back' })
     expect(within(iou).getByText('Payment due')).toBeTruthy()
     expect(within(iou).getByText('$780.00')).toBeTruthy()
-    expect(within(iou).getByText(paragraph(/^\$300\.00$/))).toBeTruthy()
-    expect(within(iou).getByText('about 3 cycles')).toBeTruthy()
-    expect(within(iou).getByText(/Clear by Sep 2026/)).toBeTruthy()
+    expect(within(iou).getByText('Clear by Sep 2026, about 3 cycles at this pace')).toBeTruthy()
+    expect(within(iou).getByText(paragraph(/^\$120\.00 of \$300\.00 put back$|This cycle\$120\.00 of \$300\.00 put back/))).toBeTruthy()
     expect(within(iou).getByText(paragraph(/\$180\.00 still due this cycle/))).toBeTruthy()
     expect(within(iou).getByText(/including your 15% salary share/)).toBeTruthy()
     expect(within(iou).getByRole('progressbar', { name: "40% of this cycle's payment put back" })).toBeTruthy()
+  })
+
+  it('runs the payments down to nothing, starting with what is due now', () => {
+    renderView()
+    const rows = within(screen.getByRole('table', { name: 'Payments ahead' })).getAllByRole('row').slice(1)
+    expect(rows.map(row => row.textContent)).toEqual([
+      'Jul 2026Still due now$180.00$600.00',
+      'Aug 2026$300.00$300.00',
+      'Sep 2026$300.00Paid off',
+    ])
+  })
+
+  it('folds a long plan and opens it on request', () => {
+    renderView({
+      recovery: {
+        ...owing, outstandingShortfall: 1200, putBackThisCycle: 0, paymentThisCycle: 100, dueThisCycle: 100,
+        withdrawals: [stabilityWithdrawalFixture({ originalAmount: 1200, remainingAtStart: 1200, remainingAmount: 1200, repaymentCycles: 12, share: 100 })],
+      },
+    })
+    const table = within(screen.getByRole('table', { name: 'Payments ahead' }))
+    expect(table.getAllByRole('row')).toHaveLength(6)
+    fireEvent.click(screen.getByRole('button', { name: 'Show all 12' }))
+    expect(table.getAllByRole('row')).toHaveLength(13)
+    expect(screen.getByRole('button', { name: 'Show fewer' }).getAttribute('aria-expanded')).toBe('true')
+  })
+
+  it('says when filling the fund ends the plan early', () => {
+    renderView({ recovery: { ...owing, target: 9600 } })
+    expect(screen.getByText(paragraph(/The fund is full after \$500\.00 more, which clears the rest/))).toBeTruthy()
+  })
+
+  it('never rounds the fund up to its target', () => {
+    renderView({ recovery: { ...owing, target: 10_000, currentBalance: 9999 } })
+    expect(screen.getByRole('img', { name: '99% of target' })).toBeTruthy()
   })
 
   it('lists each withdrawal with what is back and its share per cycle', () => {
@@ -57,7 +90,8 @@ describe('EmergencyFundView', () => {
 
     const list = screen.getByRole('list', { name: 'Withdrawals being put back' })
     expect(within(list).getByText('Car repair')).toBeTruthy()
-    expect(within(list).getByText(paragraph(/\$300\.00 per cycle · 3 cycles term/))).toBeTruthy()
+    expect(within(list).getByText(paragraph(/\$300\.00 per cycle over 3 cycles/))).toBeTruthy()
+    expect(within(list).getByText(/back by Sep 2026/)).toBeTruthy()
     fireEvent.click(within(list).getByRole('button', { name: 'Open Car repair in Activity' }))
     expect(onOpenTransaction).toHaveBeenCalledWith(owing.withdrawals[0])
   })
@@ -104,7 +138,7 @@ describe('EmergencyFundView', () => {
     })
 
     expect(screen.getByText('Starts next cycle')).toBeTruthy()
-    expect(screen.getByText('From Aug 2026')).toBeTruthy()
+    expect(screen.getByText('First payment, Aug 2026')).toBeTruthy()
     expect(screen.getByText(/first payment is next cycle/)).toBeTruthy()
   })
 
@@ -123,6 +157,7 @@ describe('EmergencyFundView', () => {
 
     expect(screen.queryByText('$780.00')).toBeNull()
     expect(screen.queryByText(/\$\d/)).toBeNull()
+    for (const meter of screen.getAllByRole('img')) expect(meter.getAttribute('aria-label')).not.toMatch(/\d/)
     for (const bar of screen.getAllByRole('progressbar')) {
       expect(bar.getAttribute('aria-valuenow')).toBeNull()
       expect(bar.getAttribute('aria-label')).not.toMatch(/\d/)

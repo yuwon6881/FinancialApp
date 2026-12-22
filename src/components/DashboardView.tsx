@@ -26,6 +26,7 @@ import type { DocumentRetentionReview } from '../types'
 
 interface DashboardViewProps {
   dashboardData: DashboardData | null
+  account?: string
   onNavigate: (tab: AppTab, options?: AppNavigationOptions) => void
   hideSensitive?: boolean
   hideBalanceAmounts: boolean
@@ -44,6 +45,7 @@ interface DashboardViewProps {
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
   dashboardData,
+  account,
   onNavigate,
   hideSensitive: hideSensitiveProp,
   hideBalanceAmounts,
@@ -161,6 +163,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <StabilityTargetClearedNotice
             recovery={recovery}
             cycleKey={`${view.activeSettings.selectedYear}-${view.activeSettings.selectedMonth}`}
+            account={account}
             formatSensitive={view.formatSensitive}
             onChangeTarget={() => onNavigate('budget')}
           />

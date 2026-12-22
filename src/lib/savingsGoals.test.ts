@@ -4,7 +4,6 @@ import {
   computePace,
   calculateFreeRewardsBalance,
   cyclesRemaining,
-  getPaceStatus,
   orderForFunding,
   previewRequiredPerCycle,
   summarizePool,
@@ -279,7 +278,7 @@ describe('summarizePool', () => {
       newGoal({ id: 2, name: 'House deposit', targetAmount: 60000, earmarkedAmount: 2000, targetDate: '2032-07-01' }),
     ]
 
-    const summary = summarizePool(goals, 3000, 800, TODAY, CYCLE_DAY, 0, 'Rewards')
+    const summary = summarizePool(goals, 3000, TODAY, CYCLE_DAY, 0, 'Rewards')
 
     expect(summary.totalEarmarked).toBe(2400)
     // This — not the 3000 — is what a wishlist reward can actually be claimed against.
@@ -288,9 +287,9 @@ describe('summarizePool', () => {
     // Nothing set aside this cycle yet, so the whole requirement is still outstanding.
     expect(summary.outstandingThisCycleTotal).toBe(1061.2)
     expect(summary.hasUnfinishedGoals).toBe(true)
-    // 800/cycle falls 261.20 short of the 1061.20 requirement, but 600 is already sitting free —
-    // enough to close the gap, so nothing here is out of reach and no warning is owed.
-    expect(summary.paceShortfall).toBe(0)
+    // 600 is free towards it; the other 461.20 has to wait for more to arrive.
+    expect(summary.fundableNow).toBe(600)
+    expect(summary.uncoveredThisCycle).toBe(461.2)
     expect(summary.activeGoals.map(goal => goal.id)).toEqual([1, 2])
     expect(summary.paces.get(1)?.requiredPerCycle).toBe(266.67)
   })
@@ -307,7 +306,7 @@ describe('summarizePool', () => {
       }),
     ]
 
-    const summary = summarizePool(goals, 3000, 800, TODAY, CYCLE_DAY, 0, 'Rewards')
+    const summary = summarizePool(goals, 3000, TODAY, CYCLE_DAY, 0, 'Rewards')
 
     expect(summary.outstandingThisCycleTotal).toBe(0)
     // Still an unfinished goal overall — it just does not need anything more this cycle.
@@ -318,29 +317,28 @@ describe('summarizePool', () => {
   it('reports no unfinished goals once everything is fully funded', () => {
     const goals = [newGoal({ id: 1, targetAmount: 500, earmarkedAmount: 500 })]
 
-    const summary = summarizePool(goals, 3000, 800, TODAY, CYCLE_DAY, 0, 'Rewards')
+    const summary = summarizePool(goals, 3000, TODAY, CYCLE_DAY, 0, 'Rewards')
 
     expect(summary.hasUnfinishedGoals).toBe(false)
     expect(summary.outstandingThisCycleTotal).toBe(0)
   })
 
-  it('reports no shortfall when the inflow covers every commitment', () => {
+  it('has nothing uncovered while free money can meet the cycle', () => {
     const goals = [newGoal({ id: 1, targetAmount: 1200, earmarkedAmount: 400, targetDate: '2026-09-20' })]
 
-    const summary = summarizePool(goals, 3000, 800, TODAY, CYCLE_DAY, 0, 'Rewards')
+    const summary = summarizePool(goals, 3000, TODAY, CYCLE_DAY, 0, 'Rewards')
 
-    expect(summary.paceShortfall).toBe(0)
+    expect(summary.uncoveredThisCycle).toBe(0)
   })
 
-  it('warns only when the inflow AND the free balance together fall short', () => {
-    // 800 needed this cycle, 100 of inflow, and the pool holds nothing free once the earmark is out.
+  it('counts everything still needed as uncovered when nothing is free', () => {
     const goals = [newGoal({ id: 1, targetAmount: 1000, earmarkedAmount: 200, targetDate: '2026-07-30' })]
 
-    const summary = summarizePool(goals, 200, 100, TODAY, CYCLE_DAY, 0, 'Rewards')
+    const summary = summarizePool(goals, 200, TODAY, CYCLE_DAY, 0, 'Rewards')
 
     expect(summary.unassigned).toBe(0)
     expect(summary.requiredPerCycleTotal).toBe(800)
-    expect(summary.paceShortfall).toBe(700)
+    expect(summary).toMatchObject({ fundableNow: 0, uncoveredThisCycle: 800 })
   })
 
   it('excludes completed goals and rows pending deletion from the claim on the pool', () => {
@@ -350,7 +348,7 @@ describe('summarizePool', () => {
       newGoal({ id: 3, targetAmount: 500, earmarkedAmount: 100 }),
     ]
 
-    const summary = summarizePool(goals, 1000, 400, TODAY, CYCLE_DAY, 0, 'Rewards')
+    const summary = summarizePool(goals, 1000, TODAY, CYCLE_DAY, 0, 'Rewards')
 
     // A goal queued for deletion has already released its claim optimistically.
     expect(summary.totalEarmarked).toBe(100)
@@ -364,7 +362,7 @@ describe('summarizePool', () => {
       newGoal({ id: 2, targetAmount: 100, earmarkedAmount: 0.2 }),
     ]
 
-    const summary = summarizePool(goals, 0.3, 0, TODAY, CYCLE_DAY, 0, 'Rewards')
+    const summary = summarizePool(goals, 0.3, TODAY, CYCLE_DAY, 0, 'Rewards')
 
     expect(summary.totalEarmarked).toBe(0.3)
     expect(summary.unassigned).toBe(0)
@@ -374,7 +372,6 @@ describe('summarizePool', () => {
     const summary = summarizePool(
       [newGoal({ earmarkedAmount: 300 })],
       1000,
-      0,
       TODAY,
       CYCLE_DAY,
       150,
@@ -392,7 +389,6 @@ describe('summarizePool', () => {
         newGoal({ id: 2, earmarkedAmount: 400, fundingBucket: 'Essentials' }),
       ],
       1000,
-      0,
       TODAY,
       CYCLE_DAY,
       0,
@@ -406,39 +402,6 @@ describe('summarizePool', () => {
   })
 })
 
-describe('getPaceStatus', () => {
-  it('distinguishes funded, overdue, behind and on-pace', () => {
-    const funded = computePace(newGoal({ targetAmount: 500, earmarkedAmount: 500 }), TODAY, CYCLE_DAY, CYCLE_KEY)
-    const overdue = computePace(newGoal({ targetAmount: 500, targetDate: '2026-05-01' }), TODAY, CYCLE_DAY, CYCLE_KEY)
-    const paced = computePace(
-      newGoal({ targetAmount: 1200, earmarkedAmount: 400, targetDate: '2026-09-20' }),
-      TODAY,
-      CYCLE_DAY,
-      CYCLE_KEY,
-    )
-
-    expect(getPaceStatus(funded)).toBe('funded')
-    expect(getPaceStatus(overdue)).toBe('overdue')
-    // Nothing set aside this cycle yet.
-    expect(getPaceStatus(paced)).toBe('needsFunding')
-
-    // Once this cycle's share is in, the goal reads as on pace — and only then. Previously this was
-    // inferred from the budget, so a goal at 0% could claim to be on pace.
-    const settled = computePace(
-      newGoal({
-        targetAmount: 1200,
-        earmarkedAmount: 666.67,
-        targetDate: '2026-09-20',
-        cycleFundedKey: CYCLE_KEY,
-        cycleFundedAmount: 266.67,
-      }),
-      TODAY,
-      CYCLE_DAY,
-      CYCLE_KEY,
-    )
-    expect(getPaceStatus(settled)).toBe('onPace')
-  })
-})
 it('preserves current-cycle funding in edit previews and accounts for releases', () => {
   const funding = { cycleFundedKey: '2026-07', cycleFundedAmount: 400 }
   expect(previewRequiredPerCycle(1200, 400, '2026-09-20', TODAY, CYCLE_DAY, funding)).toBe(400)

@@ -42,7 +42,7 @@ test('Loans hides the cycle selector and Bills keeps the selected cycle', async 
   await mockApi(page)
   await establishSession(page)
   await page.goto('/plan/bills?month=Jul&year=2026', { waitUntil: 'domcontentloaded' })
-  const sections = page.getByRole('navigation', { name: 'Plan sections' })
+  const sections = page.getByRole('navigation', { name: 'Bills pages' })
   const picker = page.getByRole('combobox', { name: 'Recurring cycle', exact: true })
   await expect(picker).toContainText('Jul 28th')
   await sections.getByRole('button', { name: 'Loans' }).click()

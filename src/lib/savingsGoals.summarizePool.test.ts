@@ -23,22 +23,41 @@ function goal(overrides: Partial<SavingsGoal> = {}): SavingsGoal {
 }
 
 describe('summarizePool', () => {
-  it('nets free money into the pacing warning', () => {
-    const summary = summarizePool([goal()], 5000, 0, today, 1, 0, 'Rewards')
+  it('can fund the cycle from free money', () => {
+    const summary = summarizePool([goal()], 5000, today, 1, 0, 'Rewards')
 
     expect(summary.balance).toBe(5000)
     expect(summary.totalEarmarked).toBe(0)
     expect(summary.unassigned).toBe(5000)
     expect(summary.requiredPerCycleTotal).toBe(500)
     expect(summary.outstandingThisCycleTotal).toBe(500)
-    expect(summary.paceShortfall).toBe(0)
+    expect(summary.fundableNow).toBe(500)
+    expect(summary.uncoveredThisCycle).toBe(0)
+  })
+
+  it('says how much of this cycle the bucket cannot give yet, before and after funding what it can', () => {
+    const before = summarizePool([goal()], 200, today, 1, 0, 'Rewards')
+    expect(before).toMatchObject({ outstandingThisCycleTotal: 500, fundableNow: 200, uncoveredThisCycle: 300 })
+
+    const after = summarizePool(
+      [goal({ earmarkedAmount: 200, cycleFundedKey: before.currentCycleKey, cycleFundedAmount: 200 })], 200, today, 1, 0, 'Rewards')
+    expect(after).toMatchObject({ outstandingThisCycleTotal: 300, fundableNow: 0, uncoveredThisCycle: 300 })
+  })
+
+  it('counts bills and a balance below zero into what is overclaimed', () => {
+    const held = [goal({ earmarkedAmount: 300 })]
+    expect(summarizePool(held, 450, today, 1, 150, 'Rewards').overclaimed).toBe(0)
+    expect(summarizePool(held, 400, today, 1, 150, 'Rewards')).toMatchObject({ overclaimed: 50, unassigned: 0 })
+    expect(summarizePool(held, -20, today, 1, 150, 'Rewards')).toMatchObject({ ledgerBalance: -20, balance: 0, overclaimed: 470 })
+    // Bills alone are the bucket's problem, not a commitment's.
+    expect(summarizePool([goal()], 100, today, 1, 150, 'Rewards').overclaimed).toBe(0)
   })
 
   it('holds pending Rewards bills and excludes completed commitments', () => {
     const summary = summarizePool([
       goal({ id: 1, earmarkedAmount: 300 }),
       goal({ id: 2, status: 'completed', earmarkedAmount: 200 }),
-    ], 1000, 0, today, 1, 150, 'Rewards')
+    ], 1000, today, 1, 150, 'Rewards')
 
     expect(summary.balance).toBe(850)
     expect(summary.totalEarmarked).toBe(300)

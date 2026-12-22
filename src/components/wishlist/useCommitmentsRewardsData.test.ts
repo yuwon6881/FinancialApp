@@ -30,14 +30,10 @@ it('does not reserve future Rewards income for a commitment already funded this 
     rewardsTarget: 100,
     pendingRewardsDeduction: 0,
     bucketBalances: { Essentials: 0, Growth: 0, Stability: 0, Rewards: 100 },
-    bucketTargets: { Essentials: 0, Growth: 0, Stability: 0, Rewards: 100 },
     pendingBucketDeductions: { Essentials: 0, Growth: 0, Stability: 0, Rewards: 0 },
     pastThreeMonthsRewardsAverage: 100,
     hasRewardsHistory: true,
     cycleDay: 1,
-    goalTargetInput: '',
-    editingGoal: null,
-    goalDateInput: '',
   }))
 
   expect(result.current.rewardTimeline(100)).toBe('about 1.0 months (Aug 1, 2026)')

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { activeSectionId, destinationForTab, landingSection, rememberSection } from './navModel'
+import { activeSectionId, destinationForTab, hubEntries, landingInEntry, landingSection, rememberSection } from './navModel'
 
 const plan = destinationForTab('wishlist')!
 
@@ -38,5 +38,30 @@ describe('Plan sections', () => {
     expect(landingSection(plan)?.id).toBe(plan.sections![0].id)
     rememberSection('plan', 'rewards')
     expect(landingSection(plan)?.id).toBe('rewards')
+  })
+
+  it('shows three entries, with every section still inside one of them', () => {
+    const entries = hubEntries(plan)
+    expect(entries.map(entry => [entry.label, entry.sections.map(section => section.label)])).toEqual([
+      ['Budget', ['Budget']],
+      ['Bills', ['Bills', 'Loans']],
+      ['Savings', ['Stability fund', 'Commitments', 'Rewards']],
+    ])
+    expect(entries.flatMap(entry => entry.sections)).toEqual(plan.sections)
+  })
+
+  it('opens each entry on the page last visited in it, whatever was visited since', () => {
+    const [, bills, savings] = hubEntries(plan)
+    expect(landingInEntry('plan', savings).id).toBe('emergency-fund')
+    rememberSection('plan', 'rewards')
+    rememberSection('plan', 'loans')
+    expect(landingInEntry('plan', savings).id).toBe('rewards')
+    expect(landingInEntry('plan', bills).id).toBe('loans')
+  })
+
+  it('leaves destinations without groups as they were, minus hidden sections', () => {
+    const activity = destinationForTab('ledger')!
+    expect(hubEntries(activity).map(entry => entry.id)).toEqual(['transactions', 'review'])
+    expect(hubEntries(activity, ['review']).map(entry => entry.id)).toEqual(['transactions'])
   })
 })

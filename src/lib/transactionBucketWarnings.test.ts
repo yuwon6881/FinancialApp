@@ -15,10 +15,10 @@ function cat(name: string, remaining: number): CategorySummary {
   }
 }
 
-it('reserves earlier unpaid Rewards bills on transfer', () => {
+it.each(['Essentials', 'Growth', 'Stability', 'Rewards'] as const)('reserves earlier unpaid %s bills', bucket => {
   expect(getBucketOutflowWarning({
-    bucket: 'Rewards', amount: 750,
-    context: { categories: [cat('Rewards', 1000)], reservedBills: { Rewards: 300, Essentials: 0 } },
+    bucket, amount: 750,
+    context: { categories: [cat(bucket, 1000)], reservedBills: { [bucket]: 300 } },
   })?.shortfall).toBe(50)
 })
 

@@ -3,7 +3,7 @@ import type { Transaction } from '../../../types'
 import { bucketAmount } from '../../../lib/bucketAttribution'
 import { drawsFor, projectStabilityRecovery, proposeTopUp } from '../../../lib/stabilityRecovery'
 import { getCycleYearAndMonthForDate } from '../../../lib/cycle'
-import { planAtPostingTime } from '../../../lib/incomePlanHistory'
+import { historicalIncomePlan } from '../../../lib/incomePlanHistory'
 import type { TransactionFormState } from './transactionFormReducer'
 import type { StabilityTopUpContext } from './useTransactionFormOptions'
 
@@ -48,13 +48,16 @@ export function useStabilityTopUpOffer(options: UseStabilityTopUpOfferOptions) {
   const original = state.mode === 'edit'
     ? state.originalTransaction ?? transactions.find(transaction => String(transaction.id) === String(state.editingId))
     : undefined
-  // The server caps a re-saved salary's reimbursement with the shares it was posted under.
-  const shares = planAtPostingTime({
+  // The server caps a re-saved salary's reimbursement with the plan it was posted under.
+  const currentShares = {
     essentialsAlloc: stabilityTopUpContext?.essentialsAlloc ?? 0,
     growthAlloc: stabilityTopUpContext?.growthAlloc ?? 0,
     stabilityAlloc: stabilityTopUpContext?.stabilityAlloc ?? 0,
     rewardsAlloc: stabilityTopUpContext?.rewardsAlloc ?? 0,
-  }, stabilityTopUpContext?.planHistory, original?.postedAt)
+  }
+  const postedPlan = historicalIncomePlan(currentShares, stabilityTopUpContext?.planHistory, original?.postedAt)
+  const shares = postedPlan ?? currentShares
+  const postedTarget = postedPlan?.stabilityTarget
 
   const topUpBuckets = useMemo(() => [
     { bucket: 'Essentials', alloc: shares.essentialsAlloc, balance: stabilityTopUpContext?.essentialsBalance ?? 0, committed: stabilityTopUpContext?.recovery.essentialsCommitted ?? 0 },
@@ -113,7 +116,7 @@ export function useStabilityTopUpOffer(options: UseStabilityTopUpOfferOptions) {
     const amount = parseFloat(state.amount)
     if (!Number.isFinite(amount) || amount <= 0) return null
     const liveOffer = proposeTopUp(
-      recoveryForOffer,
+      recoveryForOffer && { ...recoveryForOffer, target: postedTarget ?? recoveryForOffer.target },
       Math.abs(amount),
       bucketsForOffer,
       shares.stabilityAlloc,
@@ -134,7 +137,7 @@ export function useStabilityTopUpOffer(options: UseStabilityTopUpOfferOptions) {
       isDeferred: false,
       draws: drawsFor(saved, bucketsForOffer),
     }
-  }, [state, shares.stabilityAlloc, recoveryForOffer, bucketsForOffer])
+  }, [state, shares.stabilityAlloc, postedTarget, recoveryForOffer, bucketsForOffer])
 
   const resolveAcceptedTopUp = () => {
     if (!state.stabilityTopUpAccepted || !topUpOffer) return 0

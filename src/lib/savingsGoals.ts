@@ -184,9 +184,12 @@ export function goalProgressPercent(target: number, remaining: number): number {
 }
 
 export interface GoalPoolSummary {
+  /** What the bucket holds, below zero included. */
+  ledgerBalance: number
   /** The selected bucket balance after pending bills are held aside — one pool, shared by commitments and spending alike. */
   balance: number
-  billsReserved?: number
+  /** Unpaid bills of this bucket, earlier cycles included. */
+  billsReserved: number
   /** Sum of every active goal's claim on it. */
   totalEarmarked: number
   /** What is genuinely free in the bucket right now. */
@@ -203,17 +206,22 @@ export interface GoalPoolSummary {
    * right now, so it is what the funding action and its label key off.
    */
   outstandingThisCycleTotal: number
+  /** What setting this cycle's shares aside would move right now: never more than is free. */
+  fundableNow: number
   /**
-   * How far this cycle's requirement outruns what can actually meet it — the expected bucket
-   * inflow *plus the money already free in the pool*.
+   * How much of what is still needed this cycle the bucket cannot give yet.
    *
-   * The free balance has to be in there. Measured against the inflow alone, a user holding 5,000
-   * free against a 1,000 goal due in two cycles was told the deadline was unreachable and offered
-   * "extend a deadline, lower a target" for money they could set aside in one tap. It also stays
-   * self-correcting: setting that money aside shrinks `unassigned` and the goal's remainder
-   * together, so the two sides move by the same amount and the verdict does not flip.
+   * Only money that exists is counted. Pay still to come is unknown, and the bucket's own
+   * `target` is a share of income that has already arrived, so using it as "still to come" warned
+   * before every payday and counted the same money twice after it. Setting money aside lowers the
+   * free balance and the need together, so funding a commitment never changes this figure.
    */
-  paceShortfall: number
+  uncoveredThisCycle: number
+  /**
+   * How much more bills and commitments claim than the bucket holds, or 0. A later expense or
+   * correction can take the balance under money that was already set aside.
+   */
+  overclaimed: number
   /** True while at least one active goal is not yet fully funded overall. */
   hasUnfinishedGoals: boolean
   activeGoals: SavingsGoal[]
@@ -232,7 +240,6 @@ export interface GoalPoolSummary {
 export function summarizePool(
   goals: SavingsGoal[],
   balance: number,
-  expectedInflow: number,
   today: Date,
   cycleDay: number,
   pending: number,
@@ -258,42 +265,28 @@ export function summarizePool(
     if (!pace.isFunded) hasUnfinishedGoals = true
   }
 
-  const available = toCents(Math.max(0, balance - Math.max(0, pending)))
+  const billsReserved = toCents(Math.max(0, pending))
+  const available = toCents(Math.max(0, balance - billsReserved))
   const free = fundingBucket === 'Rewards'
     ? calculateFreeRewardsBalance(balance, activeGoals, pending)
     : toCents(Math.max(0, available - totalEarmarked))
 
   return {
+    ledgerBalance: toCents(balance),
     balance: available,
-    billsReserved: toCents(Math.max(0, pending)),
+    billsReserved,
     totalEarmarked,
     unassigned: free,
     requiredPerCycleTotal,
     fundedThisCycleTotal,
     outstandingThisCycleTotal,
-    paceShortfall: toCents(
-      Math.max(0, requiredPerCycleTotal - Math.max(0, expectedInflow) - free),
-    ),
+    fundableNow: Math.min(outstandingThisCycleTotal, free),
+    uncoveredThisCycle: toCents(Math.max(0, outstandingThisCycleTotal - free)),
+    overclaimed: totalEarmarked > 0 ? toCents(Math.max(0, totalEarmarked + billsReserved - balance)) : 0,
     hasUnfinishedGoals,
     activeGoals,
     paces,
     currentCycleKey,
     fundingBucket,
   }
-}
-
-/**
- * Human-readable pace verdict for a goal card. Percent funded alone cannot distinguish "3% of a
- * six-year house fund" (fine) from "33% of a three-month car service" (a problem); pace can.
- */
-export type GoalPaceStatus = 'funded' | 'overdue' | 'needsFunding' | 'onPace'
-
-/**
- * Derived purely from what this cycle actually owes, so a goal reads "on pace" only once its share
- * has genuinely been set aside — never because the budget happens to be large enough.
- */
-export function getPaceStatus(pace: GoalPace): GoalPaceStatus {
-  if (pace.isFunded) return 'funded'
-  if (pace.isOverdue) return 'overdue'
-  return pace.outstandingThisCycle > 0 ? 'needsFunding' : 'onPace'
 }

@@ -19,12 +19,14 @@ const goal: SavingsGoal = {
   createdAt: '2026-01-01T00:00:00.000Z',
 }
 
-function setup() {
+function setup(freeInBucket: (bucket: string) => number = () => 0) {
   const onAddGoal = vi.fn()
   const onUpdateGoal = vi.fn()
   const view = renderHook(() => useSavingsGoalForm({
     goals: [goal],
     hideSensitive: false,
+    cycleDay: 1,
+    freeInBucket,
     onAddGoal,
     onUpdateGoal,
   }))
@@ -45,6 +47,20 @@ const typeAmount = (
 }
 
 describe('useSavingsGoalForm', () => {
+  it('only moves a commitment to a bucket with room for what is already set aside', async () => {
+    const { result, onUpdateGoal } = setup(bucket => bucket === 'Growth' ? 399.99 : 400)
+    act(() => { result.current.handleOpenEditModal(goal) })
+    act(() => { result.current.setFundingBucketInput('Growth') })
+    await act(async () => { await result.current.handleSaveEdit(submitEvent()) })
+    expect(result.current.errors.fundingBucket).toBe('Growth does not have enough free money for what is already set aside.')
+    expect(onUpdateGoal).not.toHaveBeenCalled()
+
+    // Lowering the target shrinks what has to move with it.
+    act(() => { typeAmount(result.current, '390') })
+    await act(async () => { await result.current.handleSaveEdit(submitEvent()) })
+    expect(onUpdateGoal).toHaveBeenCalledWith(7, expect.objectContaining({ fundingBucket: 'Growth', targetAmount: 390 }))
+  })
+
   // Lowering the target releases the surplus — SavingsGoalService.UpdateGoalAsync clamps the
   // earmark and reopens the cycle tally. As a validation error this refused the only path to the
   // behaviour its own message described, so the target could never be lowered once money was in.
@@ -101,6 +117,8 @@ describe('useSavingsGoalForm', () => {
       ({ hideSensitive }) => useSavingsGoalForm({
         goals: [goal],
         hideSensitive,
+        cycleDay: 1,
+        freeInBucket: () => 0,
         onAddGoal,
         onUpdateGoal,
       }),

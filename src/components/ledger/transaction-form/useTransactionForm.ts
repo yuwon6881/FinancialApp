@@ -415,7 +415,7 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
 
   const recoveryContext = isRecoveryCycleDate ? stabilityTopUpContext : undefined
   const datedSplit = useDatedIncomeSplit(state, cycleDay, hideSensitive, transactions)
-  const incomeSplitPlan = planAtPostingTime(datedSplit.plan ?? {
+  const postedPlan = planAtPostingTime(datedSplit.plan ?? {
     essentialsAlloc: recoveryContext?.essentialsAlloc ?? essentialsAlloc,
     growthAlloc: recoveryContext?.growthAlloc ?? growthAlloc,
     stabilityAlloc: recoveryContext?.stabilityAlloc ?? stabilityAlloc,
@@ -424,6 +424,8 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
     stabilityTarget: datedSplit.required ? 0 : recoveryContext?.recovery.target ?? stabilityTarget,
     stabilityOverflowRedirect: recoveryContext?.stabilityOverflowRedirect ?? stabilityOverflowRedirect,
   }, stabilityTopUpContext?.planHistory, state.originalTransaction?.postedAt)
+  // Without that cycle's balance no target can be applied; the server caps the split on save.
+  const incomeSplitPlan = datedSplit.required && !datedSplit.plan ? { ...postedPlan, stabilityTarget: 0 } : postedPlan
 
   const { handleSubmit, isSubmitting } = useTransactionFormSubmit({
     state,

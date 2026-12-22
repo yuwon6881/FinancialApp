@@ -19,6 +19,12 @@ describe('stabilityIouLabels', () => {
     expect(withdrawalPercent(0, 0)).toBe(0)
   })
 
+  it('never rounds up to complete', () => {
+    expect(cyclePaymentPercent(333.34, 333)).toBe(99)
+    expect(withdrawalPercent(900, 1)).toBe(99)
+    expect(withdrawalPercent(900, 0)).toBe(100)
+  })
+
   it('labels cycles and months', () => {
     expect(cyclesLabel(1)).toBe('1 cycle')
     expect(cyclesLabel(4)).toBe('about 4 cycles')

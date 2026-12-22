@@ -10,16 +10,20 @@ export function overflowRedirectLabel(redirect: string | null | undefined) {
   return `${buckets.slice(0, -1).join(', ')} and ${buckets[buckets.length - 1]}`
 }
 
+/** Whole percent, rounded down so 100 is only ever shown once nothing is left. */
+export function percentReached(value: number, goal: number) {
+  if (!(goal > 0)) return 0
+  return Math.floor(Math.min(1, Math.max(0, value / goal)) * 100 + 1e-9)
+}
+
 /** Share of this cycle's payment already put back, 0–100, or null when nothing is asked for. */
 export function cyclePaymentPercent(paymentThisCycle: number, putBackThisCycle: number) {
-  if (!(paymentThisCycle > 0)) return null
-  return Math.round(Math.min(1, Math.max(0, putBackThisCycle / paymentThisCycle)) * 100)
+  return paymentThisCycle > 0 ? percentReached(putBackThisCycle, paymentThisCycle) : null
 }
 
 /** Share of a withdrawal already put back, 0–100. */
 export function withdrawalPercent(originalAmount: number, remainingAmount: number) {
-  if (!(originalAmount > 0)) return 0
-  return Math.round(Math.min(1, Math.max(0, (originalAmount - remainingAmount) / originalAmount)) * 100)
+  return percentReached(originalAmount - remainingAmount, originalAmount)
 }
 
 /** "Jun 2027" for a `yyyy-MM` cycle key, falling back to the key itself. */

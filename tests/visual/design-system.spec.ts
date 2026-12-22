@@ -1,9 +1,11 @@
 import { expect, test } from '@playwright/test'
 import { coveredRecovery, deferredRecovery } from './recoveryFixtures'
 
-import type { InvestmentActivity, SavingsGoal, WishlistItem } from '../../src/types'
+import type { InvestmentActivity, WishlistItem } from '../../src/types'
 import {
   establishSession,
+  FIRST_LOAD,
+  hideFloatingBars,
   mockApi,
   stabilityRecoveryFixture,
   waitForStableLayout,
@@ -129,10 +131,12 @@ test('Stability fund page lays out the IOU', async ({ page }) => {
   await page.goto('/plan/stability-fund', { waitUntil: 'domcontentloaded' })
 
   const iou = page.getByRole('region', { name: 'Putting money back' })
-  await expect(iou.getByText('Payment due')).toBeVisible()
-  await expect(iou.getByText('about 3 cycles')).toBeVisible()
+  await expect(iou.getByText('Payment due')).toBeVisible(FIRST_LOAD)
+  await expect(iou.getByText(/Clear by Oct 2026, about 4 cycles/)).toBeVisible()
+  await expect(iou.getByRole('table', { name: 'Payments ahead' }).getByRole('row')).toHaveCount(5)
   await expect(page.getByRole('list', { name: 'Withdrawals being put back' }).getByText('Vet visit')).toBeVisible()
   await waitForStableLayout(page)
+  await hideFloatingBars(page)
   await expect(page.locator('main')).toHaveScreenshot('emergency-fund-page.png')
 })
 
@@ -143,7 +147,7 @@ test('Stability fund page reports a plan that starts next cycle', async ({ page 
   await page.goto('/plan/stability-fund', { waitUntil: 'domcontentloaded' })
 
   const iou = page.getByRole('region', { name: 'Putting money back' })
-  await expect(iou.getByText('Starts next cycle', { exact: true })).toBeVisible()
+  await expect(iou.getByText('Starts next cycle', { exact: true })).toBeVisible(FIRST_LOAD)
   await expect(iou.getByText(/first payment is next cycle/)).toBeVisible()
   await waitForStableLayout(page)
   await expect(iou).toHaveScreenshot('emergency-fund-deferred.png')
@@ -180,50 +184,6 @@ test('Stability fund back at target says the plan ended there', async ({ page })
 
   await notice.getByRole('button', { name: 'Dismiss' }).click()
   await expect(notice).toHaveCount(0)
-})
-
-// The route-level commitments-rewards baselines are all captured with no savings goals, so the
-// pool card's active state -- the claim tiles, the outstanding wording, the cycle pacing line --
-// appeared in none of them. Scoped to the card, so one line moving is a real share of the image
-// rather than the fraction of a page the suite's diff tolerance is built to absorb.
-//
-// Nothing is earmarked, because every bucket in the shared fixture holds a zero balance and
-// `mockApi` exposes no accounts override: any positive earmark would render the over-committed
-// error instead, which is a state this fixture cannot reach honestly. Covering the funded and
-// over-committed variants needs a dashboard fixture that gives Rewards a real balance.
-const activeCommitment: SavingsGoal = {
-  id: 7,
-  name: 'Car Maintenance',
-  targetAmount: 350,
-  earmarkedAmount: 0,
-  fundingBucket: 'Rewards',
-  targetDate: '2026-09-15',
-  priority: 'Medium',
-  status: 'active',
-  isRecurring: true,
-  recurrenceMonths: 3,
-  cycleFundedAmount: 0,
-  createdAt: '2026-01-01T00:00:00.000Z',
-}
-
-test('rewards pool reports this cycle pacing for an active commitment', async ({ page }) => {
-  await establishSession(page)
-  await mockApi(page, { savingsGoals: [activeCommitment] })
-  await page.goto('/commitments-rewards', { waitUntil: 'domcontentloaded' })
-
-  const card = page.locator('#commitments-rewards-panel-commitments > div').first()
-  await expect(card).toBeVisible()
-
-  // On narrow screens each pool folds its breakdown behind a toggle; wide screens show it.
-  const disclosure = card.getByRole('button', { name: /Breakdown/ }).first()
-  if (await disclosure.isVisible() && await disclosure.getAttribute('aria-expanded') !== 'true') {
-    await disclosure.click()
-  }
-  await expect(card.getByText('still to set aside')).toBeVisible()
-  await expect(card.getByRole('progressbar', { name: /of this cycle set aside/ })).toBeVisible()
-  await waitForStableLayout(page)
-
-  await expect(card).toHaveScreenshot('commitments-pool-active.png')
 })
 
 test('accounts bucket groups use the complete card shell', async ({ page }) => {

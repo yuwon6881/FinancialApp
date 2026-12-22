@@ -81,7 +81,7 @@ export function SavingsGoalForm(props: SavingsGoalFormProps) {
           required
           error={props.errors.target}
           hint={!props.errors.target && props.releasedByLowerTarget > 0
-            ? `That is below the ${props.formatSensitive(props.releasedByLowerTarget)} more you have already set aside. Saving returns the difference to your free ${props.releasedToBucket ?? props.fundingBucket} money.`
+            ? <>Saving returns {props.formatSensitive(props.releasedByLowerTarget)} already set aside to your free {props.releasedToBucket ?? props.fundingBucket} money.</>
             : undefined}
         >
           <SmartAmountInput
@@ -108,11 +108,15 @@ export function SavingsGoalForm(props: SavingsGoalFormProps) {
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <FormField label="Funded from">
+        <FormField label="Funded from" error={props.errors.fundingBucket}>
           <CustomSelect
             ariaLabel="Commitment funding bucket"
             value={props.fundingBucket}
-            onChange={props.onFundingBucketChange}
+            invalid={Boolean(props.errors.fundingBucket)}
+            onChange={value => {
+              props.onFundingBucketChange(value)
+              props.onClearError('fundingBucket')
+            }}
             options={SAVINGS_GOAL_FUNDING_BUCKETS.map(value => ({ value, label: value }))}
             className="w-full"
           />

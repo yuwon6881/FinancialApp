@@ -156,13 +156,16 @@ export function describeStabilityReloadMovements(transactions: Transaction[]): S
   return movements
 }
 
+/** The queue a cycle opens with: what is owed, and the withdrawals that make it up. */
+export interface StabilityReloadOpening {
+  outstanding: number
+  oldestOutstandingDate?: string
+  obligations?: StabilityReloadObligation[]
+}
+
 /** The ordered FIFO replay shared by the optimistic projection and the API ledger replay. */
 export function replayStabilityReload(
-  opening: {
-    outstanding: number
-    oldestOutstandingDate?: string
-    obligations?: StabilityReloadObligation[]
-  },
+  opening: StabilityReloadOpening,
   openingBalance: number,
   target: number,
   movements: StabilityReloadMovement[],

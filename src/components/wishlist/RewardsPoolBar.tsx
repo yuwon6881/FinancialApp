@@ -1,5 +1,5 @@
 import React from 'react'
-import { AlertTriangle, CheckCircle2, ChevronDown, History, Loader2 } from 'lucide-react'
+import { AlertTriangle, ChevronDown, History } from 'lucide-react'
 import { CommitmentIcon } from '../semanticIcons'
 import { Button } from '../ui/Button'
 import { CategoryIcon } from '../ui/CategoryIcon'
@@ -7,18 +7,14 @@ import { OverflowMenu } from '../ui/OverflowMenu'
 import { panelClass } from '../ui/panelStyles'
 import { cn } from '../../lib/utils'
 import { useDetailDisclosure } from '../../lib/useDetailDisclosure'
-import { goalProgressPercent, type GoalPoolSummary } from '../../lib/savingsGoals'
+import type { GoalPoolSummary } from '../../lib/savingsGoals'
 import { getCategoryChartColor } from '../../lib/categoryColors'
-import { Meter } from '../ui/Meter'
 import { PoolBreakdown, type PoolBreakdownLine } from './PoolBreakdown'
 
 const toCents = (value: number) => Math.round(value * 100) / 100
 
 interface RewardsPoolBarProps {
   summary: GoalPoolSummary
-  activeView?: 'commitments' | 'rewards'
-  /** This cycle's budget for the bucket — what commitments are paced against. */
-  expectedInflow: number
   formatSensitive: (value: number) => React.ReactNode
   hideSensitive: boolean
   isOffline: boolean
@@ -28,7 +24,7 @@ interface RewardsPoolBarProps {
 }
 
 /**
- * One stacked bar over one balance.
+ * What is safe to spend on rewards, over one stacked bar of the Rewards balance.
  *
  * The split *is* the explanation: commitments and spending are not two pots, they are two claims on
  * the same bucket money. Showing them as separate totals is what let the old page report a laptop
@@ -36,8 +32,6 @@ interface RewardsPoolBarProps {
  */
 export const RewardsPoolBar: React.FC<RewardsPoolBarProps> = ({
   summary,
-  activeView = 'commitments',
-  expectedInflow,
   formatSensitive,
   hideSensitive,
   isOffline,
@@ -54,20 +48,19 @@ export const RewardsPoolBar: React.FC<RewardsPoolBarProps> = ({
   const dueColor = `color-mix(in srgb, ${committedColor} 40%, transparent)`
   const {
     balance: bucketBalance,
-    billsReserved = 0,
+    billsReserved,
     totalEarmarked,
     unassigned,
-    requiredPerCycleTotal,
     outstandingThisCycleTotal,
-    paceShortfall,
+    fundableNow,
+    overclaimed,
+    uncoveredThisCycle,
   } = summary
 
-  const isRewardsView = activeView === 'rewards'
   const hasGoals = summary.activeGoals.length > 0
-  const balanceBeforeBills = toCents(bucketBalance + billsReserved)
   // What the free money looks like once this cycle's commitments have taken their share: the figure
   // a reward should be judged against, since claiming past it leaves a commitment short this cycle.
-  const dueThisCycle = toCents(Math.max(0, Math.min(outstandingThisCycleTotal, unassigned)))
+  const dueThisCycle = toCents(Math.max(0, fundableNow))
   const safeToSpend = toCents(Math.max(0, unassigned - outstandingThisCycleTotal))
 
   // Percentages drive only the bar widths; a zero or negative balance collapses to an empty track.
@@ -75,45 +68,27 @@ export const RewardsPoolBar: React.FC<RewardsPoolBarProps> = ({
   const committedPct = pctOf(totalEarmarked)
   const duePct = Math.min(100 - committedPct, pctOf(dueThisCycle))
 
-  // Earmarks are bookkeeping on money that already exists, but nothing stops the bucket balance
-  // from falling under them afterwards — an expense, a correction, or a budget adjustment. The
-  // free remainder floors at zero, so without saying this the page reports "Free to spend 0" and
-  // goal cards that still claim money the pool no longer holds, with nothing connecting the two.
-  const overCommitted = toCents(totalEarmarked - bucketBalance)
-
-  // Extra funding on one goal cannot satisfy another goal's requirement.
-  const cycleCovered = Math.max(0, requiredPerCycleTotal - outstandingThisCycleTotal)
-  const cycleDone = outstandingThisCycleTotal <= 0
-  const cyclePct = goalProgressPercent(requiredPerCycleTotal, outstandingThisCycleTotal)
   const detail = useDetailDisclosure()
 
-  // A paced cycle reports as a quiet status rather than a disabled primary button: a filled button
-  // is the loudest thing on the card, and pointing it at a no-op teaches the eye to ignore it.
-  const canFund = unassigned > 0
-  // What the tap will actually move. The waterfall grants min(outstanding, free), so labelling the
-  // button with the outstanding figure promised money the pool did not have and moved less.
-  const fundableNow = Math.min(outstandingThisCycleTotal, unassigned)
-  const showFundButton = hasGoals && summary.hasUnfinishedGoals && !cycleDone && (fundableNow > 0 || isFunding)
+  // The amount named is the amount that will move, which stops at what is free.
+  const showFundButton = outstandingThisCycleTotal > 0 && (fundableNow > 0 || isFunding)
   const fundTitle = isOffline
     ? `Funding needs a connection — it checks your real ${bucketLabel} balance`
     : hideSensitive
       ? 'Unhide balances to fund your commitments'
-      : unassigned <= 0
-        ? `No free ${bucketLabel.toLowerCase()} money left to set aside`
-        : 'Set aside what your commitments still need this cycle'
+      : 'Set aside what your commitments still need this cycle'
 
   const detailsId = React.useId()
   const detailsOpen = detail.isOpen || !detail.isMobile
 
   const segments = [
-    { key: 'committed', width: committedPct, color: committedColor },
-    { key: 'due', width: duePct, color: dueColor },
     { key: 'free', width: Math.max(0, 100 - committedPct - duePct), color: freeColor },
+    { key: 'due', width: duePct, color: dueColor },
+    { key: 'committed', width: committedPct, color: committedColor },
   ].filter(segment => segment.key !== 'due' || segment.width > 0)
-  const orderedSegments = isRewardsView ? [...segments].reverse() : segments
 
   const breakdown: PoolBreakdownLine[] = [
-    { key: 'balance', label: `${bucketLabel} balance`, amount: balanceBeforeBills },
+    { key: 'balance', label: `${bucketLabel} balance`, amount: summary.ledgerBalance },
     ...(billsReserved > 0 ? [{ key: 'bills', label: 'Bills still to pay', amount: billsReserved, minus: true }] : []),
     { key: 'committed', label: 'Set aside for commitments', amount: totalEarmarked, minus: true, color: committedColor },
     { key: 'available', label: 'Free to spend', amount: unassigned, strong: true },
@@ -130,23 +105,8 @@ export const RewardsPoolBar: React.FC<RewardsPoolBarProps> = ({
       <div className="flex items-start gap-3">
         <CategoryIcon category={bucketLabel} size="sm" className="mt-0.5" />
         <div className="min-w-0 flex-1">
-          <span className="block text-label text-muted-foreground">
-            {isRewardsView ? 'Safe to spend on rewards' : `${bucketLabel} commitments this cycle`}
-          </span>
-          {isRewardsView ? (
-            <span className="block text-title text-foreground tabular-nums">{formatSensitive(safeToSpend)}</span>
-          ) : !hasGoals ? (
-            <span className="block text-body text-muted-foreground">No commitments yet</span>
-          ) : cycleDone ? (
-            <span className="flex items-center gap-1.5 text-title text-emerald-700 dark:text-emerald-300">
-              <CheckCircle2 className="size-5 shrink-0" aria-hidden /> Funded this cycle
-            </span>
-          ) : (
-            <span className="flex flex-wrap items-baseline gap-x-1.5">
-              <span className="text-title text-foreground tabular-nums">{formatSensitive(outstandingThisCycleTotal)}</span>
-              <span className="text-label text-muted-foreground">still to set aside</span>
-            </span>
-          )}
+          <span className="block text-label text-muted-foreground">Safe to spend on rewards</span>
+          <span className="block text-title text-foreground tabular-nums">{formatSensitive(safeToSpend)}</span>
         </div>
         {onViewRewardsHistory && (
           <OverflowMenu
@@ -157,64 +117,38 @@ export const RewardsPoolBar: React.FC<RewardsPoolBarProps> = ({
         )}
       </div>
 
-      {isRewardsView ? (
-        <div className="space-y-2">
-          {/* One stacked bar over one balance: commitments and spending are two claims on the same
-              money, so the split is the explanation. The selected view leads the bar. */}
-          <div
-            className="flex h-2 w-full gap-0.5 overflow-hidden rounded-full bg-foreground/8"
-            role="img"
-            aria-label={hasGoals
-              ? `${committedPct.toFixed(0)}% of your ${bucketLabel.toLowerCase()} money is set aside for commitments`
-              : `No ${bucketLabel.toLowerCase()} money set aside for commitments yet`}
-          >
-            {orderedSegments.map(segment => (
-              <div
-                key={segment.key}
-                data-pool-segment={segment.key}
-                className="h-full transition-[width] duration-500"
-                style={{ width: `${segment.width}%`, backgroundColor: segment.color }}
-              />
-            ))}
-          </div>
-          <p className="text-caption text-muted-foreground">
-            {dueThisCycle > 0
-              ? <>{formatSensitive(unassigned)} free to spend, less the {formatSensitive(dueThisCycle)} your commitments still need this cycle</>
-              : <>Nothing else needs this money this cycle</>}
-          </p>
+      <div className="space-y-2">
+        <div
+          className="flex h-2 w-full gap-0.5 overflow-hidden rounded-full bg-foreground/8"
+          role="img"
+          aria-label={hasGoals
+            ? `${committedPct.toFixed(0)}% of your ${bucketLabel.toLowerCase()} money is set aside for commitments`
+            : `No ${bucketLabel.toLowerCase()} money set aside for commitments yet`}
+        >
+          {segments.map(segment => (
+            <div
+              key={segment.key}
+              data-pool-segment={segment.key}
+              className="h-full transition-[width] duration-500"
+              style={{ width: `${segment.width}%`, backgroundColor: segment.color }}
+            />
+          ))}
         </div>
-      ) : hasGoals && requiredPerCycleTotal > 0 ? (
-        <div className="space-y-2">
-          <Meter
-            percent={cycleDone ? 100 : cyclePct}
-            color={cycleDone ? 'var(--color-emerald-500)' : committedColor}
-            label={hideSensitive ? 'Share of this cycle set aside' : `${cyclePct}% of this cycle set aside`}
-            valueHidden={hideSensitive}
-          />
-          <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-caption text-muted-foreground">
-            <span>
-              <span className="font-medium text-foreground tabular-nums">{formatSensitive(cycleCovered)}</span>
-              {' '}of {formatSensitive(requiredPerCycleTotal)} set aside
-            </span>
-            {!hideSensitive && <span className="font-medium text-foreground tabular-nums">{cyclePct}%</span>}
-          </p>
-        </div>
-      ) : null}
+        <p className="text-caption text-muted-foreground">
+          {dueThisCycle > 0
+            ? <>{formatSensitive(unassigned)} free to spend, less the {formatSensitive(dueThisCycle)} your commitments still need this cycle</>
+            : <>Nothing else needs this money this cycle</>}
+        </p>
+      </div>
 
-      {/* Worst news first: an over-commitment or an unreachable pace matters more than the cycle's
-          bookkeeping, so it is said straight under the headline. */}
-      {overCommitted > 0 ? (
+      {overclaimed > 0 ? (
         <p className="flex items-start gap-2 text-label font-medium text-destructive">
           <AlertTriangle className="size-3.5 shrink-0 mt-px" aria-hidden />
-          <span>Commitments claim {formatSensitive(overCommitted)} more than your {bucketLabel.toLowerCase()} holds</span>
+          <span>Bills and commitments claim {formatSensitive(overclaimed)} more than {bucketLabel} holds</span>
         </p>
-      ) : paceShortfall > 0 ? (
-        <p className="flex items-start gap-2 text-label font-medium text-amber-700 dark:text-amber-300">
-          <AlertTriangle className="size-3.5 shrink-0 mt-px" aria-hidden />
-          <span>
-            Commitments need {formatSensitive(requiredPerCycleTotal)} a cycle —{' '}
-            {formatSensitive(paceShortfall)} over budget
-          </span>
+      ) : uncoveredThisCycle > 0 ? (
+        <p className="text-label text-muted-foreground">
+          Commitments need {formatSensitive(uncoveredThisCycle)} more than is free this cycle.
         </p>
       ) : null}
 
@@ -239,13 +173,13 @@ export const RewardsPoolBar: React.FC<RewardsPoolBarProps> = ({
             <Button
               size="sm"
               onClick={onFundCycle}
-              disabled={hideSensitive || isOffline || !canFund || isFunding}
-              aria-busy={isFunding}
+              disabled={hideSensitive || isOffline}
+              loading={isFunding}
+              loadingLabel="Setting aside…"
               title={fundTitle}
               className="shrink-0"
             >
-              {isFunding ? <Loader2 className="size-3 animate-spin" /> : <CommitmentIcon className="size-3" aria-hidden />}
-              {isFunding ? 'Setting aside…' : <>Set aside {formatSensitive(fundableNow)}</>}
+              <CommitmentIcon className="size-3" aria-hidden /> Set aside {formatSensitive(fundableNow)}
             </Button>
           )}
         </div>
@@ -254,23 +188,6 @@ export const RewardsPoolBar: React.FC<RewardsPoolBarProps> = ({
       {/* Kept mounted and hidden rather than unmounted, so a breakpoint change re-opens it in place. */}
       <div id={detailsId} data-detail-body="" hidden={!detailsOpen} className="space-y-2">
         <PoolBreakdown lines={breakdown} formatSensitive={formatSensitive} />
-        {expectedInflow > 0 && (
-          <p className="px-1 text-caption text-muted-foreground">
-            About {formatSensitive(expectedInflow)} comes into {bucketLabel} each cycle.
-          </p>
-        )}
-
-        {overCommitted > 0 && (
-          <p className="text-label text-destructive">
-            Something has been spent from {bucketLabel} since it was set aside — release money from a commitment, or let this cycle&rsquo;s {bucketLabel.toLowerCase()} money refill the pool.
-          </p>
-        )}
-
-        {paceShortfall > 0 && (
-          <p className="text-label text-amber-700 dark:text-amber-300">
-            Extend a deadline, lower a target, or raise your {bucketLabel} share.
-          </p>
-        )}
       </div>
     </div>
   )

@@ -19,6 +19,7 @@ import type {
   TransactionDocumentChanges,
   LedgerAccount,
   SavingsGoal,
+  SavingsGoalFundingBucket,
 } from '../../types'
 import type { ReceiptSplitDraft, ReceiptSplitFailure } from '../../lib/useReceiptSplitPolling'
 import type { ReceiptScanResult } from '../../lib/api'
@@ -57,7 +58,7 @@ export interface TransactionFormSheetProps {
   /** Current-cycle balances and recovery state; eligibility follows the transaction posting date. */
   stabilityTopUpContext?: StabilityTopUpContext
   savingsGoals?: SavingsGoal[]
-  reservedBills?: Record<'Essentials' | 'Rewards', number>
+  reservedBills?: Record<SavingsGoalFundingBucket, number>
   activeRecurringPayments?: ActiveRecurringPayment[]
   ledgerSummaries?: CategorySummary[]
   ledgerSummariesLoading?: boolean

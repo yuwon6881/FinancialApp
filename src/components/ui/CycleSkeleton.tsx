@@ -8,7 +8,9 @@ import {
   RecurringHeaderSkeleton,
   BillDayStripSkeleton,
   ReportBucketsSkeleton,
-  GoalsSectionSkeleton,
+  CommitmentPoolSkeleton,
+  CommitmentsCycleSkeleton,
+  RewardsListSkeleton,
   CycleCalendarSkeleton,
   LoansSectionSkeleton,
 } from './skeletons/FeatureSkeletons'
@@ -206,14 +208,19 @@ export const CycleSkeleton: React.FC<{ variant: PageSkeletonVariant; fullPage?: 
     return (
       <div data-testid="wishlist-skeleton" className="@container space-y-5">
         {fullPage && (
-          <PageHeader title={<Skeleton className="h-7 w-36 sm:h-[34px]" />} titleActions={<Skeleton className="h-11 w-32 rounded-full lg:h-9" />} />
+          <PageHeader
+            title={<Skeleton className="h-7 w-36 sm:h-[34px]" />}
+            titleActions={<Skeleton className="h-11 w-32 rounded-full lg:h-9" />}
+            actionsClassName="hidden lg:flex"
+            actions={goalsTab === 'commitments' && <Skeleton className="h-9 w-40 rounded-full" />}
+          />
         )}
         <div className="grid min-w-0 items-start gap-5 @5xl:grid-cols-[minmax(0,1fr)_22rem] @5xl:gap-6">
           <div className="space-y-3 @5xl:col-start-2 @5xl:row-start-1">
-            <RewardsPoolSkeleton />
+            {goalsTab === 'commitments' ? <CommitmentsCycleSkeleton /> : <RewardsPoolSkeleton />}
           </div>
           <div className="min-w-0 @5xl:col-start-1 @5xl:row-start-1">
-            <GoalsSectionSkeleton kind={goalsTab} />
+            {goalsTab === 'commitments' ? <CommitmentPoolSkeleton /> : <RewardsListSkeleton />}
           </div>
         </div>
       </div>

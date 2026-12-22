@@ -52,6 +52,10 @@ export interface ForecastCycle {
   lines: ForecastLine[]
   shortBuckets: ForecastBucket[]
   stabilityTargetReached: boolean
+  /** What commitments hold of each closing balance once this cycle's shares are set aside. */
+  committed?: ForecastBucketAmounts
+  /** What is still owed back to the Stability fund when the cycle ends. */
+  stabilityOwed?: number
 }
 
 export interface ForecastSkippedBill {
@@ -71,5 +75,9 @@ export interface CashFlowForecast {
     incomeKnown: boolean
     everydaySpendingIncluded: boolean
     stabilityTargetReachedOn: string | null
+    /** When everything owed back to Stability today is back, or cleared by reaching the target. */
+    stabilityPutBackOn?: string | null
   }
+  /** Income already recorded this cycle; zero means its pay has not arrived. */
+  incomeThisCycle?: number
 }

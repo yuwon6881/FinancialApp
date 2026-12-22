@@ -1,7 +1,8 @@
 import { useMemo } from 'react'
 import type { SavingsGoal, SavingsGoalFundingBucket, WishlistItem } from '../../types'
 import { SAVINGS_GOAL_FUNDING_BUCKETS } from '../../lib/ledgerCategories'
-import { orderForFunding, previewRequiredPerCycle, summarizePool, type GoalPoolSummary } from '../../lib/savingsGoals'
+import { summarizeCommitmentsCycle } from '../../lib/commitmentProgress'
+import { summarizePool, type GoalPoolSummary } from '../../lib/savingsGoals'
 import { financialDate } from '../../lib/financialDate'
 import { estimateRewardDate, getActiveWishlistItem, orderRewardsForRail } from '../../lib/wishlist'
 
@@ -12,14 +13,10 @@ interface Options {
   rewardsTarget: number
   pendingRewardsDeduction: number
   bucketBalances: Record<SavingsGoalFundingBucket, number>
-  bucketTargets: Record<SavingsGoalFundingBucket, number>
   pendingBucketDeductions: Record<SavingsGoalFundingBucket, number>
   pastThreeMonthsRewardsAverage: number
   hasRewardsHistory: boolean
   cycleDay: number
-  goalTargetInput: string
-  editingGoal: SavingsGoal | null
-  goalDateInput: string
 }
 
 export function useCommitmentsRewardsData(options: Options) {
@@ -31,7 +28,6 @@ export function useCommitmentsRewardsData(options: Options) {
       map.set(bucket, summarizePool(
         options.savingsGoals,
         options.bucketBalances[bucket],
-        options.bucketTargets[bucket],
         today,
         options.cycleDay,
         options.pendingBucketDeductions[bucket],
@@ -42,44 +38,26 @@ export function useCommitmentsRewardsData(options: Options) {
   }, [
     options.savingsGoals,
     options.bucketBalances,
-    options.bucketTargets,
     options.pendingBucketDeductions,
     today,
     options.cycleDay,
   ])
   const rewardsPool = poolsByBucket.get('Rewards')!
-  const bucketPools = useMemo(() => {
-    const activePools = SAVINGS_GOAL_FUNDING_BUCKETS
-      .map(bucket => poolsByBucket.get(bucket)!)
-      .filter(pool => pool.activeGoals.length > 0)
-    return activePools.length > 0 ? activePools : [rewardsPool]
-  }, [poolsByBucket, rewardsPool])
-  const allCommitmentsPool = useMemo<GoalPoolSummary>(() => {
-    const activeGoals = orderForFunding(bucketPools.flatMap(pool => pool.activeGoals))
-    const paces = new Map(bucketPools.flatMap(pool => [...pool.paces.entries()]))
-    return {
-      ...rewardsPool,
-      activeGoals,
-      paces,
-      hasUnfinishedGoals: bucketPools.some(pool => pool.hasUnfinishedGoals),
-    }
-  }, [bucketPools, rewardsPool])
+  const bucketPools = useMemo(
+    () => SAVINGS_GOAL_FUNDING_BUCKETS.map(bucket => poolsByBucket.get(bucket)!).filter(pool => pool.activeGoals.length > 0),
+    [poolsByBucket],
+  )
+  const commitmentsCycle = useMemo(() => summarizeCommitmentsCycle(bucketPools), [bucketPools])
   const completedGoals = useMemo(
-    () => options.savingsGoals.filter(goal => goal.status === 'completed'),
+    // Most recently finished first.
+    () => options.savingsGoals.filter(goal => goal.status === 'completed')
+      .sort((left, right) => (right.completedAt ?? '').localeCompare(left.completedAt ?? '') || right.id - left.id),
     [options.savingsGoals],
   )
-  const goalPacePreview = useMemo(() => previewRequiredPerCycle(
-    Number.parseFloat(options.goalTargetInput),
-    options.editingGoal?.earmarkedAmount ?? 0,
-    options.goalDateInput,
-    today,
-    options.cycleDay,
-    options.editingGoal,
-  ), [options.goalTargetInput, options.editingGoal, options.goalDateInput, today, options.cycleDay])
   const claimableBalance = rewardsPool.unassigned
   const freeAfterGoalPace = Math.round((claimableBalance - rewardsPool.outstandingThisCycleTotal) * 100) / 100
   const inflow = options.hasRewardsHistory ? options.pastThreeMonthsRewardsAverage : options.rewardsTarget
-  const deficit = Math.max(0, rewardsPool.totalEarmarked + options.pendingRewardsDeduction - options.rewardsBalance)
+  const deficit = rewardsPool.overclaimed
   const activeItem = useMemo(() => getActiveWishlistItem(options.wishlist), [options.wishlist])
   const rewardItems = useMemo(() => orderRewardsForRail(options.wishlist, activeItem), [options.wishlist, activeItem])
   // Counted against what is safe to spend, not everything free: a reward that would take this
@@ -104,9 +82,8 @@ export function useCommitmentsRewardsData(options: Options) {
     rewardsPool,
     poolsByBucket,
     bucketPools,
-    allCommitmentsPool,
+    commitmentsCycle,
     completedGoals,
-    goalPacePreview,
     claimableBalance,
     freeAfterGoalPace,
     activeItem,

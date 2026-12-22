@@ -2,16 +2,12 @@ import { useState, type ReactNode } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import type { ForecastScenario, ForecastScenarioItem } from '../../types'
 import {
-  clampCycles,
-  FORECAST_MAX_CYCLES,
   FORECAST_MAX_ITEMS,
-  FORECAST_MIN_CYCLES,
   formatForecastDate,
   scenarioChangeRows,
   parseOptionalAmount,
 } from '../../lib/forecastScenario'
 import { Button } from '../ui/Button'
-import { CustomSelect } from '../ui/CustomSelect'
 import { FormField } from '../ui/FormField'
 import { IconButton } from '../ui/IconButton'
 import { SmartAmountInput } from '../ui/SmartAmountInput'
@@ -19,15 +15,18 @@ import { AmountText } from '../ui/AmountText'
 import { Panel } from '../ui/Panel'
 import { ForecastWhatIfSheet } from './ForecastWhatIfSheet'
 
-const CYCLE_OPTIONS = Array.from({ length: FORECAST_MAX_CYCLES - FORECAST_MIN_CYCLES + 1 }, (_, index) => {
-  const value = index + FORECAST_MIN_CYCLES
-  return { value, label: value === 1 ? '1 cycle ahead' : `${value} cycles ahead` }
-})
+interface AmountSuggestion {
+  label: string
+  value: number
+}
 
-function ScenarioAmount({ label, hint, value, onChange }: {
+function ScenarioAmount({ label, hint, value, suggestion, currency, onChange }: {
   label: string
   hint?: string
   value: number | null
+  /** A figure from the user's own records, offered while the field is blank and never filled in alone. */
+  suggestion?: AmountSuggestion | null
+  currency: string
   onChange: (value: number | null) => void
 }) {
   const [text, setText] = useState(value === null ? '' : String(value))
@@ -39,20 +38,28 @@ function ScenarioAmount({ label, hint, value, onChange }: {
     : undefined
 
   return (
-    <FormField label={label} hint={hint} error={error}>
-      <SmartAmountInput
-        value={text}
-        placeholder="Optional"
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        onChange={event => {
-          const next = event.target.value
-          setText(next)
-          const amount = parseOptionalAmount(next)
-          if (amount !== null || !next.trim()) onChange(amount)
-        }}
-      />
-    </FormField>
+    <div className="min-w-0">
+      <FormField label={label} hint={hint} error={error}>
+        <SmartAmountInput
+          value={text}
+          placeholder="Optional"
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          onChange={event => {
+            const next = event.target.value
+            setText(next)
+            const amount = parseOptionalAmount(next)
+            if (amount !== null || !next.trim()) onChange(amount)
+          }}
+        />
+      </FormField>
+      {suggestion && !text.trim() && (
+        <Button type="button" variant="secondary" size="sm" className="mt-2" aria-label={`${label}: use ${suggestion.label.toLowerCase()}`}
+          onClick={() => { setText(suggestion.value.toFixed(2)); onChange(suggestion.value) }}>
+          {suggestion.label} · <AmountText value={suggestion.value} currency={currency} />
+        </Button>
+      )}
+    </div>
   )
 }
 
@@ -62,7 +69,10 @@ interface ForecastScenarioPanelProps {
   horizonEnd: string | undefined
   currency: string
   masked: boolean
-  onCyclesChange: (cycles: number) => void
+  /** Income recorded so far this cycle, when there is any. */
+  incomeThisCycle: number | undefined
+  /** Everyday Essentials spending over a whole cycle at this cycle's pace. */
+  everydaySpendingPace: number | null
   onIncomeChange: (value: number | null) => void
   onEverydaySpendingChange: (value: number | null) => void
   onAddItems: (items: ForecastScenarioItem[]) => void
@@ -71,35 +81,34 @@ interface ForecastScenarioPanelProps {
 }
 
 export function ForecastScenarioPanel({
-  scenario, today, horizonEnd, currency, masked,
-  onCyclesChange, onIncomeChange, onEverydaySpendingChange, onAddItems, onRemoveItem, resetAction,
+  scenario, today, horizonEnd, currency, masked, incomeThisCycle, everydaySpendingPace,
+  onIncomeChange, onEverydaySpendingChange, onAddItems, onRemoveItem, resetAction,
 }: ForecastScenarioPanelProps) {
   const [adding, setAdding] = useState(false)
   const atLimit = scenario.items.length >= FORECAST_MAX_ITEMS
 
   if (masked) {
-    return <p className="text-body text-muted-foreground">Amounts are hidden. Turn off Hide Sensitive to edit your scenario.</p>
+    return <Panel className="text-body text-muted-foreground">Amounts are hidden. Turn off Hide Sensitive to edit your scenario.</Panel>
   }
 
   return (
-    <Panel as="section" aria-labelledby="forecast-scenario-title" className="space-y-3 p-3.5 sm:p-4">
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+    <Panel as="section" aria-labelledby="forecast-scenario-title" className="@container space-y-4">
+      <div>
         <h2 id="forecast-scenario-title" className="text-section text-foreground">Scenario</h2>
-        <CustomSelect value={scenario.cycles} options={CYCLE_OPTIONS} ariaLabel="Cycles to forecast"
-          onChange={value => onCyclesChange(clampCycles(value))} />
+        <p className="mt-1 text-caption text-muted-foreground">Both amounts apply once per cycle, starting next cycle.</p>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <ScenarioAmount label="Income per cycle" value={scenario.incomePerCycle} onChange={onIncomeChange} />
-        <ScenarioAmount label="Everyday spending per cycle" value={scenario.everydaySpendingPerCycle}
+      <div className="grid items-start gap-4 @lg:grid-cols-2">
+        <ScenarioAmount label="Income per cycle" value={scenario.incomePerCycle} currency={currency} onChange={onIncomeChange}
+          suggestion={incomeThisCycle ? { label: 'This cycle', value: incomeThisCycle } : null} />
+        <ScenarioAmount label="Everyday spending per cycle" value={scenario.everydaySpendingPerCycle} currency={currency}
           hint="Enter your total Essentials spending for one budgeting cycle, excluding bills and loan instalments."
-          onChange={onEverydaySpendingChange} />
+          onChange={onEverydaySpendingChange}
+          suggestion={everydaySpendingPace ? { label: 'This cycle’s pace', value: everydaySpendingPace } : null} />
       </div>
-      <p className="text-caption text-muted-foreground">Both amounts apply once per cycle, starting next cycle.</p>
-
 
       {scenario.items.length > 0 && (
-        <ul aria-label="What-if items" className="divide-y divide-border/60 border-t border-border">
+        <ul aria-label="What-if items" className="divide-y divide-border/60 border-t border-border/60">
           {scenarioChangeRows(scenario.items).map(row => {
             const outsideForecast = row.date < today || (horizonEnd !== undefined && row.date > horizonEnd)
             return (
@@ -121,7 +130,7 @@ export function ForecastScenarioPanel({
         </ul>
       )}
 
-      <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1 border-t border-border pt-2">
+      <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1 border-t border-border/60 pt-3">
         {atLimit && <p className="mr-auto text-caption text-muted-foreground">Limit reached ({FORECAST_MAX_ITEMS} items).</p>}
         {resetAction}
         <Button type="button" variant="secondary" size="sm" onClick={() => setAdding(true)} disabled={atLimit}>

@@ -8,24 +8,27 @@ interface StabilityTargetClearedNoticeProps {
   recovery: StabilityRecovery | undefined
   /** `yyyy-MM` of the cycle on screen; a dismissal holds for that cycle only. */
   cycleKey: string
+  /** Scopes the dismissal, so one account's does not hide another's notice in the same browser. */
+  account?: string
   formatSensitive: (value: number) => React.ReactNode
   /** Opens the plan where the Stability target is set. Absent in tests and previews. */
   onChangeTarget?: () => void
 }
 
-const DISMISSED_KEY = 'financialapp:stability-target-cleared-dismissed'
+const DISMISSED_KEY_PREFIX = 'financialapp:stability-target-cleared-dismissed'
+const dismissedKeyFor = (account?: string) => account ? `${DISMISSED_KEY_PREFIX}:${account}` : DISMISSED_KEY_PREFIX
 
-function readDismissed(cycleKey: string): boolean {
+function readDismissed(cycleKey: string, account?: string): boolean {
   try {
-    return localStorage.getItem(DISMISSED_KEY) === cycleKey
+    return localStorage.getItem(dismissedKeyFor(account)) === cycleKey
   } catch {
     return false
   }
 }
 
-function writeDismissed(cycleKey: string) {
+function writeDismissed(cycleKey: string, account?: string) {
   try {
-    localStorage.setItem(DISMISSED_KEY, cycleKey)
+    localStorage.setItem(dismissedKeyFor(account), cycleKey)
   } catch {
     // Storage can be unavailable (private mode); the dismissal still holds for this render.
   }
@@ -40,19 +43,23 @@ function writeDismissed(cycleKey: string) {
 export function StabilityTargetClearedNotice({
   recovery,
   cycleKey,
+  account,
   formatSensitive,
   onChangeTarget,
 }: StabilityTargetClearedNoticeProps) {
-  const [dismissedCycle, setDismissedCycle] = React.useState<string | null>(null)
+  const [dismissedScope, setDismissedScope] = React.useState<string | null>(null)
+  const scope = `${account ?? ''}:${cycleKey}`
 
   if (!recovery || recovery.isActive || recovery.outstandingShortfall > 0) return null
+  // The target can be raised after the fund reached the old one; it has not reached this one.
+  if (recovery.target <= 0 || recovery.currentBalance < recovery.target) return null
   const cleared = recovery.clearedAtTargetThisCycle ?? 0
   if (cleared <= 0) return null
-  if (dismissedCycle === cycleKey || readDismissed(cycleKey)) return null
+  if (dismissedScope === scope || readDismissed(cycleKey, account)) return null
 
   const dismiss = () => {
-    writeDismissed(cycleKey)
-    setDismissedCycle(cycleKey)
+    writeDismissed(cycleKey, account)
+    setDismissedScope(scope)
   }
 
   return (

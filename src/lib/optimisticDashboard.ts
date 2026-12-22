@@ -5,6 +5,7 @@ import type { IncomeAllocations } from './incomeSplitProjection'
 import { netBucketAmount } from './bucketAttribution'
 import { buildCycleSummaryInsights, buildReportBreakdown } from './reportCalculations'
 import { financialDate } from './financialDate'
+import { pendingBucketBills } from './freeRewards'
 import { isReportableIncome, isReportableInflow, isReportableOutflow } from './transactionReportSemantics'
 import { buildStabilityPlanPoints, projectStabilityRecovery } from './stabilityRecovery'
 import { projectCategoryLimitProgress } from './optimisticCategoryLimits'
@@ -106,6 +107,7 @@ export function computeOptimisticDashboard(
     baseCycleTransactions: Transaction[],
     projectedCycleTransactions: Transaction[],
     projectedBalance: number,
+    earlier?: { base: Transaction[]; projected: Transaction[] },
   ) => {
     if (!data.stabilityRecovery) return
     data.stabilityRecovery = {
@@ -117,6 +119,7 @@ export function computeOptimisticDashboard(
         planPoints: stabilityPlanPoints,
         currentCycleKey: `${data.setting.selectedYear}-${String(selectedMonth).padStart(2, '0')}`,
         cycleDay: data.setting.cycleDay,
+        earlier,
       }),
       target: data.setting.targetStabilityFund,
     }
@@ -383,7 +386,23 @@ export function computeOptimisticDashboard(
 
   const stabilityDelta = bucketDeltas.get('Stability') || 0
   if (data.stabilityRecovery) {
-    projectRecovery(baseCycleTransactions, projectedCycleTransactions, data.stabilityRecovery.currentBalance + stabilityDelta)
+    // A bill settled in the queue has already left its bucket's balance, so it stops being reserved
+    // there too; counting it twice held the put-back suggestion below what the bucket can give.
+    const stillReserved = (committed: number, bucket: string) =>
+      Math.max(0, Math.round((committed - pendingBucketBills(dashboardData, bucket) + pendingBucketBills(data, bucket)) * 100) / 100)
+    const { essentialsCommitted, growthCommitted, rewardsCommitted } = data.stabilityRecovery
+    data.stabilityRecovery = {
+      ...data.stabilityRecovery,
+      essentialsCommitted: stillReserved(essentialsCommitted, 'Essentials'),
+      rewardsCommitted: stillReserved(rewardsCommitted, 'Rewards'),
+      ...(growthCommitted !== undefined && { growthCommitted: stillReserved(growthCommitted, 'Growth') }),
+    }
+    projectRecovery(
+      baseCycleTransactions,
+      projectedCycleTransactions,
+      data.stabilityRecovery.currentBalance + stabilityDelta,
+      { base: baseCarryTransactions, projected: projectedCarryTransactions },
+    )
   }
   const stability = data.categories.find(category => category.name.toLowerCase() === 'stability')
   data.stats.stabilityPercentReached = stability && data.setting.targetStabilityFund > 0

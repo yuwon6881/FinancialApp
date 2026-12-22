@@ -41,7 +41,7 @@ export function useDatedIncomeSplit(
     loaded.dashboardData.setting.selectedMonth === month ? loaded : getCachedCycleSnapshot(month, year)
   const balance = snapshot?.dashboardData.categories.find(category => category.name === 'Stability')?.remaining
   if (!snapshot || balance === undefined) return { required }
-  const { setting, stabilityRecovery } = snapshot.dashboardData
+  const { setting } = snapshot.dashboardData
   const original = state.originalTransaction
   const originalSplit = original && original.ledgerCategory.startsWith('IncomeSplit:')
   const childId = original && `${original.id}-split-Stability`
@@ -64,7 +64,9 @@ export function useDatedIncomeSplit(
       stabilityAlloc: setting.stabilityAlloc,
       rewardsAlloc: setting.rewardsAlloc,
       stabilityBalance: balance - originalContribution,
-      stabilityTarget: stabilityRecovery?.target ?? setting.targetStabilityFund,
+      // The plan in force when the salary is posted, which for a new one is today's -- not the
+      // target its cycle closed with. An edited salary gets its own time's from planAtPostingTime.
+      stabilityTarget: setting.targetStabilityFund,
       stabilityOverflowRedirect: setting.stabilityOverflowRedirect ?? '',
     },
   }

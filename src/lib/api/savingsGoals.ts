@@ -50,22 +50,46 @@ export async function deleteSavingsGoal(id: number): Promise<void> {
   invalidateCache()
 }
 
-/** Positive tops the goal up from the free remainder; negative releases back to it. */
+export interface ContributionOptions {
+  /** What the caller saw set aside. When the server holds something else, nothing moves. */
+  expectedEarmarkedAmount?: number
+  /** Undo only: how far this cycle's funding should move back, when that is not the whole amount. */
+  cycleFundingChange?: number
+}
+
+export interface ContributionResult {
+  goal: SavingsGoal
+  appliedAmount: number
+  /** How far this cycle's funding moved. Absent from a server that predates it. */
+  appliedCycleFunding?: number
+}
+
 /**
+ * Positive tops the goal up from the free remainder; negative releases back to it.
+ *
  * `appliedAmount` is the signed earmark change the server made. It can be smaller than `amount`:
  * a top-up stops at the target and a release stops at zero.
  */
 export async function contributeToSavingsGoal(
   id: number,
   amount: number,
-): Promise<{ goal: SavingsGoal; appliedAmount: number }> {
-  const data = await request<WireSavingsGoal & { appliedAmount: string }>(`/savings-goals/${id}/contribute`, {
+  { expectedEarmarkedAmount, cycleFundingChange }: ContributionOptions = {},
+): Promise<ContributionResult> {
+  const data = await request<WireSavingsGoal & { appliedAmount: string; appliedCycleFunding?: string }>(`/savings-goals/${id}/contribute`, {
     method: 'POST',
-    ...jsonBody({ amount: obfuscateAmount(amount) }),
+    ...jsonBody({
+      amount: obfuscateAmount(amount),
+      ...(expectedEarmarkedAmount !== undefined && { expectedEarmarkedAmount: obfuscateAmount(expectedEarmarkedAmount) }),
+      ...(cycleFundingChange !== undefined && { cycleFundingChange: obfuscateAmount(cycleFundingChange) }),
+    }),
     errorMessage: 'Failed to move money for this savings goal',
   })
   invalidateCache()
-  return { goal: deobfuscateSavingsGoal(data), appliedAmount: deobfuscateAmount(data.appliedAmount) }
+  return {
+    goal: deobfuscateSavingsGoal(data),
+    appliedAmount: deobfuscateAmount(data.appliedAmount),
+    ...(data.appliedCycleFunding !== undefined && { appliedCycleFunding: deobfuscateAmount(data.appliedCycleFunding) }),
+  }
 }
 
 /** Records pocket interest: credits `accountId` and raises the goal's earmark by the same amount, so free-to-spend does not move. */

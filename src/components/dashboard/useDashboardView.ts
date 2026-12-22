@@ -5,7 +5,7 @@ import type {
   WishlistItem,
 } from '../../types'
 import { getActiveWishlistItem } from '../../lib/wishlist'
-import { calculateFreeRewardsBalance, pendingRecurringAmount, rewardFundingProgress } from '../../lib/freeRewards'
+import { calculateFreeRewardsBalance, pendingBucketBills, pendingRecurringAmount, rewardFundingProgress } from '../../lib/freeRewards'
 import { calculateEssentialsMetric, calculateGrowthMetric, calculateStabilityMetric } from '../../lib/financialPlanMetrics'
 import {
   formatCompactSensitiveAmount,
@@ -21,6 +21,8 @@ export interface UseDashboardViewOptions {
   savingsGoals?: SavingsGoal[]
   hideSensitive: boolean
   hideBalanceAmounts: boolean
+  /** False when an earlier cycle is on screen. Today always shows the current one. */
+  isCurrentCycle?: boolean
 }
 
 export function useDashboardView(options: UseDashboardViewOptions) {
@@ -30,6 +32,7 @@ export function useDashboardView(options: UseDashboardViewOptions) {
     savingsGoals = [],
     hideSensitive,
     hideBalanceAmounts,
+    isCurrentCycle = true,
   } = options
 
   // Active wishlist item for dashboard progress display
@@ -93,10 +96,11 @@ export function useDashboardView(options: UseDashboardViewOptions) {
     }
     const rpList = dashboardData?.activeRecurringPayments
     ;(['Essentials', 'Growth', 'Stability', 'Rewards'] as const).forEach(bucket => {
-      sums[bucket] = pendingRecurringAmount(rpList, bucket)
+      // A closed cycle reports its own bills; today's balances also owe whatever earlier cycles left unpaid.
+      sums[bucket] = isCurrentCycle ? pendingBucketBills(dashboardData, bucket) : pendingRecurringAmount(rpList, bucket)
     })
     return sums
-  }, [dashboardData?.activeRecurringPayments])
+  }, [dashboardData, isCurrentCycle])
 
   const formatCurrency = useCallback(
     (val: number) => formatCurrencyAmount(val, activeSettings.currency),

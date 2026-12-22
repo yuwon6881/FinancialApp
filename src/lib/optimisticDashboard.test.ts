@@ -144,6 +144,46 @@ describe('computeOptimisticDashboard', () => {
     expect(completed.stabilityRecovery).toEqual(pending.stabilityRecovery)
   })
 
+  it('drops an earlier withdrawal from what is owed once its delete is queued', () => {
+    const roof = transaction({ id: 'roof', amount: -500, date: '2026-07-10', ledgerCategory: 'Stability', stabilityReloadIntent: 'Required' })
+    const result = computeOptimisticDashboard(dashboard(recovery({
+      target: 5000,
+      openingOutstanding: 500,
+      openingOldestDate: '2026-07-10',
+      openingObligations: [{ transactionId: 'roof', originalAmount: 500, remainingAmount: 500, date: '2026-07-10' }],
+    })), {
+      activeOps: [op({ type: 'delete', targetId: 'roof', payload: { ...roof } })],
+      transactions: [...baseTransactions(), roof],
+    })!
+
+    expect(result.stabilityRecovery).toMatchObject({ currentBalance: 1400, outstandingShortfall: 0, isActive: false })
+  })
+
+  it('stops reserving a bill once the payment that settles it is queued', () => {
+    const source = dashboard(recovery({ essentialsCommitted: 200, growthCommitted: 70 }))
+    source.activeRecurringPayments = [{
+      id: 'occ', recurringPaymentId: 'rent', name: 'Rent', amount: 120,
+      paidAmount: 0, remainingAmount: 120, category: 'Bills', ledgerCategory: 'Essentials',
+      dueDate: '2026-08-15', isPaid: false, isDiscarded: false, status: 'Pending',
+    }]
+    const untouched = computeOptimisticDashboard(source, { activeOps: [], transactions: baseTransactions() })!
+    expect(untouched.stabilityRecovery).toMatchObject({ essentialsCommitted: 200, growthCommitted: 70 })
+
+    const paid = computeOptimisticDashboard(source, {
+      activeOps: [op({
+        entity: 'recurringOccurrence', type: 'settle', targetId: 'occ',
+        payload: {
+          recurringPaymentId: 'rent', occurrenceDate: '2026-08-15', status: 'Paid', paidDate: '2026-08-15',
+          optimisticTransaction: transaction({ id: 'rent-row', amount: -120, date: '2026-08-15', category: 'Bills', recurringPaymentId: 'rent' }),
+        },
+      })],
+      transactions: baseTransactions(),
+    })!
+    expect(paid.activeRecurringPayments[0].status).toBe('Paid')
+    expect(paid.stabilityRecovery).toMatchObject({ essentialsCommitted: 80, growthCommitted: 70 })
+    expect(paid.categories[0].remaining).toBe(210)
+  })
+
   it('does not project an add dated outside the selected cycle', () => {
     const result = computeOptimisticDashboard(dashboard(), {
       activeOps: [op({ payload: { ...transaction({ id: 'new', amount: -30, date: '2026-09-01' }) } })],

@@ -184,7 +184,7 @@ export function AuthenticatedTabContent({
   const showHubNav = (destination?.sections ?? []).filter(section => !hiddenSections?.includes(section.id)).length > 1
   // A section row and a cycle picker share one line on wide screens: where you are, and when.
   const pageBar = (showHubNav || showCycleSwitcher) && (
-    <div className="mb-6 flex flex-col gap-3 sm:mb-8 lg:flex-row lg:items-center lg:justify-between">
+    <div className="mb-6 flex flex-col gap-3 sm:mb-8 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between">
       {showHubNav && destination && (
         <Suspense fallback={<div className="h-13 w-64 max-w-full rounded-full bg-surface-2 lg:h-11" aria-hidden />}>
           <HubNav
@@ -232,6 +232,7 @@ export function AuthenticatedTabContent({
       {prefs.activeTab === 'dashboard' && (
         <DashboardView
           dashboardData={todayDashboardData}
+          account={session.username}
           onNavigate={prefs.setActiveTab}
           hideBalanceAmounts={prefs.hideFinancialFigures}
           onToggleBalanceAmounts={handleToggleBalanceAmounts}
@@ -400,7 +401,7 @@ export function AuthenticatedTabContent({
           transactionFormLedgerSummaries={todayDashboardData?.categories}
           transactionFormLedgerSummariesLoading={isCurrentCycleLoading}
           savingsGoals={financial.allSavingsGoals}
-          reservedBills={{ Rewards: wishlistPendingRewardsDeduction, Essentials: wishlistPendingEssentialsDeduction }}
+          reservedBills={pendingBucketDeductions}
           activeRecurringPayments={todayDashboardData?.activeRecurringPayments}
           autoOpenAddForm={nav.autoOpenLedgerAdd}
           autoOpenTxType={nav.autoOpenLedgerTxType}
@@ -460,12 +461,6 @@ export function AuthenticatedTabContent({
             Growth: wishlistDashboardData?.categories?.find(c => c.name === 'Growth')?.remaining ?? 0,
             Stability: wishlistDashboardData?.categories?.find(c => c.name === 'Stability')?.remaining ?? 0,
             Rewards: wishlistRewardsBalance,
-          }}
-          bucketTargets={{
-            Essentials: wishlistDashboardData?.categories?.find(c => c.name === 'Essentials')?.target ?? 0,
-            Growth: wishlistDashboardData?.categories?.find(c => c.name === 'Growth')?.target ?? 0,
-            Stability: wishlistDashboardData?.categories?.find(c => c.name === 'Stability')?.target ?? 0,
-            Rewards: wishlistDashboardData?.categories?.find(c => c.name === 'Rewards')?.target ?? 400,
           }}
           pendingBucketDeductions={pendingBucketDeductions}
           pastThreeMonthsRewardsAverage={wishlistDashboardData?.stats?.pastThreeMonthsRewardsAverage ?? 0}
@@ -586,7 +581,13 @@ export function AuthenticatedTabContent({
         <DocumentsView onNavigateToTransaction={openLinkedVaultTransaction} />
       )}
 
-      {prefs.activeTab === 'forecast' && <ForecastView account={session.username} />}
+      {prefs.activeTab === 'forecast' && (
+        <ForecastView
+          account={session.username}
+          spendingInsights={todayDashboardData?.todayPlanInsights}
+          cycleDay={cycleDay}
+        />
+      )}
 
       {prefs.activeTab === 'stability' && (
         <EmergencyFundView

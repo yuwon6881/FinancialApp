@@ -730,7 +730,7 @@ test('recurring summary header keeps its shape and top action across both sectio
   await expect(newBill).toBeVisible()
   const billTop = await newBill.evaluate(element => Math.round(element.getBoundingClientRect().top))
 
-  const planSections = page.getByRole('navigation', { name: 'Plan sections' })
+  const planSections = page.getByRole('navigation', { name: 'Bills pages' })
   await expect(planSections.getByRole('button', { name: 'Bills' })).toHaveAttribute('aria-current', 'page')
   await planSections.getByRole('button', { name: 'Loans' }).click()
   await expect(page.getByRole('heading', { name: 'Loans', level: 1 })).toBeVisible()

@@ -151,12 +151,13 @@ address to its canonical form.
 | --- | --- | --- | --- |
 | **Today** | — | `/today` | `/`, `/dashboard` |
 | **Activity** | Transactions · Review (while drafts wait) | `/activity`, `/activity/review` | `/ledger`, `/drafts` |
-| **Plan** | Budget · Bills · Loans · Goals | `/plan/budget`, `/plan/bills`, `/plan/loans`, `/plan/goals` | `/recurring`, `?section=loans`, `/commitments-rewards`, `/wishlist`, `/settings?section=categories\|model\|rules` |
+| **Plan** | Budget · Bills (Bills, Loans) · Savings (Stability fund, Commitments, Rewards) | `/plan/budget`, `/plan/bills`, `/plan/loans`, `/plan/stability-fund`, `/plan/commitments`, `/plan/rewards` | `/recurring`, `?section=loans`, `/commitments-rewards`, `/wishlist`, `/settings?section=categories\|model\|rules` |
 | **Wealth** | Accounts · Investments · Vault | `/wealth/accounts`, `/wealth/investments`, `/wealth/vault` | `/settings?section=accounts`, `/investments`, `/vault` |
 | **Insights** | — | `/insights` | `/reports` |
 | Settings | Preferences, notifications, security, detection, data | `/settings` | |
 
-Each destination reopens on the section last visited (`navModel.rememberSection`).
+Each destination reopens on the section last visited (`navModel.rememberSection`), and so does each
+group within it. A group's pages switch in a quieter row beside the section row, beneath it on a phone.
 
 ### Shell
 
@@ -227,8 +228,9 @@ asset come from one source, `scripts/brand-mark.mjs`:
    heading sizes per tier. A 2% pixel tolerance hides small type changes, so read "no baseline
    moved" as *below threshold*, not *unchanged*.
 4. **Budgets** (`scripts/check-bundle-size.js`, run by `npm run build`) — index ≤ 71.5 kB, eager
-   critical path ≤ 227 kB, precache ≤ 3 MiB (gzip). Anything new on the startup path needs an
-   offsetting saving.
+   critical path ≤ 236.5 kB (both gzip), precache ≤ 3 MiB (raw). The precache ceiling is fixed, so
+   anything new in the install needs an offsetting saving; the startup limit moves only for a
+   measured cause written beside it.
 
 Snapshot diffs are reviewed one image at a time and never bulk-accepted: the only signal for an
 empty state whose button slid behind the tab bar was two changed PNGs with every other gate green.

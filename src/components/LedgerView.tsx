@@ -8,6 +8,7 @@ import type {
   TransactionDocumentChanges,
   CategorySummary,
   SavingsGoal,
+  SavingsGoalFundingBucket,
 } from '../types'
 import type { PagedTransactionResult, ReceiptScanResult } from '../lib/api'
 import type { LedgerAddPrefill } from '../app/useCycleNavigation'
@@ -87,7 +88,7 @@ interface LedgerViewProps {
   transactionFormLedgerSummaries?: CategorySummary[]
   transactionFormLedgerSummariesLoading?: boolean
   savingsGoals?: SavingsGoal[]
-  reservedBills?: Record<'Essentials' | 'Rewards', number>
+  reservedBills?: Record<SavingsGoalFundingBucket, number>
   activeRecurringPayments?: ActiveRecurringPayment[]
   currency?: string
   autoOpenAddForm?: boolean

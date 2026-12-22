@@ -5,7 +5,7 @@ import { getIncomeSplitAmounts } from './incomeSplitProjection'
 
 const today = { essentialsAlloc: 0.5, growthAlloc: 0.25, stabilityAlloc: 0.05, rewardsAlloc: 0.2, stabilityOverflowRedirect: 'Split: Growth 50%, Rewards 50%' }
 const revision = (effectiveAt: string, plan: Partial<IncomePlanRevision>): IncomePlanRevision => ({
-  effectiveAt, target: 1000, essentialsAlloc: null, growthAlloc: null, stabilityAlloc: 0.15, rewardsAlloc: null, stabilityOverflowRedirect: null, ...plan,
+  effectiveAt, target: 700, essentialsAlloc: null, growthAlloc: null, stabilityAlloc: 0.15, rewardsAlloc: null, stabilityOverflowRedirect: null, ...plan,
 })
 
 describe('sharesForPlan (mirrors IncomeSplitPlanner.SharesForPlan)', () => {
@@ -34,7 +34,7 @@ describe('historicalIncomePlan', () => {
 
   it('uses the whole recorded plan of the salary\'s own time', () => {
     expect(historicalIncomePlan(today, history, '2026-04-10T00:00:00.000Z')).toEqual({
-      essentialsAlloc: 0.4, growthAlloc: 0.3, stabilityAlloc: 0.1, rewardsAlloc: 0.2, stabilityOverflowRedirect: 'Rewards 100%',
+      essentialsAlloc: 0.4, growthAlloc: 0.3, stabilityAlloc: 0.1, rewardsAlloc: 0.2, stabilityOverflowRedirect: 'Rewards 100%', stabilityTarget: 700,
     })
   })
 
@@ -51,11 +51,11 @@ describe('historicalIncomePlan', () => {
     expect(historicalIncomePlan(today, history, undefined)).toBeNull()
   })
 
-  it('lets the form save an existing row with its own time\'s plan and keeps the rest of its plan', () => {
+  it('lets the form save an existing row with its own time\'s plan, target included, against today\'s balance', () => {
     const formPlan = { ...today, stabilityBalance: 200, stabilityTarget: 1000 }
     expect(planAtPostingTime(formPlan, history, '2026-04-10T00:00:00.000Z')).toEqual({
       essentialsAlloc: 0.4, growthAlloc: 0.3, stabilityAlloc: 0.1, rewardsAlloc: 0.2, stabilityOverflowRedirect: 'Rewards 100%',
-      stabilityBalance: 200, stabilityTarget: 1000,
+      stabilityBalance: 200, stabilityTarget: 700,
     })
     expect(planAtPostingTime(formPlan, history, undefined)).toBe(formPlan)
   })

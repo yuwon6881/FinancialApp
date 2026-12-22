@@ -5,10 +5,14 @@ import { useFormDraft } from '../../lib/useFormDraft'
 import { focusFirstInvalidField } from '../ui/formValidation'
 import { financialCalendarDate, financialDate } from '../../lib/financialDate'
 import { MAX_MONEY_AMOUNT, MAX_MONEY_AMOUNT_LABEL } from '../../lib/moneyLimits'
+import { previewRequiredPerCycle } from '../../lib/savingsGoals'
 
 interface UseSavingsGoalFormOptions {
   goals: SavingsGoal[]
   hideSensitive: boolean
+  cycleDay: number
+  /** Free money in a bucket: what a commitment moving into it has to fit inside. */
+  freeInBucket: (bucket: SavingsGoalFundingBucket) => number
   onAddGoal: (goal: Partial<SavingsGoal>) => Promise<void> | void
   onUpdateGoal: (id: number, goal: SavingsGoal) => Promise<void> | void
   onStartEditPending?: (id: string | null) => void
@@ -225,6 +229,15 @@ export function useSavingsGoalForm(options: UseSavingsGoalFormOptions) {
       nextErrors.recurrence = 'Repeat every 1–120 months.'
     }
 
+    // Moving bucket takes the money already set aside along, so the new bucket has to have room.
+    // The save goes through the offline queue, where the server's refusal would arrive much later.
+    if (editingGoal && fundingBucketInput !== editingGoal.fundingBucket && Number.isFinite(target)) {
+      const moving = Math.min(editingGoal.earmarkedAmount, target)
+      if (moving > options.freeInBucket(fundingBucketInput) + 0.005) {
+        nextErrors.fundingBucket = `${fundingBucketInput} does not have enough free money for what is already set aside.`
+      }
+    }
+
     setErrors(nextErrors)
     return Object.keys(nextErrors).length === 0
       ? { target, recurrence: isRecurringInput ? recurrence : 12 }
@@ -292,6 +305,8 @@ export function useSavingsGoalForm(options: UseSavingsGoalFormOptions) {
     : 0
   // UpdateGoalAsync moves only the clamped earmark, so a surplus returns to the goal's current bucket.
   const releasedToBucket: SavingsGoalFundingBucket | undefined = editingGoal?.fundingBucket
+  const requiredPerCycle = previewRequiredPerCycle(
+    target, editingGoal?.earmarkedAmount ?? 0, dateInput, financialCalendarDate(), options.cycleDay, editingGoal)
 
   return {
     showAddModal,
@@ -305,6 +320,7 @@ export function useSavingsGoalForm(options: UseSavingsGoalFormOptions) {
     handleTargetChange,
     releasedByLowerTarget,
     releasedToBucket,
+    requiredPerCycle,
     dateInput,
     setDateInput,
     fundingBucketInput,
