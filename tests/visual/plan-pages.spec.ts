@@ -69,12 +69,12 @@ test('Forecast leads with the answer and charts the bucket that runs short', asy
   await page.goto('/forecast', { waitUntil: 'domcontentloaded' })
 
   const outlook = page.getByRole('region', { name: 'Outlook' })
-  await expect(outlook.getByText('Essentials goes below zero on 11 Nov 2026.')).toBeVisible(FIRST_LOAD)
+  await expect(outlook.getByRole('heading', { name: 'Essentials goes below zero on 11 Nov 2026' })).toBeVisible(FIRST_LOAD)
   await waitForStableLayout(page)
   await hideFloatingBars(page)
   await expect(outlook).toHaveScreenshot('plan-forecast-total.png')
 
-  await outlook.getByRole('tab', { name: /Essentials/ }).click()
+  await outlook.getByRole('button', { name: /^Essentials/ }).click()
   await expect(outlook.getByText('Essentials on 27 Dec 2026')).toBeVisible()
   await waitForStableLayout(page)
   await expect(outlook).toHaveScreenshot('plan-forecast-essentials.png')
@@ -116,7 +116,7 @@ test('Plan pages with money on them have no serious or critical axe violations',
   await mockApi(page, { savingsGoals: planGoals, dashboard: { categories: planCategories }, stabilityRecovery: stabilityRecoveryFixture })
   await page.route('**/api/forecast/cash-flow', route => route.fulfill({ json: planForecast() }))
   const ready: Record<string, () => ReturnType<Page['locator']>> = {
-    '/forecast': () => page.getByRole('region', { name: 'Outlook' }).getByText('Essentials goes below zero on 11 Nov 2026.'),
+    '/forecast': () => page.getByRole('region', { name: 'Outlook' }).getByRole('heading', { name: 'Essentials goes below zero on 11 Nov 2026' }),
     '/plan/commitments': () => page.getByRole('heading', { name: 'Tokyo trip' }),
     '/plan/stability-fund': () => page.getByRole('table', { name: 'Payments ahead' }),
   }

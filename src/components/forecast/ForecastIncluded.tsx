@@ -1,11 +1,7 @@
 import type { CashFlowForecast } from '../../types'
-import { FORECAST_INDICATOR_LABELS, type ForecastIndicatorKind } from '../../lib/forecastIndicators'
 import { committedFor } from '../../lib/forecastOutlook'
 import { formatForecastDate } from '../../lib/forecastScenario'
 import { AmountText } from '../ui/AmountText'
-import { FORECAST_INDICATOR_ICONS } from './forecastIndicatorStyles'
-
-const KEY_ORDER: ForecastIndicatorKind[] = ['overdrawn', 'dips', 'target']
 
 function StabilityTargetNote({ forecast, currency }: { forecast: CashFlowForecast; currency: string }) {
   const { stabilityTarget } = forecast
@@ -24,8 +20,8 @@ function StabilityTargetNote({ forecast, currency }: { forecast: CashFlowForecas
   )
 }
 
-/** What the projection counts, what it leaves out, and what each marker means, stated only as far as it's true. */
-export function ForecastAssumptions({ forecast, currency, masked, skippedCount }: {
+/** What the projection counts and what it leaves out, stated only as far as it's true. */
+export function ForecastIncluded({ forecast, currency, masked, skippedCount }: {
   forecast: CashFlowForecast
   currency: string
   masked: boolean
@@ -62,11 +58,11 @@ export function ForecastAssumptions({ forecast, currency, masked, skippedCount }
               : 'No everyday spending is counted after this cycle, because none was entered.'}
           </li>
           {hasCommitments && (
-            <li>Commitments keep their money in the balance. “After commitments” assumes each cycle’s share is set aside on time.</li>
+            <li>Commitments keep their money in the balance. “Not committed” is the rest, if each cycle’s share is set aside on time.</li>
           )}
           {owes && <li>Money going into Stability puts back what you owe it, the salary share included.</li>}
           {forecast.stabilityTarget > 0 && !masked && <StabilityTargetNote forecast={forecast} currency={currency} />}
-          <li>Anything you add under Scenario or Adjust counts. It never changes your records.</li>
+          <li>Every what-if counts. None of them changes your records.</li>
         </ul>
       </section>
       <section aria-labelledby="forecast-excluded-title" className="space-y-2">
@@ -76,23 +72,6 @@ export function ForecastAssumptions({ forecast, currency, masked, skippedCount }
           <li>Investment gains and losses, interest, and prices. Balances come only from the categories above.</li>
         </ul>
       </section>
-      {!masked && (
-        <section aria-labelledby="forecast-markers-title" className="space-y-2">
-          <h3 id="forecast-markers-title" className="text-label text-foreground">Markers beside a category</h3>
-          <ul className="space-y-1.5 text-body text-muted-foreground">
-            {KEY_ORDER.map(kind => {
-              const { icon: Icon, tone } = FORECAST_INDICATOR_ICONS[kind]
-              return (
-                <li key={kind} className="flex items-center gap-2">
-                  <Icon className={`size-3.5 shrink-0 ${tone}`} aria-hidden="true" />
-                  {FORECAST_INDICATOR_LABELS[kind]}
-                  {kind === 'target' && ' (Stability only)'}
-                </li>
-              )
-            })}
-          </ul>
-        </section>
-      )}
     </div>
   )
 }

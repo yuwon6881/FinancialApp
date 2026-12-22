@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
-import { Plus, Trash2 } from 'lucide-react'
-import type { ForecastScenario, ForecastScenarioItem } from '../../types'
+import { Info, Plus, Trash2 } from 'lucide-react'
+import type { ForecastScenario, ForecastScenarioItem, ForecastSkippedBill } from '../../types'
 import {
   FORECAST_MAX_ITEMS,
   formatForecastDate,
@@ -13,6 +13,7 @@ import { IconButton } from '../ui/IconButton'
 import { SmartAmountInput } from '../ui/SmartAmountInput'
 import { AmountText } from '../ui/AmountText'
 import { Panel } from '../ui/Panel'
+import { FORECAST_INCOME_FIELD, FORECAST_SPENDING_FIELD } from './forecastFields'
 import { ForecastWhatIfSheet } from './ForecastWhatIfSheet'
 
 interface AmountSuggestion {
@@ -20,7 +21,8 @@ interface AmountSuggestion {
   value: number
 }
 
-function ScenarioAmount({ label, hint, value, suggestion, currency, onChange }: {
+function ScenarioAmount({ id, label, hint, value, suggestion, currency, onChange }: {
+  id: string
   label: string
   hint?: string
   value: number | null
@@ -39,7 +41,7 @@ function ScenarioAmount({ label, hint, value, suggestion, currency, onChange }: 
 
   return (
     <div className="min-w-0">
-      <FormField label={label} hint={hint} error={error}>
+      <FormField id={id} label={label} hint={hint} error={error}>
         <SmartAmountInput
           value={text}
           placeholder="Optional"
@@ -77,66 +79,99 @@ interface ForecastScenarioPanelProps {
   onEverydaySpendingChange: (value: number | null) => void
   onAddItems: (items: ForecastScenarioItem[]) => void
   onRemoveItem: (id: string) => void
-  resetAction: ReactNode
+  /** Bills left out of this forecast: a change like any other, so it is listed with them. */
+  skippedBills: ForecastSkippedBill[]
+  onToggleBill: (billKey: string) => void
+  onClear: () => void
+  /** Omitted until there is a forecast to explain. */
+  onShowIncluded?: () => void
+}
+
+/** One change to the forecast, with the button that takes it out again. */
+function ChangeRow({ label, detail, amount, removeLabel, onRemove }: {
+  label: string
+  detail: string
+  amount: ReactNode
+  removeLabel: string
+  onRemove: () => void
+}) {
+  return (
+    <li className="flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1 py-1.5">
+      <span className="mr-auto min-w-0 flex-[1_1_8rem]">
+        <span className="block wrap-anywhere text-body text-foreground">{label}</span>
+        <span className="block text-caption text-muted-foreground">{detail}</span>
+      </span>
+      {amount}
+      <IconButton type="button" label={removeLabel} onClick={onRemove}>
+        <Trash2 className="size-4" />
+      </IconButton>
+    </li>
+  )
 }
 
 export function ForecastScenarioPanel({
   scenario, today, horizonEnd, currency, masked, incomeThisCycle, everydaySpendingPace,
-  onIncomeChange, onEverydaySpendingChange, onAddItems, onRemoveItem, resetAction,
+  onIncomeChange, onEverydaySpendingChange, onAddItems, onRemoveItem, skippedBills, onToggleBill, onClear, onShowIncluded,
 }: ForecastScenarioPanelProps) {
   const [adding, setAdding] = useState(false)
   const atLimit = scenario.items.length >= FORECAST_MAX_ITEMS
+  const hasChanges = scenario.items.length > 0 || skippedBills.length > 0
 
   if (masked) {
-    return <Panel className="text-body text-muted-foreground">Amounts are hidden. Turn off Hide Sensitive to edit your scenario.</Panel>
+    return <Panel className="text-body text-muted-foreground">Amounts are hidden. Turn off Hide Sensitive to edit your assumptions.</Panel>
   }
 
   return (
     <Panel as="section" aria-labelledby="forecast-scenario-title" className="@container space-y-4">
       <div>
-        <h2 id="forecast-scenario-title" className="text-section text-foreground">Scenario</h2>
-        <p className="mt-1 text-caption text-muted-foreground">Both amounts apply once per cycle, starting next cycle.</p>
+        <h2 id="forecast-scenario-title" className="text-section text-foreground">Assumptions</h2>
+        <p className="mt-0.5 text-caption text-muted-foreground">Both count once a cycle, from the next one.</p>
       </div>
 
       <div className="grid items-start gap-4 @lg:grid-cols-2">
-        <ScenarioAmount label="Income per cycle" value={scenario.incomePerCycle} currency={currency} onChange={onIncomeChange}
+        <ScenarioAmount id={FORECAST_INCOME_FIELD} label="Income per cycle" value={scenario.incomePerCycle} currency={currency} onChange={onIncomeChange}
           suggestion={incomeThisCycle ? { label: 'This cycle', value: incomeThisCycle } : null} />
-        <ScenarioAmount label="Everyday spending per cycle" value={scenario.everydaySpendingPerCycle} currency={currency}
-          hint="Enter your total Essentials spending for one budgeting cycle, excluding bills and loan instalments."
+        <ScenarioAmount id={FORECAST_SPENDING_FIELD} label="Everyday spending per cycle" value={scenario.everydaySpendingPerCycle} currency={currency}
+          hint="Essentials only, without bills or loan instalments."
           onChange={onEverydaySpendingChange}
           suggestion={everydaySpendingPace ? { label: 'This cycle’s pace', value: everydaySpendingPace } : null} />
       </div>
 
-      {scenario.items.length > 0 && (
-        <ul aria-label="What-if items" className="divide-y divide-border/60 border-t border-border/60">
-          {scenarioChangeRows(scenario.items).map(row => {
-            const outsideForecast = row.date < today || (horizonEnd !== undefined && row.date > horizonEnd)
-            return (
-              <li key={row.id} className="flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1 py-1.5">
-                <span className="mr-auto min-w-0 flex-[1_1_8rem]">
-                  <span className="block wrap-anywhere text-body text-foreground">{row.label}</span>
-                  <span className="block text-caption text-muted-foreground">
-                    {formatForecastDate(row.date)} · {row.detail}{row.isAdjustment && ' · Adjustment'}{outsideForecast && ' · Outside forecast dates'}
-                  </span>
-                </span>
-                <AmountText value={row.amount} currency={currency} signDisplay={row.isMove ? 'auto' : 'always'}
-                  tone={!row.isMove && row.amount > 0 ? 'positive' : 'neutral'} className="text-body" />
-                <IconButton type="button" label={`Remove ${row.label}`} onClick={() => onRemoveItem(row.id)}>
-                  <Trash2 className="size-4" />
-                </IconButton>
-              </li>
-            )
-          })}
-        </ul>
-      )}
-
-      <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1 border-t border-border/60 pt-3">
-        {atLimit && <p className="mr-auto text-caption text-muted-foreground">Limit reached ({FORECAST_MAX_ITEMS} items).</p>}
-        {resetAction}
-        <Button type="button" variant="secondary" size="sm" onClick={() => setAdding(true)} disabled={atLimit}>
-          <Plus className="size-4" aria-hidden="true" /> Add what-if
-        </Button>
-      </div>
+      <section aria-labelledby="forecast-what-ifs-title" className="border-t border-border pt-2">
+        <div className="flex min-h-11 items-center justify-between gap-3 lg:min-h-9">
+          <h3 id="forecast-what-ifs-title" className="text-subsection text-foreground">What-ifs</h3>
+          {hasChanges && <Button type="button" variant="tertiary" size="sm" className="-mr-3.5" onClick={onClear}>Clear all</Button>}
+        </div>
+        {hasChanges ? (
+          <ul aria-label="What-if items" className="divide-y divide-border/60">
+            {scenarioChangeRows(scenario.items).map(row => {
+              const outsideForecast = row.date < today || (horizonEnd !== undefined && row.date > horizonEnd)
+              return (
+                <ChangeRow key={row.id} label={row.label} removeLabel={`Remove ${row.label}`} onRemove={() => onRemoveItem(row.id)}
+                  detail={`${formatForecastDate(row.date)} · ${row.detail}${outsideForecast ? ' · Outside forecast dates' : ''}`}
+                  amount={<AmountText value={row.amount} currency={currency} signDisplay={row.isMove ? 'auto' : 'always'}
+                    tone={!row.isMove && row.amount > 0 ? 'positive' : 'neutral'} className="text-body" />} />
+              )
+            })}
+            {skippedBills.map(({ sourceId, label, date, amount }) => sourceId && (
+              <ChangeRow key={sourceId} label={label} detail={`${formatForecastDate(date)} · Skipped`} removeLabel={`Include ${label} on ${date} again`}
+                onRemove={() => onToggleBill(sourceId)}
+                amount={<AmountText value={amount} currency={currency} signDisplay="always" tone="muted" className="text-body line-through" />} />
+            ))}
+          </ul>
+        ) : (
+          <p className="text-body text-muted-foreground">Try a big purchase, extra income or moving money between categories.</p>
+        )}
+        {atLimit && <p className="mt-2 text-caption text-muted-foreground">Limit reached ({FORECAST_MAX_ITEMS} items).</p>}
+        <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+          <Button type="button" variant="tertiary" size="sm" aria-haspopup="dialog" onClick={onShowIncluded} disabled={!onShowIncluded} className="-ml-3.5 mr-auto text-muted-foreground">
+            <Info className="size-4" aria-hidden="true" /> What’s included
+          </Button>
+          <Button type="button" variant="secondary" size="sm" onClick={() => setAdding(true)} disabled={atLimit}>
+            <Plus className="size-4" aria-hidden="true" /> Add what-if
+          </Button>
+        </div>
+      </section>
       {adding && (
         <ForecastWhatIfSheet remainingSlots={FORECAST_MAX_ITEMS - scenario.items.length} range={{ title: 'Add a what-if', min: today, max: horizonEnd }} currency={currency}
           onClose={() => setAdding(false)} onAddItems={items => { onAddItems(items); setAdding(false) }} />

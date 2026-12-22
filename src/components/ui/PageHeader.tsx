@@ -6,6 +6,8 @@ interface PageHeaderProps {
   description?: ReactNode
   leading?: ReactNode
   titleActions?: ReactNode
+  /** Keeps the title actions on the trailing edge on wide screens too, for a control that sets the whole page. */
+  titleActionsAtEnd?: boolean
   actions?: ReactNode
   /** Extra classes for the actions row, e.g. to drop it on phones when every action lives elsewhere there. */
   actionsClassName?: string
@@ -24,6 +26,7 @@ export function PageHeader({
   description,
   leading,
   titleActions,
+  titleActionsAtEnd = false,
   actions,
   actionsClassName,
   children,
@@ -33,7 +36,7 @@ export function PageHeader({
   return (
     <header className={cn('relative z-30 pt-1', className)}>
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div className="flex min-w-0 items-start gap-3">
+        <div className={cn('flex min-w-0 items-start gap-3', titleActionsAtEnd && 'lg:flex-1')}>
           {leading && <div className="shrink-0">{leading}</div>}
           {/* Spans the row on narrow screens so title actions can take the trailing edge. */}
           <div className="min-w-0 flex-1">

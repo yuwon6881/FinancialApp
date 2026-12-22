@@ -2,7 +2,7 @@
 // optional on-device draft, and is only ever sent to the read-only forecast endpoint. These pure
 // helpers are the whole editing model, so the view hook stays a thin coordinator.
 
-import type { ForecastBucket, ForecastScenario, ForecastScenarioItem, ForecastScenarioItemOrigin } from '../types'
+import type { ForecastBucket, ForecastScenario, ForecastScenarioItem } from '../types'
 import { FORECAST_BUCKETS } from '../types'
 import { parseSkippedBills } from './forecastSkippedBills'
 import { evaluateMathString } from './math'
@@ -24,6 +24,7 @@ const draftKey = (account: string, currency: string) => DRAFT_KEY + JSON.stringi
 const dateFormat = new Intl.DateTimeFormat(undefined, {
   day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
 })
+const dayFormat = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' })
 const dateAtUtc = (date: string) => new Date(`${date}T00:00:00Z`)
 
 export function formatForecastDate(date: string): string {
@@ -32,6 +33,19 @@ export function formatForecastDate(date: string): string {
 
 export function formatForecastRange(start: string, end: string): string {
   return dateFormat.formatRange(dateAtUtc(start), dateAtUtc(end))
+}
+
+/** "28 Dec", for places where the year is already on screen. */
+export function formatForecastDay(date: string): string {
+  return dayFormat.format(dateAtUtc(date))
+}
+
+/**
+ * "28 Dec – 27 Jan": a cycle by its own days, which is what tells the rows of a list apart. Joined
+ * by hand, because `formatRange` adds both years to the one cycle that crosses New Year.
+ */
+export function formatForecastSpan(start: string, end: string): string {
+  return `${formatForecastDay(start)} – ${formatForecastDay(end)}`
 }
 
 function isDateOnly(date: unknown): date is string {
@@ -123,11 +137,9 @@ export function addScenarioItem(scenario: ForecastScenario, item: ForecastScenar
 export function addScenarioItems(
   scenario: ForecastScenario,
   items: readonly ForecastScenarioItem[],
-  origin: ForecastScenarioItemOrigin = 'what-if',
 ): ForecastScenario {
   if (scenario.items.length + items.length > FORECAST_MAX_ITEMS) return scenario
-  const tagged = origin === 'adjust' ? items.map(item => ({ ...item, origin: 'adjust' as const })) : items
-  return { ...scenario, items: [...scenario.items, ...tagged] }
+  return { ...scenario, items: [...scenario.items, ...items] }
 }
 
 /** Removing either half of a move removes the whole move. */
@@ -144,7 +156,6 @@ export interface ScenarioChangeRow {
   amount: number
   detail: string
   isMove: boolean
-  isAdjustment?: boolean
 }
 
 /** One row per change for the scenario list: the two halves of a move read as one. */
@@ -152,7 +163,6 @@ export function scenarioChangeRows(items: readonly ForecastScenarioItem[]): Scen
   const rows: ScenarioChangeRow[] = []
   const seen = new Set<string>()
   for (const item of items) {
-    const adjustmentTag = item.origin === 'adjust' ? { isAdjustment: true } : {}
     if (item.transferId) {
       if (seen.has(item.transferId)) continue
       seen.add(item.transferId)
@@ -162,13 +172,13 @@ export function scenarioChangeRows(items: readonly ForecastScenarioItem[]): Scen
       if (from && to) {
         rows.push({
           id: item.id, label: item.label, date: item.date, amount: to.amount,
-          detail: `${from.bucket} → ${to.bucket}`, isMove: true, ...adjustmentTag,
+          detail: `${from.bucket} → ${to.bucket}`, isMove: true,
         })
         continue
       }
     }
     rows.push({
-      id: item.id, label: item.label, date: item.date, amount: item.amount, isMove: false, ...adjustmentTag,
+      id: item.id, label: item.label, date: item.date, amount: item.amount, isMove: false,
       detail: item.bucket === null ? 'Extra income' : item.amount > 0 ? `Into ${item.bucket}` : item.bucket,
     })
   }
@@ -195,32 +205,9 @@ export function clampCycles(value: number): number {
   return Math.min(FORECAST_MAX_CYCLES, Math.max(FORECAST_MIN_CYCLES, Math.round(value)))
 }
 
-export function hasWhatIfChanges(scenario: ForecastScenario): boolean {
-  return scenario.items.some(item => item.origin !== 'adjust') || scenario.skippedBills.length > 0
-}
-
-export function hasScenarioAdjustments(scenario: ForecastScenario): boolean {
-  return scenario.items.some(item => item.origin === 'adjust')
-}
-
-export function isScenarioChanged(scenario: ForecastScenario): boolean {
-  return hasWhatIfChanges(scenario) || hasScenarioAdjustments(scenario)
-}
-
-export function resetWhatIfs(scenario: ForecastScenario): ForecastScenario {
-  return {
-    ...scenario,
-    items: scenario.items.filter(item => item.origin === 'adjust'),
-    skippedBills: [],
-    skippedOn: {},
-  }
-}
-
-export function resetScenarioAdjustments(scenario: ForecastScenario): ForecastScenario {
-  return {
-    ...scenario,
-    items: scenario.items.filter(item => item.origin !== 'adjust'),
-  }
+/** Every what-if and skipped bill goes; the horizon and the two regular amounts stay. */
+export function clearWhatIfs(scenario: ForecastScenario): ForecastScenario {
+  return { ...scenario, items: [], skippedBills: [], skippedOn: {} }
 }
 
 function isScenarioItem(value: unknown): value is ForecastScenarioItem {
@@ -230,7 +217,6 @@ function isScenarioItem(value: unknown): value is ForecastScenarioItem {
     && typeof item.amount === 'number' && item.amount !== 0 && Math.abs(item.amount) <= FORECAST_MAX_AMOUNT
     && (item.bucket === null || FORECAST_BUCKETS.includes(item.bucket as ForecastBucket))
     && (item.transferId === undefined || (typeof item.transferId === 'string' && item.bucket !== null))
-    && (item.origin === undefined || item.origin === 'what-if' || item.origin === 'adjust')
 }
 
 /** A stored move missing one half would silently create or destroy money, so it is dropped whole. */

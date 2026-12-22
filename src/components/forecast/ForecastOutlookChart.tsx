@@ -1,6 +1,7 @@
 import { useId, useRef } from 'react'
 import type { ForecastCycle } from '../../types'
 import { niceTicks, type ForecastOutlook } from '../../lib/forecastOutlook'
+import { formatForecastDay } from '../../lib/forecastScenario'
 import { cn, formatCurrencyVal } from '../../lib/utils'
 import { ResponsiveChartFrame } from '../ui/ResponsiveChartFrame'
 
@@ -19,47 +20,45 @@ interface ForecastOutlookChartProps {
 
 const WIDTH = 1000
 const HEIGHT = 300
-const MAX_LABELS = 6
+/** Dates that fit under a phone's plot, and under a wide one. */
+const MAX_LABELS = 4
+const MAX_LABELS_WIDE = 7
 /** Share of the width the rest of this cycle needs before "Today" fits beside the next label. */
-const MIN_TODAY_SPAN = 0.12
+const MIN_TODAY_SPAN = 0.3
+const MIN_TODAY_SPAN_WIDE = 0.17
 
 const day = (date: string) => Date.parse(`${date}T00:00:00Z`)
 const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 })
 
-/** "Dec", and "Jan ’27" where the year turns. */
-function cycleAxisLabel(label: string): string {
-  const [month, year] = label.split(' ')
-  return month === 'Jan' && year ? `${month} ’${year.slice(-2)}` : month
-}
-
 /**
  * Daily balance as steps, because money moves on dates rather than sliding between them. The part
- * of the line under zero turns to the danger colour; the lighter line is what commitments leave.
+ * of the line under zero turns to the danger colour. Every date marked is the day a cycle starts.
  */
 export function ForecastOutlookChart({
   outlook, cycles, color, target, summary, currency, masked, activeIndex, onActiveIndexChange,
 }: ForecastOutlookChartProps) {
   const clipId = useId()
   const plotRef = useRef<HTMLDivElement>(null)
-  const { points, hasCommitments } = outlook
+  const { points } = outlook
   const start = day(points[0].date)
   const span = Math.max(1, day(points[points.length - 1].date) - start)
   const at = (date: string) => (day(date) - start) / span
-  const values = points.flatMap(point => hasCommitments ? [point.balance, point.free] : [point.balance])
+  const values = points.map(point => point.balance)
   const ticks = niceTicks(Math.min(...values), Math.max(...values, target ?? 0))
   const min = ticks[0]
   const max = ticks[ticks.length - 1]
   const y = (value: number) => (1 - (value - min) / (max - min)) * HEIGHT
   const zero = y(0)
 
-  const steps = (key: 'balance' | 'free') => points.reduce((path, point, index) => index === 0
-    ? `M0,${y(point[key])}`
-    : `${path} H${at(point.date) * WIDTH} V${y(point[key])}`, '')
-  const balancePath = steps('balance')
+  const balancePath = points.reduce((path, point, index) => index === 0
+    ? `M0,${y(point.balance)}`
+    : `${path} H${at(point.date) * WIDTH} V${y(point.balance)}`, '')
 
-  // A label sits in the middle of its cycle. Twelve would crowd a phone, so long forecasts skip some.
+  // Twelve dates would run into each other, so long forecasts skip some, and a phone skips more.
   const labelled = cycles.filter(cycle => !cycle.isCurrent)
   const every = Math.ceil(labelled.length / MAX_LABELS)
+  const everyWide = Math.ceil(labelled.length / MAX_LABELS_WIDE)
+  const todaySpan = labelled.length === 0 ? 1 : at(labelled[0].start)
   const active = activeIndex === null ? null : points[activeIndex] ?? null
   const marked = active ?? points[points.length - 1]
 
@@ -74,11 +73,13 @@ export function ForecastOutlookChart({
   return (
     <div className={cn('min-w-0', masked && 'pointer-events-none select-none blur-md')} aria-hidden={masked || undefined}>
       <ResponsiveChartFrame
-        className="cursor-crosshair"
-        onMouseMove={event => selectNearest(event.clientX)}
-        onMouseLeave={() => onActiveIndexChange(null)}
-        onTouchStart={event => selectNearest(event.touches[0].clientX)}
-        onTouchMove={event => selectNearest(event.touches[0].clientX)}
+        // A finger can slide along the line while an upward swipe still scrolls the page, and
+        // lifting it returns the figure to the end of the forecast.
+        className="cursor-crosshair touch-pan-y"
+        onPointerDown={event => selectNearest(event.clientX)}
+        onPointerMove={event => selectNearest(event.clientX)}
+        onPointerLeave={() => onActiveIndexChange(null)}
+        onPointerCancel={() => onActiveIndexChange(null)}
       >
         {!masked && ticks.map(tick => (
           <span key={tick} aria-hidden="true" className="pointer-events-none absolute left-0 w-10 -translate-y-1/2 pr-2 text-right text-caption tabular-nums text-muted-foreground"
@@ -109,9 +110,6 @@ export function ForecastOutlookChart({
               return (
                 <g key={side} clipPath={`url(#${clipId}-${side})`}>
                   <path d={`${balancePath} V${zero} H0 Z`} fill={ink} fillOpacity="0.1" />
-                  {hasCommitments && (
-                    <path d={steps('free')} fill="none" stroke={ink} strokeOpacity="0.45" strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-                  )}
                   <path d={balancePath} fill="none" stroke={ink} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
                 </g>
               )
@@ -132,16 +130,20 @@ export function ForecastOutlookChart({
           )}
         </div>
       </ResponsiveChartFrame>
-      <div aria-hidden="true" className="relative ml-10 mr-1.5 mt-2 h-4">
-        {cycles[0].isCurrent && (labelled.length === 0 || at(labelled[0].start) >= MIN_TODAY_SPAN) && (
-          <span className="absolute left-0 top-0 text-caption text-muted-foreground">Today</span>
+      <div aria-hidden="true" className="relative ml-10 mr-1.5 mt-2 h-4 text-caption text-muted-foreground">
+        {cycles[0].isCurrent && todaySpan >= MIN_TODAY_SPAN_WIDE && (
+          <span className={cn('absolute left-0 top-0', todaySpan < MIN_TODAY_SPAN && 'hidden @xl:block')}>Today</span>
         )}
-        {labelled.map((cycle, index) => index % every === 0 && (
-          <span key={cycle.start} className="absolute top-0 -translate-x-1/2 whitespace-nowrap text-caption text-muted-foreground"
-            style={{ left: `${(at(cycle.start) + at(cycle.end)) / 2 * 100}%` }}>
-            {cycleAxisLabel(cycle.label)}
-          </span>
-        ))}
+        {labelled.map((cycle, index) => {
+          const narrow = index % every === 0
+          const wide = index % everyWide === 0
+          return (narrow || wide) && (
+            <span key={cycle.start} style={{ left: `${at(cycle.start) * 100}%` }}
+              className={cn('absolute top-0 -translate-x-1/2 whitespace-nowrap', !narrow && 'hidden @xl:block', !wide && '@xl:hidden')}>
+              {formatForecastDay(cycle.start)}
+            </span>
+          )
+        })}
       </div>
     </div>
   )

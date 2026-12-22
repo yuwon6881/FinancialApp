@@ -5,10 +5,9 @@ import { fetchCashFlowForecast } from '../../../lib/api/forecast'
 import { getErrorMessage } from '../../../lib/errors'
 import {
   addScenarioItems,
+  clearWhatIfs,
   loadScenarioDraft,
   removeScenarioItem,
-  resetScenarioAdjustments,
-  resetWhatIfs,
   saveScenarioDraft,
 } from '../../../lib/forecastScenario'
 import { pruneSkippedBills, toggleSkippedBill } from '../../../lib/forecastSkippedBills'
@@ -99,12 +98,10 @@ export function useForecastView(account: string, currency: string) {
     setCycles: (cycles: number) => update('cycles', cycles),
     setIncome: (incomePerCycle: number | null) => update('incomePerCycle', incomePerCycle),
     setEverydaySpending: (everydaySpendingPerCycle: number | null) => update('everydaySpendingPerCycle', everydaySpendingPerCycle),
-    addItems: (items: ForecastScenarioItem[]) => changeScenario(previous => addScenarioItems(previous, items, 'what-if')),
-    addAdjustments: (items: ForecastScenarioItem[]) => changeScenario(previous => addScenarioItems(previous, items, 'adjust')),
+    addItems: (items: ForecastScenarioItem[]) => changeScenario(previous => addScenarioItems(previous, items)),
     removeItem: (id: string) => changeScenario(previous => removeScenarioItem(previous, id)),
     toggleBill: (billKey: string) => changeScenario(previous => toggleSkippedBill(previous, billKey, forecast?.today ?? financialDate())),
-    reset: () => changeScenario(resetWhatIfs),
-    resetAdjustments: () => changeScenario(resetScenarioAdjustments),
+    clear: () => changeScenario(clearWhatIfs),
     retry: () => {
       setDraft(draft => draft.debounce ? { ...draft, debounce: false } : draft)
       setReloadKey(key => key + 1)

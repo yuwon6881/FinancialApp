@@ -22,6 +22,11 @@ export interface AmountTextProps {
   tone?: 'neutral' | 'positive' | 'muted'
   /** Counts to a new value instead of swapping it. Use on hero figures only. */
   animate?: boolean
+  /**
+   * Rounds to whole units, for estimates and dense columns where cents are noise. Keep the exact
+   * figure one step away. Ignored while `animate` is on.
+   */
+  hideCents?: boolean
   className?: string
 }
 
@@ -38,6 +43,7 @@ export function AmountText({
   signDisplay = 'auto',
   tone = 'neutral',
   animate = false,
+  hideCents = false,
   className,
 }: AmountTextProps) {
   if (isMasked) return <SensitiveMask className={className} />
@@ -50,7 +56,7 @@ export function AmountText({
   )
   return animate
     ? <AnimatedAmount value={value} currency={currency} signDisplay={signDisplay} className={classes} />
-    : <StaticAmount value={value} currency={currency} signDisplay={signDisplay} className={classes} />
+    : <StaticAmount value={value} currency={currency} signDisplay={signDisplay} hideCents={hideCents} className={classes} />
 }
 
 interface InnerProps {
@@ -60,8 +66,10 @@ interface InnerProps {
   className: string
 }
 
-function StaticAmount({ value, currency, signDisplay, className }: InnerProps) {
-  const parts = formatAmountParts(value, currency, signDisplay)
+function StaticAmount({ value, currency, signDisplay, hideCents, className }: InnerProps & { hideCents: boolean }) {
+  // The sign comes from the real value, so a few cents under zero still reads as below it.
+  const exact = formatAmountParts(value, currency, signDisplay)
+  const parts = hideCents ? { ...exact, integer: formatAmountParts(Math.round(Math.abs(value)), currency).integer, fraction: '' } : exact
   const sign = parts.sign === '-' ? '−' : parts.sign
   return (
     <span className={className}>

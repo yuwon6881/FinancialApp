@@ -7,17 +7,14 @@ import {
   buildScenarioChange,
   buildScenarioItem,
   clampCycles,
+  clearWhatIfs,
   emptyScenario,
   FORECAST_MAX_ITEMS,
-  hasScenarioAdjustments,
-  hasWhatIfChanges,
-  isScenarioChanged,
+  formatForecastSpan,
   loadScenarioDraft,
   parseOptionalAmount,
   parseScenarioDraft,
   removeScenarioItem,
-  resetScenarioAdjustments,
-  resetWhatIfs,
   saveScenarioDraft,
   scenarioChangeRows,
 } from './forecastScenario'
@@ -52,7 +49,6 @@ describe('scenario edits', () => {
   it('adds and removes what-if items without touching the rest', () => {
     const added = addScenarioItem(emptyScenario(), item)
     expect(added.items).toEqual([item])
-    expect(isScenarioChanged(added)).toBe(true)
     expect(removeScenarioItem(added, 'a').items).toEqual([])
   })
 
@@ -223,27 +219,17 @@ describe('moving money between buckets', () => {
     expect(parseScenarioDraft(JSON.stringify({ ...emptyScenario(), items: [half] })).items).toEqual([])
   })
 
-  it('resets what-ifs and cycle adjustments independently', () => {
-    const whatIf = { id: 'w1', label: 'Crown', date: '2026-12-10', amount: -1800, bucket: 'Essentials' as const }
-    const adjustItems = buildScenarioChange(move, ids()) as ForecastScenarioItem[]
-    let scenario = addScenarioItems(emptyScenario(), [whatIf], 'what-if')
+  it('clears every what-if, move and skipped bill at once, and keeps the regular amounts', () => {
+    let scenario: ForecastScenario = { ...emptyScenario(), cycles: 6, incomePerCycle: 4800, everydaySpendingPerCycle: 900 }
+    scenario = addScenarioItems(scenario, buildScenarioChange(move, ids()) as ForecastScenarioItem[])
     scenario = toggleSkippedBill(scenario, 'gym:2026-12-05', '2026-11-23')
-    scenario = addScenarioItems(scenario, adjustItems, 'adjust')
+    expect(clearWhatIfs(scenario)).toEqual({ ...emptyScenario(), cycles: 6, incomePerCycle: 4800, everydaySpendingPerCycle: 900 })
+  })
 
-    expect(hasWhatIfChanges(scenario)).toBe(true)
-    expect(hasScenarioAdjustments(scenario)).toBe(true)
-    expect(scenarioChangeRows(scenario.items).find(row => row.isMove)?.isAdjustment).toBe(true)
-
-    const afterWhatIfReset = resetWhatIfs(scenario)
-    expect(hasWhatIfChanges(afterWhatIfReset)).toBe(false)
-    expect(hasScenarioAdjustments(afterWhatIfReset)).toBe(true)
-    expect(afterWhatIfReset.skippedBills).toEqual([])
-    expect(afterWhatIfReset.items.map(item => item.id)).toEqual(['id-2', 'id-3'])
-
-    const afterAdjustReset = resetScenarioAdjustments(scenario)
-    expect(hasWhatIfChanges(afterAdjustReset)).toBe(true)
-    expect(hasScenarioAdjustments(afterAdjustReset)).toBe(false)
-    expect(afterAdjustReset.items).toEqual([whatIf])
-    expect(afterAdjustReset.skippedBills).toEqual(['gym:2026-12-05'])
+  it('names a cycle by its own days, even across New Year', () => {
+    const span = formatForecastSpan('2026-12-28', '2027-01-27')
+    expect(span).toMatch(/28/)
+    expect(span).toMatch(/27/)
+    expect(span).not.toMatch(/202/)
   })
 })
