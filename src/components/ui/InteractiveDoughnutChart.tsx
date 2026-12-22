@@ -3,6 +3,7 @@ import { m, useReducedMotion } from 'framer-motion'
 import { motionSafeScrollBehavior } from '../../lib/motionPreference'
 import { revealWithinScrollParent } from '../../lib/scrollContainment'
 import { InteractiveCard } from './InteractiveCard'
+import { cn } from '../../lib/utils'
 
 // The row is the motion element itself, not a wrapper: legends size and scroll their rows as
 // direct children, so an extra box between them breaks both.
@@ -26,6 +27,12 @@ interface InteractiveDoughnutChartProps {
   onActivate?: (slice: DoughnutSlice) => void
   chartClassName?: string
   legendClassName?: string
+}
+
+/** Steps a long amount down so it fits the hole whole instead of ending in an ellipsis. */
+const centreSize = (value: React.ReactNode) => {
+  const length = typeof value === 'string' ? value.length : 0
+  return length > 14 ? 'text-label' : length > 11 ? 'text-subsection' : 'text-lg'
 }
 
 export function InteractiveDoughnutChart({
@@ -135,7 +142,7 @@ export function InteractiveDoughnutChart({
           <span className="max-w-full truncate text-label font-medium text-muted-foreground">
             {active?.label ?? centerLabel}
           </span>
-          <span className="max-w-full truncate text-lg font-semibold tracking-tight tabular-nums text-foreground">
+          <span className={cn('max-w-full truncate font-semibold tracking-tight tabular-nums text-foreground', masked || active ? 'text-lg' : centreSize(centerValue))}>
             {masked ? '••••' : active ? `${(active.percentage * 100).toFixed(1)}%` : centerValue}
           </span>
         </div>

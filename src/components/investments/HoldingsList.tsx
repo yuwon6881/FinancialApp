@@ -102,7 +102,7 @@ export const HoldingsTable = ({ portfolio, masked, filter, onSelectHolding, onCl
 
   const cashLine = (cash: InvestmentPortfolio['cashBalances']) => cash.map(balance => (
     <span key={balance.currency} className={cn(!masked && balance.amount < 0 && 'text-red-600 dark:text-red-400')}>
-      Cash {masked ? '••••' : money(balance.amount, balance.currency)}
+      {balance.currency} cash {masked ? '••••' : money(balance.amount, balance.currency)}
     </span>
   ))
 
@@ -211,27 +211,29 @@ export const HoldingsTable = ({ portfolio, masked, filter, onSelectHolding, onCl
           </ul>
           {/* Seven columns, not ten. The average price paid, the banked return and how the value
               was worked out are history rather than today's position; the fund's detail sheet,
-              one click on its ticker, carries them. Nothing is hidden. */}
+              one click on its ticker, carries them. Nothing is hidden. Where the panel is too narrow for
+              seven, the account moves under the ticker and the latest move stays in that sheet. */}
           <DataTable embedded horizontalOverflow="hidden" tableClassName="table-fixed" className="mt-3">
             <colgroup>
-              <col className="w-[24%]" />
-              <col className="w-[13%]" />
-              <col className="w-[9%]" />
-              <col className="w-[12%]" />
-              <col className="w-[16%]" />
-              <col className="w-[11%]" />
-              <col className="w-[15%]" />
+              <col className="w-[36%] @4xl:w-[24%]" />
+              <col className="hidden w-[13%] @4xl:table-column" />
+              <col className="w-[10%] @4xl:w-[9%]" />
+              <col className="w-[15%] @4xl:w-[12%]" />
+              <col className="w-[19%] @4xl:w-[16%]" />
+              <col className="hidden w-[11%] @4xl:table-column" />
+              <col className="w-[20%] @4xl:w-[15%]" />
             </colgroup>
             <DataTableHeader>
-              <DataTableHeaderCell>Investment</DataTableHeaderCell>
-              <DataTableHeaderCell>Account</DataTableHeaderCell>
+              <DataTableHeaderCell className="pl-6">Investment</DataTableHeaderCell>
+              <DataTableHeaderCell className="hidden @4xl:table-cell">Account</DataTableHeaderCell>
               <DataTableHeaderCell className="text-right">Units</DataTableHeaderCell>
               <DataTableHeaderCell className="text-right">Latest price</DataTableHeaderCell>
               <DataTableHeaderCell className="text-right">Latest value ({currency})</DataTableHeaderCell>
-              <DataTableHeaderCell className="text-right">Latest move</DataTableHeaderCell>
-              <DataTableHeaderCell className="text-right">Gain on paper</DataTableHeaderCell>
+              <DataTableHeaderCell className="hidden text-right @4xl:table-cell">Latest move</DataTableHeaderCell>
+              <DataTableHeaderCell className="pr-6 text-right">Gain on paper</DataTableHeaderCell>
             </DataTableHeader>
-            <DataTableBody>
+            {/* The outer cells line up with the panel’s own padding. */}
+            <DataTableBody className="[&>tr>td:first-child]:pl-6 [&>tr>td:last-child]:pr-6">
               {paginatedHoldings.map(holding => (
                 <tr key={`${holding.accountId}-${holding.instrumentId}`} className="transition-colors hover:bg-surface-2/50">
                   <td className="px-4 py-2.5">
@@ -244,17 +246,19 @@ export const HoldingsTable = ({ portfolio, masked, filter, onSelectHolding, onCl
                       <TickerTile symbol={holding.symbol} className="size-9" />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-label font-semibold text-foreground underline-offset-2 group-hover:underline">{holding.symbol} <span className="font-normal text-muted-foreground">{holding.type === 'MutualFund' ? 'Mutual fund' : holding.type}</span></span>
-                        <span className="block truncate text-caption text-muted-foreground" title={holding.name}>{holding.name}</span>
+                        <span className="block truncate text-caption text-muted-foreground" title={holding.name}>
+                          {portfolio.accounts.length > 1 && <span className="@4xl:hidden">{holding.accountName} · </span>}{holding.name}
+                        </span>
                       </span>
                       <ChevronRight className="size-4 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" aria-hidden="true" />
                     </Button>
                   </td>
-                  <td className="px-3 py-2.5 text-muted-foreground"><span className="block truncate" title={holding.accountName}>{holding.accountName}</span></td>
-                  <td className="px-3 py-2.5 text-right tabular-nums">{masked ? '••••' : number(holding.units, 8)}</td>
-                  <td className="px-3 py-2.5 text-right tabular-nums">{masked ? '••••' : holding.latestPriceNative === undefined ? <span className="text-muted-foreground">No price yet</span> : money(holding.latestPriceNative, holding.currency)}</td>
-                  <td className="px-3 py-2.5 text-right font-semibold tabular-nums">{masked ? '••••' : holding.valueApp === undefined ? <span className="font-normal text-muted-foreground">{missingValueLabel(holding)}</span> : money(holding.valueApp, currency)}</td>
-                  <td className={cn('px-3 py-2.5 text-right tabular-nums', masked ? '' : gainTone(holding.dailyChangeApp))}>{masked ? '••••' : holding.dailyChangeApp === undefined ? '—' : `${holding.dailyChangeApp > 0 ? '+' : ''}${money(holding.dailyChangeApp, currency)}`}</td>
-                  <td className={cn('px-4 py-2.5 text-right font-semibold tabular-nums', masked ? '' : gainTone(holding.unrealisedProfitLossApp))}>
+                  <td className="hidden px-3 py-2.5 text-muted-foreground @4xl:table-cell"><span className="block truncate" title={holding.accountName}>{holding.accountName}</span></td>
+                  <td className="px-3 py-2.5 text-right whitespace-nowrap tabular-nums">{masked ? '••••' : number(holding.units, 8)}</td>
+                  <td className="px-3 py-2.5 text-right whitespace-nowrap tabular-nums">{masked ? '••••' : holding.latestPriceNative === undefined ? <span className="text-muted-foreground">No price yet</span> : money(holding.latestPriceNative, holding.currency)}</td>
+                  <td className="px-3 py-2.5 text-right font-semibold whitespace-nowrap tabular-nums">{masked ? '••••' : holding.valueApp === undefined ? <span className="font-normal text-muted-foreground">{missingValueLabel(holding)}</span> : money(holding.valueApp, currency)}</td>
+                  <td className={cn('hidden px-3 py-2.5 text-right whitespace-nowrap tabular-nums @4xl:table-cell', masked ? '' : gainTone(holding.dailyChangeApp))}>{masked ? '••••' : holding.dailyChangeApp === undefined ? '—' : `${holding.dailyChangeApp > 0 ? '+' : ''}${money(holding.dailyChangeApp, currency)}`}</td>
+                  <td className={cn('px-4 py-2.5 text-right font-semibold whitespace-nowrap tabular-nums', masked ? '' : gainTone(holding.unrealisedProfitLossApp))}>
                     {masked ? '••••' : holding.unrealisedProfitLossApp === undefined ? '—' : (
                       <>
                         {holding.unrealisedProfitLossApp > 0 ? '+' : ''}{money(holding.unrealisedProfitLossApp, currency)}

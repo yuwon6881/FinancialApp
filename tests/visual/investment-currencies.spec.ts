@@ -57,15 +57,24 @@ test('foreign holdings read in their own currency, converted only at today’s r
   await page.goto('/investments', { waitUntil: 'domcontentloaded' })
   await waitForStableLayout(page)
 
-  const currencies = page.getByRole('list', { name: 'Each currency' })
-  await expect(currencies).toBeVisible()
-  await expect(currencies).toContainText('1 USD = 4.5 MYR today')
-  await expect(currencies).toContainText(/\$\s?240\.00/)
-  await expect(currencies).toContainText('+10.0% on paper')
   await expect(page.getByText('From currency')).toHaveCount(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   const hero = page.getByRole('region', { name: 'Investment summary' })
+  const cash = hero.getByRole('region', { name: 'Available cash' })
+  await expect(cash.getByTestId('available-cash-total')).toHaveText(/RM\s?90\.00/)
+  await expect(cash.getByRole('listitem')).toContainText([/US Dollar\s*\$\s?20\.00\s*≈ RM\s?90\.00/])
+  await expect(cash.getByRole('button', { name: 'Manage cash' })).toBeVisible()
   await expect(hero.getByText(/\+RM\s?90\.00 · \+10\.0%/)).toBeVisible()
+  // The "?" keeps its full target without stretching the label's line or drifting away from it.
+  const spacing = await hero.getByRole('button', { name: 'What is portfolio value?' }).evaluate(button => {
+    const label = button.parentElement!.querySelector('h2')!.getBoundingClientRect()
+    return {
+      gap: button.querySelector('svg')!.getBoundingClientRect().left - label.right,
+      extraHeight: button.parentElement!.getBoundingClientRect().height - label.height,
+    }
+  })
+  expect(spacing.gap).toBeLessThanOrEqual(8)
+  expect(spacing.extraHeight).toBeLessThanOrEqual(1)
   // Centre the card in the viewport so the floating phone navigation stays outside the crop.
   await hero.evaluate(element => element.scrollIntoView({ block: 'center', behavior: 'instant' }))
   await expect(hero).toHaveScreenshot('investment-summary.png')
@@ -80,6 +89,10 @@ test('foreign holdings read in their own currency, converted only at today’s r
   const opensSheet = await breakdown.isVisible()
   if (opensSheet) await breakdown.click()
   const breakdownScope = opensSheet ? breakdownSheet : hero
+  const currencies = breakdownScope.getByRole('list', { name: 'Each currency' })
+  await expect(currencies).toContainText('1 USD = 4.5 MYR today')
+  await expect(currencies).toContainText(/\$\s?240\.00/)
+  await expect(currencies).toContainText('+10.0% on paper')
   await breakdownScope.getByRole('button', { name: 'What is Yearly return?' }).click()
   await expect(page.getByRole('tooltip')).toContainText('the same current exchange rates for every date')
   await page.keyboard.press('Escape')

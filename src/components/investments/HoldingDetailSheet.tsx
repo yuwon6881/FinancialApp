@@ -123,7 +123,7 @@ export function HoldingDetailSheet({ holding, appCurrency, masked, portfolioUpda
           <dl className="grid divide-y divide-foreground/10 rounded-control inset-group px-4 sm:grid-cols-2 sm:gap-x-6 sm:divide-y-0">
             {rows.map(row => (
               <div key={row.label} className="flex min-h-11 items-center justify-between gap-3 py-0.5 sm:border-b sm:border-foreground/10 sm:[&:nth-last-child(-n+2)]:border-b-0">
-                <dt className="flex min-w-0 items-center gap-0.5 text-label text-muted-foreground">
+                <dt className="flex min-w-0 items-center gap-1 text-label text-muted-foreground">
                   <span className="truncate">{row.label}</span>
                   <InfoHint label={row.label} text={row.hint} />
                 </dt>

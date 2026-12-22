@@ -91,8 +91,7 @@ const heroTotal = () => screen.queryByTestId('investment-total')?.textContent ??
 const expectHeroTotal = (text: string) =>
   waitFor(() => expect(heroTotal()).toBe(text), { timeout: 4000 })
 
-const heroFact = (label: string) =>
-  screen.getByText(label).closest('div')?.querySelector('dd')?.textContent ?? ''
+const availableCash = () => screen.getByTestId('available-cash-total').textContent
 
 const renderView = (props: Partial<ComponentProps<typeof InvestmentsView>> = {}) => render(
   <AppProvider value={context}>
@@ -165,7 +164,7 @@ describe('InvestmentsView provider call boundaries', () => {
 
     renderView()
     await expectHeroTotal('$100.00')
-    expect(heroFact('Broker cash')).toBe('$25.00')
+    expect(availableCash()).toBe('$25.00')
 
     let reconciliation: Promise<void> | undefined
     fireEvent(window, new CustomEvent('investment-sync', {
@@ -178,7 +177,7 @@ describe('InvestmentsView provider call boundaries', () => {
     await waitFor(() => expect(api.fetchInvestmentPortfolio).toHaveBeenCalledTimes(2))
     await reconciliation
     await expectHeroTotal('$160.00')
-    expect(heroFact('Broker cash')).toBe('$85.00')
+    await waitFor(() => expect(availableCash()).toBe('$85.00'))
   })
 
   it('does not let an older chart-range response replace the latest portfolio', async () => {

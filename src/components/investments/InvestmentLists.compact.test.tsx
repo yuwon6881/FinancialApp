@@ -171,6 +171,8 @@ describe('investments hero', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Portfolio breakdown' })
     expect(within(dialog).getByText('Money in')).toBeTruthy()
     expect(within(dialog).getByText('Earned so far')).toBeTruthy()
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true))
+    expect(screen.queryByRole('tooltip')).toBeNull()
   })
 
   it('leaves the breakdown open inline at the expanded tier', () => {

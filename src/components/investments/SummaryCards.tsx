@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import type { InvestmentCurrencySummary, InvestmentPortfolio } from '../../types'
 import { hasOnlyManualUnpricedHoldings, investmentMarketValue } from '../../lib/investmentMarketValue'
@@ -10,6 +10,8 @@ import { useIsExpanded } from '../../lib/breakpoints'
 import { formatCurrencyVal } from '../../lib/utils'
 import { cn } from '../../lib/utils'
 import { panelClass } from '../ui/panelStyles'
+import { AvailableCash } from './AvailableCash'
+import { PortfolioFacts } from './PortfolioFacts'
 import { WorthGainChip } from './WorthGainChip'
 
 const money = (value: number, currency: string) =>
@@ -26,26 +28,26 @@ const positiveTone = 'text-emerald-600 dark:text-emerald-400'
 const negativeTone = 'text-red-600 dark:text-red-400'
 
 /**
- * The investments hero leads with total worth, then shows market changes and foreign balances
- * before the breakdown of money in and earnings.
+ * The investments hero: what the portfolio is worth and how it has moved, beside the cash still
+ * waiting to be invested. Each currency, money in and earnings follow in the breakdown.
  */
-export const SummaryCards = ({ portfolio, masked, actions }: {
+export const SummaryCards = ({ portfolio, masked, actions, cashAction }: {
   portfolio: InvestmentPortfolio
   masked: boolean
   /** The page's record and refresh actions, set at the foot of the hero. */
   actions?: ReactNode
+  /** Records a deposit, withdrawal or exchange, set at the foot of the cash. */
+  cashAction?: ReactNode
 }) => {
   const [breakdownOpen, setBreakdownOpen] = useState(false)
+  const breakdownRef = useRef<HTMLDivElement>(null)
   const isExpanded = useIsExpanded()
   const currency = portfolio.appCurrency
   const format = (value?: number) => value === undefined ? 'Not available yet' : masked ? '••••' : money(value, currency)
   const signed = (value?: number) => value === undefined
     ? 'Not available yet'
     : masked ? '••••' : `${value > 0 ? '+' : ''}${money(value, currency)}`
-  const unrealised = portfolio.summary.unrealisedProfitLoss
   const realised = portfolio.summary.realisedProfitLoss
-  const daily = portfolio.summary.dailyChange
-  const percent = portfolio.summary.unrealisedPercent
   const annualReturn = portfolio.summary.annualReturn
   const totalValue = portfolio.summary.totalValue
   const brokerComparison = investmentMarketValue(portfolio, currency)
@@ -104,89 +106,40 @@ export const SummaryCards = ({ portfolio, masked, actions }: {
     },
   ]
 
-  // The three facts that say what the total is made of. They replace the old "Made up of" group
-  // rather than repeating it, so each figure appears once on the page.
-  const facts: Array<{ label: string; value?: number; hint: string }> = [
-    { label: 'Investments', value: portfolio.summary.marketValue, hint: 'Value of the shares and funds you hold, at their latest saved prices.' },
-    { label: 'Broker cash', value: portfolio.summary.cashValue, hint: 'Money sitting uninvested in your broker accounts.' },
-    { label: 'Cost of holdings', value: portfolio.summary.costBasis, hint: 'What you paid for the investments you still hold, shown at today’s rates.' },
-  ]
-
-  const gainPercent = percent === undefined ? '' : ` · ${percent > 0 ? '+' : ''}${percent.toFixed(1)}%`
-
   return (
     <section aria-label="Investment summary" className={cn('@container overflow-hidden', panelClass)}>
-      <div className="p-5 sm:p-6">
-        <div className="flex items-center gap-1">
-          <h2 className="text-label text-muted-foreground">Portfolio value</h2>
-          <InfoHint label="portfolio value" text="The latest saved value of your investments plus broker cash. The comparison uses deposits minus withdrawals, with both amounts shown at today’s exchange rates." />
+      <div className="grid gap-5 p-5 sm:p-6 @2xl:grid-cols-2 @2xl:gap-6 @5xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] @5xl:gap-10">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1">
+            <h2 className="text-label text-muted-foreground">Portfolio value</h2>
+            <InfoHint label="portfolio value" text="The latest saved value of your investments plus broker cash. The comparison uses deposits minus withdrawals, with both amounts shown at today’s exchange rates." />
+          </div>
+          <div data-testid="investment-total" className="mt-1 min-w-0">
+            {totalValue === undefined
+              ? <p className="text-title text-muted-foreground">Not available yet</p>
+              : <AmountText value={totalValue} currency={currency} isMasked={masked} className="text-display text-foreground @xs:text-hero" />}
+          </div>
+          {!masked && brokerComparison?.kind === 'known' && (
+            <WorthGainChip gain={brokerComparison.gain} money={value => money(value, currency)} className="mt-1.5" />
+          )}
+          {totalValue === undefined && (
+            <p className="mt-2 text-label text-muted-foreground">
+              {hasOnlyManualUnpricedHoldings(portfolio.holdings, portfolio.instruments)
+                ? 'Total worth unavailable for manual investments without price history'
+                : 'Waiting on prices or today’s exchange rate'}
+            </p>
+          )}
+          <PortfolioFacts summary={portfolio.summary} currency={currency} masked={masked} tone={tone} />
         </div>
-        <div data-testid="investment-total" className="mt-1 min-w-0">
-          {totalValue === undefined
-            ? <p className="text-title text-muted-foreground">Not available yet</p>
-            : <AmountText value={totalValue} currency={currency} isMasked={masked} className="text-display text-foreground @xs:text-hero" />}
-        </div>
-        {!masked && brokerComparison?.kind === 'known' && (
-          <WorthGainChip gain={brokerComparison.gain} money={value => money(value, currency)} className="mt-1.5" />
-        )}
-        {(unrealised !== undefined || daily !== undefined) && (
-          <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-2">
-            {unrealised !== undefined && (
-              <div className="relative flex min-h-11 flex-col justify-center pr-12 lg:pr-10">
-                <dt className="text-caption text-muted-foreground">
-                  On-paper gain or loss
-                  <InfoHint label="on-paper gain or loss" text="The value of the investments you still hold minus what you paid for them. For holdings in one currency, the same rate converts both the value and cost, so the percentage stays the same." className="absolute top-1/2 right-0 -translate-y-1/2 sm:size-11 lg:size-9" />
-                </dt>
-                <dd className={cn('mt-0.5 text-body font-semibold tabular-nums', masked ? 'text-foreground' : tone(unrealised))}>
-                  {masked ? '••••' : `${signed(unrealised)}${gainPercent}`}
-                </dd>
-              </div>
-            )}
-            {daily !== undefined && (
-              <div className="relative flex min-h-11 flex-col justify-center pr-12 lg:pr-10">
-                <dt className="text-caption text-muted-foreground">
-                  Latest move
-                  <InfoHint label="latest move" text="The change between your funds’ two latest saved prices. Those prices can be from an earlier market day." className="absolute top-1/2 right-0 -translate-y-1/2 sm:size-11 lg:size-9" />
-                </dt>
-                <dd className={cn('mt-0.5 text-body font-semibold tabular-nums', masked ? 'text-foreground' : tone(daily))}>{signed(daily)}</dd>
-              </div>
-            )}
-          </dl>
-        )}
-        {totalValue === undefined && (
-          <p className="mt-2 text-label text-muted-foreground">
-            {hasOnlyManualUnpricedHoldings(portfolio.holdings, portfolio.instruments)
-              ? 'Total worth unavailable for manual investments without price history'
-              : 'Waiting on prices or today’s exchange rate'}
-          </p>
-        )}
-        <ForeignCurrencies currencies={portfolio.summary.currencies ?? []} appCurrency={currency} masked={masked} tone={tone} />
-
-        <dl className="mt-5 grid grid-cols-1 divide-y divide-foreground/10 rounded-control inset-group px-3.5 @md:grid-cols-3 @md:divide-x @md:divide-y-0 @md:px-0 @md:py-3">
-          {facts.map(fact => (
-            <div key={fact.label} className="flex min-h-10 min-w-0 items-center justify-between gap-3 py-2 @md:block @md:min-h-0 @md:px-4 @md:py-0">
-              <dt className="flex min-w-0 items-center gap-0.5 text-label text-muted-foreground @md:text-caption">
-                <span className="truncate">{fact.label}</span>
-                {/* Below the expanded tier every button keeps a 44px floor (index.css); the negative margin
-                    lets that target overhang the line instead of making the label row 44px tall. */}
-                <span className="hidden -my-3.5 @md:inline-flex lg:my-0"><InfoHint label={fact.label} text={fact.hint} /></span>
-              </dt>
-              <dd className="min-w-0 shrink-0 text-label font-semibold text-foreground @md:mt-0.5 @md:truncate @md:text-body">
-                {fact.value === undefined
-                  ? <span className="font-normal text-muted-foreground" title="Not available yet">—<span className="sr-only">Not available yet</span></span>
-                  : <AmountText value={fact.value} currency={currency} isMasked={masked} />}
-              </dd>
-            </div>
-          ))}
-        </dl>
-
+        <AvailableCash portfolio={portfolio} masked={masked} action={cashAction} />
       </div>
 
-      {/* At the expanded tier the breakdown stays open below the facts; narrower, it is one tap away
+      {/* At the expanded tier the breakdown stays open below the hero; narrower, it is one tap away
           in a sheet rather than a fold that pushes the page's actions down. */}
       {isExpanded ? (
-        <div className="grid grid-cols-2 gap-x-10 gap-y-5 border-t border-border/60 px-6 py-5">
-          <BreakdownGroups groups={groups} />
+        <div className="border-t border-border/60 px-6 py-5">
+          <div className="grid grid-cols-2 gap-x-10 gap-y-5"><BreakdownGroups groups={groups} /></div>
+          <ForeignCurrencies currencies={portfolio.summary.currencies ?? []} appCurrency={currency} masked={masked} tone={tone} />
         </div>
       ) : (
         <>
@@ -205,9 +158,12 @@ export const SummaryCards = ({ portfolio, masked, actions }: {
             title="Portfolio breakdown"
             description="Money you put in, and what it has earned so far."
             maxWidthClassName="max-w-lg"
+            initialFocusRef={breakdownRef}
           >
-            <div className="space-y-5">
+            {/* Takes the opening focus itself: the first hint would open over the figures. */}
+            <div ref={breakdownRef} tabIndex={-1} className="@container space-y-5 outline-none">
               <BreakdownGroups groups={groups} />
+              <ForeignCurrencies currencies={portfolio.summary.currencies ?? []} appCurrency={currency} masked={masked} tone={tone} />
             </div>
           </BottomSheet>
         </>
@@ -231,7 +187,7 @@ function BreakdownGroups({ groups }: { groups: BreakdownGroup[] }) {
       <dl className="mt-1 divide-y divide-border/50">
         {rows.map(row => (
           <div key={row.label} className="flex min-h-10 items-center justify-between gap-3 py-0.5">
-            <dt className="flex min-w-0 items-center gap-0.5 text-label text-muted-foreground">
+            <dt className="flex min-w-0 items-center gap-1 text-label text-muted-foreground">
               <span className="truncate">{row.label}</span>
               <InfoHint label={row.label} text={row.hint} />
             </dt>
@@ -257,7 +213,7 @@ function ForeignCurrencies({ currencies, appCurrency, masked, tone }: {
   if (foreign.length === 0) return null
   const rateFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 4 })
   return (
-    <ul aria-label="Each currency" className="mt-4 divide-y divide-border/60 border-y border-border/60">
+    <ul aria-label="Each currency" className="mt-4 divide-y divide-border/60 border-t border-border/60">
       {foreign.map(item => {
         const gain = item.unrealisedProfitLoss
         const percent = item.unrealisedPercent

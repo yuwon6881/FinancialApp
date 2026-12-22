@@ -53,12 +53,15 @@ describe('investment sleeve allocation view', () => {
     expect(table.className).toContain('table-fixed')
     expect(table.className).not.toContain('min-w-')
     expect(table.parentElement?.className).toContain('overflow-x-hidden')
-    // Seven columns whose widths total 100%: the table never scrolls sideways, so every column has
-    // to be wide enough to hold a currency figure with its cell padding intact.
-    const columns = [...table.querySelectorAll('col')]
+    // The table never scrolls sideways, so the widths total 100% in both layouts: seven columns on
+    // a wide panel, and five on a narrow one, where each still has to hold a currency figure.
+    const columns = [...table.querySelectorAll('col')].map(column => column.className)
     expect(columns).toHaveLength(7)
-    const widths = columns.map(column => Number(/w-\[(\d+)%\]/.exec(column.className)?.[1]))
-    expect(widths.every(Number.isFinite)).toBe(true)
-    expect(widths.reduce((sum, width) => sum + width, 0)).toBe(100)
+    const total = (names: string[], width: RegExp) =>
+      names.reduce((sum, name) => sum + Number((width.exec(name) ?? /w-\[(\d+)%\]/.exec(name))?.[1]), 0)
+    expect(total(columns, /@4xl:w-\[(\d+)%\]/)).toBe(100)
+    const narrow = columns.filter(name => !name.includes('hidden'))
+    expect(narrow).toHaveLength(5)
+    expect(total(narrow, /^w-\[(\d+)%\]/)).toBe(100)
   })
 })

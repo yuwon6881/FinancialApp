@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import {
   CloudOff,
   Info,
+  Wallet,
 } from 'lucide-react'
 import { PriceFreshness } from './investments/PriceFreshness'
 import type {
@@ -298,13 +299,17 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
           <SummaryCards
             portfolio={portfolio}
             masked={passiveMask}
+            cashAction={
+              <Button variant="secondary" size="sm" className="w-full" disabled={hideSensitive || (setupPortfolio ?? portfolio).accounts.length === 0} onClick={() => openPanel('cash')}>
+                <Wallet className="size-4" aria-hidden="true" /> Manage cash
+              </Button>
+            }
             actions={<ActionToolbar
               portfolio={setupPortfolio ?? portfolio}
               isOffline={isOffline}
               refreshing={refreshing}
               mutationsDisabled={hideSensitive}
               onAddActivity={() => openPanel('activity')}
-              onManageCash={() => openPanel('cash')}
               onAddAccount={() => openPanel('account')}
               onAddInvestment={() => openPanel('instrument')}
               onUpdatePrices={() => void updatePrices()}

@@ -1,3 +1,6 @@
+// Placeholders never re-render with new input, so memoizing them only adds download weight.
+'use no memo'
+
 import { cn } from '../../../lib/utils'
 import { PageHeader } from '../PageHeader'
 import { panelClass } from '../panelStyles'
@@ -8,30 +11,28 @@ export function InvestmentPageSkeleton() {
     <div data-testid="investments-skeleton" className="@container min-w-0 space-y-6">
       <PageHeader title={<Skeleton className="h-7 w-44 sm:h-[34px] sm:w-64" />} titleActions={<Skeleton className="h-11 w-28 rounded-full sm:w-40 lg:h-9" />} />
       <div className={cn(panelClass, '@container overflow-hidden')}>
-        <div className="p-5 sm:p-6">
-          <Skeleton className="h-11 w-28 sm:h-7" />
-          <Skeleton className="mt-1 h-[34px] w-44 @xs:h-11" />
-          <Skeleton className="mt-1.5 h-5 w-48 rounded-control" />
-          <div className="mt-3 flex flex-wrap gap-x-8 gap-y-2">
-            {[1, 2].map(item => (
-              <div key={item} className="flex min-h-11 items-center gap-4 pr-3">
-                <div className="space-y-0.5">
-                  <Skeleton className={item === 1 ? 'h-4 w-28' : 'h-4 w-16'} />
-                  <Skeleton className="h-5 w-24" />
+        <div className="grid gap-5 p-5 sm:p-6 @2xl:grid-cols-2 @2xl:gap-6 @5xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] @5xl:gap-10">
+          <div>
+            <Skeleton className="h-[18px] w-28" />
+            <Skeleton className="mt-1 h-[34px] w-44 @xs:h-11" />
+            <Skeleton className="mt-1.5 h-5 w-48 rounded-control" />
+            <div className="mt-4 grid gap-y-1.5 @xs:grid-cols-2 @xs:gap-x-6 @xs:gap-y-3">
+              {[1, 2, 3, 4].map(item => (
+                <div key={item} className="flex justify-between @xs:block @xs:space-y-0.5"><Skeleton className="h-4 w-24" /><Skeleton className="h-5 w-24" /></div>
+              ))}
+            </div>
+          </div>
+          <div className="rounded-control inset-group p-4">
+            <Skeleton className="h-[18px] w-28" />
+            <Skeleton className="mt-1 h-7 w-32" />
+            <div className="mt-3 divide-y divide-foreground/10 border-y border-foreground/10">
+              {[1, 2].map(item => (
+                <div key={item} className="flex items-center gap-3 py-2.5">
+                  <Skeleton className="size-9 rounded-control" /><Skeleton className="h-4 w-24" /><Skeleton className="ml-auto h-5 w-20" />
                 </div>
-                <Skeleton className="size-4 rounded-full" />
-              </div>
-            ))}
-          </div>
-          <div className="mt-4 grid gap-x-6 gap-y-1.5 border-y border-border/60 py-2.5 @lg:grid-cols-[minmax(9rem,auto)_minmax(0,1fr)_auto]">
-            <Skeleton className="h-[18px] w-36" /><Skeleton className="h-4 w-28" /><Skeleton className="h-4 w-32" />
-          </div>
-          <div className="mt-5 grid divide-y divide-foreground/10 rounded-control inset-group px-3.5 @md:grid-cols-3 @md:divide-x @md:divide-y-0 @md:px-0 @md:py-3">
-            {[1, 2, 3].map(item => (
-              <div key={item} className="flex min-h-10 items-center justify-between gap-3 @md:block @md:min-h-0 @md:space-y-2 @md:px-4">
-                <Skeleton className="h-4 w-20" /><Skeleton className="h-5 w-16" />
-              </div>
-            ))}
+              ))}
+            </div>
+            <Skeleton className="mt-3 h-11 w-full rounded-full lg:h-9" />
           </div>
         </div>
         <div className="border-t border-border/60 px-5 py-4 sm:px-6 lg:hidden"><Skeleton className="h-3 w-28" /></div>
@@ -47,9 +48,9 @@ export function InvestmentPageSkeleton() {
             </div>
           ))}
         </div>
-        <div className="flex flex-wrap justify-end gap-2 border-t border-border/60 px-5 py-4 sm:justify-start sm:px-6">
-          {[1, 2, 3, 4, 5].map(item => (
-            <Skeleton key={item} className={cn('h-11 w-25 rounded-full lg:h-9', item === 5 && 'sm:ml-auto')} />
+        <div className="flex gap-2 overflow-hidden border-t border-border/60 px-5 py-4 sm:px-6">
+          {[1, 2, 3, 4].map(item => (
+            <Skeleton key={item} className={cn('h-11 w-30 shrink-0 rounded-full lg:h-9', item === 4 && 'lg:ml-auto')} />
           ))}
         </div>
       </div>
