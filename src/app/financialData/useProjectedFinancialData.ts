@@ -109,6 +109,7 @@ export function useProjectedFinancialData(deps: ProjectionDependencies) {
         .filter(operation => operation.entity === 'settings' && operation.type === 'update')
         .map(operation => ({ createdAt: operation.createdAt, payload: operation.payload as Record<string, unknown> | undefined })),
       dashboardData.stabilityRecovery?.planPoints,
+      incomeSplitOptions.transactionDateRange?.end,
     )
     return projectStabilityReloadStatuses({
       recovery,
@@ -121,6 +122,7 @@ export function useProjectedFinancialData(deps: ProjectionDependencies) {
   }, [
     activeOps,
     dashboardData,
+    incomeSplitOptions.transactionDateRange,
     optimisticDashboardData,
     pendingLedgerTransactions,
     queuedTransactions,

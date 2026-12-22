@@ -145,7 +145,8 @@ export function projectStabilityRecovery(input: {
   const projectedMovements = describeStabilityReloadMovements(input.projectedTransactions)
   const opening = openingStateFor(input.recovery, baseMovements)
   const projectedOpening = input.earlier
-    ? openingAfterEarlierChanges(opening, input.earlier.base, input.earlier.projected)
+    ? openingAfterEarlierChanges(opening, input.earlier.base, input.earlier.projected, date =>
+        (input.cycleDay === undefined ? undefined : cycleKeyForDate(date, input.cycleDay)) ?? date)
     : opening
   const baseNetChange = baseMovements.reduce((sum, movement) => sum + movement.change, 0)
   const projectedNetChange = projectedMovements.reduce((sum, movement) => sum + movement.change, 0)

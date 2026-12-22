@@ -5,6 +5,7 @@ import {
   resolveRedirectWeights,
   type IncomeSplitInput,
 } from './incomeSplit'
+import { getIncomeSplitAmounts } from './incomeSplitProjection'
 
 // Base config: 50% essentials, 20% growth, 20% stability, 10% rewards.
 const base: IncomeSplitInput = {
@@ -83,6 +84,23 @@ describe('computeIncomeLedgerCategory with a recovery top-up', () => {
 })
 
 describe('computeIncomeLedgerCategory', () => {
+  // The four rows of the split are what the ledger posts, so the encoding is judged by them.
+  it.each([
+    ['fills the fund to the exact cent', { amount: 12000, stabilityBalance: 9479.59 }, 520.41],
+    ['keeps the cents of a top-up on a large salary', { amount: 50000, stabilityTarget: 100000, recoveryTopUp: 1000.02 }, 11000.02],
+  ])('%s', (_name, overrides, stability) => {
+    const split = getIncomeSplitAmounts(
+      { amount: overrides.amount, ledgerCategory: computeIncomeLedgerCategory({ ...base, ...overrides }) }, undefined)
+    expect(split.find(row => row.bucket === 'Stability')?.amount).toBe(stability)
+    expect(Math.round(split.reduce((sum, row) => sum + row.amount, 0) * 100) / 100).toBe(overrides.amount)
+  })
+
+  it('writes a tiny share as a plain decimal', () => {
+    // One cent of room under the target for a salary of ten million.
+    expect(computeIncomeLedgerCategory({ ...base, amount: 10_000_000, stabilityBalance: 9999.99, stabilityOverflowRedirect: 'Growth 100%' }))
+      .toBe('IncomeSplit:50,39.9999999,0.0000001,10')
+  })
+
   it('returns plain "Income" when the stability cap is far off', () => {
     expect(computeIncomeLedgerCategory(base)).toBe('Income')
   })

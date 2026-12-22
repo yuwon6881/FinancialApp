@@ -5,6 +5,7 @@ import type {
   Transaction,
 } from '@/types'
 import { bucketAmount } from './bucketAttribution'
+import { formatDateForApi } from './cycle'
 import { compareIdsOrdinal } from './ordinalCompare'
 
 // Re-exported so the replay's own consumers keep a single import path for the queue's shape.
@@ -48,7 +49,8 @@ export interface StabilityReloadReplay {
   openRepaidTotal: number
   /**
    * What reaching the target dropped this run: the money still owed at each attainment, after any
-   * put-back in the same movement. Mirrors the server's `ClearedAtTarget`.
+   * put-back in the same movement. A withdrawal that leaves the fund at or above its target never
+   * owed anything, so it is not counted. Mirrors the server's `ClearedAtTarget`.
    */
   clearedAtTarget: number
   /**
@@ -191,9 +193,12 @@ export function replayStabilityReload(
     queue.push({ date: opening.oldestOutstandingDate, amount: opening.outstanding })
   }
 
-  const outstandingNow = () => queue.reduce((sum, entry) => sum + entry.amount, 0)
+  // Whole cents at every step, like the server's decimals: a float sum such as 9999.999999999998
+  // would miss a target of 10000 that the ledger has in fact reached.
+  const roundCents = (value: number) => Math.round(value * 100) / 100
+  const outstandingNow = () => roundCents(queue.reduce((sum, entry) => sum + entry.amount, 0))
 
-  let running = openingBalance
+  let running = roundCents(openingBalance)
   let markedThisRun = 0
   let repaidThisRun = 0
   let clearedAtTarget = 0
@@ -216,9 +221,11 @@ export function replayStabilityReload(
     .map((movement, index) => ({ movement, timestamp: timestampOf(movement), index }))
     .sort((a, b) => a.timestamp !== b.timestamp ? a.timestamp - b.timestamp : a.index - b.index)
 
-  const clearAtTarget = () => {
+  const isAtTarget = () => activeTarget > 0 && running >= activeTarget
+
+  const clearAtTarget = (neverOwed = 0) => {
     reachedTargetThisRun = true
-    clearedAtTarget = Math.round((clearedAtTarget + outstandingNow()) * 100) / 100
+    clearedAtTarget = roundCents(clearedAtTarget + Math.max(0, outstandingNow() - neverOwed))
     for (const entry of queue) {
       if (!entry.id) continue
       const obligation = obligations.get(entry.id)
@@ -232,7 +239,7 @@ export function replayStabilityReload(
 
   const applyPlanPoint = (point: StabilityReloadPlanPoint) => {
     activeTarget = point.target
-    if (activeTarget > 0 && running >= activeTarget) clearAtTarget()
+    if (isAtTarget()) clearAtTarget()
   }
 
   const applyPlanPointsThrough = (timestamp: number) => {
@@ -252,11 +259,12 @@ export function replayStabilityReload(
   } else {
     for (const { movement, timestamp } of sortedMovements) {
       applyPlanPointsThrough(timestamp)
-      running += movement.change
+      const wasAtTarget = isAtTarget()
+      running = roundCents(running + movement.change)
 
       if (movement.marked && movement.change < 0) {
-        const marked = -movement.change
-        markedThisRun += marked
+        const marked = roundCents(-movement.change)
+        markedThisRun = roundCents(markedThisRun + marked)
         queue.push({ id: movement.id, date: movement.date, amount: marked })
         if (movement.id) {
           obligations.set(movement.id, {
@@ -269,7 +277,6 @@ export function replayStabilityReload(
         }
       }
 
-      const roundCents = (value: number) => Math.round(value * 100) / 100
       const repayment = roundCents(Math.min(outstandingNow(), Math.max(0, movement.repayment)))
       if (repayment > 0) {
         let remaining = repayment
@@ -288,9 +295,7 @@ export function replayStabilityReload(
         repaidThisRun = roundCents(repaidThisRun + repayment)
       }
 
-      if (activeTarget > 0 && running >= activeTarget) {
-        clearAtTarget()
-      }
+      if (isAtTarget()) clearAtTarget(wasAtTarget && movement.marked ? Math.max(0, -movement.change) : 0)
     }
 
     while (pointIndex < points.length) {
@@ -309,11 +314,11 @@ export function replayStabilityReload(
     // Taking the larger of the two as the original keeps the difference equal to what is still owed
     // even for a malformed carried entry claiming more remaining than original.
     const original = Math.max(obligation.originalAmount, obligation.remainingAmount)
-    openMarkedTotal += original
-    openRepaidTotal += original - obligation.remainingAmount
+    openMarkedTotal = roundCents(openMarkedTotal + original)
+    openRepaidTotal = roundCents(openRepaidTotal + original - obligation.remainingAmount)
   }
   for (const entry of queue) {
-    if (!entry.id) openMarkedTotal += entry.amount
+    if (!entry.id) openMarkedTotal = roundCents(openMarkedTotal + entry.amount)
   }
 
   return {
@@ -347,6 +352,8 @@ export function buildStabilityPlanPoints(
    * had already cleared under the old one.
    */
   serverPoints?: Array<{ effectiveAt: string; target: number }>,
+  /** Last day of the cycle on screen: a target queued after it belongs to a later cycle. */
+  cycleEnd?: string,
 ): StabilityReloadPlanPoint[] {
   const points: StabilityReloadPlanPoint[] = serverPoints?.length
     ? serverPoints.map(point => ({ effectiveAt: point.effectiveAt, target: point.target, stabilityAlloc: baseStabilityAlloc }))
@@ -358,6 +365,7 @@ export function buildStabilityPlanPoints(
   let target = points[points.length - 1].target
   let stabilityAlloc = baseStabilityAlloc
   for (const operation of [...operations].sort((left, right) => left.createdAt - right.createdAt)) {
+    if (cycleEnd && formatDateForApi(new Date(operation.createdAt)) > cycleEnd) break
     const nextTarget = typeof operation.payload?.targetStabilityFund === 'number'
       ? operation.payload.targetStabilityFund
       : target

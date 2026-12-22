@@ -50,9 +50,11 @@ export interface RecoveryOffer {
 }
 
 // The nudge absorbs binary float error (3000 * 0.14 is 420.00000000000006) so the client floors to
-// the same cent as the server's exact decimals. Shares carry four decimals and amounts two, so no
-// real figure sits that close below a cent boundary.
+// the same cent as the server's exact decimals. Plan shares carry four decimals and amounts two, so
+// no real figure sits that close below a cent boundary.
 const floorToCent = (value: number) => Math.floor(value * 100 + 1e-6) / 100
+
+const roundCents = (value: number) => Math.round(value * 100) / 100
 
 /**
  * Splits an amount across the contributing buckets by their configured share, pushing the rounding
@@ -114,14 +116,14 @@ export function proposeTopUp(
     : Number.POSITIVE_INFINITY
   // The ordinary share already puts money back, so the extra only covers what it leaves owed.
   if (recovery.target > 0 && roomAfterNormal <= 0) return null
-  const owedAfterShare = Math.max(0, recovery.outstandingShortfall - normalStabilityContribution)
+  // The ledger posts whole cents, so a share of 99.995 can put back 99.99 and leave a cent owed.
+  const postedContribution = floorToCent(normalStabilityContribution)
+  const owedAfterShare = Math.max(0, roundCents(recovery.outstandingShortfall - postedContribution))
   const reloadCapacity = Math.min(owedAfterShare, affordable, roomAfterNormal)
   if (reloadCapacity <= 0) return null
   const due = Math.max(0, recovery.dueThisCycle)
-  const coveredBySalaryShare = due > 0 && normalStabilityContribution >= due
-    ? floorToCent(normalStabilityContribution)
-    : 0
-  const requestedTopUp = Math.min(Math.max(0, due - normalStabilityContribution), reloadCapacity)
+  const coveredBySalaryShare = due > 0 && postedContribution >= due ? postedContribution : 0
+  const requestedTopUp = floorToCent(Math.min(Math.max(0, roundCents(due - postedContribution)), reloadCapacity))
 
   // The largest amount that still leaves every bucket its committed money.
   let safeCap = affordable

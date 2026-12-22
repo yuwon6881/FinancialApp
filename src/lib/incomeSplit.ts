@@ -3,8 +3,9 @@
 // When income lands and the stability fund is (or would become) capped, the
 // portion that would have gone to stability is redirected to other buckets and
 // the whole split is encoded into the transaction's `ledgerCategory` as
-// `IncomeSplit:<ess>,<gro>,<sta>,<rew>` where each value is a percentage with
-// four decimal places. Kept as a pure function so the (previously untested)
+// `IncomeSplit:<ess>,<gro>,<sta>,<rew>` where each value is a percentage with up to
+// ten decimal places, enough for the split to land on the exact cent for any amount
+// the ledger accepts. Kept as a pure function so the (previously untested)
 // cap/overflow-redirect logic can be exercised directly.
 //
 // The same encoding carries an accepted emergency-fund top-up: that is not a new
@@ -77,6 +78,14 @@ export function resolveRedirectTargets(redirect: StabilityOverflowRedirect): str
   return resolveRedirectWeights(redirect).map(entry => entry.bucket)
 }
 
+/** Shares are held as whole trillionths, so a percentage has at most ten decimals. */
+const SHARE_UNITS = 1e12
+const roundShare = (share: number) => Math.round(share * SHARE_UNITS) / SHARE_UNITS
+
+/** Plain decimals only: `String()` would write a tiny share as `1e-7`. */
+const formatShare = (share: number) =>
+  (Math.round(share * SHARE_UNITS) / 1e10).toFixed(10).replace(/\.?0+$/, '')
+
 /**
  * Compute the `ledgerCategory` for an income transaction.
  *
@@ -148,22 +157,17 @@ export function computeIncomeLedgerCategory(input: IncomeSplitInput): string {
     }
   }
 
-  // Rounded to 6dp on fractions (4dp on percentage wire format) — matching
+  // Rounded to 12dp on fractions (10dp on percentage wire format) — matching
   // IncomeSplitPlanner.Normalize — then the drift pushed onto the largest share, so the
-  // four percentages always sum to exactly 100 and no cent is invented or lost.
+  // four percentages always sum to exactly 100 and no cent is invented or lost. Fewer places
+  // left a salary that should just fill the fund a few cents short of its target.
   const total = ess + gro + sta + rew
-  const shares = [ess, gro, sta, rew].map(share => Math.round((Math.max(0, share) / total) * 1000000) / 1000000)
+  const shares = [ess, gro, sta, rew].map(share => roundShare(Math.max(0, share) / total))
   let largest = 0
   for (let i = 1; i < shares.length; i += 1) {
     if (shares[i] > shares[largest]) largest = i
   }
-  const drift = Math.round((1 - shares.reduce((sum, share) => sum + share, 0)) * 1000000) / 1000000
-  shares[largest] = Math.round((shares[largest] + drift) * 1000000) / 1000000
-
-  const formatShare = (share: number) => {
-    const pct = Math.round(share * 1000000) / 10000
-    return String(pct)
-  }
+  shares[largest] = roundShare(shares[largest] + 1 - shares.reduce((sum, share) => sum + share, 0))
 
   return `IncomeSplit:${shares.map(formatShare).join(',')}`
 }

@@ -159,6 +159,35 @@ describe('computeOptimisticDashboard', () => {
     expect(result.stabilityRecovery).toMatchObject({ currentBalance: 1400, outstandingShortfall: 0, isActive: false })
   })
 
+  it('takes a queued put-back dated in an earlier cycle off what is owed', () => {
+    const result = computeOptimisticDashboard(dashboard(recovery({
+      target: 5000,
+      outstandingShortfall: 1000,
+      openingOutstanding: 1000,
+      openingOldestDate: '2026-07-10',
+      openingObligations: [{ transactionId: 'roof', originalAmount: 1000, remainingAmount: 1000, date: '2026-07-10', repaymentCycles: 5 }],
+    })), {
+      activeOps: [op({ payload: { ...transaction({ id: 'back', amount: 300, date: '2026-07-20', category: 'Transfer', ledgerCategory: 'Transfer:Growth->Stability' }) } })],
+      transactions: [],
+    })!
+
+    // It went back in July, so August still asks for its own share.
+    expect(result.stabilityRecovery).toMatchObject({ currentBalance: 1200, outstandingShortfall: 700, putBackThisCycle: 0, dueThisCycle: 200 })
+  })
+
+  it('leaves a past cycle alone when a new target is queued after it ended', () => {
+    const past = recovery({ currentBalance: 900, target: 1000, openingOutstanding: 500, openingOldestDate: '2026-07-01' })
+    const result = computeOptimisticDashboard(dashboard(past), {
+      activeOps: [op({
+        entity: 'settings', type: 'update', targetId: 'settings', createdAt: Date.parse('2026-10-02T12:00:00.000Z'),
+        payload: { targetStabilityFund: 800 },
+      })],
+      transactions: [],
+    })!
+
+    expect(result.stabilityRecovery).toMatchObject({ target: 1000, outstandingShortfall: 500, isActive: true })
+  })
+
   it('stops reserving a bill once the payment that settles it is queued', () => {
     const source = dashboard(recovery({ essentialsCommitted: 200, growthCommitted: 70 }))
     source.activeRecurringPayments = [{

@@ -69,6 +69,11 @@ export function EmergencyFundView({
   const clearMonth = cycleMonthLabel(recovery.estimatedClearCycleKey)
   const cleared = recovery.clearedAtTargetThisCycle ?? 0
   const fullAfter = targetClearsAfter(recovery)
+  // Never more than fills the fund: reaching the target clears whatever is left.
+  const putBackAmount = Math.min(
+    recovery.dueThisCycle > 0 ? recovery.dueThisCycle : recovery.outstandingShortfall,
+    fullAfter ?? Number.POSITIVE_INFINITY,
+  )
 
   const fundPanel = (
     <EmergencyFundBalancePanel
@@ -128,7 +133,7 @@ export function EmergencyFundView({
                         variant="primary"
                         size="md"
                         type="button"
-                        onClick={() => onPutBack(recovery.dueThisCycle > 0 ? recovery.dueThisCycle : recovery.outstandingShortfall)}
+                        onClick={() => onPutBack(putBackAmount)}
                       >
                         <ArrowDownToLine className="size-4" aria-hidden />
                         Put back now

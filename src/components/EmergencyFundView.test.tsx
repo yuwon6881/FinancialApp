@@ -132,6 +132,14 @@ describe('EmergencyFundView', () => {
     expect(onPutBack).toHaveBeenCalledWith(180)
   })
 
+  it('never offers to put back more than fills the fund', () => {
+    const onPutBack = vi.fn()
+    renderView({ onPutBack, recovery: { ...owing, currentBalance: owing.target - 50 } })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Put back now' }))
+    expect(onPutBack).toHaveBeenCalledWith(50)
+  })
+
   it('says when the first payment is next cycle', () => {
     renderView({
       recovery: { ...owing, status: 'deferred', isDeferred: true, paymentThisCycle: 0, dueThisCycle: 0, putBackThisCycle: 0 },

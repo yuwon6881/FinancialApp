@@ -102,6 +102,7 @@ export function computeOptimisticDashboard(
       payload: operation.payload as Record<string, unknown> | undefined,
     })),
     dashboardData.stabilityRecovery?.planPoints,
+    selectedEnd,
   )
   const projectRecovery = (
     baseCycleTransactions: Transaction[],
@@ -110,19 +111,17 @@ export function computeOptimisticDashboard(
     earlier?: { base: Transaction[]; projected: Transaction[] },
   ) => {
     if (!data.stabilityRecovery) return
-    data.stabilityRecovery = {
-      ...projectStabilityRecovery({
-        recovery: data.stabilityRecovery,
-        baseTransactions: baseCycleTransactions,
-        projectedTransactions: projectedCycleTransactions,
-        projectedBalance,
-        planPoints: stabilityPlanPoints,
-        currentCycleKey: `${data.setting.selectedYear}-${String(selectedMonth).padStart(2, '0')}`,
-        cycleDay: data.setting.cycleDay,
-        earlier,
-      }),
-      target: data.setting.targetStabilityFund,
-    }
+    // The target comes from the plan points: a past cycle keeps the one it ended with.
+    data.stabilityRecovery = projectStabilityRecovery({
+      recovery: data.stabilityRecovery,
+      baseTransactions: baseCycleTransactions,
+      projectedTransactions: projectedCycleTransactions,
+      projectedBalance,
+      planPoints: stabilityPlanPoints,
+      currentCycleKey: `${data.setting.selectedYear}-${String(selectedMonth).padStart(2, '0')}`,
+      cycleDay: data.setting.cycleDay,
+      earlier,
+    })
   }
 
   if (!hasTransactionProjection) {
@@ -400,7 +399,7 @@ export function computeOptimisticDashboard(
     projectRecovery(
       baseCycleTransactions,
       projectedCycleTransactions,
-      data.stabilityRecovery.currentBalance + stabilityDelta,
+      Math.round((data.stabilityRecovery.currentBalance + stabilityDelta) * 100) / 100,
       { base: baseCarryTransactions, projected: projectedCarryTransactions },
     )
   }

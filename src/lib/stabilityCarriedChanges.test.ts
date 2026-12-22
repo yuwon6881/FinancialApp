@@ -39,6 +39,43 @@ describe('openingAfterEarlierChanges', () => {
     expect(next.obligations?.map(item => item.transactionId)).toEqual(['dentist', 'roof'])
   })
 
+  describe('put-backs in an earlier cycle', () => {
+    const putBack = (overrides: Partial<Transaction> = {}): Transaction => ({
+      id: 'back', date: '2026-05-20', description: 'Back in', category: 'Transfer', ledgerCategory: 'Transfer:Growth->Stability',
+      amount: 250, ...overrides,
+    } as Transaction)
+    const month = (date: string) => date.slice(0, 7)
+
+    it('takes a queued one off what is owed, oldest first', () => {
+      const queue = {
+        outstanding: 700,
+        obligations: [owed({ transactionId: 'dentist', originalAmount: 100, remainingAmount: 100, date: '2026-04-02' }), owed()],
+      }
+      const next = openingAfterEarlierChanges(queue, [], [putBack()], month)
+      expect(next.outstanding).toBe(450)
+      expect(next.obligations).toEqual([owed({ remainingAmount: 450 })])
+    })
+
+    it('reaches a withdrawal later in the same cycle but never one from a later cycle', () => {
+      expect(openingAfterEarlierChanges(opening, [], [putBack({ date: '2026-05-01' })], month).outstanding).toBe(350)
+      expect(openingAfterEarlierChanges(opening, [], [putBack({ date: '2026-04-28' })], month)).toBe(opening)
+    })
+
+    it('owes the money again once one is deleted, up to what had gone back', () => {
+      expect(openingAfterEarlierChanges(opening, [putBack()], [], month)).toEqual({ outstanding: 850, obligations: [owed({ remainingAmount: 850 })] })
+      expect(openingAfterEarlierChanges(opening, [putBack({ amount: 500 })], [], month).outstanding).toBe(900)
+      expect(openingAfterEarlierChanges(opening, [putBack()], [putBack({ amount: 200 })], month).outstanding).toBe(650)
+    })
+
+    it('counts against a total whose withdrawals are unknown', () => {
+      expect(openingAfterEarlierChanges({ outstanding: 600 }, [], [putBack()], month)).toMatchObject({ outstanding: 350 })
+    })
+
+    it('ignores a balance correction, which puts nothing back', () => {
+      expect(openingAfterEarlierChanges(opening, [], [putBack({ ledgerCategory: 'Stability', isAccountBalanceAdjustment: true })], month)).toBe(opening)
+    })
+  })
+
   it('does not reopen a withdrawal that was already settled', () => {
     const settled = { outstanding: 0, obligations: [] }
     expect(openingAfterEarlierChanges(settled, [withdrawal()], [withdrawal({ amount: -950 })])).toBe(settled)

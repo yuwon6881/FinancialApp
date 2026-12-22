@@ -147,6 +147,14 @@ describe('proposeTopUp', () => {
     expect(offer.proposedTopUp).toBe(80)
   })
 
+  it('asks for the cent a salary share cannot post, and never for a fraction of one', () => {
+    // 15% of 666.63 is 99.9945: the ledger posts 99.99, so one cent of the 100 is still owed.
+    const offer = proposeTopUp(
+      recovery({ outstandingShortfall: 100, dueThisCycle: 100 }), 666.63, buckets(), 0.15,
+    )!
+    expect(offer).toMatchObject({ requestedTopUp: 0.01, proposedTopUp: 0.01, maxTopUp: 0.01, isReduced: false })
+  })
+
   it('keeps the per-cycle default on a big withdrawal but lets the user raise it', () => {
     const offer = proposeTopUp(
       recovery({ outstandingShortfall: 3000, dueThisCycle: 1000 }), 5000, buckets(), 0.15

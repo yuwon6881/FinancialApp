@@ -65,7 +65,12 @@ describe('ForecastView', () => {
     expect(document.querySelector('details')).toBeNull()
     fireEvent.click(includedButton)
     const dialog = screen.getByRole('dialog', { name: 'What’s included' })
-    expect(within(dialog).getByText(/Unpaid bills and loan instalments due before the end are included/)).toBeTruthy()
+    const counted = within(dialog).getByRole('region', { name: 'Counted' })
+    const notCounted = within(dialog).getByRole('region', { name: 'Not counted' })
+    expect(within(counted).getByText(/Unpaid bills and loan instalments due before the end are included/)).toBeTruthy()
+    // The target decides where the salary share goes, so it is something the forecast counts.
+    expect(within(counted).getByText(/Stability’s target is/)).toBeTruthy()
+    expect(within(notCounted).queryByText(/Stability’s target is/)).toBeNull()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close what’s included' }))
     expect(screen.queryByRole('dialog', { name: 'What’s included' })).toBeNull()
     expect(screen.getByRole('heading', { name: 'Dec 2026' })).toBeTruthy()
