@@ -248,7 +248,6 @@ function BreakdownPanel({
             label="What the extras on this line are"
             text="Tax, service charges, and discounts are split across applicable items. This line's share."
             align="left"
-            inline
           />
         </dt>
         {/* A line nobody is taking pays none of the receipt's extras. */}

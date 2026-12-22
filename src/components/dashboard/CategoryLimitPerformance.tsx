@@ -95,7 +95,6 @@ export function CategoryLimitPerformance({
         <h3 id="report-category-limits-heading" className="flex items-center gap-1 whitespace-nowrap text-subsection text-foreground">
           Category limits
           <InfoHint
-            inline
             label="category limit performance"
             text="Bars show spending against your limit; marker projects the cycle-end total."
           />

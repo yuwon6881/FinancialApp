@@ -403,7 +403,7 @@ export function LoanRepaymentSheet({
         ) : (
           <div className="space-y-4">
             <div className="rounded-control inset-group p-4 space-y-2">
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1">
                 <span className="text-caption font-semibold text-foreground">Lender settlement quote</span>
                 <InfoHint label="Lender settlement quote" text="Enter the exact amount your lender quoted to close the loan account in full, including any interest rebate." />
               </div>

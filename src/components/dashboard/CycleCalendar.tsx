@@ -63,7 +63,6 @@ export function CycleCalendar(props: CycleCalendarProps) {
           <span className="flex items-center gap-1">
             Cycle calendar
             <InfoHint
-              inline
               label="cycle calendar bars"
               text="Shows cashflow rhythms across this billing cycle, one row per week. Each bar is one day's spending, so busy days and upcoming bills stand out. Tap any day for its full breakdown."
             />

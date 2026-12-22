@@ -16,10 +16,8 @@ export function LedgerBalanceReconciliation({ category, cycleLabel, formatSensit
   const movementTone = !hideSensitive && category.netChange > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-foreground'
   return (
     <Panel as="section" aria-labelledby="ledger-balance-reconciliation-title">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h3 id="ledger-balance-reconciliation-title" className="text-subsection text-foreground">{category.name} balance for {cycleLabel}</h3>
-        </div>
+      <div className="flex items-center gap-1">
+        <h3 id="ledger-balance-reconciliation-title" className="text-subsection text-foreground">{category.name} balance for {cycleLabel}</h3>
         <InfoHint label={`${category.name} balance calculation`} text="Debit and credit below cover the visible page and leave out internal transfers. This balance uses the complete cycle and includes your bucket’s share of allocations and transfers." />
       </div>
       <dl className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto_1fr_auto_1fr] sm:items-center sm:gap-3">

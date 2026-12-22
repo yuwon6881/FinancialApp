@@ -23,7 +23,7 @@ function DetailCell({ label, hint, children }: { label: string; hint?: string; c
     <div className="flex min-w-0 items-center justify-between gap-4 py-2">
       <dt className="flex shrink-0 items-center gap-1 text-muted-foreground">
         {label}
-        {hint && <InfoHint inline label={label} text={hint} />}
+        {hint && <InfoHint label={label} text={hint} />}
       </dt>
       <dd className="min-w-0 break-words text-right font-medium text-foreground">{children}</dd>
     </div>

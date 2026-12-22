@@ -84,6 +84,11 @@ describe('AccountBillRoster', () => {
     expect(screen.getByText('/mo')).toBeDefined()
   })
 
+  it('keeps controls out of the summary, where keyboards and screen readers cannot reach them reliably', () => {
+    const { container } = render(<AccountBillRoster roster={mockRoster} currency="USD" hideSensitive={false} />)
+    expect(container.querySelector('summary')?.querySelector('a, button, input, select, textarea, [tabindex]')).toBeNull()
+  })
+
   it('renders bill details when expanded and calls onNavigateToRecurring on click', () => {
     const onNavigate = vi.fn()
     render(

@@ -69,7 +69,7 @@ export function StabilityTopUpOffer({
           onChange={event => onToggle(event.target.checked)}
           className="shrink-0"
         />
-        <label htmlFor={checkboxId} className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-sm font-semibold text-foreground select-none">
+        <label htmlFor={checkboxId} className="flex min-w-0 flex-1 cursor-pointer items-center gap-1 text-sm font-semibold text-foreground select-none">
           <span>Put money back into your Stability fund</span>
           <InfoHint
             label="What putting money back means"

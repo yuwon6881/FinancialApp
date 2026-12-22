@@ -217,7 +217,7 @@ export function CycleSummaryModal({
                   </div>
                   {envelope.accounts.length > 0 && (
                     <div className="mt-3 border-t border-border/40 pt-3">
-                      <div className="mb-2 flex items-center gap-1.5">
+                      <div className="mb-2 flex items-center gap-1">
                         <span className="text-label font-medium text-muted-foreground">Accounts at cycle close</span>
                         <InfoHint label={`${envelope.name} account balances`} text="These account balances add up to the bucket's carry-forward amount at the end of this cycle." />
                       </div>

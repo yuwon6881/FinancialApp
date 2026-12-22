@@ -20,12 +20,11 @@ export function SettingsRow({ icon, title, description, hint, control }: Setting
       <div className="flex min-w-0 flex-1 items-center gap-2.5">
         <span className="shrink-0 text-muted-foreground" aria-hidden="true">{icon}</span>
         <span className="flex min-w-0 flex-col gap-0.5">
-          <span className="text-body font-medium text-foreground">{title}</span>
+          <span className="flex items-center gap-1 text-body font-medium text-foreground">{title}{hint}</span>
           {description && <span className="text-caption text-muted-foreground">{description}</span>}
         </span>
       </div>
       <div className="flex shrink-0 items-center justify-end gap-1.5">
-        {hint}
         {control}
       </div>
     </div>

@@ -7,7 +7,6 @@ import { formatCurrencyVal } from '../../../lib/utils'
 import { navigateToAppTab } from '../../../lib/appLocation'
 import { Badge } from '../../ui/Badge'
 import { Button } from '../../ui/Button'
-import { InfoHint } from '../../ui/InfoHint'
 import { SensitiveAmount } from '../../ui/SensitiveAmount'
 
 /**
@@ -166,10 +165,6 @@ export function AccountBillRoster({
                   className="font-semibold text-foreground"
                 />
                 <span>/mo</span>
-                <InfoHint
-                  label="Monthly bill estimate"
-                  text="Annual bills are averaged to a monthly equivalent (amount / 12)."
-                />
               </span>
             </>
           )}
@@ -182,6 +177,9 @@ export function AccountBillRoster({
       </summary>
 
       <div className="mt-1 space-y-3 pb-2">
+            {/* Said here rather than from a hint in the summary: a control inside a summary is not
+                reliably reachable by keyboard or screen reader. */}
+            {activeBills.some(({ payment }) => payment.frequency === 'Annually') && <p className="text-caption text-muted-foreground">Annual bills count as a twelfth of their amount each month.</p>}
             {activeBills.length > 0 && (
               <div className="space-y-1.5">
                 {activeBills.map(summary => (

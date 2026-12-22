@@ -11,8 +11,6 @@ interface InfoHintProps {
   label: string
   align?: 'left' | 'right'
   className?: string
-  /** Sized to fit inline within text/headings without expanding the parent line height. */
-  inline?: boolean
 }
 
 /**
@@ -20,8 +18,12 @@ interface InfoHintProps {
  *
  * Tap/click toggles it so touch devices are first-class; pointer devices also get
  * hover and focus for free. Never hover-only, because the app ships as a mobile PWA.
+ *
+ * It belongs right after the label it explains, and takes no more room there than its glyph: the
+ * rest of the target overhangs the line through a negative margin. Without that, the 44px floor
+ * index.css puts under every button below the expanded tier makes the label's row 44px tall.
  */
-export const InfoHint: React.FC<InfoHintProps> = ({ text, label, align = 'right', className = '', inline = false }) => {
+export const InfoHint: React.FC<InfoHintProps> = ({ text, label, align = 'right', className = '' }) => {
   const anchorRef = useRef<HTMLButtonElement | null>(null)
   const [open, setOpen] = useState(false)
   const [pinned, setPinned] = useState(false)
@@ -49,8 +51,7 @@ export const InfoHint: React.FC<InfoHintProps> = ({ text, label, align = 'right'
     <>
       <Button
         variant="tertiary"
-        // Always the icon size, in both forms: it is the only one with no horizontal padding, and
-        // the control scale's `px-4` collapses a `size-5` glyph to zero width.
+        // The only size with no horizontal padding: `px-4` would squeeze the glyph to nothing.
         size="icon"
         ref={anchorRef}
         type="button"
@@ -63,13 +64,9 @@ export const InfoHint: React.FC<InfoHintProps> = ({ text, label, align = 'right'
         onFocus={() => setOpen(true)}
         onBlur={() => { if (!pinned) setOpen(false) }}
         className={cn(
-          'shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring',
-          // The inline form sits in a heading's text run, so it keeps a glyph-sized box at every
-          // tier -- including expanded, which the icon size would otherwise take back to 36px --
-          // and buys its 44px target from the invisible `before` overlay instead.
-          inline
-            ? 'relative inline-flex size-4.5 min-h-0 min-w-0 align-middle before:absolute before:-inset-[13px] sm:size-4.5 lg:size-4.5'
-            : 'inline-flex size-11 lg:size-7',
+          // 44px and 28px targets, each leaving 18px in the line. `relative` keeps the overhang tappable
+          // above the text around it.
+          'relative -m-[13px] inline-flex size-11 shrink-0 align-middle cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring lg:-m-[5px] lg:size-7',
           className
         )}
       >

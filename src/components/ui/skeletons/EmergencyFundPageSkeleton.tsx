@@ -1,3 +1,6 @@
+// Placeholders never re-render with new input, so memoizing them only adds download weight.
+'use no memo'
+
 import { PageHeader } from '../PageHeader'
 import { Panel } from '../Panel'
 import { Skeleton } from '../Skeleton'

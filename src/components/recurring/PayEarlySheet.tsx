@@ -212,7 +212,7 @@ export function PayEarlySheet({
             ) : (
               <div className="space-y-3">
                 <div className="rounded-control inset-group p-3.5 space-y-2">
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1">
                     <span className="text-caption font-semibold text-foreground">Part payment</span>
                     <InfoHint label="Part payment" text="Pay a portion of this bill now. The rest stays due on the scheduled date." />
                   </div>

@@ -156,10 +156,10 @@ export function DraftStagingView({
         title={<span data-page-title-text="draft-transactions" className="inline-block whitespace-nowrap">Review drafts</span>}
         description={
           <div className="space-y-1">
-            <p className="flex flex-wrap items-center gap-1.5 text-body text-muted-foreground">
+            <p className="flex flex-wrap items-center gap-1 text-body text-muted-foreground">
               <Badge tone="neutral">{draftTransactions.length}</Badge>
               <span>draft{draftTransactions.length === 1 ? '' : 's'} in queue</span>
-              <InfoHint text={recordingOrderExplanation} label="draft recording order" align="left" inline />
+              <InfoHint text={recordingOrderExplanation} label="draft recording order" align="left" />
               <span className="sr-only">{recordingOrderExplanation}</span>
             </p>
           </div>
