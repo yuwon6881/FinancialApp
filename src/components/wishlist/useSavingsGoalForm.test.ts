@@ -47,6 +47,20 @@ const typeAmount = (
 }
 
 describe('useSavingsGoalForm', () => {
+  it('keeps the day a commitment repeats on until its deadline is changed', async () => {
+    const recurring = { ...goal, isRecurring: true, recurrenceMonths: 1, targetDate: '2027-02-28', recurrenceDayOfMonth: 31 }
+    const { result, onUpdateGoal } = setup(() => 10_000)
+    act(() => { result.current.handleOpenEditModal(recurring) })
+    act(() => { result.current.setNameInput('Renamed') })
+    await act(async () => { await result.current.handleSaveEdit(submitEvent()) })
+    expect(onUpdateGoal.mock.calls[0][1]).toMatchObject({ name: 'Renamed', recurrenceDayOfMonth: 31 })
+
+    act(() => { result.current.handleOpenEditModal(recurring) })
+    act(() => { result.current.setDateInput('2027-03-05') })
+    await act(async () => { await result.current.handleSaveEdit(submitEvent()) })
+    expect(onUpdateGoal.mock.calls[1][1]).toMatchObject({ targetDate: '2027-03-05', recurrenceDayOfMonth: null })
+  })
+
   it('only moves a commitment to a bucket with room for what is already set aside', async () => {
     const { result, onUpdateGoal } = setup(bucket => bucket === 'Growth' ? 399.99 : 400)
     act(() => { result.current.handleOpenEditModal(goal) })

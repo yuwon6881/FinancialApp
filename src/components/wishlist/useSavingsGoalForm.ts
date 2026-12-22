@@ -283,6 +283,8 @@ export function useSavingsGoalForm(options: UseSavingsGoalFormOptions) {
       priority: priorityInput,
       isRecurring: isRecurringInput,
       recurrenceMonths: valid.recurrence,
+      // A new deadline sets a new repeat day; an untouched one keeps the day it was first set for.
+      ...(isRecurringInput && dateInput === editingGoal.targetDate ? {} : { recurrenceDayOfMonth: null }),
     }
     delete goal.isPendingSync
     const id = editingGoal.id

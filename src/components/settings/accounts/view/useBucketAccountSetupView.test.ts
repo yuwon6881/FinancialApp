@@ -157,6 +157,35 @@ describe('useBucketAccountSetupView review flow', () => {
     expect(result.current.pending?.preview.bucketDifference).toBe(-100)
   })
 
+  it.each([
+    { from: 100, to: '60.00', refused: true },
+    { from: 100, to: '70.00', refused: false },
+    // Already short: it can be raised part of the way, just not lowered further.
+    { from: 50, to: '60.00', refused: false },
+    { from: 50, to: '40.00', refused: true },
+  ])('holds a correction from $from to $to to the 70 commitments need', async ({ from, to, refused }) => {
+    const { result } = renderHook(() => useBucketAccountSetupView({
+      isOpen: true,
+      bucket: 'Stability',
+      accounts: [ledgerAccount(from)],
+      bucketTotal: from,
+      currency: 'MYR',
+      committed: 70,
+    }))
+
+    await waitFor(() => expect(result.current.targetInputs.main).toBe(from.toFixed(2)))
+    act(() => result.current.updateTarget('main', to))
+    act(() => result.current.prepareReview())
+
+    if (refused) {
+      expect(result.current.errors.form).toMatch(/^Commitments and unpaid bills need .*70\.00 of Stability\./)
+      expect(result.current.pending).toBeNull()
+    } else {
+      expect(result.current.errors.form).toBeUndefined()
+      expect(result.current.pending).not.toBeNull()
+    }
+  })
+
   it('allows review when typing 0 on empty input', async () => {
     const { result } = renderHook(() => useBucketAccountSetupView({
       isOpen: true,

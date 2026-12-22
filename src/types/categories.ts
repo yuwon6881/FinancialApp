@@ -60,6 +60,8 @@ export interface SavingsGoal {
   status: SavingsGoalStatus
   isRecurring: boolean
   recurrenceMonths: number
+  /** The day of the month it repeats on. A month-end deadline (28 Feb) can stand for a later one (31). */
+  recurrenceDayOfMonth?: number | null
   /** Cycle key ("yyyy-MM") that `cycleFundedAmount` is measured against. */
   cycleFundedKey?: string | null
   /**

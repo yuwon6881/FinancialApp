@@ -38,3 +38,23 @@ it('does not reserve future Rewards income for a commitment already funded this 
 
   expect(result.current.rewardTimeline(100)).toBe('about 1.0 months (Aug 1, 2026)')
 })
+
+// Bills on their own can exceed the balance. The next income clears them before it buys anything,
+// which is how the server's own estimate (Ask AI) counts it.
+it('counts bills the balance cannot cover before a reward, with no commitment in Rewards', () => {
+  const timeline = (bills: number) => renderHook(() => useCommitmentsRewardsData({
+    wishlist: [],
+    savingsGoals: [],
+    rewardsBalance: 50,
+    rewardsTarget: 100,
+    pendingRewardsDeduction: bills,
+    bucketBalances: { Essentials: 0, Growth: 0, Stability: 0, Rewards: 50 },
+    pendingBucketDeductions: { Essentials: 0, Growth: 0, Stability: 0, Rewards: bills },
+    pastThreeMonthsRewardsAverage: 100,
+    hasRewardsHistory: true,
+    cycleDay: 1,
+  })).result.current.rewardTimeline(100)
+
+  expect(timeline(50)).toContain('Aug 1, 2026')
+  expect(timeline(120)).toContain('Sep 1, 2026')
+})

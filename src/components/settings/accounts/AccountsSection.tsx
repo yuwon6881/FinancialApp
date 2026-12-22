@@ -417,6 +417,7 @@ export function AccountsSection({
         // display and must never turn a filtered edit into a partial bucket snapshot.
         accounts={bucketGroups.find(group => group.bucket === setupBucket)?.allBucketAccounts ?? []}
         bucketTotal={bucketGroups.find(group => group.bucket === setupBucket)?.balance ?? 0}
+        committed={setupBucket && splitsCommitted(setupBucket) ? availabilityFor(setupBucket)?.committed : undefined}
         currency={currency}
         hideSensitive={hideSensitive}
         disabled={disabled}

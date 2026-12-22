@@ -27,6 +27,8 @@ interface BucketAccountSetupSheetProps {
   bucket: LedgerAccount['bucket'] | null
   accounts: LedgerAccount[]
   bucketTotal: number
+  /** What commitments and unpaid bills hold in the bucket; a correction may not take it below this. */
+  committed?: number
   currency: string
   hideSensitive: boolean
   disabled?: boolean
@@ -102,6 +104,7 @@ export function BucketAccountSetupSheet({
   bucket,
   accounts,
   bucketTotal,
+  committed,
   currency,
   hideSensitive,
   disabled = false,
@@ -109,7 +112,7 @@ export function BucketAccountSetupSheet({
   onClose,
   onReconcileAccounts,
 }: BucketAccountSetupSheetProps) {
-  const view = useBucketAccountSetupView({ isOpen, bucket, accounts, bucketTotal, initialDraft })
+  const view = useBucketAccountSetupView({ isOpen, bucket, accounts, bucketTotal, currency, committed, initialDraft })
   const isBusy = disabled || hideSensitive
   const [isApplying, setIsApplying] = useState(false)
   const operationIdRef = useRef<string | null>(null)
@@ -171,7 +174,7 @@ export function BucketAccountSetupSheet({
             <div className="rounded-control inset-group p-3"><span className="block text-xs font-semibold text-muted-foreground">Current account total</span><span className="mt-1 block text-sm">{view.preview ? formatAmount(view.preview.currentAccountTotal) : 'Enter balances'}</span></div>
             <div className={`rounded-xl border p-3 ${view.preview?.bucketDifference && Math.abs(view.preview.bucketDifference) >= view.epsilon ? 'border-accent-ink/30 bg-accent/15' : 'border-transparent inset-group'}`}><span className="block text-xs font-semibold text-muted-foreground">Change to {bucket ?? 'bucket'} total</span><span className="mt-1 block text-sm">{view.preview ? <SignedAmount value={view.preview.bucketDifference} currency={currency} hideSensitive={hideSensitive} /> : 'Enter balances'}</span></div>
           </div>
-          {view.errors.form && <div className="flex items-start gap-2 rounded-xl border border-destructive/25 bg-destructive/10 p-3 text-xs leading-relaxed text-destructive"><AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /><p>{view.errors.form}</p></div>}
+          {view.errors.form && <div role="alert" className="flex items-start gap-2 rounded-xl border border-destructive/25 bg-destructive/10 p-3 text-xs leading-relaxed text-destructive"><AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /><p>{view.errors.form}</p></div>}
           <div className="space-y-3">
             <div className="flex items-center justify-between gap-3"><div><h4 className="text-sm font-semibold text-foreground">Accounts in {bucket}</h4></div><Button variant="secondary" size="sm" type="button" onClick={view.addDraft} disabled={isBusy}><Plus className="size-3.5" aria-hidden="true" />Add account</Button></div>
             {view.bucketAccounts.map(account => (

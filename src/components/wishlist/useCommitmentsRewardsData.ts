@@ -57,7 +57,10 @@ export function useCommitmentsRewardsData(options: Options) {
   const claimableBalance = rewardsPool.unassigned
   const freeAfterGoalPace = Math.round((claimableBalance - rewardsPool.outstandingThisCycleTotal) * 100) / 100
   const inflow = options.hasRewardsHistory ? options.pastThreeMonthsRewardsAverage : options.rewardsTarget
-  const deficit = rewardsPool.overclaimed
+  // Everything claimed past the balance, bills on their own included: the first money in goes there
+  // before it can count towards a reward. The server's `CoverageDeficit` is the same figure.
+  const deficit = Math.max(0, Math.round(
+    (rewardsPool.totalEarmarked + rewardsPool.billsReserved - rewardsPool.ledgerBalance) * 100) / 100)
   const activeItem = useMemo(() => getActiveWishlistItem(options.wishlist), [options.wishlist])
   const rewardItems = useMemo(() => orderRewardsForRail(options.wishlist, activeItem), [options.wishlist, activeItem])
   // Counted against what is safe to spend, not everything free: a reward that would take this

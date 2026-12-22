@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import type { Transaction } from '../../../types'
 import { bucketAmount } from '../../../lib/bucketAttribution'
 import { formatDateForApi, getCurrentCycleYearAndMonth, getCycleRangeDates } from '../../../lib/cycle'
+import { pendingRecurringAmount } from '../../../lib/freeRewards'
 import { getBucketImpact, getBucketOutflowWarning, type OutflowBucket } from '../../../lib/transactionBucketWarnings'
 import type { TransactionFormState } from './transactionFormReducer'
 import type { UseTransactionFormOptions } from './useTransactionFormOptions'
@@ -15,6 +16,24 @@ function getOutflowBucket(state: TransactionFormState): OutflowBucket | null {
   return state.transactionType === 'outflow' && state.ledgerCategory && state.ledgerCategory !== 'Income'
     ? state.ledgerCategory
     : null
+}
+
+/**
+ * Raising the payment on a part-paid bill pays more of that bill. What the bucket still holds back
+ * for it shrinks by the same amount, so counting both would warn about money the edit is spending
+ * on the very bill it was held for.
+ */
+function billReserveSettledByEdit(
+  original: Transaction | undefined,
+  increase: number,
+  bucket: OutflowBucket,
+  bills: UseTransactionFormOptions['activeRecurringPayments'],
+): number {
+  if (!original?.recurringPaymentId || !original.recurringOccurrenceDate || increase <= 0) return 0
+  const occurrence = original.recurringOccurrenceDate.slice(0, 10)
+  const bill = bills?.find(candidate => candidate.recurringPaymentId === original.recurringPaymentId
+    && candidate.dueDate.slice(0, 10) === occurrence)
+  return bill ? Math.min(increase, pendingRecurringAmount([bill], bucket)) : 0
 }
 
 export function useTransactionOutflowWarning(
@@ -53,6 +72,9 @@ export function useTransactionOutflowWarning(
       bucket,
       amount: postedBucket ? amount : 0,
       previousBucketDelta,
+      settledReserve: postedBucket && transactionType === 'outflow'
+        ? billReserveSettledByEdit(original, amount + previousBucketDelta, bucket, activeRecurringPayments)
+        : 0,
       context: {
         categories: ledgerSummaries,
         savingsGoals,

@@ -268,8 +268,17 @@ export function buildUndoAction(
       }) : undefined
     case 'wishlistItem:update':
       return before ? action('wishlistItem', 'update', String(op.targetId), toPayload(before)) : undefined
-    case 'savingsGoal:update':
-      return before ? action('savingsGoal', 'update', String(op.targetId), toPayload(before)) : undefined
+    case 'savingsGoal:update': {
+      if (!before) return undefined
+      // Lowering a target releases what no longer fits. Raising it again moves no money, so the
+      // Undo has to say so instead of implying the release came back with it.
+      const held = result && typeof result === 'object' && 'earmarkedAmount' in result ? result.earmarkedAmount : undefined
+      const released = typeof held === 'number' && 'earmarkedAmount' in before && before.earmarkedAmount - held >= 0.005
+      return action('savingsGoal', 'update', String(op.targetId), {
+        ...toPayload(before),
+        ...(released ? { earmarkedAmount: held, leavesReleasedMoneyFree: true } : {}),
+      })
+    }
     case 'investmentAccount:update':
       return before ? action('investmentAccount', 'update', String(op.targetId), toPayload(before)) : undefined
     case 'investmentInstrument:update':

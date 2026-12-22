@@ -910,6 +910,23 @@ describe('applyOpsToList', () => {
     })
   })
 
+  // The server keeps the commitment's own earmark whatever an edit carries, so an Undo snapshot
+  // from before the money was released must not show it back in place until the refresh.
+  it('leaves the earmark and cycle tally alone when an update carries older ones', () => {
+    const base = [{ id: 7, targetAmount: 600, earmarkedAmount: 600, cycleFundedAmount: 300, cycleFundedKey: '2026-08' }]
+    const ops = [makeOp({
+      entity: 'savingsGoal', type: 'update', targetId: '7',
+      payload: { targetAmount: 1_000, earmarkedAmount: 800, cycleFundedAmount: 500, cycleFundedKey: '2026-07' },
+    })]
+
+    expect(applyOpsToList(base, ops, 'savingsGoal')[0]).toMatchObject({
+      targetAmount: 1_000,
+      earmarkedAmount: 600,
+      cycleFundedAmount: 300,
+      cycleFundedKey: '2026-08',
+    })
+  })
+
   it('prepends a new item for an add op and marks it pending while uncompleted', () => {
     const base: TestItem[] = []
     const ops = [makeOp({ type: 'add', targetId: 'local-1', payload: { name: 'New tx' } })]

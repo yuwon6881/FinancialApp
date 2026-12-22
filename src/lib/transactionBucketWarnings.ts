@@ -19,6 +19,8 @@ export interface BucketOutflowWarningOptions {
   context: BucketWarningContext
   /** Signed contribution of the original transaction to the displayed balance. */
   previousBucketDelta?: number
+  /** How much more of a reserved bill this edit pays off; that part no longer needs holding back. */
+  settledReserve?: number
 }
 
 export interface BucketOutflowWarning {
@@ -61,6 +63,7 @@ export function getBucketOutflowWarning({
   amount,
   context,
   previousBucketDelta = 0,
+  settledReserve = 0,
 }: BucketOutflowWarningOptions): BucketOutflowWarning | null {
   if (!Number.isFinite(amount) || amount <= 0) return null
 
@@ -70,7 +73,8 @@ export function getBucketOutflowWarning({
   if (!category) return null
 
   const baselineRemaining = roundMoney(category.remaining - previousBucketDelta)
-  const pendingRecurring = roundMoney(context.reservedBills?.[bucket] ?? pendingRecurringAmount(context.activeRecurringPayments, bucket))
+  const reservedBills = context.reservedBills?.[bucket] ?? pendingRecurringAmount(context.activeRecurringPayments, bucket)
+  const pendingRecurring = roundMoney(Math.max(0, reservedBills - settledReserve))
 
   const earmarkedGoals = roundMoney(
     (context.savingsGoals ?? []).reduce((sum, goal) => {

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { LedgerAccount, LedgerAccountKind } from '../../../../types'
 import { createFinalId } from '../../../../lib/outbox'
-import { maskCurrencyInput } from '../../../../lib/utils'
+import { formatCurrencyVal, maskCurrencyInput } from '../../../../lib/utils'
 import {
   ACCOUNT_RECONCILIATION_EPSILON,
   calculateBucketAccountReconciliation,
@@ -78,6 +78,9 @@ interface UseBucketAccountSetupViewOptions {
   bucket: LedgerAccount['bucket'] | null
   accounts: LedgerAccount[]
   bucketTotal: number
+  currency?: string
+  /** What commitments and unpaid bills hold in this bucket; undefined when nothing does, or it is not known. */
+  committed?: number
   initialDraft?: BucketSetupPrefill | null
 }
 
@@ -127,6 +130,8 @@ export function useBucketAccountSetupView({
   bucket,
   accounts,
   bucketTotal,
+  currency = 'MYR',
+  committed,
   initialDraft = null,
 }: UseBucketAccountSetupViewOptions) {
   const bucketAccounts = useMemo(
@@ -267,6 +272,13 @@ export function useBucketAccountSetupView({
     }
     if (preview && !preview.hasChanges && drafts.length === 0) {
       nextErrors.form = 'Change an account balance or add a new account before reviewing.'
+    }
+    // The server refuses the same correction. One that keeps or raises the total stays allowed even
+    // while the bucket is already short, so the shortfall can be put right a step at a time.
+    if (preview && committed !== undefined
+      && preview.bucketDifference <= -ACCOUNT_RECONCILIATION_EPSILON
+      && committed - preview.targetAccountTotal >= ACCOUNT_RECONCILIATION_EPSILON) {
+      nextErrors.form = `Commitments and unpaid bills need ${formatCurrencyVal(committed, currency)} of ${bucket}. Keep at least that much here, or release money from a commitment first.`
     }
     if (hasExternalChanges) {
       nextErrors.form = 'The bucket or account balances changed while this form was open. Close and reopen the setup before reviewing.'

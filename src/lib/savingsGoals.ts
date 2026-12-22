@@ -7,7 +7,7 @@
 // bucket. One balance, N claims, and whatever is unclaimed is the free-to-spend remainder.
 
 import type { SavingsGoal, SavingsGoalFundingBucket } from '../types'
-import { getCycleYearAndMonthForDate } from './cycle'
+import { formatDateForApi, getCycleYearAndMonthForDate } from './cycle'
 import { calculateFreeRewardsBalance, isActiveGoal } from './freeRewards'
 
 export { calculateFreeRewardsBalance } from './freeRewards'
@@ -136,6 +136,26 @@ export function computePace(
     isOverdue: cycles <= 0 && remaining > 0,
     isFunded: remaining <= 0,
   }
+}
+
+/**
+ * The deadline a recurring goal moves to once this round is done, as 'YYYY-MM-DD'. Mirrors the
+ * server's `CompleteGoalAsync`: whole periods from the old deadline, on the day it was first set
+ * for, skipping any that have already passed.
+ */
+export function nextRecurringDeadline(
+  goal: Pick<SavingsGoal, 'targetDate' | 'recurrenceMonths' | 'recurrenceDayOfMonth'>,
+  today: Date,
+): string {
+  const months = Math.max(1, Math.trunc(goal.recurrenceMonths) || 1)
+  const start = parseGoalDate(goal.targetDate)
+  const day = goal.recurrenceDayOfMonth ?? start.getDate()
+  let next = start
+  do {
+    const lastDay = new Date(next.getFullYear(), next.getMonth() + months + 1, 0).getDate()
+    next = new Date(next.getFullYear(), next.getMonth() + months, Math.min(day, lastDay))
+  } while (next <= today)
+  return formatDateForApi(next)
 }
 
 /** Cycle key ("yyyy-MM") for a date, matching the backend's key format exactly. */

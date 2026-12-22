@@ -123,6 +123,37 @@ describe('AccountsSection', () => {
     })))
   })
 
+  it('will not let Update balances spend what a commitment and its bills hold', () => {
+    const onReconcileAccounts = vi.fn()
+    render(<AccountsSection
+      accounts={[
+        { id: 'growth', name: 'Brokerage cash', bucket: 'Growth', kind: 'Bank', remaining: 900, isArchived: false, createdAt: '', updatedAt: '' },
+        { id: 'jar', name: 'Growth jar', bucket: 'Growth', kind: 'Cash', remaining: 100, isArchived: false, createdAt: '', updatedAt: '' },
+      ]}
+      savingsGoals={[{
+        id: 2, name: 'House deposit', targetAmount: 5000, earmarkedAmount: 800, fundingBucket: 'Growth',
+        status: 'active', priority: 'Medium', targetDate: '2028-01-01',
+        isRecurring: false, recurrenceMonths: 12, cycleFundedAmount: 0, createdAt: '',
+      }]}
+      bucketPending={{ Essentials: 0, Growth: 50, Stability: 0, Rewards: 0 }}
+      currency="MYR"
+      hideSensitive={false}
+      onAddAccount={vi.fn()}
+      onUpdateAccount={vi.fn()}
+      onRequestDeleteAccount={vi.fn()}
+      onReconcileAccounts={onReconcileAccounts}
+    />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Update balances' }))
+    const sheet = screen.getByRole('dialog')
+    fireEvent.change(within(sheet).getByLabelText(/Current balance for Brokerage cash/), { target: { value: '740.00' } })
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Review changes' }))
+
+    expect(within(sheet).getByRole('alert').textContent).toMatch(/850\.00 of Growth/)
+    expect(screen.queryByRole('dialog', { name: 'Confirm bucket adjustment' })).toBeNull()
+    expect(onReconcileAccounts).not.toHaveBeenCalled()
+  })
+
   it('edits the balance directly in a bucket no commitment holds money in', () => {
     render(<AccountsSection
       accounts={[

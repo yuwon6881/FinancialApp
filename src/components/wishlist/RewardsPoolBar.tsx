@@ -121,7 +121,9 @@ export const RewardsPoolBar: React.FC<RewardsPoolBarProps> = ({
         <div
           className="flex h-2 w-full gap-0.5 overflow-hidden rounded-full bg-foreground/8"
           role="img"
-          aria-label={hasGoals
+          aria-label={hideSensitive
+            ? `How your ${bucketLabel.toLowerCase()} money is shared out`
+            : hasGoals
             ? `${committedPct.toFixed(0)}% of your ${bucketLabel.toLowerCase()} money is set aside for commitments`
             : `No ${bucketLabel.toLowerCase()} money set aside for commitments yet`}
         >
@@ -135,8 +137,8 @@ export const RewardsPoolBar: React.FC<RewardsPoolBarProps> = ({
           ))}
         </div>
         <p className="text-caption text-muted-foreground">
-          {dueThisCycle > 0
-            ? <>{formatSensitive(unassigned)} free to spend, less the {formatSensitive(dueThisCycle)} your commitments still need this cycle</>
+          {outstandingThisCycleTotal > 0
+            ? <>{formatSensitive(unassigned)} free to spend, less the {formatSensitive(outstandingThisCycleTotal)} your commitments still need this cycle</>
             : <>Nothing else needs this money this cycle</>}
         </p>
       </div>

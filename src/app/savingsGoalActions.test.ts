@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SavingsGoal, Transaction } from '../types'
-import { completeGoal, contributeToGoal, fundGoalsForCycle, recordInterestOnGoal } from './savingsGoalActions'
+import { completeGoal, contributeToGoal, describeCompleteGoal, fundGoalsForCycle, recordInterestOnGoal } from './savingsGoalActions'
 import { completeSavingsGoal, contributeToSavingsGoal, fetchSavingsGoals, fundSavingsGoalsForCycle, recordSavingsGoalInterest, undoSavingsGoalsCycleFunding } from '../lib/api/savingsGoals'
 import { deleteTransaction } from '../lib/api/transactions'
 
@@ -297,18 +297,18 @@ describe('recordInterestOnGoal', () => {
     vi.unstubAllGlobals()
   })
 
-  it('commits goals and refreshes on success', async () => {
+  it('raises the commitment only once the account it was credited to has refreshed', async () => {
     vi.stubGlobal('navigator', { onLine: true })
     const updatedGoal = { ...goal, earmarkedAmount: 50 }
     vi.mocked(recordSavingsGoalInterest).mockResolvedValueOnce(updatedGoal)
-    vi.mocked(fetchSavingsGoals).mockResolvedValueOnce([updatedGoal])
-    const commitGoals = vi.fn()
-    const refreshAll = vi.fn().mockResolvedValue(undefined)
+    const order: string[] = []
+    const commitGoal = vi.fn(() => { order.push('commit') })
+    const refreshAll = vi.fn(async () => { order.push('refresh') })
     const showToast = vi.fn()
     const deps = {
       currency: 'MYR',
-      commitGoals,
-      commitGoal: vi.fn(),
+      commitGoals: vi.fn(),
+      commitGoal,
       getGoalName: () => 'Car service',
       refreshAll,
       showToast,
@@ -318,9 +318,8 @@ describe('recordInterestOnGoal', () => {
 
     expect(result).toBeNull()
     expect(recordSavingsGoalInterest).toHaveBeenCalledWith(7, 50, 'acc-1', 'op-test')
-    expect(fetchSavingsGoals).toHaveBeenCalledOnce()
-    expect(commitGoals).toHaveBeenCalledWith([updatedGoal])
-    expect(refreshAll).toHaveBeenCalledOnce()
+    expect(commitGoal).toHaveBeenCalledWith(updatedGoal)
+    expect(order).toEqual(['refresh', 'commit'])
     expect(showToast).toHaveBeenCalledWith(
       expect.stringContaining('50'),
       'Interest recorded',
@@ -429,5 +428,42 @@ describe('contributeToGoal', () => {
     }, goal.id, 50)
 
     expect(showToast.mock.calls[0]?.[3]).toBeUndefined()
+  })
+})
+
+describe('undoing a contribution', () => {
+  it('does not claim a move back when the goal had nothing left to give', async () => {
+    vi.mocked(contributeToSavingsGoal)
+      .mockResolvedValueOnce({ goal: { ...goal, earmarkedAmount: 50 }, appliedAmount: 50 })
+      .mockResolvedValueOnce({ goal, appliedAmount: 0 })
+    const showToast = vi.fn()
+    await contributeToGoal({
+      currency: 'MYR',
+      commitGoals: vi.fn(),
+      commitGoal: vi.fn(),
+      getGoalName: () => goal.name,
+      refreshAll: vi.fn().mockResolvedValue(undefined),
+      showToast,
+    }, goal.id, 50)
+
+    showToast.mock.calls[0][3].onAction()
+
+    await vi.waitFor(() => expect(showToast).toHaveBeenCalledTimes(2))
+    expect(showToast).toHaveBeenLastCalledWith('Nothing was left to move back: this goal has changed since.', 'No change', 'info')
+  })
+})
+
+describe('describeCompleteGoal', () => {
+  it('names the real next deadline, past any missed rounds', () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-08-20T04:00:00Z'))
+    try {
+      const message = describeCompleteGoal({
+        ...goal, isRecurring: true, recurrenceMonths: 1, targetDate: '2026-06-30', recurrenceDayOfMonth: 31, earmarkedAmount: 100,
+      }, 'MYR').message
+      expect(message).toContain('The next one is due Aug 31, 2026;')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

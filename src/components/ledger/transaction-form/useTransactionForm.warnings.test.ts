@@ -153,6 +153,28 @@ describe('useTransactionForm bucket outflow warnings', () => {
     expect(result.current.bucketOutflowWarning?.shortfall).toBe(30)
   })
 
+  // 100 of a 250 bill is paid and 50 is left in the bucket besides the 150 still held for it. Paying
+  // the rest by raising the first payment spends that reserve, so it is not a shortfall.
+  it.each([
+    { amount: '250', shortfall: undefined },
+    { amount: '300', shortfall: undefined },
+    { amount: '330', shortfall: 30 },
+  ])('does not hold a bill back twice when its own payment is raised to $amount', ({ amount, shortfall }) => {
+    const payment = {
+      id: 'part', description: 'Bill', amount: -100, category: 'Bills', ledgerCategory: 'Essentials', date: financialDate(),
+      recurringPaymentId: 'rec-1', recurringOccurrenceDate: '2026-08-15',
+    }
+    const { result } = renderHook(() => useTransactionForm(createOptions({
+      transactions: [payment],
+      ledgerSummaries: [cat('Essentials', 200)],
+      activeRecurringPayments: [{ ...bill('Essentials', 150), status: 'PartiallyPaid', remainingAmount: 150 }],
+    })))
+    act(() => result.current.handleStartEdit(payment))
+    act(() => result.current.dispatch({ type: 'SET_FIELD', field: 'amount', value: amount }))
+
+    expect(result.current.bucketOutflowWarning?.shortfall).toBe(shortfall)
+  })
+
   it('includes backdated transfers but omits an incomplete route', () => {
     const options = createOptions({ ledgerSummaries: [cat('Essentials', 40)] })
     const { result } = renderHook(() => useTransactionForm(options))

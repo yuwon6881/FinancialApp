@@ -185,7 +185,10 @@ export function getSyncSuccessToast(op: QueuedOp): ToastCopy | null {
     const entityName = ENTITY_LABELS[op.entity] || 'Item'
     const itemName = [op.payload?.description, op.payload?.name, op.payload?.symbol]
       .find(value => typeof value === 'string' && value.trim().length > 0) as string | undefined
-    return buildUndoSuccessToast(itemName, entityName)
+    const copy = buildUndoSuccessToast(itemName, entityName)
+    return op.payload?.leavesReleasedMoneyFree
+      ? { ...copy, message: `${copy.message} Money it released stays free to spend.` }
+      : copy
   }
 
   if (op.entity === 'transaction' && op.type === 'bulkDelete') {

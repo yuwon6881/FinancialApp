@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { QueuedOp } from './outbox'
+import type { DispatchResult, QueuedOp } from './outbox'
+import { getSyncSuccessToast } from './outboxToasts'
 import { buildUndoAction, releaseUndoSnapshot, remapUndoSnapshotTarget, snapshotForUndo, type UndoSnapshot } from './undo'
 
 const op = (entity: QueuedOp['entity'], type: QueuedOp['type'], targetId = '1', payload?: QueuedOp['payload']): QueuedOp => ({
@@ -215,6 +216,27 @@ describe('undo helpers', () => {
       expect.any(String),
       expect.objectContaining({ name: 'Car service', earmarkedAmount: 300 }),
     )
+  })
+
+  it.each([
+    { held: 600, says: true },
+    { held: 800, says: false },
+  ])('says released money stays free when undoing a target edit that left $held set aside', ({ held, says }) => {
+    const enqueue = vi.fn()
+    const before = { id: 7, name: 'Car service', targetAmount: 1000, earmarkedAmount: 800 }
+    buildUndoAction(
+      new Map(),
+      op('savingsGoal', 'update', '7', { undoSnapshot: before }),
+      { ...before, targetAmount: Math.min(1000, held), earmarkedAmount: held } as unknown as DispatchResult,
+      enqueue,
+    )?.onAction()
+
+    const payload = enqueue.mock.calls[0]?.[3]
+    expect(payload).toMatchObject({ targetAmount: 1000, earmarkedAmount: held })
+    const toast = getSyncSuccessToast({ ...op('savingsGoal', 'update', '7', payload), isUndo: true })
+    expect(toast?.message).toBe(says
+      ? 'The change to "Car service" was undone. Money it released stays free to spend.'
+      : 'The change to "Car service" was undone.')
   })
 
   it('opens the sensitive reveal prompt when undoing sensitive mode', () => {

@@ -13,8 +13,10 @@ import type { SavingsGoal, Transaction } from '../types'
 import type { ToastAction } from '../components/ui/ToastViewport'
 import { getErrorMessage, getStatus } from '../lib/errors'
 import { buildMutationSuccessToast, buildUndoSuccessToast } from '../lib/mutationToast'
-import { financialDate } from '../lib/financialDate'
+import { formatCommitmentDate } from '../lib/commitmentProgress'
+import { financialCalendarDate, financialDate } from '../lib/financialDate'
 import { createFinalId } from '../lib/outbox'
+import { nextRecurringDeadline } from '../lib/savingsGoals'
 import { formatCurrencyVal } from '../lib/utils'
 import { collectRefreshHints, type RefreshSlice } from '../lib/refreshSlices'
 
@@ -95,6 +97,11 @@ export async function contributeToGoal(
               appliedCycleFunding === undefined ? {} : { cycleFundingChange: -appliedCycleFunding }))
             deps.commitGoal(undone.goal)
             await deps.refreshAll(hintedSlices(hints))
+            // The goal can have been emptied or filled since, leaving nothing for the Undo to move.
+            if (undone.appliedAmount === 0) {
+              deps.showToast('Nothing was left to move back: this goal has changed since.', 'No change', 'info')
+              return
+            }
             const undoCopy = buildUndoSuccessToast(deps.getGoalName(id) ?? 'goal', 'savings goal')
             deps.showToast(undoCopy.message, undoCopy.title, undoCopy.tone)
           } catch (err: unknown) {
@@ -130,12 +137,17 @@ export async function recordInterestOnGoal(
     showOnlineOnlyMessage(deps, 'Recording interest needs a live connection so your account balance can be updated.')
     return null
   }
-  const { recordSavingsGoalInterest, fetchSavingsGoals } = await import('../lib/api/savingsGoals')
+  const { recordSavingsGoalInterest } = await import('../lib/api/savingsGoals')
   deps.beginDirectSync?.([id])
   try {
-    const { hints } = await collectRefreshHints(() => recordSavingsGoalInterest(id, amount, accountId, operationId))
-    deps.commitGoals(await fetchSavingsGoals())
-    await deps.refreshAll(hintedSlices(hints))
+    const { value: goal, hints } = await collectRefreshHints(() => recordSavingsGoalInterest(id, amount, accountId, operationId))
+    // Balances first, as in completeGoal: a raised earmark against an account that has not been
+    // credited yet would take the interest out of free money until the refresh lands.
+    try {
+      await deps.refreshAll(hintedSlices(hints))
+    } finally {
+      deps.commitGoal(goal)
+    }
     const goalName = deps.getGoalName(id) ?? 'this goal'
     const copy = buildMutationSuccessToast({
       entity: 'Interest',
@@ -342,7 +354,7 @@ export function describeCompleteGoal(goal: SavingsGoal | undefined, currency: st
   if (goal?.isRecurring) {
     return {
       title: 'Complete This Round',
-      message: `Mark "${goal.name}" done? ${amount} is recorded in ${goal.fundingBucket}. The deadline moves forward ${goal.recurrenceMonths} month(s); deleting that entry restores this round.`,
+      message: `Mark "${goal.name}" done? ${amount} is recorded in ${goal.fundingBucket}. The next one is due ${formatCommitmentDate(nextRecurringDeadline(goal, financialCalendarDate()))}; deleting that entry restores this round.`,
       confirmText: 'Roll Forward',
     }
   }

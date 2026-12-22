@@ -87,6 +87,7 @@ export function applyEntityOp<T extends ProjectionRow>(
           earmarkedAmount?: number
           targetAmount?: number
           cycleFundedAmount?: number
+          cycleFundedKey?: string | null
         }
         // Same cast as `current` above: these savings-goal fields reach the row through
         // OutboxPayload's index signature, and spreading an optional payload drops that
@@ -94,6 +95,13 @@ export function applyEntityOp<T extends ProjectionRow>(
         const projected = {
           ...rows.rows[existingIndex],
           ...op.payload,
+          // An edit never moves money: the server keeps the commitment's own earmark and cycle
+          // tally whatever the body carries, so an Undo snapshot must not show them coming back.
+          ...(entity === 'savingsGoal' && op.type === 'update' ? {
+            earmarkedAmount: current.earmarkedAmount,
+            cycleFundedAmount: current.cycleFundedAmount,
+            cycleFundedKey: current.cycleFundedKey,
+          } : {}),
           isPendingSync: !op.isCompleted,
           pendingSyncOperationId: op.isCompleted ? undefined : op.id,
         } as T & {

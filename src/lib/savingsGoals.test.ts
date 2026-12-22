@@ -4,6 +4,7 @@ import {
   computePace,
   calculateFreeRewardsBalance,
   cyclesRemaining,
+  nextRecurringDeadline,
   orderForFunding,
   previewRequiredPerCycle,
   summarizePool,
@@ -408,4 +409,19 @@ it('preserves current-cycle funding in edit previews and accounts for releases',
   expect(previewRequiredPerCycle(300, 500, '2026-09-20', TODAY, CYCLE_DAY, funding)).toBe(66.67)
   expect(previewRequiredPerCycle(1200, 400, '2026-09-20', TODAY, CYCLE_DAY,
     { ...funding, cycleFundedKey: '2026-06' })).toBe(266.67)
+})
+
+// Matches CompleteGoalAsync: whole periods from the old deadline, on the day it was first set for.
+describe('nextRecurringDeadline', () => {
+  it.each([
+    { targetDate: '2026-07-31', recurrenceMonths: 3, recurrenceDayOfMonth: 31, expected: '2026-10-31' },
+    { targetDate: '2026-08-31', recurrenceMonths: 1, recurrenceDayOfMonth: 31, expected: '2026-09-30' },
+    { targetDate: '2026-06-30', recurrenceMonths: 1, recurrenceDayOfMonth: 31, expected: '2026-07-31' },
+    { targetDate: '2026-06-30', recurrenceMonths: 1, recurrenceDayOfMonth: undefined, expected: '2026-07-30' },
+    // Due today counts as passed: the next deadline has to be one that can still be saved for.
+    { targetDate: '2026-05-15', recurrenceMonths: 1, recurrenceDayOfMonth: 15, expected: '2026-08-15' },
+    { targetDate: '2025-01-20', recurrenceMonths: 12, recurrenceDayOfMonth: 20, expected: '2027-01-20' },
+  ])('moves $targetDate by $recurrenceMonths month(s) to $expected', ({ expected, ...recurring }) => {
+    expect(nextRecurringDeadline(recurring, TODAY)).toBe(expected)
+  })
 })

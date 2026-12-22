@@ -71,6 +71,21 @@ describe('RewardsPoolBar', () => {
     expect(screen.queryByRole('button', { name: /^Set aside/ })).toBeNull()
   })
 
+  it('names what commitments still need even when nothing is free to give them', () => {
+    renderBar({ balance: 350 })
+    expect(screen.getByText(/your commitments still need this cycle/).textContent)
+      .toBe('RM 0.00 free to spend, less the RM 120.00 your commitments still need this cycle')
+    expect(screen.queryByText('Nothing else needs this money this cycle')).toBeNull()
+  })
+
+  it('does not read the share set aside aloud while balances are hidden', () => {
+    const { unmount } = renderBar()
+    expect(screen.getByRole('img').getAttribute('aria-label')).toBe('30% of your rewards money is set aside for commitments')
+    unmount()
+    renderBar({}, { hideSensitive: true })
+    expect(screen.getByRole('img').getAttribute('aria-label')).toBe('How your rewards money is shared out')
+  })
+
   it('keeps the button while its request is in flight', () => {
     renderBar({ balance: 350 }, { isFunding: true })
     const button = screen.getByRole('button', { name: /^Set aside/ })
