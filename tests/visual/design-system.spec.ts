@@ -16,14 +16,14 @@ test.beforeEach(async ({ page }) => {
 })
 
 // Covered cycles need nothing from the reader, so Today stays quiet; the page still has it all.
-test('a covered emergency fund payment stays off Today', async ({ page }) => {
+test('a covered Stability fund payment stays off Today', async ({ page }) => {
   await establishSession(page)
   await mockApi(page, { stabilityRecovery: coveredRecovery })
   await page.goto('/dashboard', { waitUntil: 'domcontentloaded' })
   await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Emergency fund payment due' })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Stability fund payment due' })).toHaveCount(0)
 
-  await page.goto('/plan/emergency-fund', { waitUntil: 'domcontentloaded' })
+  await page.goto('/plan/stability-fund', { waitUntil: 'domcontentloaded' })
   await expect(page.getByRole('region', { name: 'Putting money back' }).getByText('This cycle covered')).toBeVisible()
 })
 
@@ -106,27 +106,27 @@ test('canonical Lumen interface specimen', async ({ page }) => {
   await expect(page).toHaveScreenshot('lumen-interface-specimen.png', { fullPage: true })
 })
 
-// Today names only what is due and hands off to the Emergency fund page for the rest.
-test('emergency fund payment due on Today opens the plan', async ({ page }) => {
+// Today names only what is due and hands off to the Stability fund page for the rest.
+test('Stability fund payment due on Today opens the plan', async ({ page }) => {
   await establishSession(page)
   await mockApi(page, { stabilityRecovery: stabilityRecoveryFixture })
   await page.goto('/dashboard', { waitUntil: 'domcontentloaded' })
 
-  const card = page.getByRole('region', { name: 'Emergency fund payment due' })
+  const card = page.getByRole('region', { name: 'Stability fund payment due' })
   await expect(card.getByText(/Put back .*105\.59 this cycle/)).toBeVisible()
   await waitForStableLayout(page)
   await expect(card).toHaveScreenshot('stability-payment-due.png')
 
   await card.getByRole('button', { name: /View plan/ }).click()
-  await expect(page).toHaveURL(/\/plan\/emergency-fund(\?|$)/)
-  await expect(page.getByRole('heading', { name: /Emergency fund/, level: 1 })).toBeVisible()
+  await expect(page).toHaveURL(/\/plan\/stability-fund(\?|$)/)
+  await expect(page.getByRole('heading', { name: /Stability fund/, level: 1 })).toBeVisible()
 })
 
 // One amount owed, one payment per cycle, and the withdrawals it is made of.
-test('emergency fund page lays out the IOU', async ({ page }) => {
+test('Stability fund page lays out the IOU', async ({ page }) => {
   await establishSession(page)
   await mockApi(page, { stabilityRecovery: stabilityRecoveryFixture })
-  await page.goto('/plan/emergency-fund', { waitUntil: 'domcontentloaded' })
+  await page.goto('/plan/stability-fund', { waitUntil: 'domcontentloaded' })
 
   const iou = page.getByRole('region', { name: 'Putting money back' })
   await expect(iou.getByText('Payment due')).toBeVisible()
@@ -137,10 +137,10 @@ test('emergency fund page lays out the IOU', async ({ page }) => {
 })
 
 // The cycle the money left in: owed, but nothing asked for until next cycle.
-test('emergency fund page reports a plan that starts next cycle', async ({ page }) => {
+test('Stability fund page reports a plan that starts next cycle', async ({ page }) => {
   await establishSession(page)
   await mockApi(page, { stabilityRecovery: deferredRecovery })
-  await page.goto('/plan/emergency-fund', { waitUntil: 'domcontentloaded' })
+  await page.goto('/plan/stability-fund', { waitUntil: 'domcontentloaded' })
 
   const iou = page.getByRole('region', { name: 'Putting money back' })
   await expect(iou.getByText('Starts next cycle', { exact: true })).toBeVisible()
@@ -151,7 +151,7 @@ test('emergency fund page reports a plan that starts next cycle', async ({ page 
 
 // Reaching the target settles every put-back plan, so the recovery card goes away. This notice
 // says why, once, in that cycle -- a plan that just vanished read as one that was lost.
-test('emergency fund back at target says the plan ended there', async ({ page }) => {
+test('Stability fund back at target says the plan ended there', async ({ page }) => {
   await establishSession(page)
   await mockApi(page, {
     stabilityRecovery: {
@@ -172,9 +172,9 @@ test('emergency fund back at target says the plan ended there', async ({ page })
   })
   await page.goto('/dashboard', { waitUntil: 'domcontentloaded' })
 
-  const notice = page.getByRole('region', { name: 'Emergency fund back at target' })
+  const notice = page.getByRole('region', { name: 'Stability fund back at target' })
   await expect(notice.getByText(/no longer needs to go back/)).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Emergency fund payment due' })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Stability fund payment due' })).toHaveCount(0)
   await waitForStableLayout(page)
   await expect(notice).toHaveScreenshot('stability-target-cleared.png')
 

@@ -41,7 +41,7 @@ export interface LedgerAccountReconcileInput {
   operationId: string
   bucket: LedgerAccount['bucket']
   expectedBucketTotal: number
-  expectedRewardsCommitted?: number
+  expectedCommitted?: number
   description?: string
   /** Accepted for compatibility with queued pre-change operations; new callers omit it. */
   adjustmentAccountId?: string | null
@@ -126,8 +126,8 @@ export async function reconcileLedgerAccounts(input: LedgerAccountReconcileInput
       operationId: input.operationId,
       bucket: input.bucket,
       expectedBucketTotal: obfuscateAmount(input.expectedBucketTotal),
-      expectedRewardsCommitted: input.expectedRewardsCommitted === undefined
-        ? undefined : obfuscateAmount(input.expectedRewardsCommitted),
+      expectedCommitted: input.expectedCommitted === undefined
+        ? undefined : obfuscateAmount(input.expectedCommitted),
       description: input.description,
       adjustmentAccountId: input.adjustmentAccountId ?? null,
       targets: input.targets.map(target => ({

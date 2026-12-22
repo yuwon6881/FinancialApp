@@ -53,7 +53,7 @@ export function getBucketImpact({
 /**
  * Pure calculation that assesses whether an outgoing expense or transfer leaves a bucket
  * short of its obligations (pending bills, commitment earmarks across all four buckets,
- * or the emergency fund target in Stability).
+ * or the Stability fund target in Stability).
  */
 export function getBucketOutflowWarning({
   bucket,
@@ -132,11 +132,11 @@ export function getBucketOutflowWarning({
 
     let message: string
     if (dipsIntoEarmarks && belowTarget) {
-      message = 'This amount dips into your Stability commitment earmarks and leaves your emergency fund below its target.'
+      message = 'This amount dips into your Stability commitment earmarks and leaves your Stability fund below its target.'
     } else if (dipsIntoEarmarks) {
       message = 'This amount dips into your Stability commitment earmarks.'
     } else if (belowTarget) {
-      message = baselineRemaining < target ? 'Your emergency fund will remain below its target.' : 'This takes your emergency fund below its target.'
+      message = baselineRemaining < target ? 'Your Stability fund will remain below its target.' : 'This takes your Stability fund below its target.'
     } else {
       message = 'This amount exceeds your remaining Stability balance.'
     }

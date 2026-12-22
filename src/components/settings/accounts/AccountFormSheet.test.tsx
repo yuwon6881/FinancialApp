@@ -469,8 +469,9 @@ describe('AccountFormSheet', () => {
           account={mockRewardsBank}
           bucketAccounts={[mockRewardsBank, mockRewardsCash]}
           bucketTotal={1152.43}
-          rewardsAvailability={{ committed: 487.25, freeToSpend: 665.18 }}
-          rewardsBreakdown={{ goals: 400, bills: 87.25 }}
+          splitsCommitted
+          availability={{ committed: 487.25, freeToSpend: 665.18 }}
+          breakdown={{ goals: 400, bills: 87.25 }}
           currency="MYR"
           onClose={vi.fn()}
           onSave={onSave}
@@ -493,7 +494,7 @@ describe('AccountFormSheet', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
       await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
         targetBalance: 687.25,
-        expectedRewardsCommitted: 487.25,
+        expectedCommitted: 487.25,
       })))
     })
 
@@ -505,7 +506,8 @@ describe('AccountFormSheet', () => {
           account={mockRewardsCash}
           bucketAccounts={[mockRewardsBank, mockRewardsCash]}
           bucketTotal={1152.43}
-          rewardsAvailability={{ committed: 487.25, freeToSpend: 665.18 }}
+          splitsCommitted
+          availability={{ committed: 487.25, freeToSpend: 665.18 }}
           currency="MYR"
           onClose={vi.fn()}
           onSave={onSave}
@@ -527,14 +529,15 @@ describe('AccountFormSheet', () => {
           account={{ ...mockRewardsBank, remaining: 300 }}
           bucketAccounts={[{ ...mockRewardsBank, remaining: 300 }]}
           bucketTotal={300}
-          rewardsAvailability={{ committed: 500, freeToSpend: 0 }}
+          splitsCommitted
+          availability={{ committed: 500, freeToSpend: 0 }}
           currency="MYR"
           onClose={vi.fn()}
           onSave={vi.fn()}
         />,
       )
 
-      expect(screen.getByText(/Commitments exceed Rewards by .*200\.00/)).toBeDefined()
+      expect(screen.getByText(/Commitments and bills exceed Rewards by .*200\.00/)).toBeDefined()
     })
 
     it('blocks changing an owing Rewards credit card to Bank with a clear error', () => {
@@ -553,7 +556,8 @@ describe('AccountFormSheet', () => {
           account={rewardsCard}
           bucketAccounts={[mockRewardsBank, rewardsCard]}
           bucketTotal={852.43}
-          rewardsAvailability={{ committed: 300, freeToSpend: 552.43 }}
+          splitsCommitted
+          availability={{ committed: 300, freeToSpend: 552.43 }}
           currency="MYR"
           onClose={vi.fn()}
           onSave={onSave}
@@ -578,7 +582,8 @@ describe('AccountFormSheet', () => {
           account={overdrawnBank}
           bucketAccounts={[overdrawnBank, { ...mockRewardsBank, id: 'acct-rewards-2', name: 'Spare', remaining: 500 }]}
           bucketTotal={460}
-          rewardsAvailability={{ committed: 0, freeToSpend: 460 }}
+          splitsCommitted
+          availability={{ committed: 0, freeToSpend: 460 }}
           currency="MYR"
           onClose={vi.fn()}
           onSave={onSave}
@@ -598,8 +603,9 @@ describe('AccountFormSheet', () => {
           account={mockRewardsBank}
           bucketAccounts={[mockRewardsBank, mockRewardsCash]}
           bucketTotal={1152.43}
-          rewardsAvailability={{ committed: 487.25, freeToSpend: 665.18 }}
-          rewardsBreakdown={{ goals: 400, bills: 87.25 }}
+          splitsCommitted
+          availability={{ committed: 487.25, freeToSpend: 665.18 }}
+          breakdown={{ goals: 400, bills: 87.25 }}
           currency="MYR"
           onClose={vi.fn()}
           onSave={vi.fn()}
@@ -618,8 +624,9 @@ describe('AccountFormSheet', () => {
           account={{ ...mockRewardsBank, updatedAt: '2026-08-02T00:00:00.000Z' }}
           bucketAccounts={[{ ...mockRewardsBank }, { ...mockRewardsCash }]}
           bucketTotal={1152.43}
-          rewardsAvailability={{ committed: 487.25, freeToSpend: 665.18 }}
-          rewardsBreakdown={{ goals: 400, bills: 87.25 }}
+          splitsCommitted
+          availability={{ committed: 487.25, freeToSpend: 665.18 }}
+          breakdown={{ goals: 400, bills: 87.25 }}
           currency="MYR"
           onClose={vi.fn()}
           onSave={vi.fn()}

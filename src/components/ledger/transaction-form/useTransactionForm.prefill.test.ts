@@ -130,7 +130,7 @@ describe('applying a computed share to the transaction sheet', () => {
         transactionType: 'transfer',
         transferTarget: 'Stability',
         amount: '180.00',
-        description: 'Put back into emergency fund',
+        description: 'Put back into Stability fund',
       },
     })))
 
@@ -139,7 +139,7 @@ describe('applying a computed share to the transaction sheet', () => {
     expect(result.current.state.transactionType).toBe('transfer')
     expect(result.current.state.transferTarget).toBe('Stability')
     expect(result.current.state.amount).toBe('180.00')
-    expect(result.current.state.description).toBe('Put back into emergency fund')
+    expect(result.current.state.description).toBe('Put back into Stability fund')
     expect(result.current.state.captureId).toBeFalsy()
   })
 

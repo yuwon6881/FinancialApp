@@ -16,7 +16,7 @@ describe('StabilityTargetClearedNotice', () => {
     const onChangeTarget = vi.fn()
     render(<StabilityTargetClearedNotice recovery={recovery()} cycleKey="2026-07" formatSensitive={format} onChangeTarget={onChangeTarget} />)
 
-    expect(screen.getByRole('region', { name: 'Emergency fund back at target' })).toBeTruthy()
+    expect(screen.getByRole('region', { name: 'Stability fund back at target' })).toBeTruthy()
     expect(screen.getByText(/reached its \$10000\.00 target this cycle/)).toBeTruthy()
     expect(screen.getByText(/\$2625\.00 left on your put-back plan no longer needs to go back/)).toBeTruthy()
 
@@ -50,6 +50,6 @@ describe('StabilityTargetClearedNotice', () => {
     again.unmount()
 
     render(<StabilityTargetClearedNotice recovery={recovery()} cycleKey="2026-08" formatSensitive={format} />)
-    expect(screen.getByRole('region', { name: 'Emergency fund back at target' })).toBeTruthy()
+    expect(screen.getByRole('region', { name: 'Stability fund back at target' })).toBeTruthy()
   })
 })

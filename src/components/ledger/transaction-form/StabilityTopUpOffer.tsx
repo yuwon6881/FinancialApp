@@ -24,7 +24,7 @@ interface StabilityTopUpOfferProps {
 }
 
 /**
- * The offer to put money back into the emergency fund, shown while entering income.
+ * The offer to put money back into the Stability fund, shown while entering income.
  *
  * A decision, never a default: it renders unticked every time the form opens, because how much a
  * person can spare varies cycle to cycle and a pre-ticked box would move money they did not
@@ -70,10 +70,10 @@ export function StabilityTopUpOffer({
           className="shrink-0"
         />
         <label htmlFor={checkboxId} className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-sm font-semibold text-foreground select-none">
-          <span>Put money back into your emergency fund</span>
+          <span>Put money back into your Stability fund</span>
           <InfoHint
             label="What putting money back means"
-            text="Money you took out of your emergency fund can be put back from this income. Your usual Stability share already counts; this is extra on top of it."
+            text="Money you took out of your Stability fund can be put back from this income. Your usual Stability share already counts; this is extra on top of it."
           />
         </label>
       </div>
@@ -177,7 +177,7 @@ export function StabilityTopUpOffer({
 
           {!invalid && (
             <p className="text-xs text-muted-foreground">
-              {money(chosen)} goes back into your emergency fund.
+              {money(chosen)} goes back into your Stability fund.
             </p>
           )}
 
@@ -233,7 +233,7 @@ function TopUpSplitPreview({
               return (
                 <tr key={bucket}>
                   <th scope="row" className="py-2 pr-1 text-left font-medium text-foreground">
-                    {bucket === 'Stability' ? 'Emergency fund' : bucket}
+                    {bucket === 'Stability' ? 'Stability fund' : bucket}
                   </th>
                   <td className="whitespace-nowrap px-0.5 py-2 text-right text-muted-foreground">{money(amount)}</td>
                   <td className="whitespace-nowrap px-0.5 py-2 text-right text-muted-foreground">

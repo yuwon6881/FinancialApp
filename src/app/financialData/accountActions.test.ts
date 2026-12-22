@@ -82,7 +82,7 @@ describe('handleReconcileAccounts', () => {
       operationId: 'op-rewards-1',
       bucket: 'Rewards',
       expectedBucketTotal: 1152.43,
-      expectedRewardsCommitted: 487.25,
+      expectedCommitted: 487.25,
       targets: [
         { id: 'main', name: 'RYT Reward', kind: 'Bank', isArchived: false, expectedCurrent: 1052.43, target: 687.25 },
         { id: 'cash', name: 'Rewards cash', kind: 'Cash', isArchived: false, expectedCurrent: 100, target: 100 },
@@ -94,7 +94,7 @@ describe('handleReconcileAccounts', () => {
     expect(op.payload?.undoReconciliation).toMatchObject({
       operationId: 'op-rewards-1-undo',
       expectedBucketTotal: 787.25,
-      expectedRewardsCommitted: 487.25,
+      expectedCommitted: 487.25,
     })
   })
 

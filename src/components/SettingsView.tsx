@@ -25,6 +25,7 @@ import { SettingsTabs } from './settings/SettingsTabs'
 import { SETTINGS_TABS_BY_SCOPE, type SettingsScope, type SettingsTabId } from './settings/settingsScopes'
 import type { LedgerAccountInput } from '../app/financialData/accountActions'
 import type { LedgerAccountReconcileInput } from '../lib/api/accounts'
+import type { SavingsGoalFundingBucket } from '../types'
 import { FinancialModelTab } from './settings/FinancialModelTab'
 import { CategoriesPreferencesTab } from './settings/CategoriesPreferencesTab'
 import { TwoFactorSection } from './TwoFactorSection'
@@ -84,7 +85,7 @@ interface SettingsViewProps {
   onRequestDeleteAccount?: (id: string) => void
   onReconcileAccounts?: (input: LedgerAccountReconcileInput) => Promise<void> | void
   onSettleCard?: (transactions: Array<Omit<Transaction, 'id'>>) => void
-  rewardsPending?: number
+  bucketPending?: Record<SavingsGoalFundingBucket, number>
   activeSyncId?: string | null
   activeSyncIds?: string[]
   deletingId?: string | null
@@ -302,7 +303,7 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => {
           <AccountsSection
             accounts={props.accounts ?? []}
             savingsGoals={props.savingsGoals}
-            rewardsPending={props.rewardsPending}
+            bucketPending={props.bucketPending}
             recurringPayments={props.recurringPayments}
             currency={view.activeSettings.currency || 'USD'}
             cycleDay={view.activeSettings.cycleDay}

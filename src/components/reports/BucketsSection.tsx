@@ -3,7 +3,7 @@ import { ChevronDown, ChevronRight, TrendingUp, Wallet } from 'lucide-react'
 import type { AppTab, CategorySummary, SavingsGoal } from '../../types'
 import type { NavigateToLedgerOptions } from '../dashboard/types'
 import { getCategoryChartColor } from '../../lib/categoryColors'
-import { bucketEarmarked, getRewardsAvailability } from '../../lib/freeRewards'
+import { bucketEarmarked, getBucketAvailability } from '../../lib/freeRewards'
 import { cn, SENSITIVE_AMOUNT_MASK } from '../../lib/utils'
 import { AmountText } from '../ui/AmountText'
 import { Button } from '../ui/Button'
@@ -123,7 +123,7 @@ export function BucketsSection({
           const key = bucket.name.toLowerCase()
           const pending = pendingDeductionsByCategory[bucket.name] ?? 0
           const rewards = isCurrentCycle && bucket.name === 'Rewards'
-            ? getRewardsAvailability(bucket.remaining, savingsGoals, pending)
+            ? getBucketAvailability(bucket.remaining, savingsGoals, pending, 'Rewards')
             : null
           const accountCount = bucket.accounts?.length ?? 0
           const open = openBuckets.has(bucket.name)

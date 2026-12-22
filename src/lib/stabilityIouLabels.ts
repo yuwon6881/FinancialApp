@@ -1,4 +1,4 @@
-// Plain-language pieces of the Emergency fund section, kept out of React so they can be tested.
+// Plain-language pieces of the Stability fund section, kept out of React so they can be tested.
 
 import { resolveRedirectWeights } from './incomeSplit'
 import { getMonthLabel } from './monthCycleLabel'

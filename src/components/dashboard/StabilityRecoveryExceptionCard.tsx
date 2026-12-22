@@ -7,13 +7,13 @@ import { NoticeCard } from '../ui/NoticeCard'
 interface StabilityRecoveryExceptionCardProps {
   recovery: StabilityRecovery | undefined
   formatSensitive: (value: number) => React.ReactNode
-  /** Opens Plan → Emergency fund, where the IOU is laid out in full. */
+  /** Opens Plan → Stability fund, where the IOU is laid out in full. */
   onOpenEmergencyFund?: () => void
 }
 
 /**
  * Today speaks up only while this cycle's emergency-fund payment is still due. Deferred, covered
- * and cleared cycles need nothing from the reader, so they stay on the Emergency fund page.
+ * and cleared cycles need nothing from the reader, so they stay on the Stability fund page.
  */
 export function StabilityRecoveryExceptionCard({
   recovery,
@@ -27,7 +27,7 @@ export function StabilityRecoveryExceptionCard({
       tone="attention"
       icon={<ShieldAlert />}
       titleId="stability-recovery-exception"
-      title="Emergency fund payment due"
+      title="Stability fund payment due"
       description={(
         <>Put back {formatSensitive(recovery.dueThisCycle)} this cycle · {formatSensitive(recovery.outstandingShortfall)} still owed.</>
       )}

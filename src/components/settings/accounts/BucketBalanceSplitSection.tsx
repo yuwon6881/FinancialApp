@@ -5,20 +5,21 @@ import { formatCurrencyVal } from '../../../lib/utils'
 import { FormField } from '../../ui/FormField'
 import { SmartAmountInput } from '../../ui/SmartAmountInput'
 
-export interface RewardsCommitmentBreakdown {
+export interface CommittedBreakdown {
   goals: number
   bills: number
 }
 
-interface RewardsBalanceSplitSectionProps {
+interface BucketBalanceSplitSectionProps {
+  bucket: string
   accountName: string
   accountRemaining: number
   isCard: boolean
   bucketAccountsCount: number
   effectiveBucketTotal: number
   nextBucketTotal: number
-  rewardsAvailability: { committed: number; freeToSpend: number }
-  rewardsBreakdown?: RewardsCommitmentBreakdown
+  availability: { committed: number; freeToSpend: number }
+  breakdown?: CommittedBreakdown
   balanceAmount: string
   balanceError: string | null
   balanceDiff: number
@@ -38,16 +39,17 @@ function formatAccountState(value: number, isCard: boolean, currency: string): s
 }
 
 function describeCommitted(
+  bucket: string,
   committed: number,
   currency: string,
-  breakdown?: RewardsCommitmentBreakdown,
+  breakdown?: CommittedBreakdown,
 ): string {
   if (breakdown) {
     if (breakdown.goals > 0 && breakdown.bills > 0) {
       return `${formatCurrencyVal(breakdown.goals, currency)} in commitments · ${formatCurrencyVal(breakdown.bills, currency)} in pending bills`
     }
     if (breakdown.goals > 0) return 'Reserved for active commitments'
-    if (breakdown.bills > 0) return 'Held for pending Rewards bills'
+    if (breakdown.bills > 0) return `Held for pending ${bucket} bills`
     return 'No commitments or pending bills'
   }
   return committed > 0
@@ -70,19 +72,21 @@ function BeforeAfter({ before, after, showAfter }: { before: string; after: stri
 }
 
 /**
- * The Rewards pool as two parts: committed money, which this sheet cannot move, and free to spend,
- * the one figure the user edits. The pool total heads the section once; the account rows appear
- * only when they add something -- another Rewards account to tell apart, or a pending change.
+ * A bucket as two parts: committed money (its commitments and unsettled bills), which this sheet
+ * cannot move, and free to spend, the one figure the user edits. The bucket total heads the section
+ * once; the account rows appear only when they add something -- another account in the bucket to
+ * tell apart, or a pending change.
  */
-export function RewardsBalanceSplitSection({
+export function BucketBalanceSplitSection({
+  bucket,
   accountName,
   accountRemaining,
   isCard,
   bucketAccountsCount,
   effectiveBucketTotal,
   nextBucketTotal,
-  rewardsAvailability,
-  rewardsBreakdown,
+  availability,
+  breakdown,
   balanceAmount,
   balanceError,
   balanceDiff,
@@ -92,9 +96,9 @@ export function RewardsBalanceSplitSection({
   disabledHint,
   currency,
   onBalanceChange,
-}: RewardsBalanceSplitSectionProps) {
-  const { committed, freeToSpend } = rewardsAvailability
-  const committedColor = getCategoryChartColor('Rewards')
+}: BucketBalanceSplitSectionProps) {
+  const { committed, freeToSpend } = availability
+  const committedColor = getCategoryChartColor(bucket)
   const freeColor = 'color-mix(in srgb, var(--foreground) 18%, transparent)'
   const money = (value: number) => formatCurrencyVal(value, currency)
 
@@ -111,22 +115,22 @@ export function RewardsBalanceSplitSection({
   const otherAccountsCount = Math.max(0, bucketAccountsCount - 1)
   const otherAccountsTotal = roundMoney(effectiveBucketTotal - accountRemaining)
   const displayAccountName = accountName.trim() || 'This account'
-  // With one Rewards account its balance is the pool total, already shown in the header.
+  // With one account in the bucket its balance is the pool total, already shown in the header.
   const showAccountRows = otherAccountsCount > 0 || showChange
 
   return (
     <div className="space-y-3 rounded-control inset-group p-3.5">
       <div className="space-y-2">
         <dl className="flex items-baseline justify-between gap-3 text-caption">
-          <dt className="text-muted-foreground">Rewards total</dt>
+          <dt className="text-muted-foreground">{bucket} total</dt>
           <BeforeAfter before={money(effectiveBucketTotal)} after={money(nextBucketTotal)} showAfter={showChange} />
         </dl>
         <div
           className="flex h-2 w-full gap-0.5 overflow-hidden rounded-full bg-foreground/8"
           role="img"
           aria-label={meterTotal > 0
-            ? `${Math.round(committedPct)}% of Rewards is fixed as committed and ${Math.round(freePct)}% is free to spend`
-            : 'No money in Rewards yet'}
+            ? `${Math.round(committedPct)}% of ${bucket} is fixed as committed and ${Math.round(freePct)}% is free to spend`
+            : `No money in ${bucket} yet`}
         >
           <div className="h-full transition-[width] duration-200" style={{ width: `${committedPct}%`, backgroundColor: committedColor }} />
           <div className="h-full transition-[width] duration-200" style={{ width: `${freePct}%`, backgroundColor: freeColor }} />
@@ -144,7 +148,7 @@ export function RewardsBalanceSplitSection({
             </span>
           </div>
           <p className="text-caption text-muted-foreground">
-            {describeCommitted(committed, currency, rewardsBreakdown)}
+            {describeCommitted(bucket, committed, currency, breakdown)}
           </p>
         </div>
         <span className="shrink-0 text-body font-semibold text-foreground tabular-nums">{money(committed)}</span>
@@ -165,7 +169,7 @@ export function RewardsBalanceSplitSection({
 
       {shortfall > 0 ? (
         <p className="text-caption font-medium text-amber-700 dark:text-amber-300">
-          Commitments exceed Rewards by {money(shortfall)}. Entering a positive free-to-spend amount covers that shortfall first.
+          Commitments and bills exceed {bucket} by {money(shortfall)}. Entering a positive free-to-spend amount covers that shortfall first.
         </p>
       ) : canEdit && showChange ? (
         <p className="text-caption font-medium text-accent-ink">
@@ -186,7 +190,7 @@ export function RewardsBalanceSplitSection({
           {otherAccountsCount > 0 && (
             <div className="flex items-center justify-between gap-3">
               <dt className="min-w-0 truncate text-muted-foreground">
-                {otherAccountsCount === 1 ? 'Other Rewards account' : `Other Rewards accounts (${otherAccountsCount})`}
+                {otherAccountsCount === 1 ? `Other ${bucket} account` : `Other ${bucket} accounts (${otherAccountsCount})`}
               </dt>
               <dd className="shrink-0 text-muted-foreground tabular-nums">{money(otherAccountsTotal)} (unchanged)</dd>
             </div>

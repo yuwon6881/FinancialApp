@@ -51,7 +51,7 @@ describe('AccountsSection', () => {
         status: 'active', priority: 'Medium', targetDate: '2027-03-01',
         isRecurring: false, recurrenceMonths: 12, cycleFundedAmount: 0, createdAt: '',
       }]}
-      rewardsPending={100}
+      bucketPending={{ Essentials: 0, Growth: 0, Stability: 0, Rewards: 100 }}
       currency="MYR"
       hideSensitive={false}
       onAddAccount={vi.fn()}
@@ -75,7 +75,7 @@ describe('AccountsSection', () => {
 
     await waitFor(() => expect(onReconcileAccounts).toHaveBeenCalledWith(expect.objectContaining({
       expectedBucketTotal: 1152.43,
-      expectedRewardsCommitted: 587.25,
+      expectedCommitted: 587.25,
       targets: expect.arrayContaining([
         expect.objectContaining({ id: 'main', target: 787.25 }),
         expect.objectContaining({ id: 'other', target: 100 }),
@@ -83,9 +83,9 @@ describe('AccountsSection', () => {
     })))
   })
 
-  // A Growth correction records what the bank holds, so it goes through, but the review says that
-  // a Growth commitment is left short rather than staying silent.
-  it('warns when a correction leaves a non-Rewards bucket short of its commitments', async () => {
+  // Commitments can be funded from any bucket, so a Growth account a commitment holds money in is
+  // edited the way Rewards is: what is committed stays put and the user edits free money.
+  it('keeps a Growth commitment fixed and edits free Growth money', async () => {
     const onReconcileAccounts = vi.fn()
     render(<AccountsSection
       accounts={[
@@ -96,6 +96,7 @@ describe('AccountsSection', () => {
         status: 'active', priority: 'Medium', targetDate: '2028-01-01',
         isRecurring: false, recurrenceMonths: 12, cycleFundedAmount: 0, createdAt: '',
       }]}
+      bucketPending={{ Essentials: 0, Growth: 50, Stability: 0, Rewards: 0 }}
       currency="MYR"
       hideSensitive={false}
       onAddAccount={vi.fn()}
@@ -105,17 +106,41 @@ describe('AccountsSection', () => {
     />)
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit Brokerage cash' }))
-    const editor = screen.getByRole('dialog', { name: 'Edit account' })
-    fireEvent.change(within(editor).getByRole('textbox', { name: /^Balance today/ }), { target: { value: '500.00' } })
-    fireEvent.click(within(editor).getByRole('button', { name: 'Save changes' }))
+    const editor = screen.getByRole('dialog', { name: 'Edit Growth account' })
+    const free = within(editor).getByRole('textbox', { name: /^Free to spend/ }) as HTMLInputElement
+    expect(free.value).toBe('150.00')
+    expect(within(editor).getByText(/in commitments · .* in pending bills/)).toBeTruthy()
+    expect(within(editor).queryByRole('textbox', { name: /^Balance today/ })).toBeNull()
 
+    fireEvent.change(free, { target: { value: '50.00' } })
+    fireEvent.click(within(editor).getByRole('button', { name: 'Save changes' }))
     const review = await screen.findByRole('dialog', { name: 'Confirm balance correction' })
-    expect(within(review).getByRole('note').textContent).toMatch(/Commitments hold .*800\.00 of Growth.*300\.00 short/)
     fireEvent.click(within(review).getByRole('button', { name: 'Apply balance correction' }))
     await waitFor(() => expect(onReconcileAccounts).toHaveBeenCalledWith(expect.objectContaining({
       bucket: 'Growth',
-      targets: [expect.objectContaining({ id: 'growth', target: 500 })],
+      expectedCommitted: 850,
+      targets: [expect.objectContaining({ id: 'growth', target: 900 })],
     })))
+  })
+
+  it('edits the balance directly in a bucket no commitment holds money in', () => {
+    render(<AccountsSection
+      accounts={[
+        { id: 'bank', name: 'Bank', bucket: 'Essentials', kind: 'Bank', remaining: 1000, isArchived: false, createdAt: '', updatedAt: '' },
+      ]}
+      bucketPending={{ Essentials: 300, Growth: 0, Stability: 0, Rewards: 0 }}
+      currency="MYR"
+      hideSensitive={false}
+      onAddAccount={vi.fn()}
+      onUpdateAccount={vi.fn()}
+      onRequestDeleteAccount={vi.fn()}
+      onReconcileAccounts={vi.fn()}
+    />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Bank' }))
+    const editor = screen.getByRole('dialog', { name: 'Edit account' })
+    expect(within(editor).getByRole('textbox', { name: /^Balance today/ })).toBeTruthy()
+    expect(within(editor).queryByRole('textbox', { name: /^Free to spend/ })).toBeNull()
   })
 
   it('clears a local account filter when search navigates to a hidden account', () => {

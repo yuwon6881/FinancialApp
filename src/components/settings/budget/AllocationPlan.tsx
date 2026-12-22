@@ -62,7 +62,7 @@ const OVERFLOW_OPTIONS = [
 const BUCKET_ROLE: Record<AllocationKey, string> = {
   essentials: 'Bills and everyday spending',
   growth: 'Investing and long-term savings',
-  stability: 'Emergency fund, up to its target',
+  stability: 'Stability fund, up to its target',
   rewards: 'Guilt-free spending and goals',
 }
 

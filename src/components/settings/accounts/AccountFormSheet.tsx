@@ -17,11 +17,11 @@ import { roundMoney } from '../../../lib/money'
 import { MAX_MONEY_AMOUNT, MAX_MONEY_AMOUNT_LABEL } from '../../../lib/moneyLimits'
 import { formatCurrencyVal, maskCurrencyInput } from '../../../lib/utils'
 import { ACCOUNT_KIND_ICONS, ACCOUNT_KIND_LABELS, accountBucketOptionsFor, accountKindOptionsFor } from './accountOptions'
-import { RewardsBalanceSplitSection, type RewardsCommitmentBreakdown } from './RewardsBalanceSplitSection'
+import { BucketBalanceSplitSection, type CommittedBreakdown } from './BucketBalanceSplitSection'
 
 export interface AccountFormSaveInput extends LedgerAccountInput {
   targetBalance?: number
-  expectedRewardsCommitted?: number
+  expectedCommitted?: number
 }
 interface AccountFormSheetProps {
   isOpen: boolean
@@ -34,8 +34,14 @@ interface AccountFormSheetProps {
   existingAccounts?: readonly LedgerAccount[]
   bucketAccounts?: LedgerAccount[]
   bucketTotal?: number
-  rewardsAvailability?: { committed: number; freeToSpend: number }
-  rewardsBreakdown?: RewardsCommitmentBreakdown
+  /**
+   * Whether this edit splits the bucket into committed money, which stays put, and free to spend,
+   * the figure the user edits. True for Rewards and for any bucket a commitment holds money in.
+   */
+  splitsCommitted?: boolean
+  /** The bucket's committed and free money; undefined while its bills are still loading. */
+  availability?: { committed: number; freeToSpend: number }
+  breakdown?: CommittedBreakdown
   defaultBucket?: LedgerAccount['bucket']
   defaultKind?: LedgerAccountKind
   currency: string
@@ -68,8 +74,9 @@ export function AccountFormSheet({
   existingAccounts,
   bucketAccounts,
   bucketTotal,
-  rewardsAvailability,
-  rewardsBreakdown,
+  splitsCommitted = false,
+  availability,
+  breakdown,
   defaultBucket = 'Essentials',
   defaultKind = 'Bank',
   currency,
@@ -91,34 +98,34 @@ export function AccountFormSheet({
   const [isSaving, setIsSaving] = useState(false)
 
   const isEditing = Boolean(account)
-  const isRewardsEdit = account?.bucket === 'Rewards'
+  const isSplitEdit = Boolean(account) && splitsCommitted
   const isCard = isCreditCardKind(kind)
   const initializedSessionKeyRef = useRef<string | null>(null)
-  const hydratedRewardsBalanceRef = useRef(false)
+  const hydratedFreeBalanceRef = useRef(false)
 
   useEffect(() => {
     if (!isOpen) {
       initializedSessionKeyRef.current = null
-      hydratedRewardsBalanceRef.current = false
+      hydratedFreeBalanceRef.current = false
       return
     }
     const sessionKey = account ? `edit:${account.id}` : `create:${defaultBucket}:${defaultKind}`
     if (initializedSessionKeyRef.current === sessionKey) {
-      if (isRewardsEdit && rewardsAvailability && !hydratedRewardsBalanceRef.current) {
-        hydratedRewardsBalanceRef.current = true
-        setBalanceAmount(previous => (previous === '' ? rewardsAvailability.freeToSpend.toFixed(2) : previous))
+      if (isSplitEdit && availability && !hydratedFreeBalanceRef.current) {
+        hydratedFreeBalanceRef.current = true
+        setBalanceAmount(previous => (previous === '' ? availability.freeToSpend.toFixed(2) : previous))
       }
       return
     }
     initializedSessionKeyRef.current = sessionKey
-    hydratedRewardsBalanceRef.current = Boolean(isRewardsEdit && rewardsAvailability)
+    hydratedFreeBalanceRef.current = Boolean(isSplitEdit && availability)
     const initialKind = account?.kind ?? defaultKind
     setName(account?.name ?? '')
     setBucket(account?.bucket ?? defaultBucket)
     setKind(initialKind)
     setOpeningAmount('')
-    setBalanceAmount(isRewardsEdit
-      ? rewardsAvailability?.freeToSpend.toFixed(2) ?? ''
+    setBalanceAmount(isSplitEdit
+      ? availability?.freeToSpend.toFixed(2) ?? ''
       : account ? toField(account.remaining, isCreditCardKind(initialKind)) : '')
     setCreditLimitAmount(typeof account?.creditLimit === 'number' ? account.creditLimit.toFixed(2) : '')
     setStatementDay(account?.statementDay ?? 0)
@@ -127,12 +134,12 @@ export function AccountFormSheet({
     setOpeningError(null)
     setBalanceError(null)
     setCreditLimitError(null)
-  }, [account, defaultBucket, defaultKind, isOpen, isRewardsEdit, rewardsAvailability])
+  }, [account, defaultBucket, defaultKind, isOpen, isSplitEdit, availability])
 
   const changeKind = (nextKind: LedgerAccountKind) => {
     const wasCard = isCreditCardKind(kind)
     const willBeCard = isCreditCardKind(nextKind)
-    if (!isRewardsEdit && wasCard !== willBeCard) {
+    if (!isSplitEdit && wasCard !== willBeCard) {
       const balance = parseField(balanceAmount)
       if (Number.isFinite(balance)) setBalanceAmount(toField(toSigned(balance, wasCard), willBeCard))
       const opening = parseField(openingAmount)
@@ -147,20 +154,20 @@ export function AccountFormSheet({
       : (account ? account.remaining : 0)
   )
   const parsedBalanceField = parseField(balanceAmount)
-  const isFreeEdited = isRewardsEdit && rewardsAvailability != null &&
-    roundMoney(parsedBalanceField) !== rewardsAvailability.freeToSpend
-  const parsedBalance = isRewardsEdit && account
-    ? isFreeEdited && rewardsAvailability
-      ? roundMoney(account.remaining + rewardsAvailability.committed + parsedBalanceField - effectiveBucketTotal)
+  const isFreeEdited = isSplitEdit && availability != null &&
+    roundMoney(parsedBalanceField) !== availability.freeToSpend
+  const parsedBalance = isSplitEdit && account
+    ? isFreeEdited && availability
+      ? roundMoney(account.remaining + availability.committed + parsedBalanceField - effectiveBucketTotal)
       : account.remaining
     : toSigned(parsedBalanceField, isCard)
-  const canEditRewardsBalance = isRewardsEdit && rewardsAvailability != null &&
-    !account?.isArchived && !isArchived && bucket === 'Rewards'
-  // A card still owing cannot become another kind, in any bucket. In a Rewards edit a typed
+  const canEditFreeBalance = isSplitEdit && availability != null &&
+    !account?.isArchived && !isArchived && bucket === account?.bucket
+  // A card still owing cannot become another kind, in any bucket. In a split edit a typed
   // free-to-spend change is a separate correction, so only an untouched balance is judged here.
   const isCardConversionBlocked = Boolean(
     account && isCreditCardKind(account.kind) && !isCard && account.remaining < 0
-      && (!isRewardsEdit || !isFreeEdited),
+      && (!isSplitEdit || !isFreeEdited),
   )
   // The balance the account already has may always be kept while it is renamed or otherwise
   // edited: a non-card a settled bill left below zero, or a card in credit, whose field reads as a
@@ -169,7 +176,7 @@ export function AccountFormSheet({
     account && isCreditCardKind(account.kind) === isCard
       && Number.isFinite(parsedBalance) && Math.abs(parsedBalance - account.remaining) < 0.005,
   )
-  const isBalanceValid = isRewardsEdit
+  const isBalanceValid = isSplitEdit
     ? Number.isFinite(parsedBalanceField) && parsedBalanceField >= 0 && parsedBalanceField <= MAX_MONEY_AMOUNT
       && (isCard ? parsedBalance >= -MAX_MONEY_AMOUNT : parsedBalance >= 0 || keepsCurrentBalance)
       && parsedBalance <= MAX_MONEY_AMOUNT
@@ -181,11 +188,11 @@ export function AccountFormSheet({
   const isOverdrawnNonCard = Boolean(account && !account.isArchived && !isCreditCardKind(account.kind) && account.remaining <= -0.005)
   const isArchiveBlocked = isBalanceDirty || (isCard && owesOnCard) || isOverdrawnNonCard
   const nextBucketTotal = roundMoney(effectiveBucketTotal + balanceDiff)
-  const rewardsDisabledHint = account?.isArchived
+  const freeBalanceDisabledHint = account?.isArchived
     ? 'Reopen this account to adjust free-to-spend money.'
     : isArchived
       ? 'Keep this account open to adjust free-to-spend money.'
-      : 'Keep this account in Rewards to adjust free-to-spend money.'
+      : `Keep this account in ${account?.bucket ?? bucket} to adjust free-to-spend money.`
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -229,12 +236,12 @@ export function AccountFormSheet({
       return
     }
 
-    if (isEditing && !account?.isArchived && (!isRewardsEdit || canEditRewardsBalance) && !isBalanceValid) {
+    if (isEditing && !account?.isArchived && (!isSplitEdit || canEditFreeBalance) && !isBalanceValid) {
       setBalanceError(parsedBalanceField > MAX_MONEY_AMOUNT || parsedBalance > MAX_MONEY_AMOUNT
         ? `Account balance cannot exceed ${MAX_MONEY_AMOUNT_LABEL}.`
-        : isRewardsEdit
+        : isSplitEdit
           ? Number.isFinite(parsedBalanceField) && parsedBalanceField >= 0
-            ? 'This account does not hold enough to make that correction. Edit another Rewards account or enter a higher amount.'
+            ? `This account does not hold enough to make that correction. Edit another ${bucket} account or enter a higher amount.`
             : 'Enter a free-to-spend amount of zero or more.'
           : Number.isFinite(parsedBalanceField) ? 'Account balance cannot be negative.' : 'Enter a valid balance.')
       focusFirstInvalidField(form)
@@ -261,9 +268,9 @@ export function AccountFormSheet({
         bucket,
         kind,
         openingAmount: isEditing ? undefined : toSigned(parsedOpeningField, isCard),
-        targetBalance: isBalanceDirty && (!isRewardsEdit || canEditRewardsBalance) ? parsedBalance : undefined,
-        ...(canEditRewardsBalance && isBalanceDirty && rewardsAvailability
-          ? { expectedRewardsCommitted: rewardsAvailability.committed } : {}),
+        targetBalance: isBalanceDirty && (!isSplitEdit || canEditFreeBalance) ? parsedBalance : undefined,
+        ...(canEditFreeBalance && isBalanceDirty && availability
+          ? { expectedCommitted: availability.committed } : {}),
         isArchived,
         // The server drops the limit itself when an account stops being a card.
         ...(isCard ? { creditLimit: parsedLimit, statementDay: statementDay || null } : {}),
@@ -281,7 +288,7 @@ export function AccountFormSheet({
   return (
     <BottomSheet
       isOpen={isOpen}
-      title={isRewardsEdit ? 'Edit Rewards account' : isEditing ? 'Edit account' : 'Add account'}
+      title={isSplitEdit && account ? `Edit ${account.bucket} account` : isEditing ? 'Edit account' : 'Add account'}
       onClose={onClose}
       maxWidthClassName="max-w-xl"
       footer={(
@@ -301,7 +308,7 @@ export function AccountFormSheet({
           <div className="min-w-0 flex-1 space-y-0.5">
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-caption font-semibold text-foreground">
-                {isRewardsEdit ? 'Update this Rewards account' : isEditing ? 'Update this account' : 'New account'}
+                {isSplitEdit && account ? `Update this ${account.bucket} account` : isEditing ? 'Update this account' : 'New account'}
               </p>
               {isEditing && isArchived && (
                 <span className="inline-flex items-center rounded-md border border-border/60 bg-muted/40 px-1.5 py-0.5 text-label font-medium text-muted-foreground">
@@ -310,7 +317,7 @@ export function AccountFormSheet({
               )}
             </div>
             <p className="text-xs text-muted-foreground">{ACCOUNT_KIND_LABELS[kind]} in {bucket}</p>
-            {isRewardsEdit && rewardsAvailability && (
+            {isSplitEdit && availability && (
               <p className="text-xs leading-relaxed text-muted-foreground">
                 Committed money stays reserved for commitments and bills. Adjust free to spend to update this account.
               </p>
@@ -323,23 +330,24 @@ export function AccountFormSheet({
           </div>
         </div>
 
-        {isRewardsEdit && rewardsAvailability && account && (
-          <RewardsBalanceSplitSection
+        {isSplitEdit && availability && account && (
+          <BucketBalanceSplitSection
+            bucket={account.bucket}
             accountName={name}
             accountRemaining={account.remaining}
             isCard={isCard}
             bucketAccountsCount={bucketAccounts?.length ?? 1}
             effectiveBucketTotal={effectiveBucketTotal}
             nextBucketTotal={nextBucketTotal}
-            rewardsAvailability={rewardsAvailability}
-            rewardsBreakdown={rewardsBreakdown}
+            availability={availability}
+            breakdown={breakdown}
             balanceAmount={balanceAmount}
             balanceError={balanceError}
             balanceDiff={balanceDiff}
             isBalanceDirty={isBalanceDirty}
             isBalanceValid={isBalanceValid}
-            canEdit={canEditRewardsBalance}
-            disabledHint={rewardsDisabledHint}
+            canEdit={canEditFreeBalance}
+            disabledHint={freeBalanceDisabledHint}
             currency={currency}
             onBalanceChange={next => {
               setBalanceError(null)
@@ -347,7 +355,7 @@ export function AccountFormSheet({
             }}
           />
         )}
-        {isRewardsEdit && !rewardsAvailability && !account?.isArchived && (
+        {isSplitEdit && !availability && !account?.isArchived && (
           <div className="rounded-control inset-group p-3.5 text-label text-muted-foreground">
             Open bills are still loading. Reopen this editor once loaded to adjust free-to-spend money.
           </div>
@@ -355,7 +363,7 @@ export function AccountFormSheet({
 
         {/* Core fields */}
         <div className="space-y-3.5">
-          {isRewardsEdit && (
+          {isSplitEdit && (
             <p className="pt-1 text-label font-medium text-muted-foreground">Account details</p>
           )}
           <FormField label="Account name" required error={error ?? undefined}>
@@ -410,7 +418,7 @@ export function AccountFormSheet({
                 placeholder="0.00"
               />
             </FormField>
-          ) : !isRewardsEdit ? (
+          ) : !isSplitEdit ? (
             <div className="space-y-1.5">
               <FormField
                 label={balanceLabel}

@@ -120,7 +120,7 @@ describe('getBucketOutflowWarning', () => {
     expect(warning?.message).toContain('dips into your commitment earmarks')
   })
 
-  it('warns when Stability outflow drops below emergency fund target', () => {
+  it('warns when Stability outflow drops below Stability fund target', () => {
     const context = {
       categories: [cat('Stability', 10000)],
       targetStabilityFund: 10000,
@@ -130,7 +130,7 @@ describe('getBucketOutflowWarning', () => {
     expect(warning).not.toBeNull()
     expect(warning?.bucket).toBe('Stability')
     expect(warning?.shortfall).toBe(500)
-    expect(warning?.message).toContain('takes your emergency fund below its target')
+    expect(warning?.message).toContain('takes your Stability fund below its target')
   })
 
   it('warns when Growth outflow dips into commitment earmarks alone or with pending bills', () => {
@@ -177,11 +177,11 @@ describe('getBucketOutflowWarning', () => {
     }
     const both = getBucketOutflowWarning({ bucket: 'Stability', amount: 500, context: withTarget })
     expect(both?.shortfall).toBe(300)
-    expect(both?.message).toBe('This amount dips into your Stability commitment earmarks and leaves your emergency fund below its target.')
+    expect(both?.message).toBe('This amount dips into your Stability commitment earmarks and leaves your Stability fund below its target.')
 
     const targetOnly = getBucketOutflowWarning({ bucket: 'Stability', amount: 300, context: withTarget })
     expect(targetOnly?.shortfall).toBe(100)
-    expect(targetOnly?.message).toBe('This takes your emergency fund below its target.')
+    expect(targetOnly?.message).toBe('This takes your Stability fund below its target.')
   })
 
   it('handles edit mode by crediting back existing amount in the source bucket', () => {

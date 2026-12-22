@@ -62,10 +62,10 @@ export const StabilityReloadIntentCard: React.FC<StabilityReloadIntentCardProps>
   return (
     <div className="space-y-2 rounded-xl border border-amber-500/25 bg-amber-500/5 p-3 sm:col-span-2">
       <p id="stability-reload-intent-label" className="inline-flex items-center gap-1.5 text-sm font-semibold text-foreground">
-        Money out of your emergency fund
+        Money out of your Stability fund
         <InfoHint
-          label="Emergency-fund putting-back choice"
-          text="Choose I'll put this back to add it to your emergency fund IOU, paid back by a fixed amount each cycle from next cycle. Everything going into the fund counts, including your salary share. If the fund reaches its target first, the rest is cleared. Choose spent for good if you won't put it back."
+          label="Stability fund putting-back choice"
+          text="Choose I'll put this back to add it to your Stability fund IOU, paid back by a fixed amount each cycle from next cycle. Everything going into the fund counts, including your salary share. If the fund reaches its target first, the rest is cleared. Choose spent for good if you won't put it back."
         />
       </p>
       <div

@@ -2,10 +2,10 @@ import { PageHeader } from '../PageHeader'
 import { Panel } from '../Panel'
 import { Skeleton } from '../Skeleton'
 
-/** Mirrors Plan → Emergency fund: the IOU panel and withdrawals beside the fund panel. */
+/** Mirrors Plan → Stability fund: the IOU panel and withdrawals beside the fund panel. */
 export function EmergencyFundPageSkeleton() {
   return (
-    <div data-testid="emergency-fund-skeleton" className="mx-auto w-full max-w-5xl space-y-5 pb-8" role="status" aria-label="Loading emergency fund">
+    <div data-testid="emergency-fund-skeleton" className="space-y-5 pb-8" role="status" aria-label="Loading Stability fund">
       <PageHeader title={<Skeleton className="h-7 w-44 sm:h-[34px]" />} />
       <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0 space-y-5">

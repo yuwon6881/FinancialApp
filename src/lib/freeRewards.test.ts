@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SavingsGoal } from '../types'
-import { calculateFreeRewardsBalance, getRewardsAvailability, pendingRewardsAmount, pendingBucketBills, priorCycleUnpaidAmount, rewardFundingProgress } from './freeRewards'
+import { calculateFreeRewardsBalance, getBucketAvailability, pendingRewardsAmount, pendingBucketBills, priorCycleUnpaidAmount, rewardFundingProgress } from './freeRewards'
 
 function goal(overrides: Partial<SavingsGoal> = {}): SavingsGoal {
   return {
@@ -23,7 +23,7 @@ function goal(overrides: Partial<SavingsGoal> = {}): SavingsGoal {
 describe('free Rewards calculation', () => {
   it('subtracts active Rewards earmarks and pending Rewards bills', () => {
     expect(calculateFreeRewardsBalance(1000, [goal()], 150)).toBe(550)
-    expect(getRewardsAvailability(1000, [goal()], 150)).toEqual({ committed: 450, freeToSpend: 550 })
+    expect(getBucketAvailability(1000, [goal()], 150, 'Rewards')).toEqual({ committed: 450, freeToSpend: 550 })
   })
 
   it('ignores completed, Essentials, and pending-delete commitments', () => {
@@ -35,7 +35,7 @@ describe('free Rewards calculation', () => {
   })
 
   it('keeps free money at zero when commitments exceed the Rewards balance', () => {
-    expect(getRewardsAvailability(200, [goal()], 50)).toEqual({ committed: 350, freeToSpend: 0 })
+    expect(getBucketAvailability(200, [goal()], 50, 'Rewards')).toEqual({ committed: 350, freeToSpend: 0 })
   })
 
   it('matches pending bills by exact bucket ledger category only', () => {

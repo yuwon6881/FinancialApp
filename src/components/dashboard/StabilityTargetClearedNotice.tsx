@@ -60,7 +60,7 @@ export function StabilityTargetClearedNotice({
       tone="neutral"
       icon={<ShieldCheck />}
       titleId="stability-target-cleared"
-      title="Emergency fund back at target"
+      title="Stability fund back at target"
       description={(
         <>
           It reached its {formatSensitive(recovery.target)} target this cycle, so the{' '}

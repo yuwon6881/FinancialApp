@@ -150,3 +150,31 @@ test('desktop ledger row highlight maintains stable row height and cell borders'
 
   await waitForStableLayout(page)
 })
+
+test.describe('with motion, one ring', () => {
+  test.use({ reducedMotion: 'no-preference' })
+
+  test('desktop ledger row highlight draws one ring, not a row outline as well', async ({ page }) => {
+    test.skip(!test.info().project.name.startsWith('desktop'), 'Desktop projects only')
+
+    await mockApi(page, {
+      transactions: [{
+        id: 'tx-ring', accountId: 'account-visual-essentials', date: '2026-08-01',
+        description: 'Ring probe', category: 'Food', ledgerCategory: 'Essentials', amount: -12,
+      }],
+    })
+    await establishSession(page)
+    await page.goto('/ledger?tx=tx-ring', { waitUntil: 'domcontentloaded' })
+    const row = page.locator('tr').filter({ hasText: 'Ring probe' })
+    await expect(row).toHaveClass(/search-target-highlight/, { timeout: 3000 })
+
+    const styles = await row.evaluate(el => ({
+      rowAnimation: getComputedStyle(el).animationName,
+      rowOutline: getComputedStyle(el).outlineStyle,
+      cellAnimation: getComputedStyle(el.querySelector('td')!).animationName,
+    }))
+    expect(styles.rowAnimation).toBe('none')
+    expect(styles.rowOutline).toBe('none')
+    expect(styles.cellAnimation).toContain('search-target-highlight-cell')
+  })
+})

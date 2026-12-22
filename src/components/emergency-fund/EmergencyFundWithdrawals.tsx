@@ -17,8 +17,10 @@ interface EmergencyFundWithdrawalsProps {
 }
 
 /**
- * Each marked withdrawal on the IOU, oldest first, with how much of it is back. Money goes back to
- * the oldest one first, so the list reads top to bottom in the order it will be cleared.
+ * Each withdrawal still owed on the IOU, oldest first, with how much of it is back. Money goes back
+ * to the oldest one first, so the list reads top to bottom in the order it will be cleared. One paid
+ * back during this cycle stays in the plan data (its share is part of this cycle's payment) but has
+ * nothing left to show here.
  */
 export function EmergencyFundWithdrawals({
   withdrawals,
@@ -27,7 +29,8 @@ export function EmergencyFundWithdrawals({
   formatSensitive,
   onOpenTransaction,
 }: EmergencyFundWithdrawalsProps) {
-  if (withdrawals.length === 0) return null
+  const owed = withdrawals.filter(withdrawal => withdrawal.remainingAmount > 0)
+  if (owed.length === 0) return null
 
   return (
     <Panel as="section" aria-labelledby="emergency-fund-withdrawals" className="space-y-3">
@@ -37,17 +40,14 @@ export function EmergencyFundWithdrawals({
         description="Money going in pays back the oldest withdrawal first."
       />
       <ul className="divide-y divide-border/60" aria-label="Withdrawals being put back">
-        {withdrawals.map(withdrawal => {
-          const paidOff = withdrawal.remainingAmount <= 0
+        {owed.map(withdrawal => {
           const back = Math.max(0, withdrawal.originalAmount - withdrawal.remainingAmount)
           const percent = withdrawalPercent(withdrawal.originalAmount, withdrawal.remainingAmount)
-          const startsLater = withdrawal.originCycleKey >= cycleKey && !paidOff
-          const title = withdrawal.description.trim() || 'Emergency fund withdrawal'
-          const detail = paidOff
-            ? 'Paid back'
-            : startsLater
-              ? <>First payment {cycleMonthLabel(withdrawal.originCycleKey, 1)} · {formatSensitive(withdrawal.share)} per cycle</>
-              : <>{formatSensitive(withdrawal.share)} per cycle · {withdrawal.repaymentCycles === 1 ? '1 cycle' : `${withdrawal.repaymentCycles} cycles`} term</>
+          const startsLater = withdrawal.originCycleKey >= cycleKey
+          const title = withdrawal.description.trim() || 'Stability fund withdrawal'
+          const detail = startsLater
+            ? <>First payment {cycleMonthLabel(withdrawal.originCycleKey, 1)} · {formatSensitive(withdrawal.share)} per cycle</>
+            : <>{formatSensitive(withdrawal.share)} per cycle · {withdrawal.repaymentCycles === 1 ? '1 cycle' : `${withdrawal.repaymentCycles} cycles`} term</>
           const body = (
             <div className="min-w-0 flex-1 space-y-2 py-3">
               <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
@@ -63,7 +63,7 @@ export function EmergencyFundWithdrawals({
               <Meter
                 size="sm"
                 percent={percent}
-                tone={paidOff ? 'bg-emerald-500' : 'bg-primary'}
+                tone="bg-primary"
                 label={hideSensitive ? `${title}: put back progress` : `${title}: ${percent}% put back`}
                 valueHidden={hideSensitive}
               />

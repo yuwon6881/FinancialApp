@@ -127,7 +127,7 @@ export function useTransactionFormSubmit(options: UseTransactionFormSubmitOption
         dispatch({
           type: 'SET_ERRORS',
           errors: {
-            stabilityTopUpAmount: 'Remove this emergency-fund put-back before moving the salary to another cycle.',
+            stabilityTopUpAmount: 'Remove this Stability fund put-back before moving the salary to another cycle.',
           },
         })
         focusFirstInvalidField(e.currentTarget)

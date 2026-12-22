@@ -54,7 +54,7 @@ interface TransactionFormFieldsProps {
     setNoteSuggestions: (v: any[]) => void
     setIsSuggestingNote: (v: boolean) => void
   }
-  /** Null unless this is income with an amount and the emergency fund is genuinely short. */
+  /** Null unless this is income with an amount and the Stability fund is genuinely short. */
   topUpOffer?: RecoveryOffer | null
   incomeSplitPlan?: IncomeSplitPlan
   stabilityTopUpError?: string

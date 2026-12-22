@@ -1,5 +1,5 @@
 import { lazy, Suspense, type Dispatch, type SetStateAction } from 'react'
-import type { AppTab, DashboardData } from '../types'
+import type { AppTab, DashboardData, SavingsGoalFundingBucket } from '../types'
 import type { useAiActionRouter } from './useAiActionRouter'
 import type { useAppDialogs } from './useAppDialogs'
 import type { useAppPreferences } from './useAppPreferences'
@@ -150,6 +150,14 @@ export function AuthenticatedTabContent({
   } = investmentScan
 
   const cycleDay = financial.optimisticDashboardData?.setting?.cycleDay || 28
+  // Every bucket holds back its own unsettled bills, as the server's pool does; leaving Growth or
+  // Stability bills out would show their commitments more free money than exists.
+  const pendingBucketDeductions: Record<SavingsGoalFundingBucket, number> = {
+    Essentials: wishlistPendingEssentialsDeduction,
+    Growth: pendingBucketBills(wishlistDashboardData, 'Growth'),
+    Stability: pendingBucketBills(wishlistDashboardData, 'Stability'),
+    Rewards: wishlistPendingRewardsDeduction,
+  }
   // The Ledger's all-cycles scope spans every saved cycle, so a single-cycle picker would claim to
   // filter rows it does not reach. It is disabled and says so rather than unmounted: taking it out
   // of the document moved every row on the page up by its own height on each toggle, which made
@@ -281,7 +289,7 @@ export function AuthenticatedTabContent({
           session={session}
           dialogs={dialogs}
           push={push}
-          rewardsPending={isWishlistCycleStale || !todayDashboardData?.activeRecurringPayments ? undefined : wishlistPendingRewardsDeduction}
+          bucketPending={isWishlistCycleStale || !todayDashboardData?.activeRecurringPayments ? undefined : pendingBucketDeductions}
           handleSetTheme={handleSetTheme}
           handleToggleHideSensitive={handleToggleHideSensitive}
           hasPendingLocalChanges={hasPendingLocalChanges}
@@ -459,14 +467,7 @@ export function AuthenticatedTabContent({
             Stability: wishlistDashboardData?.categories?.find(c => c.name === 'Stability')?.target ?? 0,
             Rewards: wishlistDashboardData?.categories?.find(c => c.name === 'Rewards')?.target ?? 400,
           }}
-          // Every bucket holds back its own unsettled bills, as the server's pool does; leaving
-          // Growth or Stability bills out would show their commitments more free money than exists.
-          pendingBucketDeductions={{
-            Essentials: wishlistPendingEssentialsDeduction,
-            Growth: pendingBucketBills(wishlistDashboardData, 'Growth'),
-            Stability: pendingBucketBills(wishlistDashboardData, 'Stability'),
-            Rewards: wishlistPendingRewardsDeduction,
-          }}
+          pendingBucketDeductions={pendingBucketDeductions}
           pastThreeMonthsRewardsAverage={wishlistDashboardData?.stats?.pastThreeMonthsRewardsAverage ?? 0}
           hasRewardsHistory={wishlistDashboardData?.stats?.hasRewardsHistory ?? false}
           onAddItem={financial.handleAddWishlistItem}
@@ -593,15 +594,15 @@ export function AuthenticatedTabContent({
           stabilityAlloc={todayDashboardData?.setting?.stabilityAlloc ?? 0.15}
           overflowRedirect={todayDashboardData?.setting?.stabilityOverflowRedirect}
           currency={todayDashboardData?.setting?.currency || 'USD'}
-          hideSensitive={prefs.hideSensitive || prefs.hideFinancialFigures}
+          hideSensitive={prefs.hideSensitive}
           isLoading={isCurrentCycleLoading || !todayDashboardData}
           onPutBack={amount => {
             nav.setAutoOpenLedgerPrefill({
               transactionType: 'transfer',
               transferTarget: 'Stability',
               // Masked figures stay out of the form too; the reader types the amount.
-              amount: amount > 0 && !(prefs.hideSensitive || prefs.hideFinancialFigures) ? amount.toFixed(2) : undefined,
-              description: 'Put back into emergency fund',
+              amount: amount > 0 && !prefs.hideSensitive ? amount.toFixed(2) : undefined,
+              description: 'Put back into Stability fund',
             })
             nav.setAutoOpenLedgerTxType('transfer')
             nav.setAutoOpenLedgerAdd(true)

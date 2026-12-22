@@ -20,7 +20,7 @@ describe('StabilityRecoveryExceptionCard', () => {
     const onOpen = vi.fn()
     render(<StabilityRecoveryExceptionCard recovery={due} formatSensitive={format} onOpenEmergencyFund={onOpen} />)
 
-    expect(screen.getByText('Emergency fund payment due')).toBeTruthy()
+    expect(screen.getByText('Stability fund payment due')).toBeTruthy()
     expect(screen.getByText(/Put back \$180\.00 this cycle · \$900\.00 still owed\./)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /View plan/ }))
     expect(onOpen).toHaveBeenCalledOnce()

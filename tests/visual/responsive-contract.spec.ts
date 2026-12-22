@@ -2,9 +2,9 @@ import { expect, test } from '@playwright/test'
 import { establishSession, mockApi, seedDraftTransaction, stabilityRecoveryFixture, vaultDocuments, waitForStableLayout, openTransactionForm } from './visualTestSupport'
 import { DENSE_CONTENT_BREAKPOINT } from '../../src/lib/breakpoints'
 
-test('emergency fund page fits the window and keeps its actions reachable', async ({ page }) => {
+test('Stability fund page fits the window and keeps its actions reachable', async ({ page }) => {
   await mockApi(page, { stabilityRecovery: stabilityRecoveryFixture })
-  await page.goto('/plan/emergency-fund', { waitUntil: 'domcontentloaded' })
+  await page.goto('/plan/stability-fund', { waitUntil: 'domcontentloaded' })
   const action = page.getByRole('button', { name: /Put back now/ })
   await expect(action).toBeVisible()
   // Centre it so the phone's bottom bar is not what the hit test lands on.

@@ -177,7 +177,7 @@ test('income put-back previews the before and after split in the transaction she
   await dialog.getByRole('radio', { name: 'Inflow' }).click()
   await dialog.getByPlaceholder('0.00', { exact: true }).fill('1000.00')
   await dialog.getByRole('radio', { name: 'Split income', exact: true }).click()
-  await dialog.getByRole('checkbox', { name: /Put money back into your emergency fund/ }).check()
+  await dialog.getByRole('checkbox', { name: /Put money back into your Stability fund/ }).check()
 
   const table = dialog.getByRole('table', { name: /Estimated split of this income/ })
   const essentials = table.getByRole('row', { name: /^Essentials/ }).getByRole('cell')
@@ -186,7 +186,7 @@ test('income put-back previews the before and after split in the transaction she
   await dialog.getByRole('textbox', { name: /Amount to put back \(up to/ }).fill('100.00')
   await expect(essentials.nth(1)).toHaveText('−58.82')
   await expect(essentials.nth(2)).toHaveText(/441\.18/)
-  const fund = table.getByRole('row', { name: /^Emergency fund/ }).getByRole('cell')
+  const fund = table.getByRole('row', { name: /^Stability fund/ }).getByRole('cell')
   await expect(fund.nth(0)).toHaveText(/150\.00/)
   await expect(fund.nth(1)).toHaveText('+100.00')
   await expect(fund.nth(2)).toHaveText(/250\.00/)

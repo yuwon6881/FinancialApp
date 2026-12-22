@@ -42,7 +42,7 @@ export function UiSpecimen() {
         <div className="grid gap-4 sm:grid-cols-3">
           <StatTile label="Available now" value={<AmountText value={9670.35} />} hint="After pending bills" aside={<Sparkline values={TREND} />} />
           <StatTile label="Cycle" value="Day 12 of 30" hint="18 days left" aside={<ProgressRing percent={40} label="Cycle progress" size={44} thickness={4} />} />
-          <StatTile label="Emergency fund" value="68%" hint="RM 10,180 of RM 15,000" aside={<ProgressRing percent={68} label="Emergency fund" size={44} thickness={4} color="var(--color-emerald-500)" />} />
+          <StatTile label="Stability fund" value="68%" hint="RM 10,180 of RM 15,000" aside={<ProgressRing percent={68} label="Stability fund" size={44} thickness={4} color="var(--color-emerald-500)" />} />
         </div>
         <Meter percent={62} label="Essentials used" />
         <SegmentedMeter

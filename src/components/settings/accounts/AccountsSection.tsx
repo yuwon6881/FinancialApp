@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import type { LedgerAccount, RecurringPayment, SavingsGoal, Transaction, TransactionCategory } from '../../../types'
+import type { LedgerAccount, RecurringPayment, SavingsGoal, SavingsGoalFundingBucket, Transaction, TransactionCategory } from '../../../types'
 import type { LedgerAccountInput } from '../../../app/financialData/accountActions'
 import type { LedgerAccountReconcileInput } from '../../../lib/api/accounts'
 import { formatCurrencyVal } from '../../../lib/utils'
-import { bucketEarmarked, getRewardsAvailability, getRewardsBreakdown } from '../../../lib/freeRewards'
+import { bucketEarmarked, getBucketAvailability, getCommittedBreakdown } from '../../../lib/freeRewards'
 import { roundMoney } from '../../../lib/money'
 import { CustomConfirmModal } from '../../ui/CustomConfirmModal'
 import { Input } from '../../ui/Input'
@@ -26,7 +26,8 @@ import { useAccountsView } from './view/useAccountsView'
 
 interface AccountsSectionProps {
   savingsGoals?: SavingsGoal[]
-  rewardsPending?: number
+  /** Each bucket's unsettled bills, or undefined while they are not known for the current cycle. */
+  bucketPending?: Record<SavingsGoalFundingBucket, number>
   accounts: LedgerAccount[]
   recurringPayments?: readonly RecurringPayment[]
   currency: string
@@ -75,7 +76,7 @@ function SignedAmount({ value, currency, hideSensitive }: { value: number; curre
 export function AccountsSection({
   accounts,
   savingsGoals = [],
-  rewardsPending,
+  bucketPending,
   recurringPayments,
   currency,
   cycleDay = 1,
@@ -129,15 +130,20 @@ export function AccountsSection({
 
   const [editingAccount, setEditingAccount] = useState<LedgerAccount | null>(null)
   const [isFormOpen, setIsFormOpen] = useState(false)
-  const [editingRewardsAvailability, setEditingRewardsAvailability] = useState<ReturnType<typeof getRewardsAvailability>>()
-  const [editingRewardsBreakdown, setEditingRewardsBreakdown] = useState<{ goals: number; bills: number }>()
-  const rewardsGroup = bucketGroups.find(group => group.bucket === 'Rewards')
-  const rewardsAvailability = rewardsGroup && rewardsPending !== undefined
-    ? getRewardsAvailability(rewardsGroup.balance, savingsGoals, rewardsPending)
-    : undefined
-  const rewardsBreakdown = rewardsPending !== undefined
-    ? getRewardsBreakdown(savingsGoals, rewardsPending)
-    : undefined
+  const [editingSplit, setEditingSplit] = useState(false)
+  const [editingAvailability, setEditingAvailability] = useState<ReturnType<typeof getBucketAvailability>>()
+  const [editingBreakdown, setEditingBreakdown] = useState<{ goals: number; bills: number }>()
+  // Rewards always splits held money from free money, since rewards are claimed from what is free.
+  // Any other bucket splits once a commitment holds part of it: commitments can be funded from all
+  // four buckets, and a balance correction must not spend what they hold.
+  const splitsCommitted = (bucket: SavingsGoalFundingBucket) =>
+    bucket === 'Rewards' || bucketEarmarked(savingsGoals, bucket) > 0
+  const availabilityFor = (bucket: SavingsGoalFundingBucket) => {
+    const group = bucketGroups.find(item => item.bucket === bucket)
+    return group && bucketPending
+      ? getBucketAvailability(group.balance, savingsGoals, bucketPending[bucket], bucket)
+      : undefined
+  }
   const [formDefaultBucket, setFormDefaultBucket] = useState<LedgerAccount['bucket']>('Essentials')
   const [setupBucket, setSetupBucket] = useState<LedgerAccount['bucket'] | null>(null)
   const [setupPrefill, setSetupPrefill] = useState<BucketSetupPrefill | null>(null)
@@ -161,8 +167,9 @@ export function AccountsSection({
   const openAdd = (bucket: LedgerAccount['bucket'] = 'Essentials') => {
     if (disabled || hideSensitive) return
     setEditingAccount(null)
-    setEditingRewardsAvailability(undefined)
-    setEditingRewardsBreakdown(undefined)
+    setEditingSplit(false)
+    setEditingAvailability(undefined)
+    setEditingBreakdown(undefined)
     setFormDefaultBucket(bucket)
     setIsFormOpen(true)
   }
@@ -181,10 +188,13 @@ export function AccountsSection({
       })),
     }
     setEditingAccount(account)
-    setEditingRewardsAvailability(account.bucket === 'Rewards' ? rewardsAvailability : undefined)
-    setEditingRewardsBreakdown(account.bucket === 'Rewards' && rewardsBreakdown
-      ? { goals: rewardsBreakdown.goals, bills: rewardsBreakdown.bills }
-      : undefined)
+    const split = splitsCommitted(account.bucket)
+    const breakdown = split && bucketPending
+      ? getCommittedBreakdown(savingsGoals, bucketPending[account.bucket], account.bucket)
+      : undefined
+    setEditingSplit(split)
+    setEditingAvailability(split ? availabilityFor(account.bucket) : undefined)
+    setEditingBreakdown(breakdown ? { goals: breakdown.goals, bills: breakdown.bills } : undefined)
     setFormDefaultBucket(account.bucket)
     setIsFormOpen(true)
   }
@@ -203,8 +213,9 @@ export function AccountsSection({
   const closeForm = () => {
     setIsFormOpen(false)
     setEditingAccount(null)
-    setEditingRewardsAvailability(undefined)
-    setEditingRewardsBreakdown(undefined)
+    setEditingSplit(false)
+    setEditingAvailability(undefined)
+    setEditingBreakdown(undefined)
     editSessionSnapshotRef.current = null
   }
 
@@ -220,8 +231,8 @@ export function AccountsSection({
           currentBucketTotal,
           currentBucketAccounts,
         )
-        if (hasExternalChanges || (input.expectedRewardsCommitted !== undefined &&
-          input.expectedRewardsCommitted !== rewardsAvailability?.committed)) {
+        if (hasExternalChanges || (input.expectedCommitted !== undefined &&
+          input.expectedCommitted !== availabilityFor(editingAccount.bucket)?.committed)) {
           alert('The bucket balance or reserved money changed. Close and reopen the editor before saving.')
           return false as const
         }
@@ -251,7 +262,7 @@ export function AccountsSection({
             })
           }
           setPendingBalanceCorrection({
-            correction: { ...correction, expectedRewardsCommitted: input.expectedRewardsCommitted },
+            correction: { ...correction, expectedCommitted: input.expectedCommitted },
             account: editingAccount,
             targetBalance: input.targetBalance,
             bucketTotal: currentBucketTotal,
@@ -280,9 +291,10 @@ export function AccountsSection({
 
   const handleConfirmBalanceCorrection = async () => {
     if (!pendingBalanceCorrection) return
-    const expectedCommitted = pendingBalanceCorrection.correction.expectedRewardsCommitted
-    if (expectedCommitted !== undefined && expectedCommitted !== rewardsAvailability?.committed) {
-      alert('The amount reserved in Rewards changed. Reopen the editor to review the new split.')
+    const { bucket } = pendingBalanceCorrection.account
+    const expectedCommitted = pendingBalanceCorrection.correction.expectedCommitted
+    if (expectedCommitted !== undefined && expectedCommitted !== availabilityFor(bucket)?.committed) {
+      alert(`The amount committed in ${bucket} changed. Reopen the editor to review the new split.`)
       setPendingBalanceCorrection(null)
       return
     }
@@ -308,15 +320,9 @@ export function AccountsSection({
     ? bucketGroups.find(g => g.bucket === editingAccount.bucket)
     : bucketGroups.find(g => g.bucket === formDefaultBucket)
 
-  // Outside Rewards a correction records what the bank actually holds, so it is never refused, but
-  // the confirmation says when it leaves the bucket short of what its commitments hold.
   const correctionNewTotal = pendingBalanceCorrection
     ? roundMoney(pendingBalanceCorrection.bucketTotal + pendingBalanceCorrection.targetBalance - pendingBalanceCorrection.account.remaining)
     : 0
-  const correctionEarmarked = pendingBalanceCorrection && pendingBalanceCorrection.correction.expectedRewardsCommitted === undefined
-    ? bucketEarmarked(savingsGoals, pendingBalanceCorrection.account.bucket)
-    : 0
-  const correctionShortfall = roundMoney(correctionEarmarked - correctionNewTotal)
 
   return (
     <>
@@ -380,7 +386,7 @@ export function AccountsSection({
               onClearCard={onSettleCard ? openClearCard : undefined}
               searchQuery={searchQuery}
               investmentValue={group.bucket === 'Growth' ? investmentValue : null}
-              rewardsAvailability={group.bucket === 'Rewards' ? rewardsAvailability : undefined}
+              availability={splitsCommitted(group.bucket) ? availabilityFor(group.bucket) : undefined}
             />
           ))}
         </div>
@@ -394,8 +400,9 @@ export function AccountsSection({
         existingAccounts={accounts}
         bucketAccounts={activeGroup?.allBucketAccounts}
         bucketTotal={activeGroup?.balance}
-        rewardsAvailability={editingRewardsAvailability}
-        rewardsBreakdown={editingRewardsBreakdown}
+        splitsCommitted={editingSplit}
+        availability={editingAvailability}
+        breakdown={editingBreakdown}
         defaultBucket={formDefaultBucket}
         currency={currency}
         onClose={closeForm}
@@ -459,17 +466,17 @@ export function AccountsSection({
                   {formatCurrencyVal(correctionNewTotal, currency)}
                 </span>
               </div>
-              {pendingBalanceCorrection.correction.expectedRewardsCommitted !== undefined && (
+              {pendingBalanceCorrection.correction.expectedCommitted !== undefined && (
                 <>
                   <div className="flex items-center justify-between gap-3">
                     <span>Committed (fixed)</span>
-                    <span className="font-semibold text-foreground">{formatCurrencyVal(pendingBalanceCorrection.correction.expectedRewardsCommitted, currency)}</span>
+                    <span className="font-semibold text-foreground">{formatCurrencyVal(pendingBalanceCorrection.correction.expectedCommitted, currency)}</span>
                   </div>
                   <div className="flex items-center justify-between gap-3">
                     <span>New free to spend</span>
                     <span className="font-semibold text-foreground">
                       {formatCurrencyVal(roundMoney(pendingBalanceCorrection.bucketTotal + pendingBalanceCorrection.targetBalance
-                        - pendingBalanceCorrection.account.remaining - pendingBalanceCorrection.correction.expectedRewardsCommitted), currency)}
+                        - pendingBalanceCorrection.account.remaining - pendingBalanceCorrection.correction.expectedCommitted), currency)}
                     </span>
                   </div>
                 </>
@@ -483,11 +490,6 @@ export function AccountsSection({
                 />
               </div>
             </div>
-            {correctionShortfall >= 0.005 && (
-              <p role="note" className="text-label leading-relaxed text-muted-foreground">
-                Commitments hold {formatCurrencyVal(correctionEarmarked, currency)} of {pendingBalanceCorrection.account.bucket}, so after this they will be {formatCurrencyVal(correctionShortfall, currency)} short until the bucket is topped up.
-              </p>
-            )}
           </div>
         )}
         onCancel={() => setPendingBalanceCorrection(null)}

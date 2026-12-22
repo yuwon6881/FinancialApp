@@ -35,7 +35,7 @@ export interface BucketAccountGroupProps {
   searchQuery?: string
   highlightedAccountId?: string | null
   /** Only the Growth bucket is given this: what its investments are worth at today's prices. */
-  rewardsAvailability?: { committed: number; freeToSpend: number }
+  availability?: { committed: number; freeToSpend: number }
   investmentValue?: InvestmentMarketValue | null
 }
 
@@ -59,7 +59,7 @@ export function BucketAccountGroup({
   searchQuery,
   highlightedAccountId,
   investmentValue,
-  rewardsAvailability,
+  availability,
 }: BucketAccountGroupProps) {
   const pagination = useClientPagination(accounts.length, 10, -1, accounts.findIndex(account => account.id === highlightedAccountId))
   const visibleAccounts = accounts.slice(pagination.start, pagination.end)
@@ -103,10 +103,10 @@ export function BucketAccountGroup({
           )}
         </div>
 
-        {rewardsAvailability && rewardsAvailability.committed > 0 && (
+        {availability && availability.committed > 0 && (
           <dl className="flex flex-wrap gap-x-6 gap-y-2 rounded-control inset-group px-3 py-2.5 text-label">
-            <div><dt className="text-muted-foreground">Reserved for bills and goals</dt><dd><SensitiveAmount value={rewardsAvailability.committed} isMasked={hideSensitive} formatFn={value => formatCurrencyVal(value, currency)} className="font-semibold text-foreground tabular-nums" /></dd></div>
-            <div><dt className="text-muted-foreground">Free to spend</dt><dd><SensitiveAmount value={rewardsAvailability.freeToSpend} isMasked={hideSensitive} formatFn={value => formatCurrencyVal(value, currency)} className="font-semibold text-foreground tabular-nums" /></dd></div>
+            <div><dt className="text-muted-foreground">Reserved for bills and goals</dt><dd><SensitiveAmount value={availability.committed} isMasked={hideSensitive} formatFn={value => formatCurrencyVal(value, currency)} className="font-semibold text-foreground tabular-nums" /></dd></div>
+            <div><dt className="text-muted-foreground">Free to spend</dt><dd><SensitiveAmount value={availability.freeToSpend} isMasked={hideSensitive} formatFn={value => formatCurrencyVal(value, currency)} className="font-semibold text-foreground tabular-nums" /></dd></div>
           </dl>
         )}
 

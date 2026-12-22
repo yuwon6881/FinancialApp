@@ -73,7 +73,7 @@ const PATH_BY_TAB: Record<AppTab, string> = {
   reports: '/insights',
   settings: '/settings',
   forecast: '/forecast',
-  stability: '/plan/emergency-fund',
+  stability: '/plan/stability-fund',
 }
 
 /** Loans live on the Recurring tab but have an address of their own. */

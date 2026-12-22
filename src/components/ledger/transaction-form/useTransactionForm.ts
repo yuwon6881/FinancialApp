@@ -507,7 +507,7 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
     bucketOutflowWarning,
     bucketImpact,
     stabilityTopUpError: savedTopUpMovedAcrossCycles
-      ? 'Remove this emergency-fund put-back before moving the salary to another cycle.'
+      ? 'Remove this Stability fund put-back before moving the salary to another cycle.'
       : undefined,
   }
 }

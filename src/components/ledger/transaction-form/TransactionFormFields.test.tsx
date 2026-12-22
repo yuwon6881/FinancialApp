@@ -335,7 +335,7 @@ describe('TransactionFormFields', () => {
 
     expect(screen.queryByRole('alert')).toBeNull()
     expect(screen.queryByText(/short of covering upcoming bills/i)).toBeNull()
-    expect(screen.queryByText(/Put money back into your emergency fund/i)).toBeNull()
+    expect(screen.queryByText(/Put money back into your Stability fund/i)).toBeNull()
   })
 
   it.each(['create', 'edit', 'draft'] as const)('shows the out-of-cycle posting note in %s mode', mode => {

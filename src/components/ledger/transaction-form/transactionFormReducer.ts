@@ -32,7 +32,7 @@ export interface TransactionFormState {
   splitAccountIds: Record<TransferBucket, string>
   date: string
   /**
-   * Whether the user opted this salary into putting money back into the emergency fund.
+   * Whether the user opted this salary into putting money back into the Stability fund.
    *
    * Reset by every action that opens or repopulates the form, never carried between openings and
    * never persisted with the draft: the offer is a per-salary decision, and an AI draft or a

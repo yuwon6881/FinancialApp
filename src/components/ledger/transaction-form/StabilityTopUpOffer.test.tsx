@@ -220,7 +220,7 @@ describe('StabilityTopUpOffer', () => {
     const chipGroup = screen.getByRole('group', { name: 'Amount to put back' })
     expect(chipGroup.textContent).not.toMatch(/\d/)
 
-    const resultLine = screen.getByText(/goes back into your emergency fund/i)
+    const resultLine = screen.getByText(/goes back into your Stability fund/i)
     expect(resultLine.textContent).not.toMatch(/\d/)
     expect(screen.queryByRole('table')).toBeNull()
   })
@@ -265,7 +265,7 @@ describe('StabilityTopUpOffer', () => {
       />,
     )
 
-    expect(screen.getByText(/150\.00 goes back into your emergency fund\./i)).toBeTruthy()
+    expect(screen.getByText(/150\.00 goes back into your Stability fund\./i)).toBeTruthy()
 
     rerender(
       <StabilityTopUpOffer
@@ -280,7 +280,7 @@ describe('StabilityTopUpOffer', () => {
       />,
     )
 
-    expect(screen.queryByText(/goes back into your emergency fund\./i)).toBeNull()
+    expect(screen.queryByText(/goes back into your Stability fund\./i)).toBeNull()
     expect(screen.getByText(/That is more than the .* this pay packet can put back\./i)).toBeTruthy()
   })
 

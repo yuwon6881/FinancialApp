@@ -19,16 +19,17 @@ export function bucketEarmarked(goals: readonly SavingsGoal[], fundingBucket: st
 }
 
 /**
- * Money that is genuinely free for a reward claim. This is the shared calculation for Today,
- * Wishlist and AI actions: the same Rewards balance cannot be spent twice by a goal, a pending
- * bill and a wishlist item.
+ * What a bucket holds back: open commitments funded from it plus its unsettled bills. The same
+ * claims the server's `GetCommittedTotalAsync` counts, so a balance correction checked here is the
+ * one the server accepts.
  */
-export function getRewardsBreakdown(
+export function getCommittedBreakdown(
   goals: readonly SavingsGoal[],
-  pendingRewards: number,
+  pendingBills: number,
+  fundingBucket: string,
 ): { goals: number; bills: number; committed: number } {
-  const earmarked = bucketEarmarked(goals, 'Rewards')
-  const bills = Math.round(Math.max(0, pendingRewards) * 100) / 100
+  const earmarked = bucketEarmarked(goals, fundingBucket)
+  const bills = Math.round(Math.max(0, pendingBills) * 100) / 100
   return {
     goals: earmarked,
     bills,
@@ -36,15 +37,21 @@ export function getRewardsBreakdown(
   }
 }
 
-export function getRewardsAvailability(
-  rewardsBalance: number,
+/**
+ * A bucket split into what is held back and what is free to spend. For Rewards this is the shared
+ * calculation behind Today, Wishlist and AI actions: the same balance cannot be spent twice by a
+ * goal, a pending bill and a wishlist item.
+ */
+export function getBucketAvailability(
+  balance: number,
   goals: readonly SavingsGoal[],
-  pendingRewards: number,
+  pendingBills: number,
+  fundingBucket: string,
 ): { committed: number; freeToSpend: number } {
-  const { committed } = getRewardsBreakdown(goals, pendingRewards)
+  const { committed } = getCommittedBreakdown(goals, pendingBills, fundingBucket)
   return {
     committed,
-    freeToSpend: Math.round(Math.max(0, rewardsBalance - committed) * 100) / 100,
+    freeToSpend: Math.round(Math.max(0, balance - committed) * 100) / 100,
   }
 }
 
@@ -67,7 +74,7 @@ export function calculateFreeRewardsBalance(
   goals: readonly SavingsGoal[],
   pendingRewards: number,
 ): number {
-  return getRewardsAvailability(rewardsBalance, goals, pendingRewards).freeToSpend
+  return getBucketAvailability(rewardsBalance, goals, pendingRewards, 'Rewards').freeToSpend
 }
 
 export function pendingRecurringAmount(

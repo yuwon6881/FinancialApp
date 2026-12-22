@@ -62,6 +62,34 @@ describe('EmergencyFundView', () => {
     expect(onOpenTransaction).toHaveBeenCalledWith(owing.withdrawals[0])
   })
 
+  it('leaves a withdrawal paid back this cycle off the list', () => {
+    renderView({
+      recovery: {
+        ...owing,
+        withdrawals: [
+          stabilityWithdrawalFixture({ transactionId: 'paid', description: 'Mom', originalAmount: 100, remainingAtStart: 100, remainingAmount: 0 }),
+          ...owing.withdrawals,
+        ],
+      },
+    })
+
+    const list = screen.getByRole('list', { name: 'Withdrawals being put back' })
+    expect(within(list).queryByText('Mom')).toBeNull()
+    expect(within(list).getByText('Car repair')).toBeTruthy()
+  })
+
+  it('shows no withdrawals once every one is paid back', () => {
+    renderView({
+      recovery: {
+        ...owing,
+        outstandingShortfall: 0,
+        withdrawals: [stabilityWithdrawalFixture({ remainingAtStart: 100, remainingAmount: 0 })],
+      },
+    })
+
+    expect(screen.queryByRole('region', { name: 'Withdrawals' })).toBeNull()
+  })
+
   it('puts back what is still due this cycle', () => {
     const onPutBack = vi.fn()
     renderView({ onPutBack })

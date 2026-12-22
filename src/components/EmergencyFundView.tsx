@@ -42,7 +42,7 @@ const STATUS_BADGE = {
 } as const
 
 /**
- * Plan → Emergency fund: the fund against its target and the IOU for money taken out of it. One
+ * Plan → Stability fund: the fund against its target and the IOU for money taken out of it. One
  * amount owed, one fixed payment per cycle, and the withdrawals it is made of. Every figure comes
  * from the shared IOU plan, so this page, Today and the income form never disagree.
  */
@@ -77,11 +77,11 @@ export function EmergencyFundView({
   const cleared = recovery.clearedAtTargetThisCycle ?? 0
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-5 pb-8">
+    <div className="space-y-5 pb-8">
       <PageHeader
         title={(
           <span className="flex items-center gap-1">
-            Emergency fund
+            Stability fund
             <InfoHint
               label="this page"
               text="Your Stability fund against its target, and the money you've taken out and marked to put back."
@@ -99,7 +99,7 @@ export function EmergencyFundView({
               <Meter
                 percent={fundPercent ?? 0}
                 tone={fundPercent === 100 ? 'bg-emerald-500' : 'bg-primary'}
-                label={hideSensitive ? 'Emergency fund progress to target' : `${fundPercent}% of target`}
+                label={hideSensitive ? 'Stability fund progress to target' : `${fundPercent}% of target`}
                 valueHidden={hideSensitive}
               />
               <p className="text-sm text-muted-foreground">
@@ -177,7 +177,7 @@ export function EmergencyFundView({
                 )}
 
                 <p className="rounded-control bg-surface-2 px-3 py-2.5 text-sm text-muted-foreground">
-                  Everything going into your emergency fund counts, including your {sharePercent}% salary share.
+                  Everything going into your Stability fund counts, including your {sharePercent}% salary share.
                 </p>
 
                 {(onPutBack || onViewMovements) && (
