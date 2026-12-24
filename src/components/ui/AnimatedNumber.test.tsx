@@ -1,21 +1,14 @@
-import { describe, it, expect, afterEach, vi } from 'vitest'
-import { render, cleanup, act } from '@testing-library/react'
+import { describe, it, expect, afterEach } from 'vitest'
+import { render, cleanup, waitFor } from '@testing-library/react'
 import { AnimatedNumber } from './AnimatedNumber'
 
-afterEach(() => {
-  vi.useRealTimers()
-  cleanup()
-})
+afterEach(cleanup)
 
-// The spring writes to the DOM outside React, so these assertions read textContent
-// rather than relying on a re-render having happened.
-const settle = async () => {
-  // Advance fake rAF/performance clocks in 16ms frames so the spring completes instantly
-  // instead of sleeping for ~1s of real wall-clock time per test.
-  for (let i = 0; i < 90; i++) {
-    await act(async () => { await vi.advanceTimersByTimeAsync(16) })
-  }
-}
+// The spring writes to the DOM outside React, so these assertions read textContent rather than relying
+// on a re-render. They run on real time: framer-motion captures requestAnimationFrame when it is
+// imported, so fake timers would advance the clock without ever running its frames.
+const settlesOn = (container: HTMLElement, text: string) =>
+  waitFor(() => expect(container.textContent).toBe(text), { timeout: 10_000 })
 
 describe('AnimatedNumber', () => {
   it('paints the formatted value synchronously on mount', () => {
@@ -24,15 +17,13 @@ describe('AnimatedNumber', () => {
   })
 
   it('settles on formatFn(value) after the spring completes', async () => {
-    vi.useFakeTimers()
     const format = (v: number) => v.toFixed(0) + '%'
     const { container, rerender } = render(<AnimatedNumber value={0} formatFn={format} />)
     expect(container.textContent).toBe('0%')
 
     rerender(<AnimatedNumber value={80} formatFn={format} />)
-    await settle()
-
-    expect(container.textContent).toBe('80%')
+    expect(container.textContent).toBe('0%')
+    await settlesOn(container, '80%')
   })
 
   it('reformats immediately when only the formatter changes', () => {
@@ -44,17 +35,16 @@ describe('AnimatedNumber', () => {
   })
 
   it('does not re-render on every animation frame', async () => {
-    vi.useFakeTimers()
     let renderCount = 0
     const Probe = ({ value }: { value: number }) => {
       renderCount++
       return <AnimatedNumber value={value} formatFn={(v) => v.toFixed(0)} />
     }
-    const { rerender } = render(<Probe value={0} />)
+    const { container, rerender } = render(<Probe value={0} />)
     const afterMount = renderCount
 
     rerender(<Probe value={500} />)
-    await settle()
+    await settlesOn(container, '500')
 
     // One render for the prop change; the ~60 spring frames must not add any.
     expect(renderCount).toBe(afterMount + 1)
