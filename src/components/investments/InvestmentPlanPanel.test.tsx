@@ -293,4 +293,33 @@ describe('InvestmentPlanPanel share rounding', () => {
     expect(plannerTrigger.className).toContain('active:bg-surface-3')
     expect(plannerTrigger.className).toContain('rounded-none')
   })
+
+  it('renders human labels rather than raw allocation or sleeve codes', () => {
+    render(
+      <InvestmentPlanPanel
+        allocation={{
+          ...allocation,
+          status: 'NotStarted',
+          sleeves: [
+            { sleeve: 'USEquity', label: 'US shares', targetPercentage: 66, currentPercentage: undefined, value: undefined, status: 'NotStarted' },
+            { sleeve: 'InternationalExUS', label: 'Shares outside the US', targetPercentage: 10, currentPercentage: undefined, value: undefined, status: 'NotStarted' },
+            { sleeve: 'Bonds', label: 'Bonds', targetPercentage: 24, currentPercentage: undefined, value: undefined, status: 'NotStarted' },
+          ],
+          investedValue: 0,
+          availableCash: 0,
+          minimumContribution: undefined,
+        }}
+        holdings={[]}
+        instruments={[]}
+        masked={false}
+        onNavigate={vi.fn()}
+      />,
+    )
+
+    expect(screen.getAllByText('Not started').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('US shares').length).toBeGreaterThan(0)
+    expect(screen.getByText('Shares outside the US')).toBeTruthy()
+    expect(screen.queryByText('NotStarted')).toBeNull()
+    expect(screen.queryByText('InternationalExUS')).toBeNull()
+  })
 })

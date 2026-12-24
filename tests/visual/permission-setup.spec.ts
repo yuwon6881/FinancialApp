@@ -113,13 +113,11 @@ test('a fresh installation is offered every permission in one sheet after sign-i
     expect(hit.receivesPointer).toBe(true)
     expect(hit.height).toBeGreaterThanOrEqual((page.viewportSize()?.width ?? 0) < 1024 ? 44 : 36)
   }
-  await sheet.screenshot({ path: test.info().outputPath('permission-setup-fresh.png') })
 
   await sheet.getByRole('button', { name: 'Allow: Notifications' }).click()
   await expect(rows.getByRole('listitem', { name: 'Notifications' })).toContainText('Allowed')
   expect(await page.evaluate(() => (window as unknown as { permissionRequests: string[] }).permissionRequests)).toContain('notifications')
   await expect(sheet.getByText('2 of 3 allowed')).toBeVisible()
-  await sheet.screenshot({ path: test.info().outputPath('permission-setup-partial.png') })
 
   // Detection goes through its own consent first, then Android's access page, then source apps.
   await sheet.getByRole('button', { name: 'Set up: Transaction detection' }).click()
@@ -135,7 +133,6 @@ test('a fresh installation is offered every permission in one sheet after sign-i
   await expect(rows.getByRole('listitem', { name: 'Transaction detection' })).toContainText('Setup needed')
   await expect(sheet.getByRole('button', { name: 'Choose apps: Transaction detection' })).toBeVisible()
   await expect(rows.getByRole('listitem', { name: 'Keep detection running' })).toContainText('Optional')
-  await sheet.screenshot({ path: test.info().outputPath('permission-setup-detection.png') })
 
   await sheet.getByRole('button', { name: 'Not now' }).click()
   await expect(sheet).toHaveCount(0)
@@ -145,6 +142,7 @@ test('a fresh installation is offered every permission in one sheet after sign-i
 test('the sheet is not offered again, and Settings opens the same one', async ({ page }) => {
   await openApp(page, { seen: true, notifications: 'denied' })
   await expect(page.getByRole('navigation').first()).toBeVisible()
+  // Past PermissionSetupHost's 900ms FIRST_RUN_DELAY_MS so a regression would open the sheet here.
   await page.waitForTimeout(1_500)
   await expect(sheetOf(page)).toHaveCount(0)
 
@@ -154,7 +152,6 @@ test('the sheet is not offered again, and Settings opens the same one', async ({
   await page.evaluate(() => (window as unknown as { unlockDevice: () => void }).unlockDevice())
   const card = page.getByRole('region', { name: 'App permissions' })
   await expect(card).toBeVisible()
-  await card.screenshot({ path: test.info().outputPath('permission-settings-card.png') })
   await card.getByRole('button', { name: 'Manage permissions' }).click()
   const sheet = sheetOf(page)
   await expect(sheet).toBeVisible()
@@ -162,7 +159,6 @@ test('the sheet is not offered again, and Settings opens the same one', async ({
   const notifications = sheet.getByRole('listitem', { name: 'Notifications' })
   await expect(notifications).toContainText('Blocked')
   await expect(notifications.getByText('Turn them on in Android settings.', { exact: false })).toBeVisible()
-  await sheet.screenshot({ path: test.info().outputPath('permission-setup-blocked.png') })
   await notifications.getByRole('button', { name: 'Open settings: Notifications' }).click()
   expect(await page.evaluate(() => (window as unknown as { permissionRequests: string[] }).permissionRequests)).toContain('openNotificationSettings')
 })

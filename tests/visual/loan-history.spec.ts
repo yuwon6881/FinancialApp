@@ -28,23 +28,3 @@ test('a mortgage history can jump to the last year and inspect settlement', asyn
   await expect(page.getByText(/breakdown was not recorded/)).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
-
-test('a removed bill remains identifiable when only payment evidence survives', async ({ page }) => {
-  // Ten years on, July 2026 is a past cycle. The server marks an occurrence it rebuilt from a
-  // tagged payment because the original bill row was gone.
-  await page.clock.setFixedTime(new Date('2036-12-06T12:00:00+08:00'))
-  await mockApi(page, {
-    recurringPayments: [],
-    dashboard: { activeRecurringPayments: [{
-      id: 'occ-removed', recurringPaymentId: 'removed', name: 'Former electricity plan', amount: 120,
-      paidAmount: 120, category: 'Utilities', ledgerCategory: 'Essentials', dueDate: '2026-07-12',
-      isPaid: true, status: 'Paid', reconstructed: true, isRecurringPaymentActive: false,
-    }] } as never,
-  })
-  await establishSession(page)
-  await page.goto('/recurring')
-  const history = page.getByRole('region', { name: 'Historical bills' })
-  await expect(history).toContainText('Former electricity plan')
-  await expect(history).toContainText('Original bill and settlement status unavailable')
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
-})

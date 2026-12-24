@@ -56,7 +56,6 @@ test('queued transaction shows the retry reason and Retry resends the same trans
   const [transactionId] = postedIds
   expect(transactionId).toBeTruthy()
   expect(postedIds).toHaveLength(1)
-  await banner.screenshot({ path: test.info().outputPath('sync-pending.png') })
   await retry.click()
   await expect.poll(() => postedIds).toEqual([transactionId, transactionId])
   await expect(banner.getByText('The server is receiving too many requests. (HTTP 429)')).toBeVisible()

@@ -1,8 +1,8 @@
 # Responsive audit — verified findings
 
 The external visual audit (16 defects, 114 screenshots) was re-checked against the code and a fresh
-evidence gallery (`tests/visual/audit-gallery.spec.ts`, run with `AUDIT_GALLERY=1`). The gallery uses
-a frozen clock (30 Jul 2026), proves the session is live before each capture, and captures every page
+evidence gallery (the opt-in `audit-gallery` spec, since removed; see Git history). The gallery used
+a frozen clock (30 Jul 2026), proved the session was live before each capture, and captured every page
 at 390 / 768 / 1440 px both at the top and scrolled to the bottom.
 
 ## Why the original audit needed re-checking

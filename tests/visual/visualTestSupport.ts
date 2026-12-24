@@ -391,11 +391,15 @@ export async function mockApi(page: Page, options: MockApiOptions = {}) {
   })
 }
 
-/** Waits for asynchronous content to stop changing the document height. */
+/** Waits for web fonts, then for asynchronous content to stop changing the document height. */
 export async function waitForStableLayout(page: Page) {
   await expect.poll(async () => {
     try {
-      const first = await page.evaluate(() => document.documentElement.scrollHeight)
+      const first = await page.evaluate(async () => {
+        await document.fonts.ready
+        return document.documentElement.scrollHeight
+      })
+      // Long enough for a skeleton to be replaced; two frames are not.
       await page.waitForTimeout(150)
       const second = await page.evaluate(() => document.documentElement.scrollHeight)
       return first === second ? second : -1

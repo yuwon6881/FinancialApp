@@ -19,6 +19,7 @@ test.beforeEach(async ({ page }) => {
 
 // Covered cycles need nothing from the reader, so Today stays quiet; the page still has it all.
 test('a covered Stability fund payment stays off Today', async ({ page }) => {
+  test.skip(test.info().project.name !== 'mobile-light', 'What each page says is viewport- and theme-independent.')
   await establishSession(page)
   await mockApi(page, { stabilityRecovery: coveredRecovery })
   await page.goto('/dashboard', { waitUntil: 'domcontentloaded' })
@@ -389,7 +390,7 @@ test('destructive confirmation sheet', async ({ page }) => {
 })
 
 test('investment activity table explains fees and taxes beside the gross amount', async ({ page }) => {
-  test.skip(!test.info().project.name.startsWith('desktop'), 'The activity table is desktop-only.')
+  test.skip(test.info().project.name !== 'desktop-light', 'The activity table is desktop-only and its text is theme-independent.')
 
   const activity: InvestmentActivity = {
     id: 'activity-with-charges',
@@ -416,6 +417,7 @@ test('investment activity table explains fees and taxes beside the gross amount'
 })
 
 test('global search reveals far commitment and reward cards in place', async ({ page }) => {
+  test.skip(test.info().project.name !== 'mobile-light', 'Hardcoded 390x844 scroll test only needs one project.')
   const rewardItems: WishlistItem[] = Array.from({ length: 12 }, (_, index) => ({
     id: index + 1,
     name: `Search Reward ${index + 1}`,
@@ -471,6 +473,7 @@ test('global search reveals far commitment and reward cards in place', async ({ 
 })
 
 test('global search reveals a closed account on the next page', async ({ page }) => {
+  test.skip(test.info().project.name.endsWith('-dark'), 'Scroll-to-highlight is theme-independent.')
   const accounts = Array.from({ length: 12 }, (_, index) => ({
     id: `search-account-${index + 1}`,
     name: `Search Account ${String(index + 1).padStart(2, '0')}`,
@@ -494,6 +497,7 @@ test('global search reveals a closed account on the next page', async ({ page })
 })
 
 test('global search uses the shared highlight on the responsive Ledger row', async ({ page }) => {
+  test.skip(test.info().project.name !== 'desktop-light', 'Hardcoded 1150x900 viewport test only needs one project.')
   await establishSession(page)
   await mockApi(page)
   await page.setViewportSize({ width: 1150, height: 900 })
@@ -516,21 +520,20 @@ test('global search uses the shared highlight on the responsive Ledger row', asy
 // tripped React's nested-update ceiling (#185) before the menu could paint. jsdom cannot see it,
 // so the guard has to run in a real browser. It asserts on console/page errors rather than pixels:
 // a downgrade or a similar unstable-ref regression in any menu primitive would surface here first.
-for (const trigger of ['Account menu']) {
-  test(`${trigger} opens without a React update loop`, async ({ page }) => {
-    const failures: string[] = []
-    page.on('console', message => { if (message.type() === 'error') failures.push(message.text()) })
-    page.on('pageerror', error => failures.push(`pageerror: ${error.message}`))
+test('Account menu opens without a React update loop', async ({ page }) => {
+  test.skip(test.info().project.name !== 'desktop-light', 'Radix FocusScope update-loop guard is viewport- and theme-independent.')
+  const failures: string[] = []
+  page.on('console', message => { if (message.type() === 'error') failures.push(message.text()) })
+  page.on('pageerror', error => failures.push(`pageerror: ${error.message}`))
 
-    await establishSession(page)
-    await mockApi(page)
-    await page.goto('/dashboard', { waitUntil: 'domcontentloaded' })
-    await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible()
+  await establishSession(page)
+  await mockApi(page)
+  await page.goto('/dashboard', { waitUntil: 'domcontentloaded' })
+  await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible()
 
-    await page.getByRole('button', { name: trigger }).click()
-    await expect(page.getByRole('menu')).toBeVisible()
-    await expect(page.getByRole('menuitem', { name: 'Settings' })).toBeVisible()
+  await page.getByRole('button', { name: 'Account menu' }).click()
+  await expect(page.getByRole('menu')).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Settings' })).toBeVisible()
 
-    expect(failures.join('\n')).not.toMatch(/Maximum update depth|React error #185/)
-  })
-}
+  expect(failures.join('\n')).not.toMatch(/Maximum update depth|React error #185/)
+})

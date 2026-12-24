@@ -5,7 +5,31 @@ on:
     branches: [master]
   pull_request:
     branches: [master]
+    paths:
+      - 'android/**'
+      - 'capacitor.config.ts'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'vite.config.ts'
+      - 'index.html'
+      - 'public/**'
+      - 'src/lib/native/**'
+      - 'src/lib/push/**'
+      - 'src/lib/auth/**'
+      - 'src/lib/native*.ts'
+      - 'src/lib/pwaRegisterNative.ts'
+      - 'src/app/useNativePushActions.ts'
+      - 'src/app/usePurchaseCapture.ts'
+      - 'src/app/PermissionSetupHost.tsx'
+      - 'scripts/*android*'
+      - 'scripts/*native*'
+      - 'scripts/*assetlinks*'
+      - '.github/workflows/android.yml'
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read

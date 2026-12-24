@@ -202,4 +202,29 @@ describe('PayEarlySheet', () => {
     expect(screen.getByPlaceholderText('0.00')).toBe(input)
     expect((screen.getByPlaceholderText('0.00') as HTMLInputElement).value).toBe('75')
   })
+
+  it('compares an edited variable-bill amount against recent paid history', () => {
+    render(
+      <PayEarlySheet
+        isOpen={true}
+        payment={{
+          ...samplePayment,
+          amount: 200,
+          amountMode: 'Average',
+          nextDueDate: '2026-12-19',
+          recentBills: { '2026-11-19': 210, '2026-10-19': 190 },
+        }}
+        accounts={sampleAccounts}
+        currency="MYR"
+        onClose={vi.fn()}
+        onPayEarly={vi.fn()}
+      />,
+    )
+
+    const input = screen.getByLabelText('Actual bill amount')
+    fireEvent.change(input, { target: { value: '170' } })
+    expect(screen.getByText(/40\.00 lower/)).toBeDefined()
+    expect(screen.getByText(/30\.00 lower/)).toBeDefined()
+    expect((screen.getByRole('button', { name: /Pay now.*170/ }) as HTMLButtonElement).disabled).toBe(false)
+  })
 })

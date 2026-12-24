@@ -4,11 +4,8 @@ import { createRef } from 'react'
 import { SENSITIVE_AMOUNT_MASK } from '@/lib/utils'
 import { DetectedTransactionsSheet } from '@/components/settings/transaction-detection/DetectedTransactionsSheet'
 import { TransactionFormSheet, type TransactionFormSheetRef } from '@/components/ledger/TransactionFormSheet'
-import { createLedgerAccountActions } from '@/app/financialData/accountActions'
-import { createLoanActions } from '@/app/financialData/loanActions'
-import { enqueue, type QueuedOp } from '@/lib/outbox'
 import type { PurchaseCapture } from '@/lib/native/purchaseCapture'
-import type { LedgerAccount, TransactionCategory, Loan, RecurringPayment } from '@/types'
+import type { LedgerAccount, TransactionCategory } from '@/types'
 
 describe('Empirical Adversarial Challenge: Pre-Wake Sensitive Mode & Action Gating', () => {
 
@@ -315,142 +312,6 @@ describe('Empirical Adversarial Challenge: Pre-Wake Sensitive Mode & Action Gati
       // Check that deficit balance AND negative overdrawn red color oracle are NOT leaked
       expect(updatedBucketLine!.textContent).not.toMatch(/98[,.]999/)
       expect(updatedBucketLine!.querySelector('.text-red-600')).toBeNull()
-    })
-  })
-
-  describe('Adversarial Unsafe Action Gating: Strict Closure & Concurrency Stress', () => {
-    it('fails closed and blocks handleReconcileAccounts, handleAdvanceRepayment, and handleFullSettlement when isServerAwakeRef.current === false', async () => {
-      let queue: QueuedOp[] = []
-      const mutateQueue = vi.fn((updater: (q: QueuedOp[]) => QueuedOp[]) => {
-        queue = updater(queue)
-      })
-      const showToast = vi.fn()
-      const isServerAwakeRef = { current: false }
-
-      const sampleLoan: Loan = {
-        id: 'adversarial-loan-1',
-        name: 'Home Loan',
-        recurringPaymentId: 'rp-loan-1',
-        openingPrincipal: 500000,
-        trackingStartDate: '2026-01-01',
-        annualRatePercent: 3.5,
-        termPeriods: 360,
-        interestMethod: 'ReducingBalance',
-        rateBasis: 'Yearly',
-        scheduleFrequency: 'Monthly',
-        scheduleDueDay: 1,
-        scheduleStartDate: '2026-01-01',
-        scheduleStatus: 'Complete',
-        snapshot: {
-          outstandingBalance: 480000,
-          scheduledPayment: 2200,
-          totalScheduledInterest: 150000,
-          totalInterestPaid: 10000,
-          payoffDate: '2056-01-01',
-          lastOccurrenceDate: '2026-10-01',
-          nextPayment: null,
-          payments: [],
-          futureSchedule: [],
-        },
-      }
-
-      const accountActions = createLedgerAccountActions({
-        accounts: [],
-        guardSensitive: () => true,
-        enqueue,
-        mutateQueue,
-        snapshotForUndo: vi.fn(),
-        setConfirmModalData: vi.fn(),
-        showToast,
-        isServerAwakeRef,
-      })
-
-      const loanActions = createLoanActions({
-        loans: [sampleLoan],
-        recurringPayments: [] as RecurringPayment[],
-        guardSensitive: () => true,
-        enqueue,
-        mutateQueue,
-        snapshotForUndo: vi.fn(),
-        setConfirmModalData: vi.fn(),
-        showToast,
-        isServerAwakeRef,
-      })
-
-      // 1. Test reconcile accounts pre-wake
-      accountActions.handleReconcileAccounts({
-        bucket: 'Essentials',
-        expectedBucketTotal: 5000,
-        operationId: 'rec-test-1',
-        targets: [],
-      })
-
-      expect(queue).toHaveLength(0)
-      expect(mutateQueue).not.toHaveBeenCalled()
-      expect(showToast).toHaveBeenCalledWith(
-        'Account reconciliation requires a live connection to verify current balances.',
-        'Live connection required',
-        'warning',
-      )
-
-      // 2. Test advance repayment pre-wake
-      await expect(loanActions.handleAdvanceRepayment('adversarial-loan-1', 3)).rejects.toThrow('live connection')
-      expect(queue).toHaveLength(0)
-      expect(mutateQueue).not.toHaveBeenCalled()
-
-      // 3. Test full settlement pre-wake
-      await expect(loanActions.handleFullSettlement('adversarial-loan-1', 480000)).rejects.toThrow('live connection')
-      expect(queue).toHaveLength(0)
-      expect(mutateQueue).not.toHaveBeenCalled()
-
-      // 4. Concurrency flood challenge: Fire 60 concurrent attempts while server is asleep
-      const floodPromises: Promise<unknown>[] = []
-      for (let i = 0; i < 20; i++) {
-        floodPromises.push(Promise.resolve(accountActions.handleReconcileAccounts({
-          bucket: 'Essentials',
-          expectedBucketTotal: i * 100,
-          operationId: `flood-rec-${i}`,
-          targets: [],
-        })))
-        floodPromises.push(loanActions.handleAdvanceRepayment('adversarial-loan-1', 1))
-        floodPromises.push(loanActions.handleFullSettlement('adversarial-loan-1', 480000))
-      }
-      const floodResults = await Promise.allSettled(floodPromises)
-      expect(floodResults.filter(result => result.status === 'rejected')).toHaveLength(40)
-
-      // Verify zero operations slipped through into outbox
-      expect(queue).toHaveLength(0)
-      expect(mutateQueue).not.toHaveBeenCalled()
-
-      // 5. Wake up server: operations must now proceed cleanly
-      isServerAwakeRef.current = true
-
-      accountActions.handleReconcileAccounts({
-        bucket: 'Essentials',
-        expectedBucketTotal: 5000,
-        operationId: 'rec-awake-1',
-        targets: [],
-      })
-      expect(queue).toHaveLength(1)
-      expect(queue[0].entity).toBe('ledgerAccountReconcile')
-
-      await loanActions.handleAdvanceRepayment('adversarial-loan-1', 1)
-      expect(queue).toHaveLength(2)
-      expect(queue[1].type).toBe('advanceRepayment')
-
-      await loanActions.handleFullSettlement('adversarial-loan-1', 480000)
-      expect(queue).toHaveLength(3)
-      expect(queue[2].type).toBe('fullSettlement')
-
-      // 6. Server goes offline again: operations immediately re-gate
-      isServerAwakeRef.current = false
-      accountActions.handleReconcileAccounts({
-        bucket: 'Essentials',
-        expectedBucketTotal: 9999,
-        operationId: 'rec-offline-again',
-        targets: [],
-      })
-      expect(queue).toHaveLength(3) // Unchanged!
     })
   })
 

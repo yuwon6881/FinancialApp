@@ -47,7 +47,6 @@ test('personal API tokens can be created and revoked in Settings', async ({ page
   await expect(page.getByRole('textbox', { name: 'API specification link' })).toHaveValue(/\/personal-api\/openapi\.json$/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width + 1);
   await page.getByRole('heading', { name: /is ready/ }).scrollIntoViewIfNeeded();
-  await page.screenshot({ path: test.info().outputPath('token-created.png') });
   // Collapsing the panel keeps the new token on screen until it is dismissed.
   await page.getByRole('button', { name: 'Personal API tokens' }).click();
   await page.getByRole('button', { name: 'Personal API tokens' }).click();

@@ -86,7 +86,6 @@ test('Forecast opens from its own shortcut and keeps what-ifs out of the records
   await page.getByRole('button', { name: 'Account menu' }).click()
   await expect(page.getByRole('menuitem', { name: 'Forecast' })).toHaveCount(0)
   await page.keyboard.press('Escape')
-  await testInfo.attach('forecast', { body: await page.screenshot({ animations: 'disabled' }), contentType: 'image/png' })
   recording = true
 
   await page.getByRole('textbox', { name: 'Income per cycle' }).fill('4000+800')
@@ -101,16 +100,11 @@ test('Forecast opens from its own shortcut and keeps what-ifs out of the records
   const addToForecast = sheet.getByRole('button', { name: 'Add to forecast' })
   await expect(addToForecast).toBeInViewport({ ratio: 1 })
   if (testInfo.project.name.startsWith('mobile')) {
-    // The sheet slides up on a tween: measure only once it has come to rest.
     await expect.poll(async () => {
-      const before = (await addToForecast.boundingBox())?.y
-      await page.waitForTimeout(120)
-      return before === (await addToForecast.boundingBox())?.y
-    }).toBe(true)
-    const bounds = await addToForecast.boundingBox()
-    expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(page.viewportSize()!.height - 8)
+      const bounds = await addToForecast.boundingBox()
+      return bounds ? bounds.y + bounds.height : Number.POSITIVE_INFINITY
+    }).toBeLessThanOrEqual(page.viewportSize()!.height - 8)
   }
-  await testInfo.attach('what-if', { body: await page.screenshot({ animations: 'disabled' }), contentType: 'image/png' })
   await addToForecast.click()
   await expect.poll(() => requests.at(-1)?.items.map(item => item.label)).toEqual(['Tooth crown'])
 
@@ -123,7 +117,6 @@ test('Forecast opens from its own shortcut and keeps what-ifs out of the records
   const descriptions = cycle.getByRole('listitem').locator('span.block').filter({ hasText: /^(Gym|Internet)$/ })
   await expect(descriptions).toHaveText(['Gym', 'Internet'])
   expect(await rowSizes()).toEqual(beforeSheet)
-  await testInfo.attach('cycle', { body: await page.screenshot({ animations: 'disabled' }), contentType: 'image/png' })
 
   await cycle.getByRole('button', { name: 'Skip Gym on 2026-12-05 in this forecast' }).click()
   await expect(cycle.getByText(/· Skipped/)).toBeVisible()
@@ -155,7 +148,6 @@ test('Forecast opens from its own shortcut and keeps what-ifs out of the records
   await adjust.getByRole('textbox', { name: 'Amount (MYR)' }).fill('500*2')
   await adjust.getByRole('textbox', { name: 'Amount (MYR)' }).press('Enter')
   await expect(adjust.getByRole('textbox', { name: 'Amount (MYR)' })).toHaveValue('1000.00')
-  await testInfo.attach('cycle-adjust', { body: await page.screenshot({ animations: 'disabled' }), contentType: 'image/png' })
   await adjust.getByRole('button', { name: 'Add to forecast' }).click()
   await expect.poll(() => requests.at(-1)?.items.map(item => [item.bucket, item.amount])).toEqual([
     ['Essentials', -1800], ['Rewards', -1000], ['Essentials', 1000],

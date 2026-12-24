@@ -1,31 +1,32 @@
 import { describe, expect, it, vi } from 'vitest'
+import { DISPATCH } from './outboxDispatch'
 import { createSensitiveMutationQueue, isSensitiveMutationAllowed } from './sensitiveModeBoundary'
 
 describe('sensitiveModeBoundary', () => {
   describe('isSensitiveMutationAllowed', () => {
-    it('returns false when sensitive preference status is pending', () => {
+    it('fails closed while the server-backed preference is pending and opens only when resolved or unavailable with hideSensitive false', () => {
       expect(isSensitiveMutationAllowed(false, 'pending')).toBe(false)
       expect(isSensitiveMutationAllowed(true, 'pending')).toBe(false)
-    })
-
-    it('returns false when sensitive mode is active (hideSensitive is true)', () => {
       expect(isSensitiveMutationAllowed(true, 'resolved')).toBe(false)
-    })
-
-    it('returns true when sensitive mode is revealed (hideSensitive is false)', () => {
       expect(isSensitiveMutationAllowed(false, 'resolved')).toBe(true)
+      expect(isSensitiveMutationAllowed(true, 'unavailable')).toBe(false)
+      expect(isSensitiveMutationAllowed(false, 'unavailable')).toBe(true)
     })
   })
 
   describe('createSensitiveMutationQueue', () => {
-    it('blocks enqueue and returns false when guardSensitive returns false', () => {
+    it('keeps every outbox mutation entry point behind the execution-time guard', () => {
       const guardSensitive = vi.fn().mockReturnValue(false)
       const enqueue = vi.fn()
       const queue = createSensitiveMutationQueue(guardSensitive, enqueue)
 
-      const allowed = queue('transaction', 'add', 'tx-1', { amount: 100 })
-      expect(allowed).toBe(false)
-      expect(guardSensitive).toHaveBeenCalled()
+      for (const key of Object.keys(DISPATCH)) {
+        const [entity, type] = key.split(':')
+        const allowed = queue(entity as never, type as never, 'sensitive-' + key)
+        expect(allowed, 'must be refused while sensitive mode is active: ' + key).toBe(false)
+      }
+
+      expect(guardSensitive).toHaveBeenCalledTimes(Object.keys(DISPATCH).length)
       expect(enqueue).not.toHaveBeenCalled()
     })
 

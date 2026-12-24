@@ -25,10 +25,7 @@ vi.mock('@capacitor-community/fcm', () => ({
   FCM: { getToken: mocks.getToken, refreshToken: mocks.refreshToken },
 }))
 
-async function loadAdapter() {
-  vi.resetModules()
-  return import('./nativeMessaging')
-}
+import { getNativeFcmToken, listenForNativePushActions, NATIVE_PUSH_CHANNEL_ID } from './nativeMessaging'
 
 describe('native FCM adapter', () => {
   beforeEach(() => {
@@ -43,8 +40,6 @@ describe('native FCM adapter', () => {
   })
 
   it('creates the stable Android channel and returns the FCM token', async () => {
-    const { getNativeFcmToken, NATIVE_PUSH_CHANNEL_ID } = await loadAdapter()
-
     await expect(getNativeFcmToken()).resolves.toBe('fcm-token')
 
     expect(mocks.createChannel).toHaveBeenCalledWith(expect.objectContaining({
@@ -58,7 +53,6 @@ describe('native FCM adapter', () => {
 
   it('does not call the crashing Firebase plugin when Android has no Firebase app', async () => {
     mocks.isConfigured.mockResolvedValue({ configured: false })
-    const { getNativeFcmToken } = await loadAdapter()
 
     await expect(getNativeFcmToken()).rejects.toMatchObject({ reason: 'notConfigured' })
     expect(mocks.register).not.toHaveBeenCalled()
@@ -66,8 +60,6 @@ describe('native FCM adapter', () => {
   })
 
   it('uses FCM refresh for token renewal instead of returning the cached registration', async () => {
-    const { getNativeFcmToken } = await loadAdapter()
-
     await expect(getNativeFcmToken(true)).resolves.toBe('rotated-token')
 
     expect(mocks.refreshToken).toHaveBeenCalledOnce()
@@ -80,7 +72,6 @@ describe('native FCM adapter', () => {
       if (event === 'pushNotificationActionPerformed') callback({ notification: { data: { kind: 'category-limit' } } })
       return { remove: vi.fn() }
     })
-    const { listenForNativePushActions } = await loadAdapter()
 
     const remove = await listenForNativePushActions(tap)
 

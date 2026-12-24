@@ -318,3 +318,24 @@ describe('buildCycleSummary', () => {
     expect(summary.categoryLimitsMet).toBe(1)
   })
 })
+
+describe('changeTone', () => {
+  it('calls a fall a fall even when the level left behind is still healthy', async () => {
+    const { changeTone } = await import('../lib/cycleSummaryTone')
+    expect(changeTone(-20, true)).toBe('warn')
+  })
+
+  it('reads a rise as good where higher is better, and bad where it is not', async () => {
+    const { changeTone } = await import('../lib/cycleSummaryTone')
+    expect(changeTone(5, true)).toBe('good')
+    expect(changeTone(5, false)).toBe('warn')
+    expect(changeTone(-5, false)).toBe('good')
+  })
+
+  it('reaches no verdict on no change, or on nothing to compare against', async () => {
+    const { changeTone } = await import('../lib/cycleSummaryTone')
+    expect(changeTone(0, true)).toBe('neutral')
+    expect(changeTone(0, false)).toBe('neutral')
+    expect(changeTone(null, true)).toBe('neutral')
+  })
+})

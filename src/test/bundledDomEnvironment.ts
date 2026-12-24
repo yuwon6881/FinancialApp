@@ -8,10 +8,16 @@
 // keeps all of vitest's jsdom compat patches (Request/URL/Blob interop,
 // window-error capture) without maintaining a copy here.
 import { existsSync } from 'node:fs'
-import Module from 'node:module'
+import Module, { createRequire } from 'node:module'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { builtinEnvironments } from 'vitest/runtime'
+
+// Load `vitest/runtime` via native ESM `import()` so Vite's multi-project SSR runner
+// neither appends `?v=<hash>` nor strips the `file://` scheme on Windows.
+const require = createRequire(path.resolve(process.cwd(), 'package.json'))
+const runtimeUrl = pathToFileURL(require.resolve('vitest/runtime')).href
+const nativeImport = new Function('u', 'return import(u)') as (u: string) => Promise<typeof import('vitest/runtime')>
+const { builtinEnvironments } = await nativeImport(runtimeUrl)
 
 const bundlePath = path.resolve(
   process.cwd(), 'node_modules', '.cache', 'jsdom-bundle', 'lib', 'jsdom', 'living', 'jsdom.cjs',

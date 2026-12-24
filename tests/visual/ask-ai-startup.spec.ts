@@ -35,7 +35,6 @@ test('history arriving preserves the focused composer, text and caret', async ({
     element.addEventListener('blur', () => { element.dataset.blurs = String(Number(element.dataset.blurs) + 1) })
   })
   if ((page.viewportSize()?.width ?? 0) < 640) await page.setViewportSize({ width: 390, height: 500 })
-  await page.screenshot({ path: test.info().outputPath('typing-during-startup.png') })
   release()
   await expect(page.getByText('Earlier answer', { exact: true })).toBeVisible()
   await expect(input).toBeFocused()
@@ -44,7 +43,6 @@ test('history arriving preserves the focused composer, text and caret', async ({
   await input.press('End')
   await input.press('!')
   await expect(input).toHaveValue('Badminton 20!')
-  await page.screenshot({ path: test.info().outputPath('history-loaded-while-typing.png') })
 })
 
 test('an explicitly sent startup message waits for history and then opens its transaction draft once', async ({ page }) => {
@@ -70,7 +68,6 @@ test('an explicitly sent startup message waits for history and then opens its tr
   await expect(page.getByText('Badminton', { exact: true })).toBeVisible()
   expect(requests).toHaveLength(1)
   expect(requests[0]).toMatchObject({ message: 'Badminton 20', conversationId: 'saved-chat', conversationVersion: 4 })
-  await page.screenshot({ path: test.info().outputPath('startup-transaction-draft.png') })
 })
 
 test('hides Ask AI entry points when the server reports AI is not configured', async ({ page }) => {

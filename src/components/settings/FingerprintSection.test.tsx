@@ -224,4 +224,14 @@ describe('FingerprintSection', () => {
     await act(async () => resolveDelete())
     await waitFor(() => expect(screen.queryByRole('status', { name: 'Deleting Other phone…' })).toBeNull())
   })
+
+  it('does not create a WebAuthn credential while the Security tab mounts', async () => {
+    listFingerprintCredentials.mockResolvedValueOnce([])
+
+    render(<FingerprintSection />)
+
+    expect(await screen.findByText('Not enabled')).toBeTruthy()
+    expect(isPlatformAuthenticatorAvailable).toHaveBeenCalledOnce()
+    expect(createFingerprintCredential).not.toHaveBeenCalled()
+  })
 })

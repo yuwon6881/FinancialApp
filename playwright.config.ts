@@ -1,5 +1,55 @@
 import { defineConfig, devices } from '@playwright/test'
 
+// Specs simulating Android Capacitor native bridges: only meaningful on a phone viewport.
+const ANDROID_NATIVE_SPECS = ['**/permission-setup.spec.ts', '**/purchase-capture.spec.ts']
+const DESKTOP_LIGHT_ONLY_SPECS = ['**/investment-activity-filters.spec.ts', '**/cross-device-refresh.spec.ts']
+// Behaviour that needs a real browser but does not vary with viewport or theme.
+const MOBILE_LIGHT_ONLY_SPECS = [
+  '**/keyboard.spec.ts',
+  '**/loan-history.spec.ts',
+  '**/transaction-suggestions.spec.ts',
+  '**/variable-bills.spec.ts',
+]
+const MEDIUM_LIGHT_ONLY_SPECS = ['**/receipt-split.spec.ts']
+
+// Specs that assert layout geometry, focus, or interaction mechanics rather than pixel
+// snapshots or theme contrast. Skipping them on `-dark` projects eliminates hundreds of
+// duplicate browser runs without losing any theme coverage (all snapshot and axe specs
+// remain enabled on both light and dark projects).
+const LIGHT_ONLY_SPECS = [
+  '**/accounts-investment-worth.spec.ts',
+  '**/ask-ai-startup.spec.ts',
+  '**/chart-scrubbing.spec.ts',
+  '**/cycle-summary.spec.ts',
+  '**/document-currency.spec.ts',
+  '**/forecast.spec.ts',
+  '**/investment-activity-filters.spec.ts',
+  '**/investment-deposit-planner.spec.ts',
+  '**/investment-history.spec.ts',
+  '**/investment-settings.spec.ts',
+  '**/investment-view-tabs.spec.ts',
+  '**/ledger-highlight.spec.ts',
+  '**/page-loading.spec.ts',
+  '**/permission-setup.spec.ts',
+  '**/personal-api-tokens.spec.ts',
+  '**/pre-wake-actions.spec.ts',
+  '**/purchase-capture.spec.ts',
+  '**/receipt-split.spec.ts',
+  '**/recurring-breakdown.spec.ts',
+  '**/sheet-open-and-tabs.spec.ts',
+  '**/sync-pending.spec.ts',
+  '**/transaction-entry.spec.ts',
+]
+
+function testIgnoreFor(projectName: string): string[] {
+  const ignored: string[] = []
+  if (projectName.endsWith('-dark')) ignored.push(...LIGHT_ONLY_SPECS)
+  if (projectName !== 'mobile-light') ignored.push(...ANDROID_NATIVE_SPECS, ...MOBILE_LIGHT_ONLY_SPECS)
+  if (projectName !== 'desktop-light') ignored.push(...DESKTOP_LIGHT_ONLY_SPECS)
+  if (projectName !== 'medium-light') ignored.push(...MEDIUM_LIGHT_ONLY_SPECS)
+  return [...new Set(ignored)]
+}
+
 const projects = [
   { name: 'mobile-light', viewport: { width: 390, height: 844 }, colorScheme: 'light' as const },
   { name: 'mobile-dark', viewport: { width: 390, height: 844 }, colorScheme: 'dark' as const },
@@ -10,17 +60,15 @@ const projects = [
   { name: 'compact-320-light', viewport: { width: 320, height: 844 }, colorScheme: 'light' as const, testMatch: '**/responsive-contract.spec.ts' },
   { name: 'compact-keyboard-light', viewport: { width: 390, height: 500 }, colorScheme: 'light' as const, testMatch: '**/responsive-contract.spec.ts' },
   { name: 'medium-960-light', viewport: { width: 960, height: 900 }, colorScheme: 'light' as const, testMatch: '**/responsive-contract.spec.ts' },
-  { name: 'medium-960-dark', viewport: { width: 960, height: 900 }, colorScheme: 'dark' as const, testMatch: '**/responsive-contract.spec.ts' },
   { name: 'laptop-1228-light', viewport: { width: 1228, height: 900 }, colorScheme: 'light' as const, testMatch: '**/responsive-contract.spec.ts' },
-  { name: 'laptop-1366-dark', viewport: { width: 1366, height: 900 }, colorScheme: 'dark' as const, testMatch: '**/responsive-contract.spec.ts' },
+  { name: 'laptop-1366-light', viewport: { width: 1366, height: 900 }, colorScheme: 'light' as const, testMatch: '**/responsive-contract.spec.ts' },
   { name: 'expanded-1024-light', viewport: { width: 1024, height: 768 }, colorScheme: 'light' as const, testMatch: '**/responsive-contract.spec.ts' },
-  { name: 'expanded-1024-dark', viewport: { width: 1024, height: 768 }, colorScheme: 'dark' as const, testMatch: '**/responsive-contract.spec.ts' },
 ]
 
 export default defineConfig({
   testDir: './tests/visual',
   fullyParallel: true,
-  workers: process.env.CI ? 2 : 2,
+  workers: process.env.CI ? 2 : 4,
   timeout: 60_000,
   retries: process.env.CI ? 2 : 0,
   reporter: process.env.CI ? 'github' : 'list',
@@ -52,15 +100,16 @@ export default defineConfig({
   },
   projects: projects.map(project => ({
     name: project.name,
-    ...('testMatch' in project ? { testMatch: project.testMatch } : {}),
+    ...('testMatch' in project ? { testMatch: project.testMatch } : { testIgnore: testIgnoreFor(project.name) }),
     use: {
       viewport: project.viewport,
       colorScheme: project.colorScheme,
       reducedMotion: 'reduce' as const,
+      // Service workers stay blocked globally; the single SW registration test in
+      // mobile-pwa.spec.ts opts in via `test.use({ serviceWorkers: 'allow' })`.
       ...(project.name.startsWith('mobile') || project.name.startsWith('compact') ? {
         hasTouch: true,
         isMobile: true,
-        serviceWorkers: 'allow' as const,
       } : {}),
     },
   })),

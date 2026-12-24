@@ -2,6 +2,8 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { InvestmentPortfolio } from '../../../types'
 import type { ForecastResult } from '../../../lib/investmentForecast'
+import { ForecastControls } from './ForecastControls'
+import { ForecastTargetSection } from './ForecastTargetSection'
 import { InvestmentForecastPanel } from './InvestmentForecastPanel'
 import { useInvestmentForecast } from './useInvestmentForecast'
 
@@ -181,6 +183,7 @@ describe('InvestmentForecastPanel', () => {
     render(<InvestmentForecastPanel portfolio={portfolio()} masked={false} />)
     fireEvent.click(screen.getByRole('button', { name: /Investment forecast/ }))
 
+    // useDialog moves focus after 40ms, and a hint opens on focus.
     await new Promise(resolve => setTimeout(resolve, 60))
     expect(screen.queryByText(/Half of the 10,000 simulated outcomes ended above this amount/)).toBeNull()
   })
@@ -246,5 +249,40 @@ describe('InvestmentForecastPanel', () => {
     expect((screen.getByLabelText('Forecast years') as HTMLInputElement).disabled).toBe(true)
     expect(screen.getByText('Investment forecast data')).toBeTruthy()
     expect(screen.getAllByText('Hidden').length).toBeGreaterThan(0)
+  })
+})
+
+describe('forecast controls while amounts are masked', () => {
+  const mask = () => '••••'
+
+  it('keeps the real monthly contribution out of the disabled slider', () => {
+    render(
+      <ForecastControls
+        years={10} onYearsChange={vi.fn()}
+        monthlyContribution={750} onMonthlyContributionChange={vi.fn()}
+        contributionMax={2000} contributionStep={50}
+        todayMoney={false} onTodayMoneyChange={vi.fn()}
+        inflationPercent={2.5} onInflationPercentChange={vi.fn()}
+        masked money={mask}
+      />,
+    )
+
+    const slider = document.querySelector('input[aria-label="Hypothetical monthly contribution"]') as HTMLInputElement
+    expect(slider.value).toBe('0')
+  })
+
+  it('keeps the target amount and the chance of reaching it hidden', () => {
+    render(
+      <ForecastTargetSection
+        target={250000} onAdd={vi.fn()} onRemove={vi.fn()} onChange={vi.fn()}
+        targetMax={1000000} targetStep={1000} years={10}
+        targetChance={0.64} requiredContribution={900} maxMonthlyContribution={2000}
+        onUseRequiredAmount={vi.fn()} isCalculating={false}
+        masked money={mask}
+      />,
+    )
+
+    expect((document.querySelector('input[aria-label="Forecast target amount"]') as HTMLInputElement).value).toBe('0')
+    expect(screen.queryByText('64%')).toBeNull()
   })
 })

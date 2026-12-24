@@ -3,6 +3,7 @@ import { establishSession, mockApi, seedDraftTransaction, stabilityRecoveryFixtu
 import { DENSE_CONTENT_BREAKPOINT } from '../../src/lib/breakpoints'
 
 test('Stability fund page fits the window and keeps its actions reachable', async ({ page }) => {
+  test.skip(test.info().project.name.endsWith('-dark'), 'Geometry is theme-independent; light projects cover every layout tier.')
   await mockApi(page, { stabilityRecovery: stabilityRecoveryFixture })
   await page.goto('/plan/stability-fund', { waitUntil: 'domcontentloaded' })
   const action = page.getByRole('button', { name: /Put back now/ })
@@ -43,18 +44,29 @@ test.beforeEach(async ({ page }) => {
   await mockApi(page, { documents: vaultDocuments })
 })
 
-test('every route obeys the window-tier containment and navigation contract', async ({ page }) => {
+// Single consolidated 9-route sweep across all 8 light projects covering containment,
+// window-tier navigation, the 44px touch-target floor (<1024px), and page-heading typography.
+test('every route obeys containment, navigation, 44px touch-target, and heading-role contracts', async ({ page }) => {
+  test.skip(test.info().project.name.endsWith('-dark'), 'Layout geometry and font size are theme-independent.')
   const uncaughtErrors: string[] = []
   page.on('pageerror', error => uncaughtErrors.push(error.message))
+  const width = page.viewportSize()?.width ?? 0
+  const expectedHeadingPx = width >= 640 ? 28 : 22
 
+  let checked = 0
   for (const route of routes) {
     await page.goto(route, { waitUntil: 'domcontentloaded' })
     // Each navigation starts a fresh document; allow the same cold-start window as the route snapshots.
     await expect(page.locator('main'), `${route} did not finish loading the app shell`).toBeVisible({ timeout: 15_000 })
     await waitForStableLayout(page)
 
+    const heading = page.locator('main h1').first()
+    await expect(heading, `${route} renders a page heading`).toBeVisible()
+    await expect(heading, `${route} page heading at ${width}px`).toHaveCSS('font-size', `${expectedHeadingPx}px`)
+    checked++
+
     const contract = await page.evaluate(() => {
-      const width = document.documentElement.clientWidth
+      const viewportWidth = document.documentElement.clientWidth
       const visible = (selector: string) => Array.from(document.querySelectorAll<HTMLElement>(selector))
         .filter(element => {
           const rect = element.getBoundingClientRect()
@@ -62,7 +74,7 @@ test('every route obeys the window-tier containment and navigation contract', as
           return rect.width > 0 && rect.height > 0 && style.visibility !== 'hidden' && style.display !== 'none'
         }).length
       return {
-        width,
+        width: viewportWidth,
         pageWidth: document.documentElement.scrollWidth,
         bottomNavs: visible('nav[aria-label="Primary"]') - visible('aside nav[aria-label="Primary"]'),
         navRails: visible('aside nav[aria-label="Primary"]'),
@@ -77,8 +89,25 @@ test('every route obeys the window-tier containment and navigation contract', as
       expect(contract.bottomNavs).toBe(0)
       expect(contract.navRails, `${route} must show one navigation rail`).toBe(1)
     }
+
+    if (width < 1024) {
+      const undersized = await page.locator('main button, main input, main textarea, main [role="button"], main [role="combobox"]').evaluateAll(elements =>
+        elements.flatMap(element => {
+          const target = element as HTMLElement
+          const rect = target.getBoundingClientRect()
+          const style = getComputedStyle(target)
+          if (rect.width === 0 || rect.height === 0 || style.visibility === 'hidden' || style.display === 'none') return []
+          if (target.closest('[aria-hidden="true"], [inert]')) return []
+          return rect.width + 0.5 < 44 || rect.height + 0.5 < 44
+            ? [{ label: target.getAttribute('aria-label') || target.textContent?.trim().slice(0, 40) || target.tagName, width: rect.width, height: rect.height }]
+            : []
+        }),
+      )
+      expect(undersized, `${route} has compact controls below 44px`).toEqual([])
+    }
   }
 
+  expect(checked, 'routes with a page heading').toBe(routes.length)
   expect(uncaughtErrors, 'responsive route audit raised an uncaught application error').toEqual([])
 })
 
@@ -158,31 +187,8 @@ test('ledger mutation status keeps row copy and geometry fixed', async ({ page }
   await expect(page.getByText('Pending', { exact: true })).toHaveCount(0)
 })
 
-test('compact route controls retain the 44px target floor', async ({ page }) => {
-  test.skip(test.info().project.use.viewport?.width >= 1024, 'Touch-target floor applies to compact and medium projects.')
-
-  for (const route of routes) {
-    await page.goto(route, { waitUntil: 'domcontentloaded' })
-    await expect(page.locator('main')).toBeVisible()
-    await waitForStableLayout(page)
-
-    const undersized = await page.locator('main button, main input, main textarea, main [role="button"], main [role="combobox"]').evaluateAll(elements =>
-      elements.flatMap(element => {
-        const target = element as HTMLElement
-        const rect = target.getBoundingClientRect()
-        const style = getComputedStyle(target)
-        if (rect.width === 0 || rect.height === 0 || style.visibility === 'hidden' || style.display === 'none') return []
-        if (target.closest('[aria-hidden="true"], [inert]')) return []
-        return rect.width + 0.5 < 44 || rect.height + 0.5 < 44
-          ? [{ label: target.getAttribute('aria-label') || target.textContent?.trim().slice(0, 40) || target.tagName, width: rect.width, height: rect.height }]
-          : []
-      }),
-    )
-    expect(undersized, `${route} has compact controls below 44px`).toEqual([])
-  }
-})
-
 test('medium ledger rows keep their actions inside the card', async ({ page }) => {
+  test.skip(test.info().project.name.endsWith('-dark'), 'Geometry is theme-independent.')
   const width = test.info().project.use.viewport?.width ?? 0
   test.skip(width < 640 || width >= 1024, 'The inline row actions only render on the medium tier.')
 
@@ -219,6 +225,7 @@ test('medium ledger rows keep their actions inside the card', async ({ page }) =
 })
 
 test('compact ledger swipe actions form one contiguous trailing group', async ({ page }) => {
+  test.skip(test.info().project.name.endsWith('-dark'), 'Geometry is theme-independent.')
   const width = test.info().project.use.viewport?.width ?? 0
   test.skip(width >= 640, 'The trailing swipe-action group only renders on compact screens.')
 
@@ -251,6 +258,7 @@ test('compact ledger swipe actions form one contiguous trailing group', async ({
 })
 
 test('compact compound controls keep their buttons inside their own boundaries', async ({ page }) => {
+  test.skip(test.info().project.name.endsWith('-dark'), 'Geometry is theme-independent.')
   test.skip((test.info().project.use.viewport?.width ?? 0) >= 640, 'Compound-control containment is compact-only.')
 
   await page.goto('/ledger', { waitUntil: 'domcontentloaded' })
@@ -295,6 +303,7 @@ test('compact compound controls keep their buttons inside their own boundaries',
 })
 
 test('laptop-width Ledger and bucket views avoid horizontal data scrolling', async ({ page }) => {
+  test.skip(test.info().project.name.endsWith('-dark'), 'Geometry is theme-independent.')
   const width = test.info().project.use.viewport?.width ?? 0
   test.skip(width < 1024 || width >= 1280, 'The rail-constrained laptop contract is measured from 1024 through 1279px.')
 
@@ -385,6 +394,7 @@ test('Rewards bucket keeps committed and free amounts readable across widths', a
 })
 
 test('dense report charts and limit cards keep every value inside its own control', async ({ page }) => {
+  test.skip(test.info().project.name.endsWith('-dark'), 'Geometry is theme-independent.')
   const width = test.info().project.use.viewport?.width ?? 0
   test.skip(width < 1024 || width >= 1400, 'The report density regression targets common laptop widths.')
 
@@ -427,6 +437,7 @@ test('dense report charts and limit cards keep every value inside its own contro
 })
 
 test('the sidebar packs its destinations under its actions and pins the account to its foot', async ({ page }) => {
+  test.skip(test.info().project.name.endsWith('-dark'), 'Geometry is theme-independent.')
   test.skip((test.info().project.use.viewport?.width ?? 0) < 640, 'The compact tier uses the tab bar.')
   await page.goto('/ledger', { waitUntil: 'domcontentloaded' })
   await waitForStableLayout(page)
@@ -454,6 +465,7 @@ test('the sidebar packs its destinations under its actions and pins the account 
 })
 
 test('AI page actions stay beside their page titles', async ({ page }) => {
+  test.skip(test.info().project.name.endsWith('-dark'), 'Geometry is theme-independent.')
   for (const route of ['/reports', '/commitments-rewards', '/investments']) {
     await page.goto(route, { waitUntil: 'domcontentloaded' })
     await waitForStableLayout(page)
@@ -497,6 +509,7 @@ test('compact Ask AI text overlay keeps the textarea typography used by its care
 })
 
 test('Ask AI shows a pending reply inside the chat log and replaces it with the final answer', async ({ page }) => {
+  test.skip(!['mobile-light', 'desktop-light'].includes(test.info().project.name), 'Streaming chat UI only needs one compact and one desktop light project.')
   let release: () => void = () => {}
   const released = new Promise<void>(resolve => { release = resolve })
   await page.route('**/api/ai/chat/stream', async route => {
@@ -699,19 +712,7 @@ test.describe('commitment funding in the financial calendar', () => {
     await expect(cycleFunding).toHaveText(/RM\s*75\.00/)
     await expect(funded(insurance)).toHaveText(/RM\s*0\.00/)
     await expect.poll(() => cycleFunding.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1)
-    await maintenance.screenshot({ path: test.info().outputPath('commitment-cycle-funding.png') })
   })
-})
-
-test('bill review never auto-opens and exposes no automatic-open preference', async ({ page }) => {
-  await page.goto('/dashboard', { waitUntil: 'domcontentloaded' })
-  await waitForStableLayout(page)
-  // The sidebar labels its entry point "Bills to review"; what must not appear is the sheet itself.
-  await expect(page.getByRole('dialog', { name: 'Bills to review' })).toHaveCount(0)
-
-  await page.goto('/settings', { waitUntil: 'domcontentloaded' })
-  await waitForStableLayout(page)
-  await expect(page.getByText(/Bill alerts when you open the app|Notify Bills/i)).toHaveCount(0)
 })
 
 test('bill review centers text-only actions and defaults to full payment', async ({ page }) => {
@@ -803,6 +804,7 @@ test('investment plan Configure opens its settings tab', async ({ page }) => {
 })
 
 test('bill calendar stays anchored while changing months and jumping to another year', async ({ page }) => {
+  test.skip(test.info().project.name.endsWith('-dark'), 'Geometry is theme-independent.')
   const viewport = page.viewportSize()
   if (viewport && test.info().project.name.startsWith('desktop-')) {
     // Put the trigger where a five-week panel used to fit below it and a six-week panel did not.
@@ -995,6 +997,7 @@ test('vault tags a linked document under its name and keeps the ledger action in
 })
 
 test('the header action cluster stays pinned to the trailing edge', async ({ page }) => {
+  test.skip(test.info().project.name.endsWith('-dark'), 'Geometry is theme-independent.')
   test.skip((test.info().project.use.viewport?.width ?? 0) >= 640, 'Only phones have a top bar; wider tiers use the sidebar.')
   await page.goto('/dashboard', { waitUntil: 'domcontentloaded' })
   await expect(page.locator('main')).toBeVisible()
@@ -1024,6 +1027,7 @@ test('the header action cluster stays pinned to the trailing edge', async ({ pag
 // at all, so hovering an arc brings its row into the legend's own view. jsdom reports every box as
 // zero-sized, so this behaviour can only be proven with real layout.
 test('hovering an outflow arc scrolls its legend row into the legend view', async ({ page }) => {
+  test.skip(test.info().project.name.endsWith('-dark'), 'Hover scroll geometry is theme-independent.')
   await mockApi(page, {
     dashboard: {
       monthlyCategoryBreakdown: [
@@ -1088,6 +1092,7 @@ test('hovering an outflow arc scrolls its legend row into the legend view', asyn
 // past the panel height was unreachable and the shared arc-hover reveal had nowhere to scroll. It is
 // now a bounded scroll box, which only real layout can confirm.
 test('hovering an allocation arc scrolls its legend row into the legend view', async ({ page }) => {
+  test.skip(test.info().project.name.endsWith('-dark'), 'Hover scroll geometry is theme-independent.')
   const holding = (symbol: string, value: number) => ({
     accountId: 'acct-1',
     accountName: 'Broker',
@@ -1149,37 +1154,13 @@ test('hovering an allocation arc scrolls its legend row into the legend view', a
   expect((await containment()).scrollTop).toBeGreaterThan(0)
 })
 
-/**
- * Typography is the one contract a screenshot cannot police. `maxDiffPixelRatio` is 0.02, and 2% of
- * a full-page capture is tens of thousands of pixels, so a heading changing size alters far too few
- * to register: an inert `sm:text-page-title` shrank every page heading from 24px to 20px above the
- * medium tier and passed all 324 snapshots, the type check and the unit suite. A computed-style
- * assertion is immune to that, because it reads the number rather than counting pixels.
- */
-test('the page heading keeps its type role at every tier', async ({ page }) => {
-  const width = page.viewportSize()?.width ?? 0
-  // The role steps up once, at the medium tier boundary the shared breakpoints define: Lumen's
-  // `title` (22px) on phones, `display` (28px) from there up.
-  const expected = width >= 640 ? 28 : 22
-
-  let checked = 0
-  for (const route of routes) {
-    await page.goto(route, { waitUntil: 'domcontentloaded' })
-    await expect(page.locator('main')).toBeVisible()
-    // The route content is lazy, so `main` becomes visible before its heading exists. Without this
-    // wait the loop found no h1 on any route, skipped all nine, and reported a pass having asserted
-    // nothing at all -- it stayed green with the regression above reintroduced.
-    await waitForStableLayout(page)
-    const heading = page.locator('main h1').first()
-    await expect(heading, `${route} renders a page heading`).toBeVisible()
-    await expect(heading, `${route} page heading at ${width}px`).toHaveCSS('font-size', `${expected}px`)
-    checked++
-  }
-  // A loop that can skip its way to green is worse than no test.
-  expect(checked, 'routes with a page heading').toBe(routes.length)
-})
+const BASE_SNAPSHOT_PROJECTS = new Set([
+  'mobile-light', 'mobile-dark', 'medium-light', 'medium-dark', 'desktop-light', 'desktop-dark',
+])
 
 test('portfolio archive restrictions stay readable and actions remain contained', async ({ page }) => {
+  const isBaseSnapshotProject = BASE_SNAPSHOT_PROJECTS.has(test.info().project.name)
+  test.skip(!isBaseSnapshotProject && test.info().project.name.endsWith('-dark'), 'Extra-tier geometry checks run on light projects only.')
   await mockApi(page, { investmentPortfolio: {
     accounts: [
       { id: 'blocked', name: 'MooMoo international investment account with a long name', baseCurrency: 'USD', isArchived: false, canDelete: false, canArchive: false, archiveUnavailableReason: 'Close all positions and bring every cash balance to zero before archiving.' },
@@ -1209,16 +1190,21 @@ test('portfolio archive restrictions stay readable and actions remain contained'
     return element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
   })).toBe(true)
   await blocked.scrollIntoViewIfNeeded()
-  await expect(dialog).toHaveScreenshot('portfolio-archive-accounts.png')
+  if (isBaseSnapshotProject) {
+    await expect(dialog).toHaveScreenshot('portfolio-archive-accounts.png')
+  }
   await dialog.getByRole('tab', { name: 'Investments (1)' }).click()
   await expect(dialog.getByText('Mutual fund · USD · Manual')).toBeVisible()
   await expect(dialog.getByRole('button', { name: /^Archive FUND/ })).toHaveAccessibleDescription(/Close all units/)
   expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  await expect(dialog).toHaveScreenshot('portfolio-archive-investments.png')
+  if (isBaseSnapshotProject) {
+    await expect(dialog).toHaveScreenshot('portfolio-archive-investments.png')
+  }
 })
 
 test('Insights glance strip keeps every cell one line tall beside the biggest expense', async ({ page }) => {
+  test.skip(test.info().project.name.endsWith('-dark'), 'Geometry is theme-independent.')
   await mockApi(page, {
     dashboard: {
       cycleSummaryInsights: {

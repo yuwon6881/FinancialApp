@@ -2,10 +2,50 @@ import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react, { reactCompilerPreset } from '@vitejs/plugin-react'
 import babel from '@rolldown/plugin-babel'
 import tailwindcss from "@tailwindcss/vite"
+import fs from "node:fs"
 import path from "path"
 import { VitePWA } from 'vite-plugin-pwa'
 import { visualizer } from 'rollup-plugin-visualizer'
 import { configDefaults } from 'vitest/config'
+
+// `.test.ts` suites that need browser globals (localStorage, window, matchMedia, DOM APIs). Component
+// (`.test.tsx`) and hook (`use*.test.ts`) suites get them already; anything missing here fails with
+// "window is not defined".
+const DOM_TS_TESTS = [
+  'src/app/pageSkeletonUtils.test.ts',
+  'src/components/investments/forecast/forecastWorkerContract.test.ts',
+  'src/components/nav/navModel.test.ts',
+  'src/lib/api.test.ts',
+  'src/lib/api/*.test.ts',
+  'src/lib/appLocation.test.ts',
+  'src/lib/auth/tokenStore.test.ts',
+  'src/lib/breakpoints.test.ts',
+  'src/lib/cache.test.ts',
+  'src/lib/deviceUnlockRegistration.test.ts',
+  'src/lib/draftTransactionDocuments.test.ts',
+  'src/lib/errors.test.ts',
+  'src/lib/forecastScenario.test.ts',
+  'src/lib/imageCompression.test.ts',
+  'src/lib/ledgerTransactionTarget.test.ts',
+  'src/lib/mobilePwaDeviceGate.test.ts',
+  'src/lib/mobilePwaDeviceGateEligibility.test.ts',
+  'src/lib/motionPreference.test.ts',
+  'src/lib/native/*.test.ts',
+  'src/lib/outbox.test.ts',
+  'src/lib/push/*.test.ts',
+  'src/lib/scanJobIds.test.ts',
+  'src/lib/scrollLock.test.ts',
+  'src/lib/serverWakeRetry.test.ts',
+  'src/lib/sheetMotion.test.ts',
+]
+
+// Node suites that replace modules, found from their source so a new one cannot be forgotten.
+const isDomTest = (file: string) => /(?:^|\/)use[^/]*\.test\.ts$/.test(file)
+  || DOM_TS_TESTS.some(pattern => new RegExp(`^${pattern.replaceAll('.', '\\.').replaceAll('*', '[^/]*')}$`).test(file))
+const MOCKING_NODE_TESTS = fs.readdirSync(path.join(import.meta.dirname, 'src'), { recursive: true, encoding: 'utf8' })
+  .map(file => `src/${file.replaceAll('\\', '/')}`)
+  .filter(file => file.endsWith('.test.ts') && !file.endsWith('.integration.test.ts') && !isDomTest(file))
+  .filter(file => /\bvi\.(?:mock|doMock|resetModules)\(/.test(fs.readFileSync(path.join(import.meta.dirname, file), 'utf8')))
 
 // Inject a Content-Security-Policy <meta> at build time. This is defense-in-depth for both
 // cookie-authenticated web clients and native clients using a secure-storage bearer token:
@@ -81,6 +121,7 @@ const NATIVE_ONLY_PLUGIN = new RegExp([
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const isNativeBuild = mode === 'native'
+  const isTest = mode === 'test'
   return {
   plugins: [
     // The React Compiler auto-memoizes components and hooks at build time. Only
@@ -92,12 +133,15 @@ export default defineConfig(({ mode }) => {
     // plugin-react v6 transforms with oxc, so the compiler is wired in as a rolldown
     // Babel preset rather than through a `babel` option. The preset carries its own
     // filter (only files containing a capitalised identifier or `use`) so plain modules
-    // never pay the Babel pass.
+    // never pay the Babel pass. Skip the compiler, Tailwind CSS, CSP meta injection,
+    // and PWA manifest/SW build plugins during Vitest runs — production builds still
+    // run them and `npm run lint` still reports React Compiler bail-out diagnostics.
     react(),
-    babel({ presets: [reactCompilerPreset({ target: '19' })] }),
-    tailwindcss(),
-    cspMetaPlugin(env.VITE_API_URL, isNativeBuild ? undefined : env.VITE_NEON_REALTIME_URL),
-    ...(!isNativeBuild ? [VitePWA({
+    ...(!isTest ? [
+      babel({ presets: [reactCompilerPreset({ target: '19' })] }),
+      tailwindcss(),
+      cspMetaPlugin(env.VITE_API_URL, isNativeBuild ? undefined : env.VITE_NEON_REALTIME_URL),
+      ...(!isNativeBuild ? [VitePWA({
       strategies: 'injectManifest',
       srcDir: 'src',
       filename: 'sw.ts',
@@ -193,15 +237,17 @@ export default defineConfig(({ mode }) => {
         globIgnores: ['**/UiSpecimen-*.js', '**/pdf-*.js', '**/financial-realtime-*.js', '**/firebase-push-*.js', '**/native-plugins-*.js'],
       }
     })] : []),
+    ] : []),
     // Opt-in bundle breakdown: ANALYZE=1 npm run build -> stats.html (not emitted otherwise).
     ...(process.env.ANALYZE ? [visualizer({ filename: 'stats.html', gzipSize: true, brotliSize: true })] : [])
   ],
   resolve: {
     alias: {
       "@": path.resolve(import.meta.dirname, "./src"),
-      ...(isNativeBuild ? {
-        // PWA registration is disabled in native mode, but its dynamic import still has to resolve
-        // during bundling. The stub is never called by OfflineSupportRuntime.
+      ...(isNativeBuild || isTest ? {
+        // PWA registration is disabled in native and unit-test modes, but its dynamic import
+        // still has to resolve during bundling/loading. The stub is never called by
+        // OfflineSupportRuntime (and tests mocking `virtual:pwa-register` override this alias).
         "virtual:pwa-register": path.resolve(import.meta.dirname, "./src/lib/pwaRegisterNative.ts"),
       } : {}),
       // Framer Motion's feature bundle, addressed directly so LazyMotion can actually
@@ -218,12 +264,10 @@ export default defineConfig(({ mode }) => {
   },
   test: {
     exclude: [...configDefaults.exclude, 'tests/visual/**'],
-    // Custom environment loading a pre-bundled jsdom (single file): endpoint-
-    // security file scanning makes jsdom's multi-thousand-file import exceed
-    // vitest's 60s worker-start timeout. See scripts/bundle-test-dom.mjs.
+    // Keep the custom bundled jsdom environment at top-level so Vitest resolves it
+    // outside SSR dep optimization; the `node` project overrides this to `'node'`.
     environment: './src/test/bundledDomEnvironment.ts',
     globals: true,
-    setupFiles: ['./src/test/setup.ts'],
     // The endpoint scanner makes packages with thousands of modules (especially
     // lucide-react, MSW, and Framer Motion) very slow when Node loads them file by
     // file in each worker. Pre-bundle those stable test dependencies once into
@@ -232,6 +276,7 @@ export default defineConfig(({ mode }) => {
       optimizer: {
         ssr: {
           enabled: true,
+          exclude: ['vitest', 'vitest/runtime'],
           include: [
             '@testing-library/dom',
             '@testing-library/react',
@@ -249,13 +294,72 @@ export default defineConfig(({ mode }) => {
     testTimeout: 20_000,
     hookTimeout: 20_000,
     // Avoid starving integration tests when every worker imports the app shell
-    // and its optimized dependency graph at the same time.
+    // and its optimized dependency graph at the same time. Worker threads avoid
+    // spawning full OS processes (especially costly under Windows file scanning).
+    pool: 'threads',
     maxWorkers: 4,
     // Pin the API base URL so MSW handlers can match a stable absolute origin
     // (otherwise client.ts falls back to the relative '/api').
     env: {
       VITE_API_URL: 'http://localhost/api',
     },
+    // Split into projects so pure-logic/parity tests skip jsdom & MSW entirely,
+    // DOM/component tests skip MSW, and only true MSW integration suites load MSW.
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'node',
+          environment: 'node',
+          isolate: false,
+          setupFiles: [],
+          include: ['src/**/*.test.ts'],
+          exclude: [
+            ...configDefaults.exclude,
+            'tests/visual/**',
+            'src/test/integration/**/*.integration.test.ts',
+            'src/**/use*.test.ts',
+            ...DOM_TS_TESTS,
+            ...MOCKING_NODE_TESTS,
+          ],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          // vi.mock() cannot reach a module an earlier file already loaded into a shared worker.
+          name: 'node-mocks',
+          environment: 'node',
+          setupFiles: [],
+          include: MOCKING_NODE_TESTS,
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'dom',
+          setupFiles: ['./src/test/setupDom.ts'],
+          include: [
+            'src/**/*.test.tsx',
+            'src/**/use*.test.ts',
+            ...DOM_TS_TESTS,
+          ],
+          exclude: [
+            ...configDefaults.exclude,
+            'tests/visual/**',
+            'src/test/integration/**/*.integration.test.ts',
+          ],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'integration',
+          setupFiles: ['./src/test/setupDom.ts', './src/test/msw/setup.ts'],
+          include: ['src/test/integration/**/*.integration.test.ts'],
+        },
+      },
+    ],
   },
   build: {
     rollupOptions: {

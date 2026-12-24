@@ -14,59 +14,42 @@ test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-07-30T10:00:00+08:00'))
 })
 
-test('production routes do not create viewport horizontal overflow', async ({ page }) => {
-  if (test.info().project.name.startsWith('mobile')) {
-    await page.setViewportSize({ width: 320, height: 844 })
-  }
+// Full 9-route overflow checks live in responsive-contract.spec.ts. Keep the mobile
+// /wealth/accounts search containment check here.
+test('mobile accounts search stays contained at 320px', async ({ page }) => {
+  test.skip(test.info().project.name !== 'mobile-light', 'One mobile light project proves 320px accounts search containment.')
+
+  await page.setViewportSize({ width: 320, height: 844 })
   await establishSession(page)
   await seedDraftTransaction(page)
   await mockApi(page)
 
-  for (const route of ['/dashboard', '/reports', '/recurring', '/ledger', '/commitments-rewards', '/settings', '/investments', '/vault', '/drafts']) {
-    await page.goto(route, { waitUntil: 'domcontentloaded' })
-    await expect(page.locator('main')).toBeVisible()
-    await page.waitForFunction(() => document.fonts.status === 'loaded')
+  await page.goto('/wealth/accounts', { waitUntil: 'domcontentloaded' })
+  const panel = page.getByRole('region', { name: 'Accounts', exact: true })
+  const searchInput = panel.getByRole('searchbox', { name: 'Filter accounts' })
+  const firstAddButton = panel.getByRole('button', { name: 'Add account' }).first()
 
-    const dimensions = await page.evaluate(() => ({
-      route: window.location.pathname,
+  await expect(panel).toBeVisible()
+  await expect(searchInput).toBeVisible()
+  await expect(firstAddButton).toBeVisible()
+
+  const geometry = await panel.evaluate(element => {
+    const searchElement = element.querySelector('input[type="search"]')
+    if (!searchElement) throw new Error('Accounts search was not rendered')
+    const panelBounds = element.getBoundingClientRect()
+    const searchBounds = searchElement.getBoundingClientRect()
+    return {
       viewportWidth: document.documentElement.clientWidth,
       pageWidth: document.documentElement.scrollWidth,
-    }))
-
-    expect(
-      dimensions.pageWidth,
-      `${dimensions.route} is ${dimensions.pageWidth - dimensions.viewportWidth}px wider than its viewport`,
-    ).toBeLessThanOrEqual(dimensions.viewportWidth + 1)
-  }
-
-  if (test.info().project.name.startsWith('mobile')) {
-    await page.goto('/wealth/accounts', { waitUntil: 'domcontentloaded' })
-    const panel = page.getByRole('region', { name: 'Accounts', exact: true })
-    const searchInput = panel.getByRole('searchbox', { name: 'Filter accounts' })
-    const firstAddButton = panel.getByRole('button', { name: 'Add account' }).first()
-
-    await expect(panel).toBeVisible()
-    await expect(searchInput).toBeVisible()
-    await expect(firstAddButton).toBeVisible()
-
-    const geometry = await panel.evaluate(element => {
-      const searchElement = element.querySelector('input[type="search"]')
-      if (!searchElement) throw new Error('Accounts search was not rendered')
-      const panelBounds = element.getBoundingClientRect()
-      const searchBounds = searchElement.getBoundingClientRect()
-      return {
-        viewportWidth: document.documentElement.clientWidth,
-        pageWidth: document.documentElement.scrollWidth,
-        searchLeft: searchBounds.left,
-        searchRight: searchBounds.right,
-        panelLeft: panelBounds.left,
-        panelRight: panelBounds.right,
-      }
-    })
-    expect(geometry.pageWidth).toBeLessThanOrEqual(geometry.viewportWidth + 1)
-    expect(geometry.searchLeft).toBeGreaterThanOrEqual(geometry.panelLeft)
-    expect(geometry.searchRight).toBeLessThanOrEqual(geometry.panelRight)
-  }
+      searchLeft: searchBounds.left,
+      searchRight: searchBounds.right,
+      panelLeft: panelBounds.left,
+      panelRight: panelBounds.right,
+    }
+  })
+  expect(geometry.pageWidth).toBeLessThanOrEqual(geometry.viewportWidth + 1)
+  expect(geometry.searchLeft).toBeGreaterThanOrEqual(geometry.panelLeft)
+  expect(geometry.searchRight).toBeLessThanOrEqual(geometry.panelRight)
 })
 
 test('saved theme is applied before the PWA application bundle runs', async ({ page }) => {
@@ -104,27 +87,31 @@ test('saved theme is applied before the PWA application bundle runs', async ({ p
   })
 })
 
-test('mobile PWA runs with touch input and an active service worker', async ({ page }) => {
-  test.skip(test.info().project.name !== 'mobile-light', 'One mobile project proves the installed-PWA runtime contract.')
+test.describe('installed PWA service worker', () => {
+  test.use({ serviceWorkers: 'allow' })
 
-  await establishSession(page)
-  await mockApi(page)
-  await page.goto('/', { waitUntil: 'load' })
+  test('mobile PWA runs with touch input and an active service worker', async ({ page }) => {
+    test.skip(test.info().project.name !== 'mobile-light', 'One mobile project proves the installed-PWA runtime contract.')
 
-  const inputCapabilities = await page.evaluate(() => ({
-    maxTouchPoints: navigator.maxTouchPoints,
-    coarsePointer: matchMedia('(pointer: coarse)').matches,
-  }))
-  expect(inputCapabilities.maxTouchPoints).toBeGreaterThan(0)
-  expect(inputCapabilities.coarsePointer).toBe(true)
-  await expect.poll(
-    () => page.evaluate(() => navigator.serviceWorker.getRegistrations().then(registrations => registrations.length)),
-    { timeout: 15_000 },
-  ).toBeGreaterThan(0)
+    await establishSession(page)
+    await mockApi(page)
+    await page.goto('/', { waitUntil: 'load' })
+
+    const inputCapabilities = await page.evaluate(() => ({
+      maxTouchPoints: navigator.maxTouchPoints,
+      coarsePointer: matchMedia('(pointer: coarse)').matches,
+    }))
+    expect(inputCapabilities.maxTouchPoints).toBeGreaterThan(0)
+    expect(inputCapabilities.coarsePointer).toBe(true)
+    await expect.poll(
+      () => page.evaluate(() => navigator.serviceWorker.getRegistrations().then(registrations => registrations.length)),
+      { timeout: 15_000 },
+    ).toBeGreaterThan(0)
+  })
 })
 
 test('mobile quick add moves focus into the sheet and restores it on Escape', async ({ page }) => {
-  test.skip(!test.info().project.name.startsWith('mobile'), 'The tab bar and its add button are mobile-only.')
+  test.skip(test.info().project.name !== 'mobile-light', 'Focus restoration is theme-independent and mobile-only.')
 
   await establishSession(page)
   await mockApi(page)
@@ -142,7 +129,7 @@ test('mobile quick add moves focus into the sheet and restores it on Escape', as
 })
 
 test('settings tabs support roving keyboard focus on mobile', async ({ page }) => {
-  test.skip(!test.info().project.name.startsWith('mobile'), 'The narrow settings tab rail is the focus of this check.')
+  test.skip(test.info().project.name !== 'mobile-light', 'Roving keyboard focus is theme-independent and mobile-only.')
 
   await establishSession(page)
   await mockApi(page)
@@ -157,6 +144,7 @@ test('settings tabs support roving keyboard focus on mobile', async ({ page }) =
 })
 
 test('Investment Plan and Security settings render without a suspended chunk', async ({ page }) => {
+  test.skip(test.info().project.name !== 'desktop-light', 'Chunk-suspension contract is viewport- and theme-independent.')
   await establishSession(page)
   await mockApi(page)
   await page.goto('/settings', { waitUntil: 'domcontentloaded' })
@@ -172,7 +160,7 @@ test('Investment Plan and Security settings render without a suspended chunk', a
 })
 
 test('mobile transaction sheet remains contained at keyboard height', async ({ page }) => {
-  test.skip(!test.info().project.name.startsWith('mobile'), 'The virtual-keyboard viewport is mobile-only.')
+  test.skip(test.info().project.name !== 'mobile-light', 'The virtual-keyboard viewport is theme-independent and mobile-only.')
 
   await page.setViewportSize({ width: 390, height: 500 })
   await establishSession(page)
@@ -455,10 +443,11 @@ const manyDocuments = Array.from({ length: 12 }, (_, index) => ({
 }))
 
 // A single page of rows has no footer (see shouldShowPagination), so the footer's phone alignment is
-// measured on lists long enough to span pages.
-for (const route of [{ path: '/ledger', slug: 'ledger' }, { path: '/vault', slug: 'vault' }] as const) {
+// measured on lists long enough to span pages. Ledger pagination centering is covered in
+// responsive-contract.spec.ts; keep Vault pagination centering here on mobile-light.
+for (const route of [{ path: '/vault', slug: 'vault' }] as const) {
   test(`pagination footer is centred on a phone: ${route.slug}`, async ({ page }) => {
-    test.skip(!test.info().project.name.startsWith('mobile'), 'The footer layout contract is a phone one.')
+    test.skip(test.info().project.name !== 'mobile-light', 'The footer layout contract is theme-independent and phone-only.')
     await establishSession(page)
     await mockApi(page, { documents: manyDocuments, transactions: manyTransactions })
     await page.goto(route.path, { waitUntil: 'domcontentloaded' })

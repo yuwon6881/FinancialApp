@@ -1,7 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { LedgerAccount } from '../types'
-import { hasCompleteAccountCoverage } from '../lib/ledgerAccountCoverage'
 import { AccountCoverageGate } from './AccountCoverageGate'
 
 function account(bucket: LedgerAccount['bucket'], overrides: Partial<LedgerAccount> = {}): LedgerAccount {
@@ -17,22 +16,6 @@ function account(bucket: LedgerAccount['bucket'], overrides: Partial<LedgerAccou
     ...overrides,
   }
 }
-
-describe('hasCompleteAccountCoverage', () => {
-  it('requires one open account in every bucket', () => {
-    const accounts = [
-      account('Essentials'),
-      account('Growth'),
-      account('Stability'),
-      account('Rewards'),
-    ]
-
-    expect(hasCompleteAccountCoverage(accounts)).toBe(true)
-    expect(hasCompleteAccountCoverage(accounts.slice(0, 3))).toBe(false)
-    expect(hasCompleteAccountCoverage(accounts.map(row => row.bucket === 'Rewards' ? { ...row, isArchived: true } : row))).toBe(false)
-    expect(hasCompleteAccountCoverage(accounts.map(row => row.bucket === 'Rewards' ? { ...row, isPendingSync: true } : row))).toBe(true)
-  })
-})
 
 describe('AccountCoverageGate', () => {
   it('says how many of the four buckets are already set up', () => {

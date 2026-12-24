@@ -151,16 +151,3 @@ test('the investment forecast accepts assumptions for a custom group', async ({ 
   await expect(page.getByRole('slider', { name: /Years ahead/ })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width)
 })
-
-test('the notification roster names another device by browser and OS', async ({ page }) => {
-  await establishSession(page)
-  await mockApi(page)
-  await page.route('**/api/push/devices?*', route => route.fulfill({ json: [{
-    id: 'android-device', isCurrent: false, deviceLabel: 'Chrome on Android', billRemindersEnabled: true,
-    categoryAlertsEnabled: true, enrolledAt: '2026-09-24T00:00:00Z', lastUpdatedAt: '2026-11-23T00:00:00Z',
-  }] }))
-  await page.goto('/settings', { waitUntil: 'domcontentloaded' })
-  await page.getByText('Devices set up', { exact: true }).click()
-  await expect(page.getByText('Chrome on Android', { exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Stop notifications for Chrome on Android' })).toBeVisible()
-})

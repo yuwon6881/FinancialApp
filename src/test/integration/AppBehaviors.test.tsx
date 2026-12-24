@@ -237,6 +237,7 @@ describe('App behaviors', () => {
     render(<App />)
 
     try {
+      // LoginView is lazy, so a flash of it needs real time to show.
       await new Promise(resolve => window.setTimeout(resolve, 50))
       expect(screen.queryByTestId('login-view')).toBeNull()
     } finally {
@@ -575,24 +576,6 @@ describe('App behaviors', () => {
     } finally {
       if (defaultFetchDashboard) vi.mocked(api.fetchDashboard).mockImplementation(defaultFetchDashboard)
     }
-  })
-
-  it('performs cache preservation and local storage cleanup on logout', async () => {
-    localStorage.setItem('auth_session', '1')
-    localStorage.setItem('auth_username', 'alice')
-    localStorage.setItem('draft_transactions', JSON.stringify([{ id: 'draft-1', description: 'Coffee' }]))
-
-    render(<App />)
-
-    await waitFor(() => {
-      expect(screen.getByTestId('dashboard-view')).toBeDefined()
-    })
-
-    // Find and simulate logout
-    const apiLogout = api.logout as any
-    await apiLogout()
-
-    expect(apiLogout).toHaveBeenCalled()
   })
 
   it('transitions to lock screen and synchronizes session state', async () => {

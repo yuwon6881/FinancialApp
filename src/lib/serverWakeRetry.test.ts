@@ -1,18 +1,22 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { retryWhileServerWakes } from './serverWakeRetry'
 
 const FAST_DELAYS = [5, 5, 5] as const
 
-function flush(ms: number): Promise<void> {
-  return new Promise(resolve => setTimeout(resolve, ms))
-}
-
 describe('retryWhileServerWakes', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   it('stops as soon as the probe reports an answer', async () => {
     const probe = vi.fn().mockResolvedValue(true)
 
     const stop = retryWhileServerWakes(probe, FAST_DELAYS)
-    await flush(40)
+    await vi.advanceTimersByTimeAsync(40)
     stop()
 
     expect(probe).toHaveBeenCalledTimes(1)
@@ -25,7 +29,7 @@ describe('retryWhileServerWakes', () => {
       .mockResolvedValue(true)
 
     const stop = retryWhileServerWakes(probe, FAST_DELAYS)
-    await flush(60)
+    await vi.advanceTimersByTimeAsync(60)
     stop()
 
     expect(probe).toHaveBeenCalledTimes(3)
@@ -35,7 +39,7 @@ describe('retryWhileServerWakes', () => {
     const probe = vi.fn().mockResolvedValue(false)
 
     const stop = retryWhileServerWakes(probe, FAST_DELAYS)
-    await flush(80)
+    await vi.advanceTimersByTimeAsync(80)
     stop()
 
     // The first run plus one attempt per configured delay.
@@ -46,9 +50,9 @@ describe('retryWhileServerWakes', () => {
     const probe = vi.fn().mockResolvedValue(false)
 
     const stop = retryWhileServerWakes(probe, [50])
-    await flush(5)
+    await vi.advanceTimersByTimeAsync(5)
     stop()
-    await flush(80)
+    await vi.advanceTimersByTimeAsync(80)
 
     expect(probe).toHaveBeenCalledTimes(1)
   })
@@ -57,11 +61,11 @@ describe('retryWhileServerWakes', () => {
     const probe = vi.fn().mockResolvedValue(false)
 
     const stop = retryWhileServerWakes(probe, [10_000])
-    await flush(5)
+    await vi.advanceTimersByTimeAsync(5)
     expect(probe).toHaveBeenCalledTimes(1)
 
     window.dispatchEvent(new Event('online'))
-    await flush(5)
+    await vi.advanceTimersByTimeAsync(5)
     stop()
 
     expect(probe).toHaveBeenCalledTimes(2)
@@ -71,9 +75,9 @@ describe('retryWhileServerWakes', () => {
     const probe = vi.fn().mockResolvedValue(true)
 
     const stop = retryWhileServerWakes(probe, FAST_DELAYS)
-    await flush(5)
+    await vi.advanceTimersByTimeAsync(5)
     window.dispatchEvent(new Event('online'))
-    await flush(5)
+    await vi.advanceTimersByTimeAsync(5)
     stop()
 
     expect(probe).toHaveBeenCalledTimes(1)

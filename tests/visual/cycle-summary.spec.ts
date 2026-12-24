@@ -57,13 +57,11 @@ test('closed-cycle recap keeps dense spending and activity readable and reachabl
   const count = moments.getByText('36', { exact: true })
   await expect(count).toBeVisible()
   await expect.poll(() => count.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(26)
-  await recap.screenshot({ path: test.info().outputPath('spending-moments.png') })
 
   await recap.getByRole('button', { name: /^Where it went/ }).click()
   const breakdown = recap.getByRole('region', { name: 'Where it went' })
   await expect(breakdown.getByText('Household supplies and home maintenance')).toBeVisible()
   await expect(breakdown.getByText('2 smaller categories')).toBeVisible()
-  await recap.screenshot({ path: test.info().outputPath('where-it-went.png') })
 
   await recap.getByRole('button', { name: /^Cycle activity/ }).click()
   const activity = recap.getByRole('region', { name: 'Cycle activity' })
@@ -72,7 +70,6 @@ test('closed-cycle recap keeps dense spending and activity readable and reachabl
   await expect(activity.getByRole('heading', { name: 'Loan progress' })).toBeVisible()
   await expect(activity.getByText('Car loan')).toBeVisible()
   await expect(activity.getByText('Headphones')).toBeVisible()
-  await recap.screenshot({ path: test.info().outputPath('cycle-activity.png') })
   await expect.poll(() => recap.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
   const ledger = recap.getByRole('button', { name: 'View ledger' })
   await expect(ledger).toBeInViewport()

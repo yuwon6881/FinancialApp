@@ -4,7 +4,9 @@ import { Badge, StatusBadge } from './Badge'
 import { Button } from './Button'
 import { IconButton } from './IconButton'
 import { Panel } from './Panel'
+import { RowSyncStatus } from './RowSyncBadge'
 import { Tabs } from './Tabs'
+import { CommitmentIcon, RewardIcon } from '../semanticIcons'
 
 describe('canonical UI primitives', () => {
   it.each(['primary', 'secondary', 'tertiary', 'destructive'] as const)(
@@ -67,5 +69,44 @@ describe('canonical UI primitives', () => {
     render(<Panel variant="subtle"><Badge tone="warning">Review</Badge><StatusBadge>Ready</StatusBadge></Panel>)
     expect(screen.getByText('Review').className).toContain('rounded-full')
     expect(screen.getByRole('status').textContent).toBe('Ready')
+  })
+
+  it('uses a clipboard check for commitments and a piggy bank for rewards', () => {
+    const { container } = render(
+      <>
+        <CommitmentIcon data-testid="commitment-icon" />
+        <RewardIcon data-testid="reward-icon" />
+      </>,
+    )
+
+    expect(container.querySelector('[data-testid="commitment-icon"]')?.classList.contains('lucide-clipboard-check')).toBe(true)
+    expect(container.querySelector('[data-testid="reward-icon"]')?.classList.contains('lucide-piggy-bank')).toBe(true)
+  })
+})
+
+describe('RowSyncStatus accessibility', () => {
+  it('announces the current mutation without exposing the decorative spinner', () => {
+    const { container } = render(<RowSyncStatus isSyncing entityLabel="transaction" />)
+
+    const status = screen.getByRole('status', { name: 'Updating transaction…' })
+    expect(status.getAttribute('aria-live')).toBe('polite')
+    expect(container.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true')
+    expect(screen.queryByText('Syncing…')).toBeNull()
+  })
+
+  it('keeps the same compact slot mounted from idle through every state', () => {
+    const { container, rerender } = render(<RowSyncStatus entityLabel="transaction" />)
+    const slot = container.querySelector('[data-mutation-status-slot]')
+
+    expect(slot?.getAttribute('data-mutation-state')).toBe('idle')
+    expect(slot?.className).toContain('size-5')
+
+    rerender(<RowSyncStatus isPending entityLabel="transaction" />)
+    expect(container.querySelector('[data-mutation-status-slot]')).toBe(slot)
+    expect(slot?.getAttribute('data-mutation-state')).toBe('pending')
+
+    rerender(<RowSyncStatus isDeleting isSyncing isPending entityLabel="transaction" />)
+    expect(container.querySelector('[data-mutation-status-slot]')).toBe(slot)
+    expect(slot?.getAttribute('data-mutation-state')).toBe('deleting')
   })
 })

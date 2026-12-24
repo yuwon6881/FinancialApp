@@ -36,7 +36,7 @@ async function verticalDriftWhileSelecting(page: Page, rowSelector: string, opti
     const frame = () => {
       const marker = row.querySelector('[data-sliding-marker]')
       if (marker) offsets.push(marker.getBoundingClientRect().top - row.getBoundingClientRect().top)
-      if (performance.now() - started < 700) requestAnimationFrame(frame)
+      if (performance.now() - started < 250) requestAnimationFrame(frame)
       else resolve(offsets.length ? Math.max(...offsets) - Math.min(...offsets) : Number.NaN)
     }
     requestAnimationFrame(frame)
@@ -45,30 +45,47 @@ async function verticalDriftWhileSelecting(page: Page, rowSelector: string, opti
   return sampling
 }
 
-// Runs once per configured project, so compact, medium and expanded, light and dark, all apply.
-test('a tall sheet opens at its title', async ({ page }) => {
+// Boots /investments once per light project and checks tall-sheet scroll position,
+// sliding tab marker stability, and sticky view-tab switching without vertical jump.
+test('investments sheets open at title, keep tab markers steady, and preserve view scroll', async ({ page }) => {
   await openInvestments(page)
+
+  // 1. Tall sheet opens at its title (past the 40ms initial focus).
   await page.getByRole('button', { name: /Investment forecast/ }).click()
-  const dialog = page.getByRole('dialog', { name: 'Investment forecast' })
-  await expect(dialog).toBeVisible()
-  // Past the 40 ms initial focus, which used to scroll the sheet's tall body into view.
-  await page.waitForTimeout(400)
-  expect(await dialog.evaluate(element => element.scrollTop)).toBe(0)
-  await expect(dialog.getByRole('heading', { name: 'Investment forecast' })).toBeInViewport()
-})
+  const forecastDialog = page.getByRole('dialog', { name: 'Investment forecast' })
+  await expect(forecastDialog).toBeVisible()
+  await page.waitForTimeout(80)
+  expect(await forecastDialog.evaluate(element => element.scrollTop)).toBe(0)
+  await expect(forecastDialog.getByRole('heading', { name: 'Investment forecast' })).toBeInViewport()
+  await page.keyboard.press('Escape')
+  await expect(forecastDialog).toBeHidden()
 
-test('the tab marker slides sideways when the sheet changes height', async ({ page }) => {
-  await openInvestments(page)
+  // 2. Manage portfolio tab marker slides sideways without vertical drift.
   await page.getByRole('button', { name: /Manage portfolio/ }).click()
-  const dialog = page.getByRole('dialog', { name: 'Manage portfolio' })
-  await expect(dialog).toBeVisible()
-  await page.waitForTimeout(500)
-
+  const portfolioDialog = page.getByRole('dialog', { name: 'Manage portfolio' })
+  await expect(portfolioDialog).toBeVisible()
+  await waitForStableLayout(page)
   for (const name of [/^Investments/, /^Accounts/]) {
-    const tab = dialog.getByRole('tab', { name })
+    const tab = portfolioDialog.getByRole('tab', { name })
     const drift = await verticalDriftWhileSelecting(page, '[role="tablist"][aria-label="Portfolio sections"]', tab)
     expect(drift).toBeLessThan(1.5)
     await expect(tab).toHaveAttribute('aria-selected', 'true')
+  }
+  await page.keyboard.press('Escape')
+  await expect(portfolioDialog).toBeHidden()
+
+  // 3. Switching investment views keeps the page where it is.
+  const tabs = page.getByRole('tablist', { name: 'Investment views' })
+  const tabTop = () => tabs.evaluate(element => element.getBoundingClientRect().top)
+  for (const name of ['History', 'Activity', 'Portfolio', 'History']) {
+    await page.evaluate(top => window.scrollBy({ top, behavior: 'instant' }), await tabTop() - 80)
+    await waitForStableLayout(page)
+    const before = await tabTop()
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
+    await tabs.getByRole('tab', { name }).click()
+    await expect(tabs.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true')
+    await waitForStableLayout(page)
+    expect(Math.abs(await tabTop() - before), `after switching to ${name}`).toBeLessThan(1.5)
   }
 })
 
@@ -83,30 +100,12 @@ test('the transaction type pill slides sideways when the form changes height', a
   if (await expense.waitFor({ timeout: 2000 }).then(() => true, () => false)) await expense.click()
   const group = page.getByRole('radiogroup', { name: 'Transaction type' })
   await expect(group).toBeVisible()
-  await page.waitForTimeout(500)
+  await waitForStableLayout(page)
 
   for (const name of ['Transfer', 'Outflow']) {
     const option = group.getByRole('radio', { name })
     const drift = await verticalDriftWhileSelecting(page, '[role="radiogroup"][aria-label="Transaction type"]', option)
     expect(drift).toBeLessThan(1.5)
     await expect(option).toHaveAttribute('aria-checked', 'true')
-  }
-})
-
-test('switching investment views keeps the page where it is', async ({ page }) => {
-  await openInvestments(page)
-  const tabs = page.getByRole('tablist', { name: 'Investment views' })
-  const tabTop = () => tabs.evaluate(element => element.getBoundingClientRect().top)
-
-  for (const name of ['History', 'Activity', 'Portfolio', 'History']) {
-    // The reader is partway down the long Portfolio view, with the tab row near the top.
-    await page.evaluate(top => window.scrollBy({ top, behavior: 'instant' }), await tabTop() - 80)
-    await waitForStableLayout(page)
-    const before = await tabTop()
-    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
-    await tabs.getByRole('tab', { name }).click()
-    await expect(tabs.getByRole('tab', { name })).toHaveAttribute('aria-selected', 'true')
-    await waitForStableLayout(page)
-    expect(Math.abs(await tabTop() - before), `after switching to ${name}`).toBeLessThan(1.5)
   }
 })

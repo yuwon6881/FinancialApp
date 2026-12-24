@@ -1,6 +1,7 @@
-import { describe, it, expect, afterEach } from 'vitest'
-import { render, screen, cleanup } from '@testing-library/react'
+import { describe, it, expect, afterEach, vi } from 'vitest'
+import { fireEvent, render, screen, cleanup } from '@testing-library/react'
 import type { ComponentProps } from 'react'
+import { LedgerEmptyState } from './LedgerEmptyState'
 import { LedgerTransactionList } from './LedgerTransactionList'
 import type { Transaction } from '../../types'
 
@@ -143,5 +144,21 @@ describe('LedgerTransactionList layout selection', () => {
     renderList()
 
     expect(screen.getByText('Net')).not.toBeNull()
+  })
+})
+
+describe('LedgerEmptyState', () => {
+  it('clears filters when no rows match', () => {
+    const onResetFilters = vi.fn()
+    render(<LedgerEmptyState isFiltered onResetFilters={onResetFilters} onAddTransaction={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }))
+    expect(onResetFilters).toHaveBeenCalledOnce()
+  })
+
+  it('opens transaction posting for an empty cycle', () => {
+    const onAddTransaction = vi.fn()
+    render(<LedgerEmptyState isFiltered={false} onResetFilters={vi.fn()} onAddTransaction={onAddTransaction} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Post transaction' }))
+    expect(onAddTransaction).toHaveBeenCalledOnce()
   })
 })

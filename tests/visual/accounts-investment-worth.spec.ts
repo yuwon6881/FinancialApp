@@ -18,7 +18,7 @@ test('the accounts total leads with worth today beside money in, without overflo
   await waitForStableLayout(page)
 
   const total = page.locator('#accounts-total-card')
-  await expect(total.getByText('Worth today')).toBeVisible()
+  await expect(total.getByText('Worth today')).toBeVisible({ timeout: 10_000 })
   await expect(total.getByText('Money in accounts')).toBeVisible()
   await expect(page.getByText("Balances shown here are today's")).toHaveCount(0)
   const comparison = /RM\s?511\.50 above net broker deposits/

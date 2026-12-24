@@ -153,6 +153,9 @@ describe('useFinancialData', () => {
   })
 
   it('catches up on return and reconnect without a periodic refresh', async () => {
+    // Ensure the lazy catch-up runtime module is cached before firing focus/visibility events
+    // so fast test runs do not race the dynamic import in useFinancialCatchUp.
+    await import('../lib/financialCatchUpRuntime')
     mockHappyApi()
     const refresh = vi.spyOn(api, 'fetchBootstrapRefresh').mockResolvedValue({
       month: 'Jul', year: 2026, dashboard, insights, transactions: [], walletBalance: 200,

@@ -301,6 +301,7 @@ test('pre-wake transaction creation stays open across bootstrap hideSensitive re
 })
 
 test('detected transaction review and discard work pre-wake and across hideSensitive resolution without exposing amounts', async ({ page }) => {
+  test.skip(test.info().project.name !== 'mobile-light', 'Android Capacitor native capture flow is mobile-only.')
   const pageErrors: string[] = []
   page.on('pageerror', error => pageErrors.push(error.message))
 

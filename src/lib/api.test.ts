@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as api from './api'
+import { chatWithAi } from './api/ai'
 
 const dashboardPayload = {
   setting: {
@@ -37,13 +39,14 @@ function mockDashboardFetch() {
 }
 
 beforeEach(() => {
-  vi.resetModules()
+  api.invalidateCache()
   localStorage.clear()
   sessionStorage.clear()
 })
 
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 describe('fetchDashboard request caching', () => {
@@ -52,7 +55,6 @@ describe('fetchDashboard request caching', () => {
     vi.stubGlobal('fetch', fetchMock)
     Object.defineProperty(window, 'fetch', { value: fetchMock, configurable: true })
 
-    const api = await import('./api')
     await api.fetchDashboard('Jun', 2026, undefined, false, true)
 
     const [url] = fetchMock.mock.calls[0] as unknown as [string]
@@ -64,7 +66,6 @@ describe('fetchDashboard request caching', () => {
     vi.stubGlobal('fetch', fetchMock)
     Object.defineProperty(window, 'fetch', { value: fetchMock, configurable: true })
 
-    const api = await import('./api')
     await api.fetchDashboard(undefined, undefined, new AbortController().signal)
     await api.fetchDashboard(undefined, undefined, new AbortController().signal)
 
@@ -76,7 +77,6 @@ describe('fetchDashboard request caching', () => {
     vi.stubGlobal('fetch', fetchMock)
     Object.defineProperty(window, 'fetch', { value: fetchMock, configurable: true })
 
-    const api = await import('./api')
     const ac = new AbortController()
     const abortedCall = api.fetchDashboard(undefined, undefined, ac.signal)
     ac.abort()
@@ -92,7 +92,6 @@ describe('fetchDashboard request caching', () => {
     vi.stubGlobal('fetch', fetchMock)
     Object.defineProperty(window, 'fetch', { value: fetchMock, configurable: true })
 
-    const api = await import('./api')
     await Promise.all([
       api.fetchDashboard(),
       api.fetchDashboard(),
@@ -113,8 +112,7 @@ describe('chatWithAi state contract', () => {
     vi.stubGlobal('fetch', fetchMock)
     Object.defineProperty(window, 'fetch', { value: fetchMock, configurable: true })
 
-    const api = await import('./api/ai')
-    const result = await api.chatWithAi('how much did I spend', [], state)
+    const result = await chatWithAi('how much did I spend', [], state)
 
     const body = JSON.parse((fetchMock.mock.calls[0] as unknown as [string, { body: string }])[1].body)
     expect(body.state).toEqual(state)
@@ -130,8 +128,7 @@ describe('chatWithAi state contract', () => {
     vi.stubGlobal('fetch', fetchMock)
     Object.defineProperty(window, 'fetch', { value: fetchMock, configurable: true })
 
-    const api = await import('./api/ai')
-    const result = await api.chatWithAi('hello', [])
+    const result = await chatWithAi('hello', [])
 
     const body = JSON.parse((fetchMock.mock.calls[0] as unknown as [string, { body: string }])[1].body)
     expect(body.state).toBeNull()
@@ -152,8 +149,7 @@ describe('chatWithAi state contract', () => {
     vi.stubGlobal('fetch', fetchMock)
     Object.defineProperty(window, 'fetch', { value: fetchMock, configurable: true })
 
-    const api = await import('./api/ai')
-    const result = await api.chatWithAi('follow up', [])
+    const result = await chatWithAi('follow up', [])
 
     expect(result.state?.lastLoanId).toBe('loan-home')
     expect(result.state?.lastMatchedTransactionIds).toHaveLength(50)
@@ -182,10 +178,10 @@ describe('session lock and unlock ordering', () => {
     vi.stubGlobal('fetch', fetchMock)
     Object.defineProperty(window, 'fetch', { value: fetchMock, configurable: true })
 
-    const api = await import('./api')
     const lock = api.lockSession()
     const verify = api.verifyPassword('correct horse')
 
+    // A whole task, not a microtask: an unlock that does not wait needs several awaits to reach fetch.
     await new Promise(resolve => setTimeout(resolve, 0))
     expect(calls.filter(url => url.includes('/auth/verify-password'))).toHaveLength(0)
 
@@ -206,7 +202,6 @@ describe('session lock and unlock ordering', () => {
     vi.stubGlobal('fetch', fetchMock)
     Object.defineProperty(window, 'fetch', { value: fetchMock, configurable: true })
 
-    const api = await import('./api')
     await expect(api.lockSession()).rejects.toThrow('offline')
     await expect(api.verifyPassword('correct horse')).resolves.toEqual({ verified: true })
   })
@@ -218,34 +213,11 @@ describe('split API client compatibility', () => {
     vi.stubGlobal('fetch', fetchMock)
     Object.defineProperty(window, 'fetch', { value: fetchMock, configurable: true })
 
-    const api = await import('./api')
     await api.fetchTransactions()
 
     const [, requestInit] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
     const headers = new Headers(requestInit.headers)
     expect(headers.get('Authorization')).toBeNull()
-  })
-
-  it('adds the bearer token to authenticated requests on native', async () => {
-    vi.doMock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => true } }))
-    const secureStore = new Map<string, string>([['auth_token', 'test-token']])
-    vi.doMock('@aparajita/capacitor-secure-storage', () => ({
-      SecureStorage: {
-        get: vi.fn(async (key: string) => secureStore.get(key) ?? null),
-        set: vi.fn(async (key: string, value: string) => { secureStore.set(key, value) }),
-        remove: vi.fn(async (key: string) => { secureStore.delete(key) }),
-      },
-    }))
-    const fetchMock = vi.fn(() => Promise.resolve(new Response('[]', { status: 200 })))
-    vi.stubGlobal('fetch', fetchMock)
-    Object.defineProperty(window, 'fetch', { value: fetchMock, configurable: true })
-
-    const api = await import('./api')
-    await api.fetchTransactions()
-
-    const [, requestInit] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
-    const headers = new Headers(requestInit.headers)
-    expect(headers.get('Authorization')).toBe('Bearer test-token')
   })
 
   it('evicts a rejected cached request so the next call can retry', async () => {
@@ -255,7 +227,6 @@ describe('split API client compatibility', () => {
     vi.stubGlobal('fetch', fetchMock)
     Object.defineProperty(window, 'fetch', { value: fetchMock, configurable: true })
 
-    const api = await import('./api')
     await expect(api.fetchTransactions()).rejects.toThrow('Failed to fetch transactions')
     await expect(api.fetchTransactions()).resolves.toEqual([])
     expect(fetchMock).toHaveBeenCalledTimes(2)
@@ -269,7 +240,6 @@ describe('split API client compatibility', () => {
     vi.stubGlobal('fetch', fetchMock)
     Object.defineProperty(window, 'fetch', { value: fetchMock, configurable: true })
 
-    const api = await import('./api')
     await api.fetchDashboard()
     await api.fetchDashboard()
     await api.updateSettings({
@@ -291,7 +261,6 @@ describe('split API client compatibility', () => {
     Object.defineProperty(window, 'fetch', { value: fetchMock, configurable: true })
     const onLocked = vi.fn()
 
-    const api = await import('./api')
     window.addEventListener(api.SESSION_LOCKED_EVENT, onLocked, { once: true })
     await expect(api.fetchTransactions()).rejects.toThrow('423 Locked')
 
@@ -306,7 +275,6 @@ describe('split API client compatibility', () => {
     vi.stubGlobal('fetch', fetchMock)
     Object.defineProperty(window, 'fetch', { value: fetchMock, configurable: true })
 
-    const api = await import('./api')
     await expect(api.addCategory({ name: 'Food' }))
       .rejects.toThrow('Category already exists')
   })
@@ -318,12 +286,39 @@ describe('split API client compatibility', () => {
     vi.stubGlobal('fetch', fetchMock)
     Object.defineProperty(window, 'fetch', { value: fetchMock, configurable: true })
 
-    const api = await import('./api')
-
     await expect(api.updateDarkMode(true))
       .rejects.toMatchObject({ status: 500, message: 'Failed to persist dark mode preference' })
     await expect(api.updateHideSensitive(false))
       .rejects.toMatchObject({ status: 503, message: 'Failed to persist hide sensitive preference' })
     expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  // Runs last because it resets modules to evaluate the native Capacitor tokenStore branch.
+  it('adds the bearer token to authenticated requests on native', async () => {
+    vi.resetModules()
+    vi.doMock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => true } }))
+    const secureStore = new Map<string, string>([['auth_token', 'test-token']])
+    vi.doMock('@aparajita/capacitor-secure-storage', () => ({
+      SecureStorage: {
+        get: vi.fn(async (key: string) => secureStore.get(key) ?? null),
+        set: vi.fn(async (key: string, value: string) => { secureStore.set(key, value) }),
+        remove: vi.fn(async (key: string) => { secureStore.delete(key) }),
+      },
+    }))
+    const fetchMock = vi.fn(() => Promise.resolve(new Response('[]', { status: 200 })))
+    vi.stubGlobal('fetch', fetchMock)
+    Object.defineProperty(window, 'fetch', { value: fetchMock, configurable: true })
+
+    try {
+      const nativeApi = await import('./api')
+      await nativeApi.fetchTransactions()
+
+      const [, requestInit] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+      const headers = new Headers(requestInit.headers)
+      expect(headers.get('Authorization')).toBe('Bearer test-token')
+    } finally {
+      vi.doUnmock('@capacitor/core')
+      vi.doUnmock('@aparajita/capacitor-secure-storage')
+    }
   })
 })
