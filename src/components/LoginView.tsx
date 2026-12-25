@@ -55,15 +55,13 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
   const [error, setError] = useState<string | null>(null)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(false)
+  const [checkingStatus, setCheckingStatus] = useState(false)
   const [fingerprintLoading, setFingerprintLoading] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
   const [pendingToken, setPendingToken] = useState<string | null>(null)
   const [twoFactorCode, setTwoFactorCode] = useState('')
   const [twoFactorLoading, setTwoFactorLoading] = useState(false)
-  const [loginStep, setLoginStep] = useState<1 | 2>(() => {
-    const u = initialUsername().trim()
-    return u && getDeviceUnlockRegistrationMarker(u) ? 2 : 1
-  })
+  const [loginStep, setLoginStep] = useState<1 | 2>(() => (initialUsername().trim() ? 2 : 1))
   const [needsSecuritySetup, setNeedsSecuritySetup] = useState(false)
   const [loginResData, setLoginResData] = useState<{token: string, username: string} | null>(null)
   const [forgotPassword, setForgotPassword] = useState(false)
@@ -75,6 +73,8 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
   }, [])
 
   async function checkStatus() {
+    setCheckingStatus(true)
+    setError(null)
     try {
       const res = await api.fetchAuthStatus()
       setIsRegistered(res.isRegistered)
@@ -83,6 +83,8 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
     } catch (err) {
       console.error(err)
       setError('Could not connect to the backend server. Please make sure the API is running.')
+    } finally {
+      setCheckingStatus(false)
     }
   }
 
@@ -213,7 +215,6 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
         }
       }
     } catch (err: unknown) {
-      console.error(err)
       setError(getErrorMessage(err, 'Authentication failed. Please try again.'))
     } finally {
       setLoading(false)
@@ -240,7 +241,6 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
         onLoginSuccess(res.token, res.username)
       }
     } catch (err: unknown) {
-      console.error(err)
       setError(getErrorMessage(err, 'Invalid code. Please try again.'))
     } finally {
       setTwoFactorLoading(false)
@@ -267,7 +267,6 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
         onLoginSuccess(res.token, res.username)
       }
     } catch (err: unknown) {
-      console.error(err)
       if (getErrorName(err) === 'NotAllowedError') {
         // User cancelled prompt
       } else if (
@@ -280,6 +279,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
         setHasFingerprint(false)
         setDeviceNotRecognized(true)
       } else {
+        console.error(err)
         setError(getErrorMessage(err, 'Device unlock failed. Please use your password instead.'))
       }
     } finally {
@@ -294,7 +294,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
   }
 
   if (forgotPassword) {
-    return <ForgotPassword onBackToLogin={() => setForgotPassword(false)} />
+    return <ForgotPassword initialUsername={username} onBackToLogin={() => setForgotPassword(false)} />
   }
 
   if (needsSecuritySetup && loginResData) {
@@ -344,7 +344,24 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
         />
 
         {error && (
-          <AlertBanner variant="error">{error}</AlertBanner>
+          <AlertBanner variant="error" className={isRegistered === null ? '[&>div]:flex-1' : undefined}>
+            {isRegistered === null ? (
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <p className="min-w-0 flex-1">{error}</p>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  loading={checkingStatus}
+                  loadingLabel="Retrying…"
+                  onClick={() => void checkStatus()}
+                  className="shrink-0"
+                >
+                  Retry
+                </Button>
+              </div>
+            ) : error}
+          </AlertBanner>
         )}
 
         <form noValidate onSubmit={handleSubmit} className="space-y-4">

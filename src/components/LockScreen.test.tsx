@@ -53,6 +53,28 @@ describe('LockScreen device unlock availability', () => {
     expect(screen.queryByRole('button', { name: 'Unlock with device' })).toBeNull()
   })
 
+  it('supports password manager autofill and toggles password visibility', async () => {
+    vi.mocked(api.fetchAuthStatus).mockResolvedValue({
+      isRegistered: true,
+      registrationOpen: false,
+      hasFingerprint: false,
+      hasFingerprintOnDevice: false,
+    })
+
+    render(<LockScreen isOpen username="alice" onUnlocked={vi.fn()} onSignOut={vi.fn()} />)
+
+    const input = await screen.findByPlaceholderText('Enter your password') as HTMLInputElement
+    expect(input.getAttribute('autocomplete')).toBe('current-password')
+    expect(input.type).toBe('password')
+
+    fireEvent.change(input, { target: { value: 'secret' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Show password' }))
+    expect(input.type).toBe('text')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hide password' }))
+    expect(input.type).toBe('password')
+  })
+
   it('offers device unlock when this device credential belongs to the account', async () => {
     vi.mocked(api.fetchAuthStatus).mockResolvedValue({
       isRegistered: true,

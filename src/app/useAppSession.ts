@@ -22,6 +22,7 @@ import { Capacitor } from '@capacitor/core'
 import { setNativeFinancialContentHidden } from '../lib/native/privacyScreen'
 import { clearSessionSafeDrafts } from '../lib/sessionSafeDrafts'
 import { isSecuritySetupPending } from '../lib/auth/securitySetupPending'
+import { getErrorName } from '../lib/errors'
 
 function getRestoredUsername(): string {
   return localStorage.getItem('auth_username')?.trim()
@@ -403,7 +404,9 @@ export function useAppSession(options: UseAppSessionOptions): AppSession {
       verified = true
       return true
     } catch (err) {
-      console.warn('Fingerprint prompt failed/cancelled:', err)
+      if (getErrorName(err) !== 'NotAllowedError') {
+        console.warn('Fingerprint prompt failed/cancelled:', err)
+      }
       throw err
     } finally {
       signal?.removeEventListener('abort', onAbort)

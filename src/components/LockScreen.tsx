@@ -1,7 +1,7 @@
 import { Input } from './ui/Input'
 import { useState, useEffect, useId, useRef, useCallback } from 'react'
 import { createPortal } from 'react-dom'
-import { ShieldCheck } from 'lucide-react'
+import { Eye, EyeOff, ShieldCheck } from 'lucide-react'
 import * as api from '../lib/api'
 import { AppLogo } from './ui/AppLogo'
 import { isPlatformAuthenticatorAvailable, getFingerprintAssertion } from '../lib/webauthn'
@@ -10,10 +10,11 @@ import {
   getCachedFingerprintAssertOptions,
   prefetchFingerprintAssertOptions,
 } from '../lib/fingerprintOptionsCache'
-import { getErrorCode, getErrorMessage, getStatus } from '../lib/errors'
+import { getErrorCode, getErrorMessage, getErrorName, getStatus } from '../lib/errors'
 import { AlertBanner } from './ui/AlertBanner'
 import { AuthHeader } from './ui/AuthLayout'
 import { Button } from './ui/Button'
+import { IconButton } from './ui/IconButton'
 import { Z_LAYERS } from '../lib/zLayers'
 import { FormField } from './ui/FormField'
 import { focusFirstInvalidField } from './ui/formValidation'
@@ -45,6 +46,7 @@ export function LockScreen({
   onSignOut,
 }: LockScreenProps) {
   const [lockPassword, setLockPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [lockError, setLockError] = useState<string | null>(null)
   const [passwordError, setPasswordError] = useState<string | null>(null)
   const [passwordVerifying, setPasswordVerifying] = useState(false)
@@ -96,6 +98,7 @@ export function LockScreen({
 
   useEffect(() => {
     if (!isOpen) {
+      setShowPassword(false)
       setFingerprintAvailable(false)
       setNativeAuthenticationChecked(false)
       clearCachedFingerprintAssertOptions()
@@ -219,13 +222,14 @@ export function LockScreen({
       if (abortController.signal.aborted) return
       rememberLocalDeviceUnlockCredential(username, credential, Capacitor.isNativePlatform())
       setLockPassword('')
+      setShowPassword(false)
       onUnlocked()
     } catch (err: unknown) {
       // A lifecycle cancellation or an explicit native prompt dismissal is a quiet return to the
       // locked screen. Other failures remain visible so the user gets a retry path.
       const nativePromptDismissed = mode === 'native-app' && getErrorCode(err) === 'userCancel'
       if (!(abortController.signal.aborted && !timedOut) && !nativePromptDismissed) {
-        console.error(err)
+        if (!timedOut && getErrorName(err) !== 'NotAllowedError') console.error(err)
         setLockError(timedOut
           ? 'Device verification timed out. Try again or use your password.'
           : mode === 'native-app'
@@ -311,7 +315,7 @@ export function LockScreen({
             disabled={fingerprintVerifying || passwordVerifying}
             className="w-full"
           >
-            <ShieldCheck className="size-5 text-emerald-600 dark:text-emerald-400 animate-pulse" aria-hidden="true" />
+            <ShieldCheck className="size-5 text-accent-ink animate-pulse" aria-hidden="true" />
             {fingerprintVerifying
               ? 'Verifying device…'
               : mode !== 'session-timeout' && hasAttemptedDeviceUnlock
@@ -340,6 +344,7 @@ export function LockScreen({
               const res = await api.verifyPassword(lockPassword)
               if (res.verified) {
                 setLockPassword('')
+                setShowPassword(false)
                 onUnlocked()
               } else {
                 setPasswordError(res.message || 'Incorrect password.')
@@ -359,18 +364,31 @@ export function LockScreen({
           className="w-full space-y-3"
         >
           <FormField label="Password" required error={passwordError} labelClassName="sr-only">
-            <Input
-              type="password"
-              required
-              placeholder="Enter your password"
-              value={lockPassword}
-              onChange={e => {
-                setLockPassword(e.target.value)
-                if (passwordError) setPasswordError(null)
-              }}
-              controlSize="lg"
-              className="bg-card"
-            />
+            <div className="relative">
+              <Input
+                type={showPassword ? 'text' : 'password'}
+                required
+                placeholder="Enter your password"
+                value={lockPassword}
+                onChange={e => {
+                  setLockPassword(e.target.value)
+                  if (passwordError) setPasswordError(null)
+                }}
+                autoComplete="current-password"
+                controlSize="lg"
+                className="no-native-reveal bg-card pr-10"
+              />
+              {lockPassword.length > 0 && (
+                <IconButton
+                  type="button"
+                  onClick={() => setShowPassword(value => !value)}
+                  className="absolute right-1 top-1/2 size-8 -translate-y-1/2 text-muted-foreground transition hover:text-foreground"
+                  label={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                </IconButton>
+              )}
+            </div>
           </FormField>
           <Button
             type="submit"

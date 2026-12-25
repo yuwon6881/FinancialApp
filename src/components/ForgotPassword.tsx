@@ -14,11 +14,12 @@ import { getNewPasswordError } from '../lib/passwordPolicy'
 
 interface ForgotPasswordProps {
   onBackToLogin: () => void
+  initialUsername?: string
 }
 
-export const ForgotPassword: React.FC<ForgotPasswordProps> = ({ onBackToLogin }) => {
+export const ForgotPassword: React.FC<ForgotPasswordProps> = ({ onBackToLogin, initialUsername = '' }) => {
   const [step, setStep] = useState<1 | 2 | 3>(1)
-  const [username, setUsername] = useState('')
+  const [username, setUsername] = useState(initialUsername)
   const [questions, setQuestions] = useState<SecurityQuestion[]>([])
   const [selection, setSelection] = useState<Array<number | ''>>(['', '', ''])
 

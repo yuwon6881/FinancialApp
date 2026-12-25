@@ -20,7 +20,6 @@ import type { QuickAddAction } from '../components/nav/QuickAddSheet'
 
 const PendingSubscriptionsModal = lazy(() => import('../components/PendingSubscriptionsModal').then(module => ({ default: module.PendingSubscriptionsModal })))
 const PasswordPromptModal = lazy(() => import('../components/PasswordPromptModal').then(module => ({ default: module.PasswordPromptModal })))
-const LockScreen = lazy(() => import('../components/LockScreen').then(module => ({ default: module.LockScreen })))
 const CycleSummaryModal = lazy(() => import('../components/CycleSummaryModal').then(module => ({ default: module.CycleSummaryModal })))
 const CustomAlertModal = lazy(() => import('../components/ui/CustomAlertModal').then(module => ({ default: module.CustomAlertModal })))
 const GlobalSearch = lazy(() => loadGlobalSearch().then(module => ({ default: module.GlobalSearch })))
@@ -213,13 +212,6 @@ export function AppOverlays({
           if (verified) financial.handleUpdateHideSensitivePreference(false)
           return verified
         } : undefined}
-      />
-
-      <LockScreen
-        isOpen={session.isLocked && !!session.token}
-        username={session.username}
-        onUnlocked={session.handleUnlocked}
-        onSignOut={session.handleLogout}
       />
 
       {dialogs.customAlert && (

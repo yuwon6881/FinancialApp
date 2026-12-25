@@ -13,6 +13,8 @@ vi.mock('../lib/api', () => ({
   verifyFingerprintLogin: vi.fn(),
   getAvailableSecurityQuestions: vi.fn(),
   setupSecurityQuestions: vi.fn(),
+  startSecurityQuestionsRecovery: vi.fn(),
+  resetPasswordViaSecurityQuestions: vi.fn(),
   logout: vi.fn(),
 }))
 
@@ -157,6 +159,58 @@ describe('LoginView validation', () => {
     unmount()
 
     expect(requestSignal?.aborted).toBe(true)
+  })
+
+  it('starts on the password step when a previous username is remembered and lets the user switch', async () => {
+    localStorage.setItem('last_auth_username', 'alice')
+    vi.mocked(api.fetchAuthStatus).mockResolvedValue({
+      isRegistered: true,
+      registrationOpen: false,
+      hasFingerprint: false,
+      hasFingerprintOnDevice: false,
+    })
+
+    render(<LoginView onLoginSuccess={vi.fn()} />)
+
+    expect(await screen.findByText('alice')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Change' }))
+    expect(screen.getByRole('textbox', { name: /Username/ })).toBeTruthy()
+  })
+
+  it('offers a Retry button when the initial auth status check fails without a cached value', async () => {
+    vi.mocked(api.fetchAuthStatus)
+      .mockRejectedValueOnce(new Error('Offline'))
+      .mockResolvedValueOnce({
+        isRegistered: true,
+        registrationOpen: false,
+        hasFingerprint: false,
+        hasFingerprintOnDevice: false,
+      })
+
+    render(<LoginView onLoginSuccess={vi.fn()} />)
+
+    const retry = await screen.findByRole('button', { name: 'Retry' })
+    fireEvent.click(retry)
+
+    expect(await screen.findByRole('button', { name: 'Continue' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+  })
+
+  it('carries the entered username into Forgot Password', async () => {
+    vi.mocked(api.fetchAuthStatus).mockResolvedValue({
+      isRegistered: true,
+      registrationOpen: false,
+      hasFingerprint: false,
+      hasFingerprintOnDevice: false,
+    })
+
+    render(<LoginView onLoginSuccess={vi.fn()} />)
+    fireEvent.change(await screen.findByRole('textbox', { name: /Username/ }), { target: { value: 'alice' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Forgot Password?' }))
+
+    expect((await screen.findByPlaceholderText('Enter your username') as HTMLInputElement).value).toBe('alice')
   })
 })
 

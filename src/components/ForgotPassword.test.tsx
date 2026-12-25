@@ -9,6 +9,11 @@ vi.mock('../lib/api', () => ({
 }))
 
 describe('ForgotPassword', () => {
+  it('pre-fills the username field when initialUsername is provided', () => {
+    render(<ForgotPassword initialUsername="alice" onBackToLogin={vi.fn()} />)
+    expect((screen.getByPlaceholderText('Enter your username') as HTMLInputElement).value).toBe('alice')
+  })
+
   it('lets the user go back from the new-password step to correct a rejected answer', async () => {
     vi.mocked(api.startSecurityQuestionsRecovery).mockResolvedValue({
       questions: [
