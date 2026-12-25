@@ -129,6 +129,23 @@ describe('TopNav from the tablet tier up', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Search your records' }))
     expect(onOpenSearch).toHaveBeenCalled()
   })
+
+  it('shows a platform-appropriate search shortcut hint', () => {
+    const descriptor = Object.getOwnPropertyDescriptor(window.navigator, 'platform')
+    try {
+      Object.defineProperty(window.navigator, 'platform', { configurable: true, value: 'Win32' })
+      const win = render(<TopNav {...baseProps} />)
+      expect(win.getByText('Ctrl K')).toBeTruthy()
+      win.unmount()
+
+      Object.defineProperty(window.navigator, 'platform', { configurable: true, value: 'MacIntel' })
+      const mac = render(<TopNav {...baseProps} />)
+      expect(mac.getByText('⌘K')).toBeTruthy()
+      mac.unmount()
+    } finally {
+      if (descriptor) Object.defineProperty(window.navigator, 'platform', descriptor)
+    }
+  })
 })
 
 describe('TopNav shared state', () => {

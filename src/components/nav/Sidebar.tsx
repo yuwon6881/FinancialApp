@@ -40,6 +40,10 @@ const CycleCard = React.lazy(() => import('./SidebarCycleCard').then(module => (
 
 const COLLAPSED_KEY = 'lumen:sidebar-collapsed'
 
+function isApplePlatform(): boolean {
+  return typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent)
+}
+
 function readCollapsed(): boolean {
   try {
     return localStorage.getItem(COLLAPSED_KEY) === '1'
@@ -79,6 +83,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 }) => {
   const [collapsed, setCollapsed] = React.useState(readCollapsed)
   const activeDestination = destinationForTab(activeTab)
+  const searchShortcut = isApplePlatform() ? '⌘K' : 'Ctrl K'
 
   React.useEffect(() => {
     const root = document.documentElement
@@ -203,12 +208,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
           type="button"
           onClick={onOpenSearch}
           aria-label="Search your records"
-          title="Search (Ctrl+K)"
+          title={`Search (${searchShortcut})`}
           className={cn('min-h-11 w-full gap-2.5 rounded-xl px-0 text-muted-foreground active:scale-100 lg:min-h-10', collapsed ? 'justify-center' : 'justify-center lg:justify-start lg:px-3')}
         >
           <Search className="size-4 shrink-0" aria-hidden />
           <span className={cn('flex-1 text-left text-body font-normal', label)}>Search</span>
-          <kbd className={cn('rounded-md border border-border bg-background px-1.5 py-0.5 text-micro text-muted-foreground', label)}>Ctrl K</kbd>
+          <kbd className={cn('rounded-md border border-border bg-background px-1.5 py-0.5 text-micro text-muted-foreground', label)}>{searchShortcut}</kbd>
         </Button>
         <Button
           type="button"
