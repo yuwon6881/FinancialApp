@@ -8,6 +8,7 @@ import { getErrorMessage } from '../../../lib/errors'
 import { cn, formatCurrencyVal, SENSITIVE_AMOUNT_MASK } from '../../../lib/utils'
 import { MAX_MONEY_AMOUNT } from '../../../lib/moneyLimits'
 import { orderTaxReliefCategories } from '../../../lib/taxReliefOrdering'
+import { TAX_YEAR_LOOKBACK } from '../../../lib/documentUploadTypes'
 import { financialDate } from '../../../lib/financialDate'
 import { mapServerErrorToField, type ServerFieldRule } from '../../../lib/formErrors'
 import { focusFirstInvalidField } from '../../ui/formValidation'
@@ -25,7 +26,6 @@ type CategoryValidationErrors = { name?: string; limit?: string; form?: string }
 const EMPTY_CATEGORY_DRAFT: CategoryDraft = { name: '', limit: '' }
 const MAX_CATEGORY_NAME_LENGTH = 120
 const MAX_CATEGORY_LIMIT = MAX_MONEY_AMOUNT
-const TAX_YEAR_LOOKBACK = 7
 
 const SAVE_ERROR_RULES: ServerFieldRule<'name' | 'limit'>[] = [
   { field: 'name', match: ['already exists'], status: 409 },
@@ -39,6 +39,8 @@ const DELETE_ERROR_RULES: ServerFieldRule<'category'>[] = [
 
 interface TaxReliefOverviewProps {
   currentYear?: number
+  /** The last year the server lets limits be set up for: next year, so its figures can be ready early. */
+  maxConfigurableYear?: number
   summary: TaxYearReliefSummary | null
   categories: TaxReliefCategoryDefinition[]
   taxYear?: number
@@ -90,6 +92,7 @@ function zeroSummary(category: TaxReliefCategoryDefinition): TaxReliefCategorySu
  */
 export function TaxReliefOverview({
   currentYear = Number(financialDate().slice(0, 4)),
+  maxConfigurableYear = currentYear,
   summary,
   categories,
   taxYear,
@@ -140,8 +143,10 @@ export function TaxReliefOverview({
   const selectedYear = summary?.taxYear ?? taxYear
 
   const isEditableTaxYear = selectedYear !== undefined
-    && selectedYear <= currentYear
+    && selectedYear <= maxConfigurableYear
     && selectedYear >= currentYear - TAX_YEAR_LOOKBACK
+  const notEditableMessage = `Only tax years ${currentYear - TAX_YEAR_LOOKBACK} to ${maxConfigurableYear} can be edited.`
+  const isUpcomingYear = selectedYear !== undefined && selectedYear > currentYear
   const summaryByCategory = new Map((summary?.categories ?? []).map(category => [category.id, category]))
   const trackerCategories = categories.map(category => ({
     ...zeroSummary(category),
@@ -180,7 +185,7 @@ export function TaxReliefOverview({
     else if (limit > MAX_CATEGORY_LIMIT) errors.limit = 'That limit is larger than this tracker supports.'
 
     if (!isEditableTaxYear) {
-      errors.form = `Only tax years ${currentYear - TAX_YEAR_LOOKBACK} to ${currentYear} can be edited.`
+      errors.form = notEditableMessage
     }
 
     const normalizedName = name.toLowerCase()
@@ -248,8 +253,8 @@ export function TaxReliefOverview({
 
   const deleteCategory = async (category: TaxReliefCategoryDefinition) => {
     const blocked = deleteBlockedById.get(category.id) ?? null
-    if (blocked) {
-      setDeleteError({ id: category.id, message: blocked })
+    if (blocked || !isEditableTaxYear) {
+      setDeleteError({ id: category.id, message: blocked ?? notEditableMessage })
       return
     }
     setDeleteError(null)
@@ -276,8 +281,8 @@ export function TaxReliefOverview({
   const title = selectedYear ? `${selectedYear} tax relief` : 'Tax relief'
   const manageLimits = selectedYear !== undefined && (
     <Button variant="secondary" size="sm" type="button" disabled={hideSensitive || (isLoading && categories.length === 0)} onClick={() => setEditorOpen(true)} className="shrink-0">
-      <Pencil className="size-3.5" aria-hidden="true" />
-      Manage limits
+      {isEditableTaxYear && <Pencil className="size-3.5" aria-hidden="true" />}
+      {isEditableTaxYear ? 'Manage limits' : 'View limits'}
     </Button>
   )
 
@@ -341,6 +346,9 @@ export function TaxReliefOverview({
                 </p>
                 {manageLimits}
               </div>
+              {isUpcomingYear && (
+                <p className="mt-1 text-caption text-muted-foreground">You can set these limits up now. Documents can be filed for {selectedYear} once the year begins.</p>
+              )}
               {categories.some(category => category.isInherited) && (
                 <p className="mt-1 text-caption text-muted-foreground">These limits are carried forward from an earlier year. Check them for {selectedYear}.</p>
               )}
@@ -353,6 +361,11 @@ export function TaxReliefOverview({
                 selectedIds={selectedReliefCategories}
                 onShowDocuments={onShowReliefDocuments}
               />
+              {Boolean(summary?.unassignedDocumentCount) && (
+                <p className="mt-2 text-caption font-medium text-amber-700 dark:text-amber-300">
+                  {summary!.unassignedDocumentCount} document{summary!.unassignedDocumentCount === 1 ? ' has' : 's have'} no relief set up for {selectedYear}, so {summary!.unassignedDocumentCount === 1 ? 'its amount is' : 'their amounts are'} not counted here.
+                </p>
+              )}
               <p className="mt-2 text-caption text-muted-foreground">Tracking aid only; tax rules may also apply.</p>
             </div>
           </CollapsibleBody>
@@ -388,6 +401,7 @@ export function TaxReliefOverview({
             setNewCategory(EMPTY_CATEGORY_DRAFT)
           }}
           selectedYear={selectedYear}
+          readOnlyReason={isEditableTaxYear ? null : notEditableMessage}
           categories={categories}
           editingId={editingId}
           setEditingId={setEditingId}

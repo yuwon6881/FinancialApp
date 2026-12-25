@@ -11,6 +11,8 @@ import { EMPTY_RETENTION_REVIEW } from '../lib/documentRetention'
 
 const api = vi.hoisted(() => ({
   listDocuments: vi.fn(),
+  listAllDocumentsForTaxYear: vi.fn(),
+  listDocumentsToReview: vi.fn(),
   getDocumentOverview: vi.fn(),
   getTaxReliefCategories: vi.fn(),
   bulkUpdateDocumentCategories: vi.fn(),
@@ -32,7 +34,7 @@ const api = vi.hoisted(() => ({
 vi.mock('../lib/api/documents', () => ({ ...api, DOCUMENT_BULK_LIMIT: 100 }))
 
 import { DocumentsView } from './DocumentsView'
-import { AppSyncContext } from '../contexts/AppContext'
+import { AppSyncContext, AppUiContext } from '../contexts/AppContext'
 
 const document: VaultDocument = {
   id: 1,
@@ -257,5 +259,63 @@ describe('DocumentsView', () => {
     fireEvent.click(medical)
     await waitFor(() => expect(api.listDocuments).toHaveBeenLastCalledWith(2026, undefined, 0, 10, ['medical'], 'uploaded-desc'))
     expect(within(dialog).getByRole('button', { name: /Medical/ }).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  const openSelection = async () => {
+    await waitFor(() => expect(screen.getAllByText('tax.pdf').length).toBeGreaterThan(0), { timeout: 5000 })
+    fireEvent.click(screen.getByRole('button', { name: 'Select' }))
+    fireEvent.click(screen.getByLabelText('Select all documents on this page'))
+  }
+
+  it('moves everything selected to another relief in one step, and can move it back', async () => {
+    api.bulkUpdateDocumentCategories.mockResolvedValue([{ id: 1, updated: true }])
+    const showToast = vi.fn()
+    render(<AppUiContext.Provider value={{ showToast, guardSensitive: () => true } as never}><DocumentsView /></AppUiContext.Provider>)
+    await openSelection()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Move selected documents to another relief' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Move 1 document' }))
+    expect(await screen.findByText('Choose a tax relief category.')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('combobox', { name: /Tax relief category to move to/ }))
+    fireEvent.click(await screen.findByRole('option', { name: 'Medical' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Move 1 document' }))
+
+    await waitFor(() => expect(api.bulkUpdateDocumentCategories).toHaveBeenCalledWith([{ id: 1, reliefCategory: 'medical' }]))
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith('1 document moved to Medical.', 'Documents Moved', 'success', expect.anything()))
+    showToast.mock.calls.at(-1)![3].onAction()
+    await waitFor(() => expect(api.bulkUpdateDocumentCategories).toHaveBeenLastCalledWith([{ id: 1, reliefCategory: 'lifestyle' }]))
+  })
+
+  it('clears out an expired year only after showing what goes and being told to', async () => {
+    api.getDocumentOverview.mockResolvedValue({ ...documentOverview, retention: {
+      taxYears: [{ taxYear: 2017, documentCount: 2, totalBytes: 2048, keepUntil: '2024-12-31', daysUntilKeepUntil: -700 }],
+      noticeWindowDays: 180,
+      keepYears: 7,
+    } })
+    api.listAllDocumentsForTaxYear.mockResolvedValue([
+      { ...document, id: 11, taxYear: 2017, sizeBytes: 1024, transactionId: 'tx-9' },
+      { ...document, id: 12, taxYear: 2017, sizeBytes: 1024 },
+      // Never deleted with the year, whatever the server answered.
+      { ...document, id: 13, taxYear: 2025 },
+    ])
+    api.bulkDeleteDocuments.mockResolvedValue([{ id: 11, deleted: true }, { id: 12, deleted: true }])
+    render(<DocumentsView />)
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete all 2017 documents' }, { timeout: 5000 }))
+    expect(await screen.findByText(/permanently deletes 2 documents \(2 KB\) filed for 2017/)).toBeTruthy()
+    expect(screen.getByText(/1 of them is attached to transactions/)).toBeTruthy()
+    expect(api.bulkDeleteDocuments).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete 2 documents' }))
+    await waitFor(() => expect(api.bulkDeleteDocuments).toHaveBeenCalledWith([11, 12]))
+  })
+
+  it('offers next year for its limits when the server allows it', async () => {
+    api.getDocumentOverview.mockResolvedValue({ ...documentOverview, currentTaxYear: 2026, maxConfigurableTaxYear: 2027 })
+    render(<DocumentsView />)
+    await waitFor(() => expect(screen.getAllByText('tax.pdf').length).toBeGreaterThan(0), { timeout: 5000 })
+    fireEvent.click(screen.getByRole('combobox', { name: 'Vault tax year' }))
+    expect(await screen.findByRole('option', { name: '2027' })).toBeTruthy()
   })
 })

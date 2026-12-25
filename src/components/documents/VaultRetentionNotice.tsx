@@ -17,13 +17,24 @@ interface VaultRetentionNoticeProps {
   review: DocumentRetentionReview
   /** A jump into the Vault. Omitted on the Vault page itself, which is already there. */
   onOpenVault?: () => void
+  /** On the Vault page: what can be done about a year that is past its date. */
+  cleanUp?: RetentionCleanUpActions
+}
+
+export interface RetentionCleanUpActions {
+  onReviewYear: (taxYear: number) => void
+  onDownloadYear: (taxYear: number) => void
+  /** Opens the confirmation; nothing is deleted from here. */
+  onDeleteYear: (taxYear: number) => void
+  downloadingYear: number | null
+  disabled: boolean
 }
 
 /**
  * Today and the Vault surface tax-document retention as an advisory exception only.
  * Nothing is automatically pruned; the user decides what stays and what goes.
  */
-export function VaultRetentionNotice({ review, onOpenVault }: VaultRetentionNoticeProps) {
+export function VaultRetentionNotice({ review, onOpenVault, cleanUp }: VaultRetentionNoticeProps) {
   // Nothing to say means nothing on screen: a notice whose whole message is "all is well" costs a
   // scroll on every visit and teaches the eye to skip the region a real alert lands in.
   if (!hasRetentionNotice(review)) return null
@@ -48,7 +59,7 @@ export function VaultRetentionNotice({ review, onOpenVault }: VaultRetentionNoti
       )}
     >
       <ul className="divide-y divide-foreground/10 rounded-control inset-group px-3">
-        {inline.map(year => <RetentionYearRow key={year.taxYear} year={year} />)}
+        {inline.map(year => <RetentionYearRow key={year.taxYear} year={year} cleanUp={cleanUp} />)}
       </ul>
       {rest.length > 0 && (
         <details className="mt-2">
@@ -56,7 +67,7 @@ export function VaultRetentionNotice({ review, onOpenVault }: VaultRetentionNoti
             Show all {ordered.length} years
           </summary>
           <ul className="mt-2 divide-y divide-foreground/10 rounded-control inset-group px-3">
-            {rest.map(year => <RetentionYearRow key={year.taxYear} year={year} />)}
+            {rest.map(year => <RetentionYearRow key={year.taxYear} year={year} cleanUp={cleanUp} />)}
           </ul>
         </details>
       )}
@@ -68,7 +79,7 @@ export function VaultRetentionNotice({ review, onOpenVault }: VaultRetentionNoti
   )
 }
 
-function RetentionYearRow({ year }: { year: RetentionTaxYearSummary }) {
+function RetentionYearRow({ year, cleanUp }: { year: RetentionTaxYearSummary; cleanUp?: RetentionCleanUpActions }) {
   const isPast = year.daysUntilKeepUntil < 0
   return (
     <li className="py-2 text-caption text-muted-foreground">
@@ -77,6 +88,13 @@ function RetentionYearRow({ year }: { year: RetentionTaxYearSummary }) {
       {year.documentCount} file{year.documentCount === 1 ? '' : 's'}, {formatBytes(year.totalBytes)}.{' '}
       {isPast ? 'You only needed to keep these until' : 'Keep these until'} {formatDate(year.keepUntil)}
       {' '}({describeKeepUntil(year.daysUntilKeepUntil)}).
+      {isPast && cleanUp && (
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+          <Button variant="secondary" size="sm" type="button" disabled={cleanUp.disabled} onClick={() => cleanUp.onReviewYear(year.taxYear)} aria-label={`Look through ${year.taxYear}`}>Look through</Button>
+          <Button variant="secondary" size="sm" type="button" disabled={cleanUp.disabled || cleanUp.downloadingYear !== null} loading={cleanUp.downloadingYear === year.taxYear} onClick={() => cleanUp.onDownloadYear(year.taxYear)} aria-label={`Download ${year.taxYear} as a ZIP`}>Download</Button>
+          <Button variant="tertiary" size="sm" type="button" disabled={cleanUp.disabled} onClick={() => cleanUp.onDeleteYear(year.taxYear)} className="text-destructive hover:text-destructive" aria-label={`Delete all ${year.taxYear} documents`}>Delete…</Button>
+        </div>
+      )}
     </li>
   )
 }

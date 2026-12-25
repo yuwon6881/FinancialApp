@@ -20,7 +20,12 @@ const MIN_ZOOM = 1.0
 const MAX_ZOOM = 3.0
 
 function canPreviewAsImage(contentType: string) {
-  return ['image/jpeg', 'image/png', 'image/webp'].includes(contentType)
+  return ['image/jpeg', 'image/png', 'image/webp'].includes(contentType) || isAppleImage(contentType)
+}
+
+/** iPhone photos. Safari draws them; other browsers cannot, and are told so rather than shown a failure. */
+function isAppleImage(contentType: string) {
+  return contentType === 'image/heic' || contentType === 'image/heif'
 }
 
 function normalizedContentType(contentType: string) {
@@ -96,6 +101,10 @@ export function DocumentPreviewPane({ document, className }: { document: VaultDo
   const isLoading = preview.status === 'idle' || preview.status === 'loading' || waitingForMedia
   const handleMediaError = () => {
     setMediaLoaded(true)
+    if (preview.status === 'ready' && isAppleImage(preview.contentType)) {
+      setPreview({ status: 'unsupported' })
+      return
+    }
     setPreview({ status: 'error' })
     showToastRef.current('The document preview could not be loaded.', 'Preview Failed', 'error')
   }

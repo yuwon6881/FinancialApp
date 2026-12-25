@@ -221,6 +221,24 @@ function getCuratedFields(op: QueuedOp): StatField[] | null {
     return fields.length > 0 ? fields : null
   }
 
+  if (op.entity === 'vaultDocument') {
+    const fields: StatField[] = []
+    if (p.name) fields.push({ label: 'Document', value: String(p.name) })
+    if (typeof p.amount === 'number') fields.push({ label: 'Amount', value: `${p.amount.toFixed(2)}${p.amountCurrency === 'OTHER' ? ' (other currency)' : ''}` })
+    if (p.taxYear != null) fields.push({ label: 'Tax year', value: String(p.taxYear) })
+    // Stored as an id, which would mean nothing here.
+    if (p.reliefCategory) fields.push({ label: 'Also changed', value: 'Tax relief category' })
+    return fields.length > 0 ? fields : null
+  }
+
+  if (op.entity === 'taxReliefCategory') {
+    const fields: StatField[] = []
+    if (p.name) fields.push({ label: 'Relief', value: String(p.name) })
+    if (typeof p.limit === 'number') fields.push({ label: 'Limit', value: p.limit.toFixed(2) })
+    if (p.taxYear != null) fields.push({ label: 'Tax year', value: String(p.taxYear) })
+    return fields.length > 0 ? fields : null
+  }
+
   if (op.entity === 'transaction') {
     const fields: StatField[] = []
     if (p.amount != null) fields.push({ label: 'Amount', value: String(p.amount) })

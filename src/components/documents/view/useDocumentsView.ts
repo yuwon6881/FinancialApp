@@ -17,6 +17,7 @@ export function useDocumentsView(showToast?: (message: string, title?: string, t
   const [totalCount, setTotalCount] = useState(0)
   const [usage, setUsage] = useState<DocumentVaultUsage | null>(null)
   const [currentTaxYear, setCurrentTaxYear] = useState(() => Number(financialDate().slice(0, 4)))
+  const [maxConfigurableTaxYear, setMaxConfigurableTaxYear] = useState<number | undefined>(undefined)
   const [availableYears, setAvailableYears] = useState<number[]>([])
   const [summary, setSummary] = useState<TaxYearReliefSummary | null>(null)
   const [retentionReview, setRetentionReview] = useState<DocumentRetentionReview>(EMPTY_RETENTION_REVIEW)
@@ -37,6 +38,7 @@ export function useDocumentsView(showToast?: (message: string, title?: string, t
   const [hasLoadedDocuments, setHasLoadedDocuments] = useState(false)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState<10 | 25 | 50>(10)
+  const [categoryRefresh, setCategoryRefresh] = useState(0)
   const requestIdRef = useRef(0)
   const requestedCategoryYearsRef = useRef(new Set<number>())
   const taxInsightsRequestIdRef = useRef(0)
@@ -54,6 +56,7 @@ export function useDocumentsView(showToast?: (message: string, title?: string, t
       overviewYearRef.current = initialize ? initialListYear : requestedTaxYear
     }
     if (overview.currentTaxYear) setCurrentTaxYear(overview.currentTaxYear)
+    setMaxConfigurableTaxYear(overview.maxConfigurableTaxYear)
     setUsage(overview.usage)
     setAvailableYears(overview.availableYears)
     if (!initialize && requestedTaxYear !== undefined && !matchesRequestedYear && !overview.availableYears.includes(requestedTaxYear)) {
@@ -109,6 +112,10 @@ export function useDocumentsView(showToast?: (message: string, title?: string, t
 
   const loadOverview = useCallback(async (requestedTaxYear?: number, initialize = false, rethrowOnError = false) => {
     const requestId = ++taxInsightsRequestIdRef.current
+    // Recorded when asked for, not when answered. Going back to a year while another one was still
+    // loading found its own number here, asked for nothing, and was then given the other year's
+    // figures when they arrived.
+    if (!initialize) overviewYearRef.current = requestedTaxYear
     setOverviewError(null)
     setIsTaxInsightsLoading(true)
     try {
@@ -172,6 +179,12 @@ export function useDocumentsView(showToast?: (message: string, title?: string, t
         let matchesRequestedYear = true
         if (detail?.overview) {
           matchesRequestedYear = applyOverview(detail.overview, taxYear)
+          if (matchesRequestedYear && hasLoadedYears) {
+            // Newer than anything still on its way, which must not land on top of it.
+            taxInsightsRequestIdRef.current++
+            setIsTaxInsightsLoading(false)
+            setOverviewError(null)
+          }
         } else {
           await loadOverview(taxYear, false, true)
         }
@@ -189,7 +202,7 @@ export function useDocumentsView(showToast?: (message: string, title?: string, t
     }
     window.addEventListener('documents-sync', refreshAfterSync)
     return () => window.removeEventListener('documents-sync', refreshAfterSync)
-  }, [applyOverview, loadDocuments, loadOverview, taxYear])
+  }, [applyOverview, hasLoadedYears, loadDocuments, loadOverview, taxYear])
 
   // Fetch only years visible on this page, batching mixed-year results.
   useEffect(() => {
@@ -216,7 +229,13 @@ export function useDocumentsView(showToast?: (message: string, title?: string, t
           requestedCategoryYearsRef.current.delete(year)
         })
     }
-  }, [documents])
+  }, [documents, categoryRefresh])
+
+  /** A limit changed in one year also changes the later years that carry it forward. */
+  const refreshReliefCategories = useCallback(() => {
+    requestedCategoryYearsRef.current.clear()
+    setCategoryRefresh(value => value + 1)
+  }, [])
 
   // Another device can edit any year's relief categories. Forget which years were asked for, so the
   // list reload that the same catch-up's document sync triggers fetches each visible year again.
@@ -313,6 +332,7 @@ export function useDocumentsView(showToast?: (message: string, title?: string, t
     totalCount,
     usage,
     currentTaxYear,
+    maxConfigurableTaxYear,
     availableYears,
     summary,
     retentionReview,
@@ -340,6 +360,7 @@ export function useDocumentsView(showToast?: (message: string, title?: string, t
     setSortOrder,
     loadDocuments,
     loadOverview,
+    refreshReliefCategories,
     deleteDocument,
     updateDocumentMetadata,
     bulkUpdateDocumentCategories,

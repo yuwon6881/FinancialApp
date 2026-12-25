@@ -347,5 +347,23 @@ describe('useDocumentsView', () => {
     expect(result.current.taxYear).toBe(2025)
     expect(result.current.selectedReliefCategories).toEqual(['medical'])
   })
-})
 
+  it('keeps the figures of the year on screen when a slower answer for another year arrives', async () => {
+    const overviewFor = (year: number) => ({ ...documentOverview, selectedTaxYear: year, summary: { ...documentOverview.summary, taxYear: year } })
+    api.getDocumentOverview.mockImplementation(async (year?: number) => overviewFor(year ?? 2026))
+    const { result } = renderHook(() => useDocumentsView())
+    await waitFor(() => expect(result.current.summary?.taxYear).toBe(2026))
+    act(() => result.current.setTaxYear(2026))
+    await waitFor(() => expect(result.current.isTaxInsightsLoading).toBe(false))
+
+    let answerSlowly: (value: unknown) => void = () => undefined
+    api.getDocumentOverview.mockImplementationOnce(() => new Promise(resolve => { answerSlowly = resolve }))
+    act(() => result.current.setTaxYear(2025))
+    act(() => result.current.setTaxYear(2026))
+    await act(async () => { answerSlowly(overviewFor(2025)) })
+
+    await waitFor(() => expect(result.current.isTaxInsightsLoading).toBe(false))
+    expect(result.current.taxYear).toBe(2026)
+    expect(result.current.summary?.taxYear).toBe(2026)
+  })
+})

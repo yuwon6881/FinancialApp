@@ -417,4 +417,20 @@ describe('DocumentList selection toolbar', () => {
     expect(screen.queryByText('Deleting…')).toBeNull()
     expect(screen.getAllByRole('button', { name: 'Delete tax.pdf' }).every(button => button.hasAttribute('disabled'))).toBe(true)
   })
+
+  it('does not replace a figure being typed when the list refreshes behind it', () => {
+    const list = (amount: number) => (
+      <DocumentList {...baseProps} documents={[{ ...document, amount, amountStatus: 'Confirmed' }]} selectedIds={new Set()} />
+    )
+    const { rerender } = render(list(125.5))
+    fireEvent.click(screen.getAllByRole('button', { name: /125\.50/ })[0])
+    fireEvent.change(screen.getAllByLabelText('Amount for tax.pdf')[0], { target: { value: '77.10' } })
+    rerender(list(12))
+    expect((screen.getAllByLabelText('Amount for tax.pdf')[0] as HTMLInputElement).value).toBe('77.10')
+  })
+
+  it('says a document’s relief is no longer set up instead of showing a blank', () => {
+    render(<DocumentList {...baseProps} documents={[{ ...document, reliefCategory: 'removed' }]} selectedIds={new Set()} />)
+    expect(screen.getAllByText('Relief no longer set up').length).toBeGreaterThan(0)
+  })
 })

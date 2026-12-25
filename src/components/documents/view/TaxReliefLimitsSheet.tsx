@@ -15,6 +15,8 @@ export interface TaxReliefLimitsSheetProps {
   isOpen: boolean
   onClose: () => void
   selectedYear?: number
+  /** Why this year can only be read, or null while it can be changed. */
+  readOnlyReason?: string | null
   categories: TaxReliefCategoryDefinition[]
   editingId: string | null
   setEditingId: (id: string | null) => void
@@ -88,6 +90,7 @@ export const TaxReliefLimitsSheet: React.FC<TaxReliefLimitsSheetProps> = ({
   isOpen,
   onClose,
   selectedYear,
+  readOnlyReason = null,
   categories,
   editingId,
   setEditingId,
@@ -134,6 +137,7 @@ export const TaxReliefLimitsSheet: React.FC<TaxReliefLimitsSheetProps> = ({
       footer={<ModalActions><Button variant="secondary" onClick={onClose}>Done</Button></ModalActions>}
     >
       <div ref={sheetBodyRef}>
+        {readOnlyReason && <p className="mb-3 text-caption text-muted-foreground">{readOnlyReason}</p>}
         <ul aria-label={`Tax relief categories for YA ${selectedYear}`} className="divide-y divide-border/60 overflow-hidden rounded-control ring-1 ring-border/60">
           {categories.map(category => {
             const isEditing = editingId === category.id
@@ -175,6 +179,9 @@ export const TaxReliefLimitsSheet: React.FC<TaxReliefLimitsSheetProps> = ({
                     <p className="text-body text-foreground">
                       Delete <span className="font-semibold">{category.name}</span> from YA {selectedYear}?
                     </p>
+                    <p className="text-caption text-muted-foreground">
+                      Later years that carry their limits forward from YA {selectedYear} lose it too. Earlier years keep it.
+                    </p>
                     {(deleteError?.id === category.id ? deleteError.message : blocked) && (
                       <p role="alert" className="text-caption font-semibold text-destructive">
                         {deleteError?.id === category.id ? deleteError.message : blocked}
@@ -199,7 +206,7 @@ export const TaxReliefLimitsSheet: React.FC<TaxReliefLimitsSheetProps> = ({
                     <div className="min-w-0 flex-1">
                       <div className="flex min-w-0 items-center gap-2">
                         <p className="truncate text-body font-medium text-foreground">{category.name}</p>
-                        {category.isInherited && <Badge className="shrink-0">Default</Badge>}
+                        {category.isInherited && <Badge className="shrink-0">{category.inheritedFromYear ? `From YA ${category.inheritedFromYear}` : 'Default'}</Badge>}
                         <RowSyncStatus
                           entityLabel="tax relief category"
                           isDeleting={isCategoryDeleting(category.id)}
@@ -209,7 +216,7 @@ export const TaxReliefLimitsSheet: React.FC<TaxReliefLimitsSheetProps> = ({
                       </div>
                       <p className="mt-0.5 text-caption text-muted-foreground tabular-nums">Up to {money(category.limit)}</p>
                     </div>
-                    <div className="flex shrink-0 items-center gap-0.5">
+                    {!readOnlyReason && <div className="flex shrink-0 items-center gap-0.5">
                       <Button variant="tertiary" size="sm" onClick={() => onBeginEdit(category)} className="text-muted-foreground hover:text-foreground">
                         <Pencil className="size-3.5" aria-hidden="true" /> Edit
                       </Button>
@@ -220,14 +227,14 @@ export const TaxReliefLimitsSheet: React.FC<TaxReliefLimitsSheetProps> = ({
                       >
                         <Trash2 className="size-4" aria-hidden="true" />
                       </IconButton>
-                    </div>
+                    </div>}
                   </div>
                 )}
               </li>
             )
           })}
 
-          <li className={cn('px-3 py-2.5 sm:px-4', isAdding && 'bg-primary/5')}>
+          {!readOnlyReason && <li className={cn('px-3 py-2.5 sm:px-4', isAdding && 'bg-primary/5')}>
             {isAdding ? (
               <div className="grid gap-3 py-1 sm:grid-cols-2">
                 <CategoryFields
@@ -250,7 +257,7 @@ export const TaxReliefLimitsSheet: React.FC<TaxReliefLimitsSheetProps> = ({
                 <Plus className="size-4" aria-hidden="true" /> Add category
               </Button>
             )}
-          </li>
+          </li>}
         </ul>
       </div>
     </BottomSheet>

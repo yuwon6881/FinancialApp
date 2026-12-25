@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { DocumentUploadSheet } from './DocumentUploadSheet'
 import { NativeAppResumeLock } from '../../lib/nativeAppLifecyclePolicy'
@@ -220,5 +220,26 @@ describe('DocumentUploadSheet validation', () => {
 
     expect(await screen.findByText('receipt.jpg')).toBeTruthy()
     resetNativeSystemHandoffForTests()
+  })
+
+  it('keeps the latest pick when an earlier one takes longer to prepare', async () => {
+    let finishFirst: (value: unknown) => void = () => undefined
+    vi.stubGlobal('createImageBitmap', vi.fn(() => new Promise((_, reject) => { finishFirst = reject })))
+    renderSheet()
+    await waitFor(() => expect(getTaxReliefCategories).toHaveBeenCalled())
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement
+    const pick = (file: File) => {
+      Object.defineProperty(input, 'files', { value: [file], configurable: true })
+      fireEvent.change(input)
+    }
+
+    pick(new File(['slow'], 'slow.heic', { type: 'image/heic' }))
+    pick(new File(['fast'], 'fast.pdf', { type: 'application/pdf' }))
+    expect(await screen.findByText('fast.pdf')).toBeTruthy()
+    await act(async () => { finishFirst(new Error('unsupported')) })
+
+    expect(screen.queryByText('slow.heic')).toBeNull()
+    expect(screen.getByText('fast.pdf')).toBeTruthy()
+    vi.unstubAllGlobals()
   })
 })

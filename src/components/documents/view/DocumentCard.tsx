@@ -11,7 +11,7 @@ import { CollapsibleBody } from '../../ui/CollapsibleBody'
 import { CustomSelect } from '../../ui/CustomSelect'
 import { RowSyncStatus } from '../../ui/RowSyncBadge'
 import { SwipeableRow } from '../../ui/SwipeableRow'
-import { formatBytes, formatDate, formatDocumentAmount } from './formatters'
+import { formatBytes, formatDate, formatDocumentAmount, RELIEF_NO_LONGER_SET_UP, unknownReliefOption } from './formatters'
 import { DocumentAmountEditor } from './DocumentAmountEditor'
 import {
   DeleteDocumentButton,
@@ -187,7 +187,7 @@ export function DocumentCard({
             <p className="mt-0.5 truncate text-caption text-muted-foreground tabular-nums">
               {reliefName
                 ? <span>{reliefName}</span>
-                : missingRelief && <span className="font-medium text-amber-700 dark:text-amber-300">No relief category</span>}
+                : missingRelief && <span className="font-medium text-amber-700 dark:text-amber-300">{reliefId ? RELIEF_NO_LONGER_SET_UP : 'No relief category'}</span>}
               {(reliefName || missingRelief) && <span aria-hidden="true"> · </span>}
               {dateStyle === 'full' ? formatDate(document.uploadedAt) : dayMonth(document.uploadedAt)}
               <span className="hidden @md:inline"> · {formatBytes(document.sizeBytes)}</span>
@@ -267,6 +267,7 @@ export function DocumentCard({
                         }}
                         options={[
                           ...(reliefId ? [] : [{ value: '', label: 'Choose tax relief category', disabled: true }]),
+                          ...unknownReliefOption(reliefId, reliefCategories),
                           ...reliefCategories.map(category => ({ value: category.id, label: category.name })),
                         ]}
                         ariaLabel={`Tax relief category for ${document.originalFileName}`}

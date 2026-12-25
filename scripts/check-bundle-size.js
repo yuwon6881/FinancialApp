@@ -275,6 +275,8 @@ const precacheFiles = walkFiles(path.join(process.cwd(), 'dist')).filter(filePat
   if (/^firebase-push-.*\.js$/.test(name)) return false
   if (/^native-plugins-.*\.js$/.test(name)) return false
   if (/^qrcode-.*\.js$/.test(name)) return false
+  // Vault steps only the server can carry out: uploading, resending, moving and clearing out a year.
+  if (/^(stagedDocumentUpload|stagedDocumentRetry|DocumentUploadSheet|DocumentMoveSheet|ExpiredYearDeleteModal)-.*\.js$/.test(name)) return false
   return precacheExtensions.has(path.extname(name)) || /^geist-latin-wght-normal-.*\.woff2$/.test(name)
 })
 if (!isNativeBuild) {

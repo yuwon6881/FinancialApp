@@ -1,10 +1,10 @@
 import { Checkbox } from '../../ui/Checkbox'
 import { useState, type ReactNode } from 'react'
-import { Download, Trash2 } from 'lucide-react'
+import { Download, FolderInput, Trash2 } from 'lucide-react'
 import type { TaxReliefCategoryDefinition, VaultDocument } from '../../../types'
 import { useAppPrefs, useAppUi } from '../../../contexts/AppContext'
 import { Skeleton } from '../../ui/Skeleton'
-import { formatBytes, formatDate, formatFileKind } from './formatters'
+import { formatBytes, formatDate, formatFileKind, unknownReliefOption } from './formatters'
 import { CustomSelect } from '../../ui/CustomSelect'
 import { Button } from '../../ui/Button'
 import { SelectionToolbar } from '../../ui/SelectionToolbar'
@@ -33,6 +33,8 @@ interface DocumentListProps {
   onDownloadSelected: () => void
   onDeleteSelected: () => void
   isDeletingSelected?: boolean
+  /** Opens the one-step move of everything selected to another relief. */
+  onMoveSelected?: () => void
   currency: string
   syncingDocumentIds?: ReadonlySet<number>
   failedDocumentIds?: ReadonlySet<number>
@@ -94,6 +96,7 @@ export function DocumentList({
   onDownloadSelected,
   onDeleteSelected,
   isDeletingSelected = false,
+  onMoveSelected,
   currency,
   syncingDocumentIds = new Set<number>(),
   failedDocumentIds = new Set<number>(),
@@ -190,6 +193,19 @@ export function DocumentList({
         idle={filters}
         itemLabel="documents"
         actions={hasSelection && <>
+          {onMoveSelected && <Button
+            variant="secondary"
+            size="sm"
+            type="button"
+            disabled={hideSensitive || isDeletingSelected || exceedsSelectionLimit}
+            onClick={onMoveSelected}
+            aria-label="Move selected documents to another relief"
+            title="Move selected"
+            className="size-11 shrink-0 bg-card hover:bg-card p-0 sm:size-auto sm:px-3"
+          >
+            <FolderInput className="size-3.5" aria-hidden="true" />
+            <span className="hidden sm:inline">Move</span>
+          </Button>}
           <Button
             variant="secondary"
             size="sm"
@@ -344,6 +360,7 @@ export function DocumentList({
                           onChange={value => onReliefCategoryChange(document.id, String(value))}
                           options={[
                             ...(reliefId ? [] : [{ value: '', label: 'Choose tax relief category', disabled: true }]),
+                            ...unknownReliefOption(reliefId, documentReliefCategories),
                             ...documentReliefCategories.map(category => ({ value: category.id, label: category.name })),
                           ]}
                           ariaLabel={`Tax relief category for ${document.originalFileName}`}

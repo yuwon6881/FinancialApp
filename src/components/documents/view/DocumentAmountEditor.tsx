@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Check, Pencil, Sparkles, X } from 'lucide-react'
 import type { VaultDocument } from '../../../types'
 import { getErrorMessage } from '../../../lib/errors'
+import { MAX_MONEY_AMOUNT, MAX_MONEY_AMOUNT_LABEL } from '../../../lib/moneyLimits'
 import { useAppPrefs } from '../../../contexts/AppContext'
 import { cn } from '../../../lib/utils'
 import { Input } from '../../ui/Input'
@@ -38,7 +39,10 @@ export function DocumentAmountEditor({ document, updateDocument, currency, disab
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
-  useEffect(() => setValue(document.amount?.toFixed(2) ?? ''), [document.amount])
+  // Only while the editor is closed: a refresh behind an open one must not replace what is being typed.
+  useEffect(() => {
+    if (!editing) setValue(document.amount?.toFixed(2) ?? '')
+  }, [document.amount, editing])
   useEffect(() => {
     if (!hideSensitive) return
     setEditing(false)
@@ -89,6 +93,10 @@ export function DocumentAmountEditor({ document, updateDocument, currency, disab
     const amount = Number(trimmed)
     if (!Number.isFinite(amount) || amount < 0) {
       setError('Enter an amount of zero or more.')
+      return
+    }
+    if (amount > MAX_MONEY_AMOUNT) {
+      setError(`Enter an amount up to ${MAX_MONEY_AMOUNT_LABEL}.`)
       return
     }
     void write(amount, editCurrency)

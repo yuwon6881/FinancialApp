@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Download } from 'lucide-react'
 import type { VaultDocument } from '../../../types'
 import { downloadDocument } from '../../../lib/api/documents'
@@ -16,6 +16,7 @@ export function DocumentPreviewSheet({ document, onClose }: DocumentPreviewSheet
   const { hideSensitive } = useAppPrefs()
   const { showToast } = useAppUi()
   const onCloseRef = useRef(onClose)
+  const [isDownloading, setIsDownloading] = useState(false)
 
   useEffect(() => { onCloseRef.current = onClose }, [onClose])
   // Sensitive mode closes an open preview rather than leaving the document on screen behind it.
@@ -37,8 +38,13 @@ export function DocumentPreviewSheet({ document, onClose }: DocumentPreviewSheet
         <Button
           variant="secondary"
           size="sm"
-          onClick={() => void downloadDocument(document.id, document.originalFileName)
-            .catch(() => showToast('The document could not be downloaded.', 'Download Failed', 'error'))}
+          loading={isDownloading}
+          onClick={() => {
+            setIsDownloading(true)
+            void downloadDocument(document.id, document.originalFileName)
+              .catch(() => showToast('The document could not be downloaded.', 'Download Failed', 'error'))
+              .finally(() => setIsDownloading(false))
+          }}
           aria-label={`Download ${document.originalFileName} from preview`}
         >
           <Download className="size-3.5" aria-hidden="true" />

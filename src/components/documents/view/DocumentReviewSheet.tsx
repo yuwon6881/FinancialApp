@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CheckCircle2, Loader2, Sparkles } from 'lucide-react'
 import type { TaxReliefCategoryDefinition, VaultDocument } from '../../../types'
 import * as api from '../../../lib/api/documents'
+import { applyOpsToList, type QueuedOp } from '../../../lib/outbox'
+import { MAX_MONEY_AMOUNT, MAX_MONEY_AMOUNT_LABEL } from '../../../lib/moneyLimits'
 import { getErrorMessage } from '../../../lib/errors'
 import { getCurrencySymbol } from '../../../lib/utils'
 import { BottomSheet } from '../../ui/BottomSheet'
@@ -12,7 +14,7 @@ import { Input } from '../../ui/Input'
 import { Meter } from '../../ui/Meter'
 import { ModalActions } from '../../ui/ModalActions'
 import { DocumentPreviewPane } from './DocumentPreviewPane'
-import { confidenceLabel, formatBytes, formatFileKind } from './formatters'
+import { confidenceLabel, formatBytes, formatFileKind, unknownReliefOption } from './formatters'
 import type { UpdateDocumentFn } from './documentRowParts'
 
 /**
@@ -30,18 +32,24 @@ interface DocumentReviewSheetProps {
   onClose: () => void
   currency: string
   /** Writes through the outbox, so a confirmation is instant, works offline, and can be undone. */
+  /** Edits still waiting to be sent. The server's list does not know about them yet. */
+  operations?: QueuedOp[]
   saveReview: (document: VaultDocument, updates: Parameters<UpdateDocumentFn>[1]) => Promise<void>
 }
 
-const REVIEW_PAGE_SIZE = 100
-
-async function loadQueue(request: DocumentReviewRequest): Promise<VaultDocument[]> {
-  const page = await api.listDocuments(request.taxYear, undefined, 0, REVIEW_PAGE_SIZE, undefined, 'uploaded-desc')
+async function loadQueue(request: DocumentReviewRequest, operations: QueuedOp[]): Promise<VaultDocument[]> {
+  const withPendingEdits = (documents: VaultDocument[]) => applyOpsToList(documents, operations, 'vaultDocument')
   if (request.documentIds) {
-    const byId = new Map(page.items.map(document => [document.id, document]))
+    const documents = request.taxYear === undefined
+      ? (await api.listDocuments(undefined, undefined, 0, api.DOCUMENT_BULK_LIMIT, undefined, 'uploaded-desc')).items
+      : await api.listAllDocumentsForTaxYear(request.taxYear)
+    const byId = new Map(withPendingEdits(documents).map(document => [document.id, document]))
     return request.documentIds.flatMap(id => byId.get(id) ?? [])
   }
-  return page.items.filter(document => document.amountStatus === 'NeedsReview')
+  // Asked for by status. Filtering the newest hundred of the year left older amounts out for good:
+  // the page went on counting them and the review went on saying there was nothing to check.
+  return withPendingEdits(await api.listDocumentsToReview(request.taxYear))
+    .filter(document => document.amountStatus === 'NeedsReview')
 }
 
 /**
@@ -49,7 +57,7 @@ async function loadQueue(request: DocumentReviewRequest): Promise<VaultDocument[
  * on the other, already filled in. "Confirm" writes both and moves on, so checking a batch is a
  * glance and Enter per document, instead of finding each row and opening its editor.
  */
-export function DocumentReviewSheet({ request, onClose, currency, saveReview }: DocumentReviewSheetProps) {
+export function DocumentReviewSheet({ request, onClose, currency, operations = [], saveReview }: DocumentReviewSheetProps) {
   const [queue, setQueue] = useState<VaultDocument[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [index, setIndex] = useState(0)
@@ -58,9 +66,12 @@ export function DocumentReviewSheet({ request, onClose, currency, saveReview }: 
   const [reliefCategory, setReliefCategory] = useState('')
   const [categories, setCategories] = useState<TaxReliefCategoryDefinition[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [categoryError, setCategoryError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [retryAttempt, setRetryAttempt] = useState(0)
   const amountRef = useRef<HTMLInputElement>(null)
+  const operationsRef = useRef(operations)
+  useLayoutEffect(() => { operationsRef.current = operations })
 
   useEffect(() => {
     if (!request) return
@@ -69,7 +80,7 @@ export function DocumentReviewSheet({ request, onClose, currency, saveReview }: 
     setLoadError(null)
     setIndex(0)
     setConfirmed(0)
-    void loadQueue(request)
+    void loadQueue(request, operationsRef.current)
       .then(items => { if (active) setQueue(items) })
       .catch(err => { if (active) setLoadError(getErrorMessage(err, 'The documents to review could not be loaded.')) })
     return () => { active = false }
@@ -87,6 +98,7 @@ export function DocumentReviewSheet({ request, onClose, currency, saveReview }: 
     setAmountCurrency(current.amount != null ? current.amountCurrency : (currency.toUpperCase() === 'MYR' ? 'MYR' : 'OTHER'))
     setReliefCategory(current.reliefCategory ?? '')
     setError(null)
+    setCategoryError(null)
     // Focused and selected, so a wrong figure is replaced by typing and a right one kept with Enter.
     requestAnimationFrame(() => {
       amountRef.current?.focus()
@@ -116,6 +128,16 @@ export function DocumentReviewSheet({ request, onClose, currency, saveReview }: 
     if (trimmed === '' || !Number.isFinite(value) || value < 0) {
       setError(trimmed === '' ? 'Enter the amount on the receipt, or skip this one for now.' : 'Enter an amount of zero or more.')
       amountRef.current?.focus()
+      return
+    }
+    if (value > MAX_MONEY_AMOUNT) {
+      setError(`Enter an amount up to ${MAX_MONEY_AMOUNT_LABEL}.`)
+      amountRef.current?.focus()
+      return
+    }
+    // A confirmed amount counts towards nothing until it has a relief to count towards.
+    if (categories && categories.length > 0 && !categories.some(category => category.id === reliefCategory)) {
+      setCategoryError('Choose a tax relief category.')
       return
     }
     setSaving(true)
@@ -242,11 +264,13 @@ export function DocumentReviewSheet({ request, onClose, currency, saveReview }: 
                   className="text-callout font-semibold tabular-nums"
                 />
               </FormField>
-              <FormField label="Tax relief category">
+              <FormField label="Tax relief category" required error={categoryError ?? undefined}>
                 <CustomSelect
                   value={reliefCategory}
-                  onChange={value => setReliefCategory(String(value))}
+                  onChange={value => { setReliefCategory(String(value)); setCategoryError(null) }}
+                  invalid={Boolean(categoryError)}
                   options={[
+                    ...unknownReliefOption(reliefCategory, categories),
                     ...(reliefCategory ? [] : [{ value: '', label: categories ? 'Choose tax relief category' : 'Loading categories…', disabled: true }]),
                     ...(categories ?? []).map(category => ({ value: category.id, label: category.name })),
                   ]}

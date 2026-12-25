@@ -107,7 +107,9 @@ describe('DocumentPreviewSheet', () => {
     expect(globalThis.document.body.querySelector('script')).toBeNull()
   })
 
-  it('shows a download fallback for formats browsers cannot reliably preview', async () => {
+  it('tries an iPhone photo, and offers the download where the browser cannot draw it', async () => {
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:preview')
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
     getDocumentContent.mockResolvedValue({
       blob: new Blob(['heic'], { type: 'image/heic' }),
       fileName: 'receipt.heic',
@@ -116,6 +118,7 @@ describe('DocumentPreviewSheet', () => {
 
     render(<DocumentPreviewSheet document={{ ...document, originalFileName: 'receipt.heic', contentType: 'image/heic' }} onClose={vi.fn()} />)
 
+    fireEvent.error(await screen.findByRole('img', { name: 'Preview of receipt.heic' }))
     await waitFor(() => expect(screen.getByText('Preview unavailable')).not.toBeNull())
     expect(screen.getByText(/Download it to open it with another app/)).not.toBeNull()
   })

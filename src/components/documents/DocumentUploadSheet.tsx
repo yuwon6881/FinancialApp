@@ -5,7 +5,7 @@ import { BottomSheet } from '../ui/BottomSheet'
 import { Button } from '../ui/Button'
 import { IconButton } from '../ui/IconButton'
 import { CustomSelect } from '../ui/CustomSelect'
-import { compressImageFile } from '../../lib/imageCompression'
+import { compressImageFile, prepareUploadFile } from '../../lib/imageCompression'
 import { getErrorMessage } from '../../lib/errors'
 import { buildMutationSuccessToast, buildUndoSuccessToast } from '../../lib/mutationToast'
 import * as api from '../../lib/api/documents'
@@ -18,6 +18,7 @@ import { AlertBanner } from '../ui/AlertBanner'
 import { ModalActions } from '../ui/ModalActions'
 import { mapServerErrorToField, type ServerFieldRule } from '../../lib/formErrors'
 import { focusFirstInvalidField } from '../ui/formValidation'
+import { isDragWithin } from '../ui/dragEvents'
 import { openNativeFilePicker } from '../../lib/native/systemHandoff'
 import { financialDate } from '../../lib/financialDate'
 
@@ -28,6 +29,7 @@ import {
   formatUploadMegabytes as formatMb,
   isSupportedDocumentUpload,
   normalizeDocumentConstraints,
+  TAX_YEAR_LOOKBACK,
 } from '../../lib/documentUploadTypes'
 
 interface Props {
@@ -43,9 +45,10 @@ interface Props {
    * checked while the receipts are still in mind rather than found row by row later.
    */
   onReviewUploaded?: (documentIds: number[], taxYear: number) => void
+  /** The batch was taken back, so anything open on those documents has nothing left to show. */
+  onUploadUndone?: (documentIds: number[]) => void
 }
 
-const TAX_YEAR_LOOKBACK = 7
 type UploadValidationErrors = { taxYear?: string; reliefCategory?: string; files?: string }
 
 const UPLOAD_ERROR_RULES: ServerFieldRule<'taxYear' | 'reliefCategory' | 'files'>[] = [
@@ -54,7 +57,7 @@ const UPLOAD_ERROR_RULES: ServerFieldRule<'taxYear' | 'reliefCategory' | 'files'
   { field: 'files', match: ['exceeds the maximum allowed size', 'unsupported file type', 'storage quota exceeded', 'upload a photo or a pdf'] },
 ]
 
-export function DocumentUploadSheet({ currentYear = Number(financialDate().slice(0, 4)), isOpen, onClose, onSuccess, initialTaxYear, defaultTransactionId, onReviewUploaded }: Props) {
+export function DocumentUploadSheet({ currentYear = Number(financialDate().slice(0, 4)), isOpen, onClose, onSuccess, initialTaxYear, defaultTransactionId, onReviewUploaded, onUploadUndone }: Props) {
   const minimumTaxYear = currentYear - TAX_YEAR_LOOKBACK
   const safeInitialTaxYear = initialTaxYear !== undefined && Number.isInteger(initialTaxYear) && initialTaxYear >= minimumTaxYear && initialTaxYear <= currentYear
     ? initialTaxYear
@@ -75,9 +78,13 @@ export function DocumentUploadSheet({ currentYear = Number(financialDate().slice
   const [isDragging, setIsDragging] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const sheetBodyRef = useRef<HTMLDivElement>(null)
+  // Preparing photos takes a moment, and only the latest pick (or none, once reopened) may land.
+  const selectionIdRef = useRef(0)
   const { showToast } = useAppUi()
 
   useEffect(() => {
+    selectionIdRef.current++
+    setIsPreparing(false)
     if (!isOpen) return
     setFiles([])
     setTaxYear(String(safeInitialTaxYear))
@@ -123,6 +130,9 @@ export function DocumentUploadSheet({ currentYear = Number(financialDate().slice
   }, [isOpen, taxYear, categoryRetryAttempt])
 
   const chooseFiles = async (selected: File[]) => {
+    if (selected.length === 0) return
+    const selectionId = ++selectionIdRef.current
+    setIsPreparing(false)
     setResults(null)
     setValidationErrors({})
     setSelectionNotice(null)
@@ -135,16 +145,19 @@ export function DocumentUploadSheet({ currentYear = Number(financialDate().slice
     const limited = selected.slice(0, constraints.maxBulkDocuments)
     setIsPreparing(true)
     try {
-      const prepared = await Promise.all(limited.map(file =>
-        file.size > constraints.maxDocumentBytes
+      const prepared = await Promise.all(limited.map(async picked => {
+        const file = await prepareUploadFile(picked)
+        return file.size > constraints.maxDocumentBytes
           ? compressImageFile(file, { maxEdge: 2000, quality: 0.8 })
-          : Promise.resolve(file)))
+          : file
+      }))
+      if (selectionId !== selectionIdRef.current) return
       setFiles(prepared)
       if (selected.length > constraints.maxBulkDocuments) {
         setSelectionNotice(`You selected ${selected.length} files, so only the first ${constraints.maxBulkDocuments} were kept.`)
       }
     } finally {
-      setIsPreparing(false)
+      if (selectionId === selectionIdRef.current) setIsPreparing(false)
     }
   }
 
@@ -207,6 +220,7 @@ export function DocumentUploadSheet({ currentYear = Number(financialDate().slice
                 // hidden behind whichever promise happened to reject first.
                 const results = await api.bulkDeleteDocuments(uploadedIds)
                 const removed = results.filter(result => result.deleted)
+                onUploadUndone?.(removed.map(result => result.id))
                 onSuccess()
                 if (removed.length === uploadedIds.length) {
                   const undoCopy = buildUndoSuccessToast(`${uploadedIds.length} document${uploadedIds.length === 1 ? '' : 's'}`, 'Vault upload')
@@ -282,7 +296,7 @@ export function DocumentUploadSheet({ currentYear = Number(financialDate().slice
             {/* Tap to pick, or drop files onto it on a desktop. */}
             <div
               onDragOver={event => { event.preventDefault(); setIsDragging(true) }}
-              onDragLeave={() => setIsDragging(false)}
+              onDragLeave={event => { if (!isDragWithin(event)) setIsDragging(false) }}
               onDrop={event => {
                 event.preventDefault()
                 setIsDragging(false)

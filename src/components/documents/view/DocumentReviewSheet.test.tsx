@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { QueuedOp } from '../../../lib/outbox'
 import type { VaultDocument } from '../../../types'
 import { DocumentReviewSheet } from './DocumentReviewSheet'
 
@@ -12,7 +13,8 @@ vi.mock('./DocumentPreviewPane', () => ({ DocumentPreviewPane: () => <div data-t
 
 const listDocuments = vi.fn()
 vi.mock('../../../lib/api/documents', () => ({
-  listDocuments: (...args: unknown[]) => listDocuments(...args),
+  listDocumentsToReview: async (...args: unknown[]) => (await listDocuments(...args)).items,
+  listAllDocumentsForTaxYear: async (...args: unknown[]) => (await listDocuments(...args)).items,
   getTaxReliefCategories: async () => [
     { id: 'dental', name: 'Dental examination', limit: 1000 },
     { id: 'medical', name: 'Medical', limit: 1000 },
@@ -123,5 +125,42 @@ describe('DocumentReviewSheet', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }))
     expect(await screen.findByText(/0 of 1 confirmed/)).toBeTruthy()
+  })
+
+  it('leaves out an amount already confirmed on this device but not sent yet', async () => {
+    listDocuments.mockResolvedValue({ items: [doc(1), doc(2)], totalCount: 2 })
+    const operation = {
+      id: 'op-1', entity: 'vaultDocument', type: 'update', targetId: '1', retryCount: 0,
+      payload: { amount: 99, amountCurrency: 'MYR', amountStatus: 'Confirmed' },
+    } as unknown as QueuedOp
+    render(<DocumentReviewSheet request={{ taxYear: 2026 }} onClose={vi.fn()} currency="MYR" operations={[operation]} saveReview={vi.fn()} />)
+
+    expect(await screen.findByLabelText('Amount for receipt-2.pdf')).toBeTruthy()
+    expect(screen.getByText('1 of 1')).toBeTruthy()
+  })
+
+  it('asks for a relief before confirming, because an amount without one counts towards nothing', async () => {
+    listDocuments.mockResolvedValue({ items: [doc(1, { reliefCategory: 'removed-relief' })], totalCount: 1 })
+    const saveReview = vi.fn().mockResolvedValue(undefined)
+    render(<DocumentReviewSheet request={{ taxYear: 2026 }} onClose={vi.fn()} currency="MYR" saveReview={saveReview} />)
+    const input = await screen.findByLabelText('Amount for receipt-1.pdf')
+    expect(await screen.findByText('Relief no longer set up')).toBeTruthy()
+
+    fireEvent.keyDown(input, { key: 'Enter' })
+
+    expect(await screen.findByText('Choose a tax relief category.')).toBeTruthy()
+    expect(saveReview).not.toHaveBeenCalled()
+  })
+
+  it('refuses an amount larger than the Vault can store', async () => {
+    listDocuments.mockResolvedValue({ items: [doc(1)], totalCount: 1 })
+    const saveReview = vi.fn().mockResolvedValue(undefined)
+    render(<DocumentReviewSheet request={{ taxYear: 2026 }} onClose={vi.fn()} currency="MYR" saveReview={saveReview} />)
+    const input = await screen.findByLabelText('Amount for receipt-1.pdf')
+    fireEvent.change(input, { target: { value: '99999999999' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+
+    expect(await screen.findByText(/Enter an amount up to/)).toBeTruthy()
+    expect(saveReview).not.toHaveBeenCalled()
   })
 })

@@ -38,3 +38,14 @@ export const formatDate = (dateString: string) => {
     day: 'numeric'
   })
 }
+
+export const RELIEF_NO_LONGER_SET_UP = 'Relief no longer set up'
+
+/**
+ * The option that stands for a relief its year does not have any more. A select whose value matches
+ * none of its options is blank, which read as a document that had never been filed under anything.
+ */
+export const unknownReliefOption = (reliefId: string, categories: ReadonlyArray<{ id: string }> | null | undefined) =>
+  reliefId && categories && !categories.some(category => category.id === reliefId)
+    ? [{ value: reliefId, label: RELIEF_NO_LONGER_SET_UP, disabled: true }]
+    : []

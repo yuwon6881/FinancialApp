@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { pdfOutputScale } from '../../../lib/pdfOutputScale'
 
 interface PdfDocumentPreviewProps {
   blob: Blob
@@ -23,6 +24,7 @@ export function PdfDocumentPreview({ blob, fileName, onReady, onError, zoomScale
   // 1. Parse and cache PDF document proxy ONCE per blob
   useEffect(() => {
     let active = true
+    const canvasHost = canvasHostRef.current
     let loadingTask: { destroy: () => Promise<void> } | undefined
 
     setPdfReady(false)
@@ -60,7 +62,9 @@ export function PdfDocumentPreview({ blob, fileName, onReady, onError, zoomScale
       active = false
       void loadingTask?.destroy()
       pdfDocRef.current = null
-      canvasHostRef.current?.replaceChildren()
+      // Emptied first: Safari holds on to a removed canvas's memory until it is collected.
+      canvasHost?.querySelectorAll('canvas').forEach(canvas => { canvas.width = 0; canvas.height = 0 })
+      canvasHost?.replaceChildren()
       setPdfReady(false)
     }
   }, [blob])
@@ -96,7 +100,7 @@ export function PdfDocumentPreview({ blob, fileName, onReady, onError, zoomScale
           const cssScale = Math.max(0.2, fitScale * zoomScale)
 
           const viewport = page.getViewport({ scale: cssScale })
-          const outputScale = Math.min(window.devicePixelRatio || 1, 2)
+          const outputScale = pdfOutputScale(viewport.width, viewport.height, pdf.numPages, window.devicePixelRatio)
 
           let canvas = existingCanvases[pageNumber - 1]
           if (!canvas) {
@@ -128,9 +132,9 @@ export function PdfDocumentPreview({ blob, fileName, onReady, onError, zoomScale
           })
           renderTasks.push(renderTask)
           await renderTask.promise
+          // The first page is worth showing at once; the rest draw below it.
+          if (active && pageNumber === 1) onReadyRef.current()
         }
-
-        if (active) onReadyRef.current()
       } catch (error) {
         if (!active || (error instanceof Error && error.name === 'RenderingCancelledException')) return
         onErrorRef.current()

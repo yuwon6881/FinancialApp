@@ -1,7 +1,6 @@
 import { CustomSelect } from './ui/CustomSelect'
-import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { Download, Loader2, UploadCloud } from 'lucide-react'
-import { DocumentUploadSheet } from './documents/DocumentUploadSheet'
 import { VaultRetentionNotice } from './documents/VaultRetentionNotice'
 import { useDocumentsView } from './documents/view/useDocumentsView'
 import { ActiveReliefFilters, DocumentFilterBar } from './documents/view/DocumentFilterBar'
@@ -11,7 +10,7 @@ import { DocumentPagination } from './documents/view/DocumentPagination'
 import { DocumentsLoadError } from './documents/view/DocumentsLoadError'
 import { DocumentReviewSheet, type DocumentReviewRequest } from './documents/view/DocumentReviewSheet'
 import type { UpdateDocumentFn } from './documents/view/documentRowParts'
-import type { VaultDocument } from '../types'
+import type { TaxReliefCategoryDefinition, VaultDocument } from '../types'
 import { useAppPrefs, useAppSync, useAppUi } from '../contexts/AppContext'
 import { TaxReliefOverview } from './documents/view/TaxReliefOverview'
 import { DocumentDeleteModals } from './documents/view/DocumentDeleteModals'
@@ -21,11 +20,19 @@ import { buildMutationSuccessToast } from '../lib/mutationToast'
 import { Button } from './ui/Button'
 import { Skeleton } from './ui/Skeleton'
 import { VaultBodySkeleton } from './ui/skeletons/WealthPageSkeletons'
-import { createFinalId } from '../lib/outbox'
+import { applyOpsToList, createFinalId } from '../lib/outbox'
 import { motionSafeScrollBehavior } from '../lib/motionPreference'
 import { useOptimisticList } from '../lib/useOptimisticList'
 import { Badge } from './ui/Badge'
 import { SectionHeader } from './ui/SectionHeader'
+
+// Only the server can carry these out, so they are fetched rather than installed for offline use.
+const loadUploadSheet = () => import('./documents/DocumentUploadSheet').then(module => ({ default: module.DocumentUploadSheet }))
+const loadMoveSheet = () => import('./documents/view/DocumentMoveSheet').then(module => ({ default: module.DocumentMoveSheet }))
+const loadExpiredYearModal = () => import('./documents/ExpiredYearDeleteModal').then(module => ({ default: module.ExpiredYearDeleteModal }))
+const DocumentUploadSheet = lazy(loadUploadSheet)
+const DocumentMoveSheet = lazy(loadMoveSheet)
+const ExpiredYearDeleteModal = lazy(loadExpiredYearModal)
 
 interface DocumentsViewProps {
   onNavigateToTransaction?: (transactionId: string) => Promise<void> | void
@@ -40,6 +47,7 @@ export function DocumentsView({ onNavigateToTransaction }: DocumentsViewProps) {
     documents: serverDocuments,
     usage,
     currentTaxYear,
+    maxConfigurableTaxYear,
     availableYears,
     summary,
     retentionReview,
@@ -68,7 +76,9 @@ export function DocumentsView({ onNavigateToTransaction }: DocumentsViewProps) {
     totalCount,
     loadDocuments,
     loadOverview,
+    refreshReliefCategories,
     deleteDocument,
+    bulkUpdateDocumentCategories,
     bulkDelete,
   } = useDocumentsView(showToast)
 
@@ -81,6 +91,14 @@ export function DocumentsView({ onNavigateToTransaction }: DocumentsViewProps) {
   const [isBulkDeleting, setIsBulkDeleting] = useState(false)
   const [isDownloadingArchive, setIsDownloadingArchive] = useState(false)
   const [isDownloadingSelection, setIsDownloadingSelection] = useState(false)
+  const [isMoveOpen, setIsMoveOpen] = useState(false)
+  const [expiredYearToDelete, setExpiredYearToDelete] = useState<number | null>(null)
+  const [downloadingYear, setDownloadingYear] = useState<number | null>(null)
+  // Everything listed so far: a selection can reach across pages, and moving it needs each
+  // document's year and where it was before.
+  const [seenDocuments, setSeenDocuments] = useState<ReadonlyMap<number, VaultDocument>>(new Map())
+  const hideSensitiveRef = useRef(hideSensitive)
+  useLayoutEffect(() => { hideSensitiveRef.current = hideSensitive })
   const refreshedCategoryOpsRef = useRef(new Set<string>())
   const documentsSectionRef = useRef<HTMLElement>(null)
   const refreshedDocumentOpsRef = useRef(new Set<string>())
@@ -100,6 +118,9 @@ export function DocumentsView({ onNavigateToTransaction }: DocumentsViewProps) {
   ), [failedOperations])
   const visibleSyncingDocumentIds = outboxSyncingDocumentIds
   const documents = useOptimisticList(serverDocuments, vaultDocumentOperations, 'vaultDocument')
+  useEffect(() => {
+    setSeenDocuments(current => new Map([...current, ...serverDocuments.map(document => [document.id, document] as const)]))
+  }, [serverDocuments])
 
   const addDocumentIds = (setter: Dispatch<SetStateAction<Set<number>>>, ids: number[]) => {
     setter(current => {
@@ -132,20 +153,31 @@ export function DocumentsView({ onNavigateToTransaction }: DocumentsViewProps) {
   const [isReliefOpen, setIsReliefOpen] = useState(false)
 
   const selectedReliefYear = taxYear ?? currentTaxYear
-  const taxReliefOperations = useMemo(() => operations.filter(operation =>
-    operation.entity === 'taxReliefCategory'
-    && operation.payload?.taxYear === selectedReliefYear,
-  ), [operations, selectedReliefYear])
+  const allTaxReliefOperations = useMemo(() => operations.filter(operation =>
+    operation.entity === 'taxReliefCategory'), [operations])
+  const taxReliefOperations = useMemo(() => allTaxReliefOperations.filter(operation =>
+    operation.payload?.taxYear === selectedReliefYear,
+  ), [allTaxReliefOperations, selectedReliefYear])
   const optimisticReliefCategories = useOptimisticList(reliefCategories, taxReliefOperations, 'taxReliefCategory')
+  // The pickers offer what the tracker shows: a relief added or renamed a moment ago included, one
+  // being deleted left out.
+  const pickableReliefsByTaxYear = useMemo(() => Object.fromEntries(
+    Object.entries(reliefCategoriesByTaxYear).map(([year, categories]) => [year, applyOpsToList(
+      categories,
+      allTaxReliefOperations.filter(operation => operation.payload?.taxYear === Number(year)),
+      'taxReliefCategory',
+    ).filter(category => !category.isPendingDelete)]),
+  ), [allTaxReliefOperations, reliefCategoriesByTaxYear])
 
   useEffect(() => {
-    const newlyCompleted = taxReliefOperations.filter(operation =>
+    const newlyCompleted = allTaxReliefOperations.filter(operation =>
       operation.isCompleted && !refreshedCategoryOpsRef.current.has(operation.id),
     )
     if (newlyCompleted.length === 0) return
     newlyCompleted.forEach(operation => refreshedCategoryOpsRef.current.add(operation.id))
     void loadOverview(taxYear)
-  }, [loadOverview, taxReliefOperations, taxYear])
+    refreshReliefCategories()
+  }, [allTaxReliefOperations, loadOverview, refreshReliefCategories, taxYear])
 
   useEffect(() => {
     const newlyCompleted = vaultDocumentOperations.filter(operation =>
@@ -158,6 +190,8 @@ export function DocumentsView({ onNavigateToTransaction }: DocumentsViewProps) {
   }, [loadDocuments, loadOverview, taxYear, vaultDocumentOperations])
 
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize))
+  const visibleById = new Map(documents.map(document => [document.id, document]))
+  const selectedDocuments = [...selectedIds].flatMap(id => visibleById.get(id) ?? seenDocuments.get(id) ?? [])
   const visibleIds = documents.map(document => document.id)
   const selectedVisibleCount = visibleIds.filter(id => selectedIds.has(id)).length
   const allVisibleSelected = visibleIds.length > 0 && selectedVisibleCount === visibleIds.length
@@ -173,16 +207,59 @@ export function DocumentsView({ onNavigateToTransaction }: DocumentsViewProps) {
     setReviewRequest(null)
     setDocToDelete(null)
     setIsBulkDeleteOpen(false)
+    setIsMoveOpen(false)
+    setExpiredYearToDelete(null)
   }, [hideSensitive])
 
-  const openUpload = () => {
-    if (!guardSensitive()) return
-    setIsUploadSheetOpen(true)
+  const moveSelected = async (relief: TaxReliefCategoryDefinition) => {
+    const moved = selectedDocuments.filter(document => document.reliefCategory !== relief.id)
+    if (moved.length === 0) {
+      setIsMoveOpen(false)
+      showToast(`They are already filed under ${relief.name}.`, 'Nothing to Move', 'info')
+      return
+    }
+    try {
+      const results = await bulkUpdateDocumentCategories(moved.map(document => ({ id: document.id, reliefCategory: relief.id })))
+      const failed = results.filter(result => !result.updated)
+      setIsMoveOpen(false)
+      setSelectedIds(new Set(failed.map(result => result.id)))
+      const movedCount = results.length - failed.length
+      const message = `${movedCount} document${movedCount === 1 ? '' : 's'} moved to ${relief.name}.`
+      if (failed.length > 0) {
+        const reason = failed.find(result => result.message)?.message
+        showToast(`${message} ${failed.length} could not be moved and remain selected.${reason ? ` ${reason}` : ''}`, 'Documents Partly Moved', 'error')
+        return
+      }
+      // One with no relief before has nothing to go back to, so the batch cannot be taken back whole.
+      const previous = moved.flatMap(document => document.reliefCategory ? [{ id: document.id, reliefCategory: document.reliefCategory }] : [])
+      showToast(message, 'Documents Moved', 'success', previous.length === moved.length ? {
+        label: 'Undo',
+        onAction: () => {
+          void bulkUpdateDocumentCategories(previous)
+            .then(undone => {
+              const kept = undone.filter(result => !result.updated).length
+              if (kept > 0) showToast(`${kept} document${kept === 1 ? '' : 's'} could not be moved back.`, 'Undo Incomplete', 'error')
+              else showToast(`${undone.length} document${undone.length === 1 ? '' : 's'} moved back.`, 'Move Undone', 'success')
+            })
+            .catch(error => showToast(getErrorMessage(error, 'The documents could not be moved back.'), 'Undo Failed', 'error'))
+        },
+      } : undefined)
+    } catch (error) {
+      showToast(getErrorMessage(error, 'The selected documents could not be moved.'), 'Move Failed', 'error')
+    }
   }
+
+  // Fetched before it opens: offline, a tap says why nothing happens instead of failing the page.
+  const openOnlineStep = (load: () => Promise<unknown>, open: () => void) => {
+    if (!guardSensitive()) return
+    void load().then(open, () =>
+      showToast('This needs a live connection. Try again once you are back online.', 'Available online only', 'warning'))
+  }
+  const openUpload = () => openOnlineStep(loadUploadSheet, () => setIsUploadSheetOpen(true))
   const downloadLabel = isDownloadingArchive ? 'Preparing ZIP…' : taxYear ? `Download ${taxYear}` : 'Download all'
   const yearOptions = [
     { value: 'all', label: 'All years' },
-    ...Array.from(new Set([...availableYears, ...Array.from({ length: 8 }, (_, index) => currentTaxYear - index)]))
+    ...Array.from(new Set([...availableYears, ...Array.from({ length: 8 }, (_, index) => currentTaxYear - index), ...(maxConfigurableTaxYear ? [maxConfigurableTaxYear] : [])]))
       .sort((left, right) => right - left)
       .map(year => ({ value: String(year), label: String(year) })),
   ]
@@ -193,7 +270,7 @@ export function DocumentsView({ onNavigateToTransaction }: DocumentsViewProps) {
   const countsByCategory = summary && summary.taxYear === taxYear
     ? new Map(summary.categories.map(category => [category.id, category.documentCount]))
     : null
-  const reliefOptions = reliefCategories.map(category => ({
+  const reliefOptions = optimisticReliefCategories.filter(category => !category.isPendingDelete).map(category => ({
     id: category.id,
     name: category.name,
     count: countsByCategory ? countsByCategory.get(category.id) ?? 0 : undefined,
@@ -295,13 +372,32 @@ export function DocumentsView({ onNavigateToTransaction }: DocumentsViewProps) {
     <div data-testid={isInitialLoading ? 'documents-skeleton' : undefined} className="space-y-5" aria-busy={isInitialLoading}>
       {header}
 
-      <VaultRetentionNotice review={retentionReview} />
+      <VaultRetentionNotice
+        review={retentionReview}
+        cleanUp={{
+          onReviewYear: year => {
+            setTaxYear(year)
+            documentsSectionRef.current?.scrollIntoView?.({ behavior: motionSafeScrollBehavior(), block: 'start' })
+          },
+          onDownloadYear: year => {
+            if (!guardSensitive()) return
+            setDownloadingYear(year)
+            void documentsApi.downloadDocumentArchive(year)
+              .catch(error => showToast(getErrorMessage(error, 'The ZIP archive could not be prepared.'), 'Download Failed', 'error'))
+              .finally(() => setDownloadingYear(null))
+          },
+          onDeleteYear: year => openOnlineStep(loadExpiredYearModal, () => setExpiredYearToDelete(year)),
+          downloadingYear,
+          disabled: hideSensitive,
+        }}
+      />
 
       {/* Always shown once a year is known, even for an empty vault: an upload needs a relief
           category, and Manage limits here is where the first one is set up. While another year's
           reliefs load, the line holds its place so the documents below it do not move. */}
       {(reliefTaxYear === selectedReliefYear || isTaxInsightsLoading) && (
         <TaxReliefOverview key={selectedReliefYear} currentYear={currentTaxYear}
+          maxConfigurableYear={maxConfigurableTaxYear}
           summary={reliefTaxYear === selectedReliefYear ? summary : null}
           categories={reliefTaxYear === selectedReliefYear ? optimisticReliefCategories : []}
           taxYear={selectedReliefYear}
@@ -435,6 +531,7 @@ export function DocumentsView({ onNavigateToTransaction }: DocumentsViewProps) {
                   setIsBulkDeleteOpen(true)
                 }}
                 isDeletingSelected={isBulkDeleting}
+                onMoveSelected={() => openOnlineStep(loadMoveSheet, () => setIsMoveOpen(true))}
                 syncingDocumentIds={visibleSyncingDocumentIds}
                 failedDocumentIds={failedDocumentIds}
                 deletingDocumentIds={deletingDocumentIds}
@@ -448,7 +545,7 @@ export function DocumentsView({ onNavigateToTransaction }: DocumentsViewProps) {
                   const document = documents.find(item => item.id === id)
                   if (document) await queueDocumentUpdate(document, updates)
                 }}
-                reliefCategoriesByTaxYear={reliefCategoriesByTaxYear}
+                reliefCategoriesByTaxYear={pickableReliefsByTaxYear}
                 onNavigateToTransaction={onNavigateToTransaction}
               />
 
@@ -465,8 +562,9 @@ export function DocumentsView({ onNavigateToTransaction }: DocumentsViewProps) {
         </div>
       </section>
 
-      <DocumentUploadSheet
-        isOpen={isUploadSheetOpen}
+      <Suspense fallback={null}>
+      {isUploadSheetOpen && <DocumentUploadSheet
+        isOpen
         onClose={() => setIsUploadSheetOpen(false)}
         currentYear={currentTaxYear}
         initialTaxYear={taxYear}
@@ -474,16 +572,57 @@ export function DocumentsView({ onNavigateToTransaction }: DocumentsViewProps) {
           void loadDocuments(true)
           void loadOverview(taxYear)
         }}
-        onReviewUploaded={(documentIds, uploadedTaxYear) => setReviewRequest({ documentIds, taxYear: uploadedTaxYear })}
+        onReviewUploaded={(documentIds, uploadedTaxYear) => {
+          // Amounts may have been hidden while the files were uploading.
+          if (!hideSensitiveRef.current) setReviewRequest({ documentIds, taxYear: uploadedTaxYear })
+        }}
+        onUploadUndone={undoneIds => setReviewRequest(current =>
+          current?.documentIds?.some(id => undoneIds.includes(id)) ? null : current)}
         currency={currency}
-      />
+      />}
+      </Suspense>
 
       <DocumentReviewSheet
         request={reviewRequest}
         onClose={() => setReviewRequest(null)}
         currency={currency}
+        operations={vaultDocumentOperations}
         saveReview={queueDocumentUpdate}
       />
+
+      <Suspense fallback={null}>
+      {isMoveOpen && selectedDocuments.length > 0 && (
+        <DocumentMoveSheet
+          documents={selectedDocuments}
+          reliefCategoriesByTaxYear={pickableReliefsByTaxYear}
+          onClose={() => setIsMoveOpen(false)}
+          onMove={moveSelected}
+        />
+      )}
+
+      {expiredYearToDelete !== null && (
+        <ExpiredYearDeleteModal
+          key={expiredYearToDelete}
+          taxYear={expiredYearToDelete}
+          onClose={() => setExpiredYearToDelete(null)}
+          onDeleted={results => {
+            const failed = results.filter(result => !result.deleted)
+            const deletedCount = results.length - failed.length
+            showToast(
+              failed.length === 0
+                ? `${deletedCount} document${deletedCount === 1 ? '' : 's'} from ${expiredYearToDelete} were deleted.`
+                : `${deletedCount} deleted; ${failed.length} could not be deleted and are still in the Vault.`,
+              failed.length === 0 ? 'Documents Deleted' : 'Documents Partially Deleted',
+              failed.length === 0 ? 'success' : 'error',
+            )
+            setExpiredYearToDelete(null)
+            if (taxYear === expiredYearToDelete && failed.length === 0) setTaxYear(undefined)
+            else void loadDocuments(true)
+            void loadOverview(taxYear === expiredYearToDelete && failed.length === 0 ? undefined : taxYear)
+          }}
+        />
+      )}
+      </Suspense>
 
       <DocumentDeleteModals
         docToDelete={docToDelete}

@@ -234,8 +234,11 @@ export default defineConfig(({ mode }) => {
         // Neon Realtime needs a network connection. Import it on demand after launch.
         // Firebase Web Push (FCM) also requires a live network and is dynamically imported on demand.
         // The native plugins never run in a browser, so installing them cost every PWA ~45 kB.
+        // The last five carry out Vault steps that need the server to do anything at all: uploading, sending
+        // files that waited for a connection, moving a selection, clearing out an old year.
         // qrcode is only dynamically imported during online 2FA setup alongside api.setupTotp.
-        globIgnores: ['**/UiSpecimen-*.js', '**/pdf-*.js', '**/financial-realtime-*.js', '**/firebase-push-*.js', '**/native-plugins-*.js', '**/qrcode-*.js'],
+        globIgnores: ['**/UiSpecimen-*.js', '**/pdf-*.js', '**/financial-realtime-*.js', '**/firebase-push-*.js', '**/native-plugins-*.js', '**/qrcode-*.js',
+          '**/stagedDocumentUpload-*.js', '**/stagedDocumentRetry-*.js', '**/DocumentUploadSheet-*.js', '**/DocumentMoveSheet-*.js', '**/ExpiredYearDeleteModal-*.js'],
       }
     })] : []),
     ] : []),

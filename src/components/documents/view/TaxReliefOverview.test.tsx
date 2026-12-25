@@ -423,4 +423,36 @@ describe('TaxReliefOverview sensitive accessibility', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete Education' }))
     expect(screen.getByRole('alert').textContent).toContain('2 documents (2 in other currencies)')
   })
+
+  it('lets next year’s limits be set up early, and names the year a limit comes from', () => {
+    render(
+      <TaxReliefOverview
+        summary={null} categories={[{ ...category, isInherited: true, inheritedFromYear: CURRENT_YEAR }]} taxYear={CURRENT_YEAR + 1}
+        maxConfigurableYear={CURRENT_YEAR + 1} currency="MYR" isLoading={false} isOpen onToggle={vi.fn()}
+        onShowReliefDocuments={vi.fn()} onAddCategory={vi.fn()} onUpdateCategory={vi.fn()} onDeleteCategory={vi.fn()}
+      />,
+    )
+    expect(screen.getByText(/You can set these limits up now/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Manage limits' }))
+    expect(screen.getByText(`From YA ${CURRENT_YEAR}`)).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Add category/i })).toBeTruthy()
+  })
+
+  it('only shows the limits of a year too old to change', () => {
+    render(
+      <TaxReliefOverview
+        summary={null} categories={[category]} taxYear={CURRENT_YEAR - 8} currency="MYR" isLoading={false} isOpen onToggle={vi.fn()}
+        onShowReliefDocuments={vi.fn()} onAddCategory={vi.fn()} onUpdateCategory={vi.fn()} onDeleteCategory={vi.fn()}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'View limits' }))
+    expect(screen.getByText(/can be edited\./)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Edit/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Add category/i })).toBeNull()
+  })
+
+  it('says when documents are filed under no relief the year has', () => {
+    renderOverview({ summary: { ...summaryWithDocuments(1), unassignedDocumentCount: 2 } })
+    expect(screen.getByText(/2 documents have no relief set up/)).toBeTruthy()
+  })
 })
