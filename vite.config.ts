@@ -234,7 +234,8 @@ export default defineConfig(({ mode }) => {
         // Neon Realtime needs a network connection. Import it on demand after launch.
         // Firebase Web Push (FCM) also requires a live network and is dynamically imported on demand.
         // The native plugins never run in a browser, so installing them cost every PWA ~45 kB.
-        globIgnores: ['**/UiSpecimen-*.js', '**/pdf-*.js', '**/financial-realtime-*.js', '**/firebase-push-*.js', '**/native-plugins-*.js'],
+        // qrcode is only dynamically imported during online 2FA setup alongside api.setupTotp.
+        globIgnores: ['**/UiSpecimen-*.js', '**/pdf-*.js', '**/financial-realtime-*.js', '**/firebase-push-*.js', '**/native-plugins-*.js', '**/qrcode-*.js'],
       }
     })] : []),
     ] : []),
@@ -370,6 +371,7 @@ export default defineConfig(({ mode }) => {
         manualChunks(id: string) {
           if (/[/\\]src[/\\]lib[/\\]subscribeToFinancialRevision\.ts$|[/\\]node_modules[/\\]@neon[/\\]realtime[/\\]/.test(id)) return 'financial-realtime'
           if (/[/\\]node_modules[/\\](?:firebase|@firebase)[/\\]/.test(id)) return 'firebase-push'
+          if (/[/\\]node_modules[/\\](?:qrcode|dijkstrajs|encode-utf8)[/\\]/.test(id)) return 'qrcode'
           // One named chunk lets the service worker leave them out of the install (see globIgnores).
           if (!isNativeBuild && NATIVE_ONLY_PLUGIN.test(id.replaceAll('\\', '/'))) return 'native-plugins'
           // The passkey plugin imports this one too, and chunking follows dependencies: without a home of
