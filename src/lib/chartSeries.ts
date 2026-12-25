@@ -23,6 +23,45 @@ export function seriesBounds(values: Array<number | undefined>, includeZero = tr
   return min === max ? { min: min - 1, max: max + 1 } : { min, max }
 }
 
+const AXIS_STEPS = [1, 2, 2.5, 5, 10]
+const compactAxisFormat = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 })
+const roundTick = (value: number) => Math.round(value * 100) / 100
+
+/**
+ * Clean y-axis ticks fitted to the series' own range so short-term windows show actual movement
+ * rather than squashing the line to the top of a zero-anchored slab. Anchors to zero when the
+ * data itself starts near zero (such as an all-time chart from an empty account).
+ */
+export function niceRangeTicks(values: ReadonlyArray<number | undefined>, target = 4): number[] {
+  const present = values.filter((value): value is number => value !== undefined && Number.isFinite(value))
+  if (present.length === 0) return [0, 1]
+  let rawMin = Math.min(...present)
+  let rawMax = Math.max(...present)
+  if (rawMin === rawMax) {
+    if (rawMin === 0) return [0, 1]
+    const pad = Math.max(Math.abs(rawMin) * 0.05, 1)
+    rawMin -= pad
+    rawMax += pad
+  }
+  const low = rawMin >= 0 && rawMax > 0 && rawMin <= rawMax * 0.2 ? 0 : rawMin
+  const high = rawMax
+  const rough = (high - low) / Math.max(1, target - 1)
+  const power = 10 ** Math.floor(Math.log10(rough))
+  const step = (AXIS_STEPS.find(candidate => candidate * power >= rough - 1e-9) ?? 10) * power
+  const startIndex = Math.floor(low / step + 1e-9)
+  const endIndex = Math.ceil(high / step - 1e-9)
+  const ticks: number[] = []
+  for (let index = startIndex; index <= endIndex; index += 1) {
+    ticks.push(roundTick(index * step))
+  }
+  return ticks.length >= 2 ? ticks : [roundTick(low), roundTick(high || 1)]
+}
+
+/** Compact y-axis tick label (`4.5K`, `1.2M`, `0`) with a true minus sign for negative values. */
+export function formatCompactAxisValue(value: number): string {
+  return compactAxisFormat.format(value === 0 ? 0 : value).replace('-', '−')
+}
+
 export function xAt(index: number, count: number, width: number) {
   return count <= 1 ? width / 2 : (index / (count - 1)) * width
 }

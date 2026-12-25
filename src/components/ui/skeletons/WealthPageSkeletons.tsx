@@ -11,17 +11,20 @@ export function InvestmentPageSkeleton() {
     <div data-testid="investments-skeleton" className="@container min-w-0 space-y-6">
       <PageHeader title={<Skeleton className="h-7 w-44 sm:h-[34px] sm:w-64" />} titleActions={<Skeleton className="h-11 w-28 rounded-full sm:w-40 lg:h-9" />} />
       <div className={cn(panelClass, '@container overflow-hidden')}>
-        <div className="grid gap-4 p-5 sm:p-6 @4xl:grid-cols-[minmax(14rem,1fr)_minmax(0,2.4fr)] @4xl:gap-10">
-          <div>
+        <div className="grid gap-4 p-5 sm:p-6 @4xl:grid-cols-[minmax(14.5rem,17.5rem)_minmax(0,1fr)] @4xl:gap-0">
+          <div className="@4xl:pr-7">
             <Skeleton className="h-[18px] w-28" />
             <Skeleton className="mt-1 h-[34px] w-44 @xs:h-11" />
-            <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 @4xl:mt-5 @4xl:grid-cols-1">
+            <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 @4xl:mt-6 @4xl:grid-cols-1 @4xl:gap-y-3.5">
               {[1, 2].map(item => <div key={item} className="space-y-1"><Skeleton className="h-4 w-20" /><Skeleton className="h-6 w-28" /></div>)}
             </div>
           </div>
-          <div>
-            <Skeleton className="h-[52px] w-full max-w-80 rounded-full @4xl:ml-auto lg:h-11" />
-            <Skeleton className="mt-4 h-52 w-full rounded-control" />
+          <div className="border-t border-border/50 pt-3.5 @4xl:border-l @4xl:border-t-0 @4xl:border-border/60 @4xl:pl-7 @4xl:pt-0">
+            <div className="flex flex-col-reverse gap-2.5 @xl:flex-row @xl:items-center @xl:justify-between">
+              <div className="flex gap-4"><Skeleton className="h-4 w-20" /><Skeleton className="h-4 w-24" /></div>
+              <Skeleton className="h-[52px] w-full max-w-80 rounded-full lg:h-9" />
+            </div>
+            <Skeleton className="mt-3 h-36 w-full rounded-control sm:mt-4 sm:h-48 lg:h-46" />
           </div>
         </div>
         <div className="flex h-11 items-center justify-between border-t border-border/60 px-5 sm:px-6 lg:h-9"><Skeleton className="h-4 w-44" /><Skeleton className="size-4" /></div>

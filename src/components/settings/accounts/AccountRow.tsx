@@ -86,35 +86,33 @@ export function AccountRow({
             <AccountIcon className="size-[1.125rem]" />
           </span>
           <div className="min-w-0 flex-1">
-            <div className="flex items-baseline justify-between gap-3">
-              <span title={account.name} className={cn('line-clamp-2 min-w-0 break-words text-body font-medium', account.isArchived ? 'text-muted-foreground line-through decoration-border' : 'text-foreground')}>
-                {account.name}
+            <span title={account.name} className={cn('line-clamp-2 block min-w-0 break-words text-body font-medium', account.isArchived ? 'text-muted-foreground line-through decoration-border' : 'text-foreground')}>
+              {account.name}
+            </span>
+            <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground">
+              <span className="truncate">
+                {ACCOUNT_KIND_LABELS[account.kind] ?? account.kind}
+                {status && <> · <span className={STATUS_TONES[status.tone]}>{status.text}</span></>}
               </span>
-              <SensitiveAmount
-                value={cardNote === 'Owed' ? owed : account.remaining}
-                isMasked={hideSensitive}
-                formatFn={value => formatCurrencyVal(value, currency)}
-                className={cn(
-                  'shrink-0 text-body font-semibold tabular-nums',
-                  account.isArchived ? 'text-muted-foreground' : !cardNote && account.remaining < 0 ? 'text-red-600 dark:text-red-400' : 'text-foreground',
-                )}
+              <RowSyncStatus
+                isDeleting={isDeleting}
+                isSyncing={isSyncing}
+                isPending={account.isPendingSync}
+                entityLabel="account"
               />
             </div>
-            <div className="mt-0.5 flex items-center justify-between gap-3 text-caption text-muted-foreground">
-              <span className="flex min-w-0 items-center gap-1.5">
-                <span className="truncate">
-                  {ACCOUNT_KIND_LABELS[account.kind] ?? account.kind}
-                  {status && <> · <span className={STATUS_TONES[status.tone]}>{status.text}</span></>}
-                </span>
-                <RowSyncStatus
-                  isDeleting={isDeleting}
-                  isSyncing={isSyncing}
-                  isPending={account.isPendingSync}
-                  entityLabel="account"
-                />
-              </span>
-              {cardNote && <span className="shrink-0">{cardNote}</span>}
-            </div>
+          </div>
+          <div className="shrink-0 text-right">
+            <SensitiveAmount
+              value={cardNote === 'Owed' ? owed : account.remaining}
+              isMasked={hideSensitive}
+              formatFn={value => formatCurrencyVal(value, currency)}
+              className={cn(
+                'block text-body font-semibold tabular-nums',
+                account.isArchived ? 'text-muted-foreground' : !cardNote && account.remaining < 0 ? 'text-red-600 dark:text-red-400' : 'text-foreground',
+              )}
+            />
+            {cardNote && <span className="mt-0.5 block text-caption text-muted-foreground">{cardNote}</span>}
           </div>
           <ChevronDown aria-hidden="true" className={cn('size-4 shrink-0 text-muted-foreground transition-transform duration-(--duration-enter) ease-fluid', isOpen && 'rotate-180')} />
         </div>

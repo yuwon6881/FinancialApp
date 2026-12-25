@@ -30,8 +30,8 @@ export const SummaryCards = ({ portfolio, masked, chart, actions }: {
 
   return (
     <section aria-label="Investment summary" className={cn('@container overflow-hidden', panelClass)}>
-      <div className="grid gap-4 p-5 sm:p-6 @4xl:grid-cols-[minmax(14rem,1fr)_minmax(0,2.4fr)] @4xl:gap-10">
-        <div className="min-w-0">
+      <div className="grid gap-4 p-5 sm:p-6 @4xl:grid-cols-[minmax(14.5rem,17.5rem)_minmax(0,1fr)] @4xl:gap-0">
+        <div className="flex min-w-0 flex-col @4xl:pr-7">
           <div className="flex items-center gap-1">
             <h2 className="text-label text-muted-foreground">Portfolio value</h2>
             <InfoHint
@@ -51,12 +51,16 @@ export const SummaryCards = ({ portfolio, masked, chart, actions }: {
                 : 'Waiting on prices or today’s exchange rate'}
             </p>
           )}
-          <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 @4xl:mt-5 @4xl:grid-cols-1">
+          <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3 @4xl:mt-6 @4xl:grid-cols-1 @4xl:gap-y-3.5">
             <Move label="Total gain" value={totalInvestmentGain(portfolio.summary)} currency={currency} masked={masked} />
             <Move label="Latest move" value={dailyChange} currency={currency} masked={masked} />
           </dl>
         </div>
-        {chart}
+        {chart && (
+          <div className="min-w-0 border-t border-border/50 pt-3.5 @4xl:border-l @4xl:border-t-0 @4xl:border-border/60 @4xl:pl-7 @4xl:pt-0">
+            {chart}
+          </div>
+        )}
       </div>
 
       {/* In a sheet at every width, so opening it never pushes the page's actions down. */}

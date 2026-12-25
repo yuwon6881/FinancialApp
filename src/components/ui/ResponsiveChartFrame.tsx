@@ -6,10 +6,10 @@ interface ResponsiveChartFrameProps extends HTMLAttributes<HTMLDivElement> {
 }
 
 /** Reserve space outside the plot so scrubbing never covers a line or moves the chart. */
-export function ChartPointReadout({ children }: { children: ReactNode }) {
+export function ChartPointReadout({ children, className }: { children: ReactNode; className?: string }) {
   return (
     <div aria-hidden="true" data-chart-point-readout
-      className="pointer-events-none flex min-h-10 flex-wrap content-center items-baseline gap-x-3 gap-y-0.5 text-caption tabular-nums text-muted-foreground">
+      className={cn('pointer-events-none flex min-h-10 flex-wrap content-center items-baseline gap-x-3 gap-y-0.5 text-caption tabular-nums text-muted-foreground', className)}>
       {children}
     </div>
   )

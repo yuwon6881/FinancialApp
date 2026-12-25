@@ -102,25 +102,6 @@ export function BucketAccountGroup({
         )}
       </div>
 
-      {(cardSplit || (availability && availability.committed > 0)) && (
-        <div className="space-y-1 pt-3 text-caption text-muted-foreground">
-          {availability && availability.committed > 0 && (
-            <dl className="flex flex-wrap gap-x-4 gap-y-1">
-              <div className="flex gap-1.5"><dt>Reserved for bills and goals</dt><dd>{amount(availability.committed)}</dd></div>
-              <div className="flex gap-1.5"><dt>Free to spend</dt><dd>{amount(availability.freeToSpend)}</dd></div>
-            </dl>
-          )}
-          {/* The total already counts card debt; this line shows the two halves so the total is
-              never mistaken for cash in hand. */}
-          {cardSplit && <p>{amount(cardSplit.cash)} in accounts · {amount(cardSplit.owed)} owed on cards</p>}
-          {cardSplit?.isShort && !hideSensitive && (
-            <p className="font-medium text-amber-700 dark:text-amber-300">
-              Your {bucket} accounts can't pay off its cards in full today.
-            </p>
-          )}
-        </div>
-      )}
-
       {!hasAnyAccounts ? (
         <EmptyState
           density="compact"
@@ -172,6 +153,26 @@ export function BucketAccountGroup({
             />
           )}
         </>
+      )}
+
+      {/* Kept at the foot so every bucket's first account lines up horizontally across the grid. */}
+      {hasAnyAccounts && (cardSplit || (availability && availability.committed > 0)) && (
+        <div className="-mx-4 space-y-1 border-t border-border/60 px-4 py-3 text-caption text-muted-foreground sm:-mx-5 sm:px-5">
+          {availability && availability.committed > 0 && (
+            <dl className="flex flex-wrap gap-x-4 gap-y-1">
+              <div className="flex gap-1.5"><dt>Reserved for bills and goals</dt><dd>{amount(availability.committed)}</dd></div>
+              <div className="flex gap-1.5"><dt>Free to spend</dt><dd>{amount(availability.freeToSpend)}</dd></div>
+            </dl>
+          )}
+          {/* The total already counts card debt; this line shows the two halves so the total is
+              never mistaken for cash in hand. */}
+          {cardSplit && <p>{amount(cardSplit.cash)} in accounts · {amount(cardSplit.owed)} owed on cards</p>}
+          {cardSplit?.isShort && !hideSensitive && (
+            <p className="font-medium text-amber-700 dark:text-amber-300">
+              Your {bucket} accounts can't pay off its cards in full today.
+            </p>
+          )}
+        </div>
       )}
     </div>
   )

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bandPolygon, datedAxisLabels, datedChartX, readoutDate, seriesPaths, seriesBounds, xAt, yAt } from './chartSeries'
+import { bandPolygon, datedAxisLabels, datedChartX, formatCompactAxisValue, niceRangeTicks, readoutDate, seriesPaths, seriesBounds, xAt, yAt } from './chartSeries'
 
 describe('datedAxisLabels', () => {
   const labelsFor = (dates: string[]) => datedAxisLabels(dates, datedChartX(dates, 100), 100).map(label => label.text)
@@ -82,5 +82,33 @@ describe('bandPolygon', () => {
 
   it('stops at the shorter edge rather than drawing a half-open shape', () => {
     expect(bandPolygon([50, 100], [0], geometry)).toBe('50,50 50,90')
+  })
+})
+
+describe('niceRangeTicks', () => {
+  it('fits rounded ticks to the series range so mid-range movements stay readable', () => {
+    expect(niceRangeTicks([3_900, 4_460, 4_960])).toEqual([3_500, 4_000, 4_500, 5_000])
+    expect(niceRangeTicks([35_360, 41_990, 47_220])).toEqual([35_000, 40_000, 45_000, 50_000])
+    expect(niceRangeTicks([3_000, 4_000])).toEqual([3_000, 3_500, 4_000])
+  })
+
+  it('anchors to zero when the series starts near zero', () => {
+    const ticks = niceRangeTicks([200, 47_220])
+    expect(ticks[0]).toBe(0)
+    expect(ticks.at(-1)).toBeGreaterThanOrEqual(47_220)
+  })
+
+  it('handles flat, empty, and zero series safely', () => {
+    expect(niceRangeTicks([undefined, undefined])).toEqual([0, 1])
+    expect(niceRangeTicks([0, 0])).toEqual([0, 1])
+    const flat = niceRangeTicks([4_000, 4_000])
+    expect(flat[0]).toBeLessThan(4_000)
+    expect(flat.at(-1)).toBeGreaterThan(4_000)
+  })
+
+  it('formats compact axis labels with a true minus sign', () => {
+    expect(formatCompactAxisValue(0)).toBe('0')
+    expect(formatCompactAxisValue(4_500)).toBe('4.5K')
+    expect(formatCompactAxisValue(-1_200)).toBe('−1.2K')
   })
 })
