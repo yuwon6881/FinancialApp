@@ -92,6 +92,13 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
 
   const capture = usePurchaseCaptureActions()
   const firstInputRef = useRef<HTMLInputElement>(null)
+  const focusTimerRef = useRef<number | null>(null)
+  useEffect(() => () => {
+    if (focusTimerRef.current !== null) {
+      window.clearTimeout(focusTimerRef.current)
+      focusTimerRef.current = null
+    }
+  }, [state.showAddForm])
   const descriptionRef = useRef('')
   const autocompletedDescriptionRef = useRef<string | null>(null)
   const generatedTransferDescription = useRef('')
@@ -212,7 +219,9 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
       payload: { ...result, category, ledgerCategory, txType: 'outflow' },
       todayDate,
     })
-    window.setTimeout(() => {
+    window.clearTimeout(focusTimerRef.current ?? undefined)
+    focusTimerRef.current = window.setTimeout(() => {
+      focusTimerRef.current = null
       firstInputRef.current?.focus()
       firstInputRef.current?.select()
     }, 450)
@@ -410,7 +419,11 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
     descriptionRef.current = ''
     autocompletedDescriptionRef.current = null
     generatedTransferDescription.current = ''
-    window.setTimeout(() => firstInputRef.current?.focus(), 0)
+    window.clearTimeout(focusTimerRef.current ?? undefined)
+    focusTimerRef.current = window.setTimeout(() => {
+      focusTimerRef.current = null
+      firstInputRef.current?.focus()
+    }, 0)
   }
 
   const recoveryContext = isRecoveryCycleDate ? stabilityTopUpContext : undefined

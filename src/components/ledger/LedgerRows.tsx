@@ -13,6 +13,7 @@ import { ledgerTransactionRowId } from '../../lib/ledgerTransactionTarget'
 import { Checkbox } from '../ui/Checkbox'
 import { isStabilityReloadDrawdown, stabilityReloadStatusLabel } from '../../lib/stabilityRecovery'
 import { transactionMoveIneligibility } from './transactionMoveEligibility'
+import { financialCalendarDate } from '../../lib/financialDate'
 
 export interface LedgerRowProps {
   transaction: Transaction
@@ -74,7 +75,7 @@ const shortDate = (value: string) => {
   return date.toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',
-    ...(year !== new Date().getFullYear() ? { year: 'numeric' } : {}),
+    ...(year !== financialCalendarDate().getFullYear() ? { year: 'numeric' } : {}),
   })
 }
 
@@ -165,7 +166,7 @@ export const DesktopLedgerRow = React.memo(function DesktopLedgerRow(props: Ledg
   // opened an empty chip row under the description.
   const hasAccount = hasNamedAccount(transaction, props.accounts)
   const masked = props.maskFinancialFigures ?? props.hideSensitive
-  const busy = props.isDeleting || props.hideSensitive
+  const busy = props.isDeleting || props.isSyncing || props.hideSensitive
   return (
     <tr
       id={ledgerTransactionRowId(transaction.id, 'desktop')}
@@ -214,7 +215,7 @@ export const DesktopLedgerRow = React.memo(function DesktopLedgerRow(props: Ledg
             label={`Edit ${transaction.description}`}
             tooltip="Edit"
             onClick={editBlocked ? () => props.onEditBlocked(transaction) : () => props.onStartEdit(transaction)}
-            disabled={!editBlocked && busy}
+            disabled={props.hideSensitive || (!editBlocked && busy)}
             className="text-muted-foreground hover:text-foreground"
           >
             <Pencil className="size-4" aria-hidden="true" />
@@ -274,9 +275,9 @@ export const MobileLedgerRow = React.memo(function MobileLedgerRow(props: Ledger
         // Move and Delete. The same actions remain reachable as buttons for keyboard users.
         onTap={props.isSelecting
           ? () => { if (props.canSelect(transaction)) props.onToggleSelected(transaction) }
-          : editBlocked || !busy ? edit : undefined}
+          : !props.hideSensitive && (editBlocked || !busy) ? edit : undefined}
         actions={<>
-          <Button variant="tertiary" onClick={edit} disabled={!editBlocked && busy} aria-label={editLabel} className={cn(DRAWER_ACTION, 'bg-surface-3 text-foreground hover:bg-surface-3')}>
+          <Button variant="tertiary" onClick={edit} disabled={props.hideSensitive || (!editBlocked && busy)} aria-label={editLabel} className={cn(DRAWER_ACTION, 'bg-surface-3 text-foreground hover:bg-surface-3')}>
             <Pencil className="size-4" aria-hidden="true" />Edit
           </Button>
           {props.onMove && (
@@ -289,7 +290,7 @@ export const MobileLedgerRow = React.memo(function MobileLedgerRow(props: Ledger
           </Button>
         </>}
         desktopActions={<>
-          <IconButton label={editLabel} tooltip="Edit" onClick={edit} disabled={!editBlocked && busy} className="text-muted-foreground hover:text-foreground">
+          <IconButton label={editLabel} tooltip="Edit" onClick={edit} disabled={props.hideSensitive || (!editBlocked && busy)} className="text-muted-foreground hover:text-foreground">
             <Pencil className="size-4" aria-hidden="true" />
           </IconButton>
           {props.onMove && (

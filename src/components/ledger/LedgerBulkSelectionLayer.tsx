@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Transaction } from '../../types'
 import { useAppContext } from '../../contexts/AppContext'
 import { CustomConfirmModal } from '../ui/CustomConfirmModal'
@@ -32,6 +32,10 @@ export function LedgerBulkSelectionLayer({
   const app = useAppContext()
   const [isConfirmOpen, setIsConfirmOpen] = useState(false)
   const [isMoveOpen, setIsMoveOpen] = useState(false)
+  useEffect(() => {
+    setIsConfirmOpen(false)
+    setIsMoveOpen(false)
+  }, [listProps.hideSensitive, resetKey])
   const bulk = useLedgerBulkSelection({
     transactions: listProps.transactions,
     allTransactions,

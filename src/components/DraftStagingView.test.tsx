@@ -338,6 +338,34 @@ describe('DraftStagingView', () => {
     await waitFor(() => expect(onSyncDraftBatch).toHaveBeenCalledTimes(1))
   })
 
+  it('blocks adding to Ledger while hideSensitive is true and an earlier draft is invalid', async () => {
+    const invalidEarlierDraft: Transaction = {
+      ...draft,
+      id: 'draft-earlier-invalid',
+      description: 'Earlier Stability draw',
+      ledgerCategory: 'Stability',
+      stabilityReloadIntent: 'Unanswered',
+    }
+    const validCurrentDraft: Transaction = {
+      ...draft,
+      id: 'draft-current-valid',
+      description: 'Current purchase',
+    }
+    markSessionSafeDrafts([validCurrentDraft.id])
+    const onSyncDraftBatch = vi.fn()
+    renderView({
+      draftTransactions: [invalidEarlierDraft, validCurrentDraft],
+      hideSensitive: true,
+      onSyncDraftBatch,
+    })
+    await screen.findByText('No attachments')
+
+    const addToLedger = screen.getByRole('button', { name: 'Reveal sensitive data to add earlier drafts to Ledger' }) as HTMLButtonElement
+    expect(addToLedger.disabled).toBe(true)
+    fireEvent.click(addToLedger)
+    expect(onSyncDraftBatch).not.toHaveBeenCalled()
+  })
+
   it('closes an open Edit Draft sheet if session-safe draft authorization is cleared while sensitive mode is active', async () => {
     markSessionSafeDrafts([draft.id])
     const props: React.ComponentProps<typeof DraftStagingView> = {

@@ -12,6 +12,7 @@ import {
   type TransactionFormSheetProps,
   type TransactionFormSheetRef,
 } from './ledger/TransactionFormSheet'
+import { AlertBanner } from './ui/AlertBanner'
 import { Button } from './ui/Button'
 import { PageHeader } from './ui/PageHeader'
 import { InfoHint } from './ui/InfoHint'
@@ -63,6 +64,7 @@ export function DraftStagingView({
   const [attachmentRevision, setAttachmentRevision] = useState(0)
   const [attachmentsLoading, setAttachmentsLoading] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
   const sessionSafeDraftIds = useSessionSafeDraftIds()
   const canEditDraft = (id: string) => !hideSensitive || sessionSafeDraftIds.has(id)
 
@@ -73,8 +75,10 @@ export function DraftStagingView({
     ? draftTransactions.filter(draft => canEditDraft(draft.id))
     : draftTransactions
   const firstInvalidDraft = actionableDrafts.find(draft => (issuesById.get(draft.id)?.length ?? 0) > 0)
-  const primaryBlockedByPrivacy = hideSensitive && draftTransactions.length > 0 && actionableDrafts.length === 0
   const invalidCount = draftTransactions.filter(draft => (issuesById.get(draft.id)?.length ?? 0) > 0).length
+  const primaryBlockedByPrivacy = hideSensitive && draftTransactions.length > 0 && (
+    actionableDrafts.length === 0 || (invalidCount > 0 && !firstInvalidDraft)
+  )
   const draftTotal = useMemo(() => draftTransactions.reduce((sum, draft) => sum + Math.abs(draft.amount), 0), [draftTransactions])
   const attachmentCount = useMemo(() => Object.values(documentCounts).reduce((sum, count) => sum + count, 0), [documentCounts])
 
@@ -125,8 +129,15 @@ export function DraftStagingView({
     if (firstInvalidDraft) { if (canEditDraft(firstInvalidDraft.id)) openDraft(firstInvalidDraft); return }
     if (actionableDrafts.length === 0) return
     if (documentLoadError || isSubmitting) return
+    setSubmitError(null)
     setIsSubmitting(true)
-    try { await onSyncDraftBatch() } finally { setIsSubmitting(false) }
+    try {
+      await onSyncDraftBatch()
+    } catch {
+      setSubmitError('Could not add these drafts to the Ledger. Please try again.')
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   const handleReorderDrafts = (reordered: Transaction[]) => {
@@ -205,6 +216,7 @@ export function DraftStagingView({
             </span>
           </section>
 
+          {submitError && <AlertBanner variant="error">{submitError}</AlertBanner>}
           {documentLoadError && <div className="flex flex-col gap-3 rounded-control bg-destructive/10 px-4 py-3 text-body text-destructive sm:flex-row sm:items-center sm:justify-between" role="alert"><span>{documentLoadError}</span><Button variant="secondary" size="sm" onClick={() => setAttachmentRevision(revision => revision + 1)} className="shrink-0">Retry</Button></div>}
 
           <section aria-labelledby="draft-review-queue-title">

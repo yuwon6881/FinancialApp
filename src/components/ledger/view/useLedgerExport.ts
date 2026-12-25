@@ -92,6 +92,10 @@ export function useLedgerExport(options: UseLedgerExportOptions) {
   const [showExportModal, setShowExportModal] = useState(false)
   const [exportIsFetching, setExportIsFetching] = useState(false)
 
+  useEffect(() => {
+    if (hideSensitive) setShowExportModal(false)
+  }, [hideSensitive])
+
   // Synchronize AI export requests
   useEffect(() => {
     if (!aiExportRequest) return
@@ -185,8 +189,7 @@ export function useLedgerExport(options: UseLedgerExportOptions) {
     try {
       await downloadCsvRows(rows, getPageExportFilename(rows), accounts)
       setShowExportModal(false)
-    } catch (error) {
-      console.error(error)
+    } catch {
       onShowAlert?.('The export could not be saved or shared.', 'Export Error')
     }
   }
@@ -219,8 +222,7 @@ export function useLedgerExport(options: UseLedgerExportOptions) {
         })
         await downloadCsvBlob(result.blob, getExportAllFilename())
         setShowExportModal(false)
-      } catch (err) {
-        console.error(err)
+      } catch {
         onShowAlert?.('Failed to export transactions.', 'Export Error')
       } finally {
         setExportIsFetching(false)
@@ -230,8 +232,7 @@ export function useLedgerExport(options: UseLedgerExportOptions) {
     try {
       await downloadCsvRows(filteredTransactions, getExportAllFilename(), accounts)
       setShowExportModal(false)
-    } catch (error) {
-      console.error(error)
+    } catch {
       onShowAlert?.('The export could not be saved or shared.', 'Export Error')
     }
   }

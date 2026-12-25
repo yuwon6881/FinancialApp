@@ -80,12 +80,16 @@ export const TransactionDocumentsField = React.forwardRef<
   const [reliefCategories, setReliefCategories] = useState<TaxReliefCategoryDefinition[]>([])
   const [categoriesLoaded, setCategoriesLoaded] = useState(false)
   const [categoryLoadFailed, setCategoryLoadFailed] = useState(false)
+  const [reloadAttempt, setReloadAttempt] = useState(0)
   const [attachError, setAttachError] = useState<string | null>(null)
   // A missing category is only an error once the user tries to save. Flagging it the moment a file
   // was picked put a red message under something the user had not finished doing yet.
   const [showCategoryErrors, setShowCategoryErrors] = useState(false)
   const [isDragging, setIsDragging] = useState(false)
   const [previewDocument, setPreviewDocument] = useState<VaultDocument | null>(null)
+  useEffect(() => {
+    if (hideSensitive) setPreviewDocument(null)
+  }, [hideSensitive])
   // The vault sheet checks size and type against what the server advertises; this picker used the
   // hard-coded fallback list and no size check at all, so an oversized or newly-disallowed receipt
   // was accepted here and only rejected when the whole transaction was saved.
@@ -135,7 +139,7 @@ export const TransactionDocumentsField = React.forwardRef<
     return () => {
       active = false
     }
-  }, [defaultTaxYear])
+  }, [defaultTaxYear, reloadAttempt])
 
   useImperativeHandle(
     ref,
@@ -352,11 +356,18 @@ export const TransactionDocumentsField = React.forwardRef<
       {attachError && <p className="text-caption text-destructive" role="alert">{attachError}</p>}
       {disabled && <p className="text-caption text-muted-foreground">Attachments are unavailable while offline.</p>}
       {!disabled && categoriesLoaded && reliefCategories.length === 0 && (
-        <p className="text-caption text-muted-foreground">
-          {categoryLoadFailed
-            ? 'Tax relief categories could not be loaded. Try again before attaching a document.'
-            : 'Add a tax relief category in the Vault before attaching documents.'}
-        </p>
+        <div className="flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
+          <span>
+            {categoryLoadFailed
+              ? 'Tax relief categories could not be loaded. Try again before attaching a document.'
+              : 'Add a tax relief category in the Vault before attaching documents.'}
+          </span>
+          {categoryLoadFailed && (
+            <Button type="button" variant="tertiary" size="sm" onClick={() => setReloadAttempt(value => value + 1)}>
+              Retry
+            </Button>
+          )}
+        </div>
       )}
 
       {previewDocument && (

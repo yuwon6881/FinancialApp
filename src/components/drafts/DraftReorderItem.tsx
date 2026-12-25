@@ -31,16 +31,17 @@ export function DraftReorderItem({
       aria-label={`Reorder ${value.description}. Position ${position} of ${count}. Use Up or Down arrow keys.`}
       aria-keyshortcuts="ArrowUp ArrowDown"
       onPointerDown={event => {
+        if (disabled) return
         event.stopPropagation()
         controls.start(event)
       }}
       onKeyDown={event => {
-        if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+        if (disabled || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return
         event.preventDefault()
         onMove(event.key === 'ArrowUp' ? -1 : 1)
       }}
       disabled={disabled}
-      className="mt-0.5 inline-flex size-11 shrink-0 touch-none cursor-grab items-center justify-center gap-0.5 self-start rounded-control bg-surface-2/70 text-muted-foreground transition hover:border-primary/30 hover:bg-muted/60 hover:text-foreground active:cursor-grabbing sm:size-9"
+      className="mt-0.5 inline-flex size-11 shrink-0 touch-none cursor-grab items-center justify-center gap-0.5 self-start rounded-control bg-surface-2/70 text-muted-foreground transition hover:border-primary/30 hover:bg-muted/60 hover:text-foreground active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-40 sm:size-9"
     >
       <span className="text-caption font-semibold tabular-nums" aria-hidden="true">{position}</span>
       <GripVertical className="size-3.5 opacity-60" aria-hidden="true" />

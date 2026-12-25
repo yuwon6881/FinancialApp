@@ -105,13 +105,12 @@ export function useTransactionSuggestions(options: UseTransactionSuggestionsOpti
       setCategorySuggestions(suggestions)
       return suggestions
     } catch (err: unknown) {
-      if (err instanceof DOMException && err.name === 'AbortError') return []
+      if (controller.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) return []
       if (categorySuggestionRequestSeqRef.current === requestSeq) {
         setCategorySuggestions([])
         setCategorySuggestionUnavailable(true)
         lastCategorySuggestionKeyRef.current = null
       }
-      console.warn('Failed to suggest transaction categories', err)
       return []
     } finally {
       if (categorySuggestionRequestSeqRef.current === requestSeq) {
@@ -155,12 +154,11 @@ export function useTransactionSuggestions(options: UseTransactionSuggestionsOpti
       setNoteSuggestions(suggestions)
       if (auto && suggestions.length > 0) setShowNoteSuggestions(true)
     } catch (err: unknown) {
-      if (err instanceof DOMException && err.name === 'AbortError') return
+      if (controller.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) return
       if (noteSuggestionRequestSeqRef.current === requestSeq) {
         setNoteSuggestions([])
         setNoteSuggestionUnavailable(!auto)
       }
-      console.warn('Failed to suggest transaction notes', err)
     } finally {
       if (noteSuggestionRequestSeqRef.current === requestSeq) {
         setIsSuggestingNote(false)

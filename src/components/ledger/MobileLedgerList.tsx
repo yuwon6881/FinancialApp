@@ -1,4 +1,5 @@
 import { calculateLedgerTotals } from '../../lib/ledgerTotals'
+import { financialCalendarDate } from '../../lib/financialDate'
 import type { Transaction } from '../../types'
 import { AmountText } from '../ui/AmountText'
 import { Skeleton } from '../ui/Skeleton'
@@ -24,7 +25,7 @@ function groupByDay(transactions: Transaction[]): DayGroup[] {
   return groups
 }
 
-function dayLabel(date: string, today = new Date()): string {
+function dayLabel(date: string, today = financialCalendarDate()): string {
   const [year, month, day] = date.split('-').map(Number)
   if (!year || !month || !day) return date
   const value = new Date(year, month - 1, day)

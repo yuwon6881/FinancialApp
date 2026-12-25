@@ -45,7 +45,7 @@ export function LedgerMoveSheet({ transactions, cycleDay, isOpen, onClose, onMov
       <Button
         variant="primary"
         className="flex-1"
-        disabled={!targetDate || Boolean(reason)}
+        disabled={transactions.length === 0 || !targetDate || Boolean(reason)}
         onClick={() => {
           if (!app.guardSensitive()) return
           // Only the parents are queued: the server moves an Income parent's generated split rows

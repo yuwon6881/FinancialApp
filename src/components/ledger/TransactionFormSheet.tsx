@@ -32,6 +32,7 @@ import { ADD_ANOTHER_ATTRIBUTE } from './transaction-form/useTransactionFormSubm
 import { CapturedAlertNotice } from './transaction-form/CapturedAlertNotice'
 import { BucketImpactLine } from './transaction-form/BucketImpactLine'
 import type { StabilityTopUpContext, UseTransactionFormOptions } from './transaction-form/useTransactionFormOptions'
+import { financialCalendarDate } from '../../lib/financialDate'
 
 const ReceiptSplitSheet = lazy(() =>
   import('./ReceiptSplitSheet').then(module => ({ default: module.ReceiptSplitSheet })))
@@ -286,7 +287,7 @@ export const TransactionFormSheet = forwardRef<TransactionFormSheetRef, Transact
                 ref={form.documentsFieldRef}
                 existingDocuments={form.existingDocuments}
                 initialChanges={form.initialDocumentChanges}
-                defaultTaxYear={Number(form.state.date.slice(0, 4)) || new Date().getFullYear()}
+                defaultTaxYear={Number(form.state.date.slice(0, 4)) || financialCalendarDate().getFullYear()}
                 transactionAmount={form.state.amount}
                 currency={props.currency}
                 disabled={app?.isOffline || !navigator.onLine}

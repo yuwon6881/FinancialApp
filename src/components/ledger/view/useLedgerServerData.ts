@@ -224,9 +224,8 @@ export function useLedgerServerData(options: UseLedgerServerDataOptions) {
       if (sequence !== fetchSequenceRef.current || controller.signal.aborted) return
       setResponse({ result, usedAmounts: Boolean(opts.minAmount || opts.maxAmount || opts.sort.startsWith('amount-')) })
       setRecentlySyncedIds(new Set())
-    } catch (error) {
+    } catch {
       if (!controller.signal.aborted) {
-        console.error(error)
         setServerError('Could not load saved transactions. Check your connection and try again.')
       }
     } finally {

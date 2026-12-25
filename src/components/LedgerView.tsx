@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useRef } from 'react'
+import React, { useEffect, useState, useCallback, useRef } from 'react'
 import type {
   ActiveRecurringPayment,
   Transaction,
@@ -161,6 +161,9 @@ export const LedgerView: React.FC<LedgerViewProps> = (props) => {
   // is neither reachable (the sheet covers it) nor true.
   const [isSplitEditorOpen, setIsSplitEditorOpen] = useState(false)
   const [moveTransactions, setMoveTransactions] = useState<Transaction[]>([])
+  useEffect(() => {
+    if (hideSensitive) setMoveTransactions([])
+  }, [hideSensitive])
   const handleSplitEditorOpenChange = useCallback((open: boolean) => {
     setIsSplitEditorOpen(open)
     props.onReceiptSplitOpenChange?.(open)
