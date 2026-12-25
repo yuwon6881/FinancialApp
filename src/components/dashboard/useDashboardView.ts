@@ -46,11 +46,11 @@ export function useDashboardView(options: UseDashboardViewOptions) {
     return dashboardData?.availableYears || [new Date().getFullYear()]
   }, [dashboardData])
 
-  // Extract variables from dashboardData or fall back to defaults
+  // Extract variables from dashboardData or fall back to neutral defaults
   const activeSettings = useMemo(() => dashboardData?.setting || {
-    targetStabilityFund: 10000.00,
-    selectedMonth: 'Jun',
-    selectedYear: 2026,
+    targetStabilityFund: 0,
+    selectedMonth: '',
+    selectedYear: 0,
     essentialsAlloc: 0.50,
     growthAlloc: 0.25,
     stabilityAlloc: 0.15,
@@ -59,23 +59,23 @@ export function useDashboardView(options: UseDashboardViewOptions) {
     currency: 'USD'
   }, [dashboardData])
 
-  const cycleLabel = dashboardData?.cycleLabel || 'Jun 28th ~ Jul 27th, 2026'
+  const cycleLabel = dashboardData?.cycleLabel || ''
 
   const categories = useMemo(() => dashboardData?.categories || [
-    { name: "Essentials", allocation: 0.50, target: 2000.00, incomeAllocated: 0, budget: 0, netChange: 0, remaining: 0 },
-    { name: "Growth", allocation: 0.25, target: 1000.00, incomeAllocated: 0, budget: 0, netChange: 0, remaining: 0 },
-    { name: "Stability", allocation: 0.15, target: 600.00, incomeAllocated: 0, budget: 2436.00, netChange: 0, remaining: 2436.00 },
-    { name: "Rewards", allocation: 0.10, target: 400.00, incomeAllocated: 0, budget: 0, netChange: 0, remaining: 0 }
+    { name: "Essentials", allocation: 0.50, target: 0, incomeAllocated: 0, budget: 0, netChange: 0, remaining: 0 },
+    { name: "Growth", allocation: 0.25, target: 0, incomeAllocated: 0, budget: 0, netChange: 0, remaining: 0 },
+    { name: "Stability", allocation: 0.15, target: 0, incomeAllocated: 0, budget: 0, netChange: 0, remaining: 0 },
+    { name: "Rewards", allocation: 0.10, target: 0, incomeAllocated: 0, budget: 0, netChange: 0, remaining: 0 }
   ], [dashboardData])
 
   const stats = useMemo(() => dashboardData?.stats || {
-    totalBalance: 2436.00,
-    monthlyIncome: 0.00,
-    monthlyInflow: 0.00,
-    monthlyExpenses: 0.00,
-    activeRecurringTotal: 29.50,
-    growthPercentAchieved: 0.0,
-    stabilityPercentReached: 0.2436
+    totalBalance: 0,
+    monthlyIncome: 0,
+    monthlyInflow: 0,
+    monthlyExpenses: 0,
+    activeRecurringTotal: 0,
+    growthPercentAchieved: 0,
+    stabilityPercentReached: 0
   }, [dashboardData])
 
   const activeRecurring = dashboardData?.activeRecurringPayments || []

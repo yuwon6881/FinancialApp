@@ -8,7 +8,8 @@ import { NoticeCard } from '../ui/NoticeCard'
 interface RecurringAccountShortfallCardProps {
   shortfalls: RecurringAccountShortfall[] | undefined
   formatSensitive: (value: number) => React.ReactNode
-  onTransferMoney?: () => void
+  onTransferMoney?: (shortfall: RecurringAccountShortfall) => void
+  onPayCard?: (accountId: string) => void
   onNavigateToRecurring?: (recurringId: string) => void
 }
 
@@ -20,6 +21,7 @@ export function RecurringAccountShortfallCard({
   shortfalls,
   formatSensitive,
   onTransferMoney,
+  onPayCard,
   onNavigateToRecurring,
 }: RecurringAccountShortfallCardProps) {
   if (!shortfalls || shortfalls.length === 0) return null
@@ -54,10 +56,15 @@ export function RecurringAccountShortfallCard({
           {othersCount > 0 && ` ${othersCount} other auto-deduction${othersCount > 1 ? 's are' : ' is'} also short on funds.`}
         </>
       )}
-      actions={(onTransferMoney || onNavigateToRecurring) && (
+      actions={((primary.isCreditCard && onPayCard) || (!primary.isCreditCard && onTransferMoney) || onNavigateToRecurring) && (
         <>
-          {onTransferMoney && (
-            <Button variant="primary" size="sm" onClick={onTransferMoney}>
+          {primary.isCreditCard && onPayCard ? (
+            <Button variant="primary" size="sm" onClick={() => onPayCard(primary.accountId)}>
+              <ArrowRightLeft className="size-3.5" aria-hidden="true" />
+              View card
+            </Button>
+          ) : onTransferMoney && (
+            <Button variant="primary" size="sm" onClick={() => onTransferMoney(primary)}>
               <ArrowRightLeft className="size-3.5" aria-hidden="true" />
               Transfer money
             </Button>

@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent, type ReactNode, type TouchEvent } from 'react'
+import { useEffect, useRef, type ReactNode, type TouchEvent } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { Button } from '../ui/Button'
@@ -33,11 +33,15 @@ export function RecapStory({ steps, step, onStepChange, finalActions, dismissAct
   const isLast = step === steps.length - 1
   const go = (next: number) => onStepChange(Math.max(0, Math.min(steps.length - 1, next)))
 
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [role="combobox"]')) return
-    if (event.key === 'ArrowRight') { event.preventDefault(); go(step + 1) }
-    if (event.key === 'ArrowLeft') { event.preventDefault(); go(step - 1) }
-  }
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [role="combobox"]')) return
+      if (event.key === 'ArrowRight') { event.preventDefault(); onStepChange(Math.min(steps.length - 1, step + 1)) }
+      if (event.key === 'ArrowLeft') { event.preventDefault(); onStepChange(Math.max(0, step - 1)) }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [step, steps.length, onStepChange])
   const onTouchStart = (event: TouchEvent<HTMLDivElement>) => {
     const touch = event.touches[0]
     touchStart.current = { x: touch.clientX, y: touch.clientY }
@@ -55,7 +59,7 @@ export function RecapStory({ steps, step, onStepChange, finalActions, dismissAct
   }
 
   return (
-    <div onKeyDown={onKeyDown} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} className="text-sm leading-relaxed">
+    <div onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} className="text-sm leading-relaxed">
       <div className="flex gap-1" aria-label="Recap chapters" role="group">
         {steps.map((item, index) => (
           <Button

@@ -243,7 +243,15 @@ export function AuthenticatedTabContent({
           isSwitchingCycle={isCurrentCycleLoading || !todayDashboardData}
           investmentAllocation={investmentAllocation}
           onNavigateToCategoryLimits={category => nav.handleNavigateToReportSection('category-limits', category)}
-          onNavigateToTransfer={() => {
+          onNavigateToAccounts={nav.handleNavigateToAccounts}
+          onNavigateToTransfer={shortfall => {
+            if (shortfall) {
+              nav.setAutoOpenLedgerPrefill({
+                transactionType: 'transfer',
+                amount: !(prefs.hideSensitive || prefs.hideFinancialFigures) && shortfall.shortfall > 0 ? shortfall.shortfall.toFixed(2) : undefined,
+                description: `Top up ${shortfall.accountName} for ${shortfall.name}`,
+              })
+            }
             prefs.setActiveTab('ledger')
             nav.setAutoOpenLedgerAdd(true)
             nav.setAutoOpenLedgerTxType('transfer')

@@ -57,19 +57,24 @@ export function useCycleSummary(options: UseCycleSummaryOptions) {
 
   const cycleDay = dashboardData?.setting.cycleDay || 28
 
-  const [clockTick, setClockTick] = useState(0)
+  const [currentCycle, setCurrentCycle] = useState(() => getCurrentCycleYearAndMonth(cycleDay))
   useEffect(() => {
-    const refresh = () => setClockTick(tick => tick + 1)
-    const timer = window.setInterval(refresh, 30_000)
-    window.addEventListener('focus', refresh)
-    document.addEventListener('visibilitychange', refresh)
+    const syncCycle = () => setCurrentCycle(prev => {
+      const next = getCurrentCycleYearAndMonth(cycleDay)
+      return next.year === prev.year && next.monthIndex === prev.monthIndex ? prev : next
+    })
+    syncCycle()
+    if (!token) return
+    const check = () => { if (!document.hidden) syncCycle() }
+    const timer = window.setInterval(check, 30_000)
+    window.addEventListener('focus', check)
+    document.addEventListener('visibilitychange', check)
     return () => {
       window.clearInterval(timer)
-      window.removeEventListener('focus', refresh)
-      document.removeEventListener('visibilitychange', refresh)
+      window.removeEventListener('focus', check)
+      document.removeEventListener('visibilitychange', check)
     }
-  }, [])
-  const currentCycle = useMemo(() => getCurrentCycleYearAndMonth(cycleDay), [cycleDay, clockTick])
+  }, [token, cycleDay])
   const advancedKeyRef = useRef<string | null>(null)
   const onAdvanceCycleRef = useRef(onAdvanceCycle)
   useEffect(() => { onAdvanceCycleRef.current = onAdvanceCycle }, [onAdvanceCycle])
@@ -145,6 +150,7 @@ export function useCycleSummary(options: UseCycleSummaryOptions) {
   const [fetchedTransactions, setFetchedTransactions] = useState<{ key: string; items: Transaction[] } | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const [retryNonce, setRetryNonce] = useState(0)
   // The cycle whose fetched figures are on screen, so a catch-up reload keeps them visible.
   const fetchedKeyRef = useRef<string | null>(null)
   const catchUpTick = useFinancialCatchUpTick(target != null)
@@ -219,7 +225,9 @@ export function useCycleSummary(options: UseCycleSummaryOptions) {
     // The selected cycle reads optimisticDashboardData directly below. Depending on that object's
     // identity here restarted all three requests after every outbox tick and background refresh,
     // which repeatedly hid an already-open summary behind its loading state.
-  }, [token, target?.monthIndex, target?.year, targetIsSelected, catchUpTick])
+  }, [token, target?.monthIndex, target?.year, targetIsSelected, catchUpTick, retryNonce])
+
+  const retry = useCallback(() => setRetryNonce(n => n + 1), [])
 
   const data: DashboardData | null = targetIsSelected
     ? optimisticDashboardData
@@ -252,5 +260,6 @@ export function useCycleSummary(options: UseCycleSummaryOptions) {
     cycleDay,
     onClose: isManual ? closeManual : closeAuto,
     openManual,
+    retry,
   }
 }

@@ -315,6 +315,19 @@ describe('DashboardView focused Today experience', () => {
 
     const transferBtn = screen.getByRole('button', { name: /Transfer money/i })
     fireEvent.click(transferBtn)
-    expect(onNavigateToTransfer).toHaveBeenCalledTimes(1)
+    expect(onNavigateToTransfer).toHaveBeenCalledWith(customData.recurringAccountShortfalls![0])
+  })
+
+  it('disables the local balance eye toggle when global Sensitive Mode is active', () => {
+    render(<DashboardView {...makeProps({ hideSensitive: true })} />)
+    const toggle = screen.getByRole('button', { name: 'Amounts are hidden by Sensitive Mode' }) as HTMLButtonElement
+    expect(toggle.disabled).toBe(true)
+  })
+
+  it('pins the Bills section when clicking See all bills', () => {
+    const onNavigate = vi.fn()
+    render(<DashboardView {...makeProps({ onNavigate })} />)
+    fireEvent.click(screen.getByRole('button', { name: /See all bills/ }))
+    expect(onNavigate).toHaveBeenCalledWith('recurring', { search: { section: 'recurring', loan: null } })
   })
 })

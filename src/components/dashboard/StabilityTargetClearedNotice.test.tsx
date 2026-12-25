@@ -71,4 +71,16 @@ describe('StabilityTargetClearedNotice', () => {
     render(<StabilityTargetClearedNotice recovery={recovery()} cycleKey="2026-08" formatSensitive={format} />)
     expect(screen.getByRole('region', { name: 'Stability fund back at target' })).toBeTruthy()
   })
+
+  it('scopes dismissal per account owner', () => {
+    const alice = render(
+      <StabilityTargetClearedNotice recovery={recovery()} cycleKey="2026-07" account="alice" formatSensitive={format} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    expect(alice.container.firstChild).toBeNull()
+    alice.unmount()
+
+    render(<StabilityTargetClearedNotice recovery={recovery()} cycleKey="2026-07" account="bob" formatSensitive={format} />)
+    expect(screen.getByRole('region', { name: 'Stability fund back at target' })).toBeTruthy()
+  })
 })

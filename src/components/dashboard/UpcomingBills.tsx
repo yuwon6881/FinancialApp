@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { ChevronRight } from 'lucide-react'
 import type { ActiveRecurringPayment } from '../../types'
+import { financialCalendarDate } from '../../lib/financialDate'
 import { cn } from '../../lib/utils'
 import { AmountText } from '../ui/AmountText'
 import { Button } from '../ui/Button'
@@ -44,7 +45,7 @@ function describeDue(due: Date | null, today: Date): { text: string; overdue: bo
  * so a due date is never a surprise. Paid bills drop off; when nothing is outstanding the card is
  * not drawn at all, so a quiet cycle stays quiet.
  */
-export function UpcomingBills({ payments, currency, hideSensitive, onOpenBill, onOpenAll, today = new Date() }: UpcomingBillsProps) {
+export function UpcomingBills({ payments, currency, hideSensitive, onOpenBill, onOpenAll, today = financialCalendarDate() }: UpcomingBillsProps) {
   const outstanding = useMemo(() => payments
     .filter(payment => payment.status === 'Pending' || payment.status === 'PartiallyPaid')
     .map(payment => ({ payment, due: parseDueDate(payment.dueDate) }))
@@ -74,7 +75,7 @@ export function UpcomingBills({ payments, currency, hideSensitive, onOpenBill, o
                 <ListRow
                   leading={<CategoryIcon category={payment.category || payment.ledgerCategory} size="sm" />}
                   title={payment.name}
-                  subtitle={<span className={cn(overdue && 'font-medium text-red-600 dark:text-red-400')}>{text}</span>}
+                  subtitle={<span className={cn(overdue && 'font-medium text-destructive')}>{text}</span>}
                   trailing={owed == null
                     ? <span className="text-muted-foreground">Varies</span>
                     : <AmountText value={Math.abs(owed)} currency={currency} isMasked={hideSensitive} />}

@@ -1,7 +1,7 @@
 import React from 'react'
 import { BellRing, ChevronRight } from 'lucide-react'
 import type { AppNavigationOptions } from '../lib/appLocation'
-import type { DashboardData, SavingsGoal, WishlistItem, AppTab, InvestmentAllocationOverview } from '../types'
+import type { DashboardData, SavingsGoal, WishlistItem, AppTab, InvestmentAllocationOverview, RecurringAccountShortfall } from '../types'
 import { CycleSkeleton } from './ui/CycleSkeleton'
 import { useAppPrefs } from '../contexts/AppContext'
 import { CategoryWatchExceptionCard } from './dashboard/CategoryWatchExceptionCard'
@@ -39,7 +39,8 @@ interface DashboardViewProps {
   investmentAllocation?: InvestmentAllocationOverview | null
   /** Opens Reports focused on the category limit breakdown and, when supplied, its category card. */
   onNavigateToCategoryLimits?: (category: string) => void
-  onNavigateToTransfer?: () => void
+  onNavigateToTransfer?: (shortfall?: RecurringAccountShortfall) => void
+  onNavigateToAccounts?: (accountId: string) => void
   onNavigateToRecurring?: (recurringId: string) => void
 }
 
@@ -58,13 +59,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   investmentAllocation = null,
   onNavigateToCategoryLimits,
   onNavigateToTransfer,
+  onNavigateToAccounts,
   onNavigateToRecurring,
 }) => {
   const [retentionReview, setRetentionReview] = React.useState<DocumentRetentionReview>(EMPTY_RETENTION_REVIEW)
   // Documents filed or deleted on another device change what the retention notice asks for.
   const retentionCatchUpTick = useFinancialCatchUpTick()
   React.useEffect(() => {
-    void getDocumentRetentionReview().then(setRetentionReview).catch(() => setRetentionReview(EMPTY_RETENTION_REVIEW))
+    let cancelled = false
+    void getDocumentRetentionReview()
+      .then(review => { if (!cancelled) setRetentionReview(review) })
+      .catch(() => { if (!cancelled) setRetentionReview(EMPTY_RETENTION_REVIEW) })
+    return () => { cancelled = true }
   }, [retentionCatchUpTick])
   const { hideSensitive: contextHideSensitive } = useAppPrefs()
   const hideSensitive = hideSensitiveProp ?? contextHideSensitive
@@ -103,6 +109,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         walletBalance={dashboardData?.stats.totalBalance ?? 0}
         currency={currency}
         isMasked={view.areBalanceAmountsMasked}
+        hideSensitive={hideSensitive}
         hideBalanceAmounts={hideBalanceAmounts}
         onToggleBalanceAmounts={onToggleBalanceAmounts}
         cycle={cycleProgress}
@@ -120,6 +127,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             shortfalls={view.recurringAccountShortfalls}
             formatSensitive={view.formatSensitive}
             onTransferMoney={onNavigateToTransfer}
+            onPayCard={onNavigateToAccounts}
             onNavigateToRecurring={openBill}
           />
           <UnfundedCommitmentsCard
@@ -173,7 +181,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       </section>
 
       {(view.wishlistGoal || hasOutstandingBills) && (
-        <div className="grid grid-cols-1 items-start gap-6 @3xl:grid-cols-2">
+        <div className={`grid grid-cols-1 items-start gap-6${view.wishlistGoal && hasOutstandingBills ? ' @3xl:grid-cols-2' : ''}`}>
           {view.wishlistGoal && (
             <RewardGoalCard
               goal={view.wishlistGoal}
@@ -187,7 +195,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             currency={currency}
             hideSensitive={hideSensitive}
             onOpenBill={openBill}
-            onOpenAll={() => onNavigate('recurring')}
+            onOpenAll={() => onNavigate('recurring', { search: { section: 'recurring', loan: null } })}
           />
         </div>
       )}

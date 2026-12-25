@@ -146,4 +146,29 @@ describe('useCycleSummary', () => {
     expect(result.current.data).toBe(refreshed)
     expect(result.current.isLoading).toBe(false)
   })
+
+  it('retries a failed cycle summary fetch when retry is called', async () => {
+    fetchDashboard.mockClear()
+    fetchTransactions.mockClear()
+    const initial = dashboard()
+    const june = { ...initial, cycleLabel: 'Jun 01 ~ Jun 30, 2026' }
+    fetchDashboard.mockImplementation((month?: string) =>
+      month === 'Jun' ? Promise.reject(new Error('offline')) : Promise.resolve(initial))
+    fetchTransactions.mockResolvedValue([])
+
+    const { result } = renderHook(() => useCycleSummary({
+      token: 'token', dashboardData: initial, optimisticDashboardData: initial,
+      selectedTransactions: [], onMarkSummarySeen: vi.fn(),
+    }))
+
+    act(() => result.current.openManual(6, 2026))
+    await waitFor(() => expect(result.current.loadError).toBeTruthy())
+
+    fetchDashboard.mockImplementation((month?: string) =>
+      Promise.resolve(month === 'Jun' ? june : initial))
+    act(() => result.current.retry())
+
+    await waitFor(() => expect(result.current.data?.cycleLabel).toBe(june.cycleLabel))
+    expect(result.current.loadError).toBeNull()
+  })
 })

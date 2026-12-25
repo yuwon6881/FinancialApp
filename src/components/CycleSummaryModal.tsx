@@ -40,6 +40,7 @@ interface CycleSummaryModalProps {
   cycleDay: number
   variant: 'auto' | 'manual'
   onViewLedger?: () => void
+  onRetry?: () => void
 }
 
 export function CycleSummaryModal({
@@ -57,6 +58,7 @@ export function CycleSummaryModal({
   cycleDay,
   variant,
   onViewLedger,
+  onRetry,
 }: CycleSummaryModalProps) {
   const prefs = useAppPrefs()
   const { formatSensitive } = prefs
@@ -132,6 +134,11 @@ export function CycleSummaryModal({
           <p className="mt-1 max-w-sm text-xs leading-relaxed text-muted-foreground">
             {loadError || 'Could not load this cycle. Please close the summary and try again.'}
           </p>
+          {onRetry && (
+            <Button variant="secondary" size="sm" onClick={onRetry} className="mt-4">
+              Retry
+            </Button>
+          )}
         </div>
       ) : !summary.hasActivity ? (
         <div className="flex min-h-64 flex-col items-center justify-center px-6 py-10 text-center">
@@ -192,7 +199,7 @@ export function CycleSummaryModal({
                     </div>
                     <div className="flex flex-col gap-0.5 rounded-lg bg-muted dark:bg-card px-2.5 py-2">
                       <span className="text-label font-medium text-muted-foreground">Spent</span>
-                      <span className={`min-w-0 truncate text-caption font-semibold ${envelope.overspent ? 'text-red-600 dark:text-red-400' : 'text-foreground'}`}>
+                      <span className={`min-w-0 truncate text-caption font-semibold ${envelope.overspent ? 'text-destructive' : 'text-foreground'}`}>
                         {formatSensitive(envelope.spent)}
                       </span>
                     </div>
@@ -206,9 +213,9 @@ export function CycleSummaryModal({
                       <span className="text-label font-medium text-muted-foreground">Carry forward</span>
                       <span className={`min-w-0 truncate text-caption font-semibold ${
                         envelope.overspent
-                          ? 'text-red-600 dark:text-red-400'
+                          ? 'text-destructive'
                           : envelope.remaining > 0
-                            ? 'text-emerald-400'
+                            ? 'text-emerald-600 dark:text-emerald-400'
                             : 'text-muted-foreground'
                       }`}>
                         {formatSensitive(envelope.remaining)}
@@ -262,7 +269,7 @@ export function CycleSummaryModal({
                           <span className={`max-w-32 truncate rounded border px-1.5 py-0.5 text-caption font-semibold ${getCategoryBadgeClass(limit.category)}`}>
                             {limit.category}
                           </span>
-                          <span className={`text-caption font-semibold ${exceeded ? 'text-red-600 dark:text-red-400' : 'text-foreground'}`}>
+                          <span className={`text-caption font-semibold ${exceeded ? 'text-destructive' : 'text-foreground'}`}>
                             {exceeded
                               ? <>{formatSensitive(Math.abs(limit.remaining))} over</>
                               : <>{formatSensitive(limit.remaining)} left</>}

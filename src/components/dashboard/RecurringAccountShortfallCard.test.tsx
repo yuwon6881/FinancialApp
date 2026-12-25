@@ -106,10 +106,27 @@ describe('RecurringAccountShortfallCard', () => {
 
     const transferBtn = screen.getByRole('button', { name: /Transfer money/i })
     fireEvent.click(transferBtn)
-    expect(onTransfer).toHaveBeenCalledTimes(1)
+    expect(onTransfer).toHaveBeenCalledWith(sampleShortfall)
 
     const viewBillBtn = screen.getByRole('button', { name: /View bill/i })
     fireEvent.click(viewBillBtn)
     expect(onRecurring).toHaveBeenCalledWith('rec-rent')
+  })
+
+  it('routes credit card shortfalls to View card instead of Transfer money', () => {
+    const onPayCard = vi.fn()
+    const onTransfer = vi.fn()
+    render(
+      <RecurringAccountShortfallCard
+        shortfalls={[{ ...sampleShortfall, isCreditCard: true }]}
+        formatSensitive={formatSensitive}
+        onTransferMoney={onTransfer}
+        onPayCard={onPayCard}
+      />,
+    )
+
+    expect(screen.queryByRole('button', { name: /Transfer money/i })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /View card/i }))
+    expect(onPayCard).toHaveBeenCalledWith('acc-main')
   })
 })

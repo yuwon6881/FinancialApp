@@ -179,6 +179,7 @@ export function AppOverlays({
           year={cycleSummary.target.year}
           cycleDay={cycleSummary.cycleDay}
           variant={cycleSummary.variant}
+          onRetry={cycleSummary.retry}
           // Enters the Ledger through handleNavigateToLedger, not setActiveTab: it resets the
           // range and all-cycles state along with the period, and makes selecting the
           // already-active cycle a no-op. A bare setActiveTab left whatever range the user had

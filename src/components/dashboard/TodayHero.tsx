@@ -11,6 +11,7 @@ interface TodayHeroProps {
   currency: string
   /** Sensitive mode or the device-only balance toggle: either hides the figure. */
   isMasked: boolean
+  hideSensitive?: boolean
   hideBalanceAmounts: boolean
   onToggleBalanceAmounts: () => void
   cycle: CycleProgress
@@ -27,11 +28,16 @@ export function TodayHero({
   walletBalance,
   currency,
   isMasked,
+  hideSensitive = false,
   hideBalanceAmounts,
   onToggleBalanceAmounts,
   cycle,
 }: TodayHeroProps) {
-  const toggleLabel = hideBalanceAmounts ? 'Show available balance' : 'Hide available balance'
+  const toggleLabel = hideSensitive
+    ? 'Amounts are hidden by Sensitive Mode'
+    : hideBalanceAmounts
+      ? 'Show available balance'
+      : 'Hide available balance'
   const ringPercent = cycle.phase === 'active' ? cycle.progressPct : cycle.phase === 'ended' ? 100 : 0
   const headline = cycle.phase === 'upcoming'
     ? `Starts in ${cycle.daysUntilStart} day${cycle.daysUntilStart === 1 ? '' : 's'}`
@@ -54,6 +60,7 @@ export function TodayHero({
               variant="tertiary"
               type="button"
               onClick={onToggleBalanceAmounts}
+              disabled={hideSensitive}
               className="-my-2 text-muted-foreground hover:text-foreground"
               tooltip={toggleLabel}
               label={toggleLabel}

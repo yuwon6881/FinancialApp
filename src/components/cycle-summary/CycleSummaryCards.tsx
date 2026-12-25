@@ -13,7 +13,7 @@ export function StatTile({ icon, label, value, className }: { icon: ReactNode; l
 
 const INSIGHT_TONE_TEXT: Record<InsightTone, string> = {
   good: 'text-emerald-500',
-  warn: 'text-red-600 dark:text-red-400',
+  warn: 'text-destructive',
   neutral: 'text-foreground',
 }
 
