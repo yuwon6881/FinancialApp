@@ -1,5 +1,5 @@
 import { afterEach, describe, it, expect, vi } from 'vitest'
-import { compressImageFile } from './imageCompression'
+import { compressImageFile, prepareUploadFile } from './imageCompression'
 
 describe('compressImageFile', () => {
   afterEach(() => {
@@ -79,5 +79,35 @@ describe('compressImageFile', () => {
     expect(canvas.height).toBe(1000)
     expect(drawImage).toHaveBeenCalledWith(expect.anything(), 0, 0, 2000, 1000)
     expect(close).toHaveBeenCalledOnce()
+  })
+})
+
+describe('prepareUploadFile', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('turns even a small iPhone photo into a JPEG the preview and the amount reader understand', async () => {
+    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue({ width: 40, height: 20, close: vi.fn() }))
+    const canvas = {
+      getContext: () => ({ drawImage: vi.fn() }),
+      toBlob: (callback: BlobCallback) => callback(new Blob(['jpeg'], { type: 'image/jpeg' })),
+    } as unknown as HTMLCanvasElement
+    const realCreateElement = document.createElement.bind(document)
+    vi.spyOn(document, 'createElement').mockImplementation(((tagName: string) =>
+      tagName === 'canvas' ? canvas : realCreateElement(tagName)) as typeof document.createElement)
+
+    const result = await prepareUploadFile(new File(['heic'], 'IMG_1.HEIC', { type: '' }))
+
+    expect([result.name, result.type]).toEqual(['IMG_1.jpg', 'image/jpeg'])
+  })
+
+  it('uploads the original where the browser cannot open it, and never touches other files', async () => {
+    vi.stubGlobal('createImageBitmap', vi.fn().mockRejectedValue(new Error('unsupported')))
+    const heic = new File(['heic'], 'a.heic', { type: 'image/heic' })
+    const png = new File(['png'], 'a.png', { type: 'image/png' })
+    expect(await prepareUploadFile(heic)).toBe(heic)
+    expect(await prepareUploadFile(png)).toBe(png)
   })
 })

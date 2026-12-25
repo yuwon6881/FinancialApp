@@ -63,6 +63,13 @@ export const oversizeUploadMessage = (fileName: string, maxDocumentBytes: number
 export const UNSUPPORTED_DOCUMENT_TYPE_MESSAGE =
   'Upload a photo or a PDF. Other kinds of file cannot be kept as tax evidence.'
 
+/** How far back the server accepts a new document, mirroring `DocumentRetentionService.KeepYears`. */
+export const TAX_YEAR_LOOKBACK = 7
+
+export function taxYearFilingRange(currentYear: number): { from: number; to: number } {
+  return { from: currentYear - TAX_YEAR_LOOKBACK, to: currentYear }
+}
+
 function allowedTypes(acceptedMimeTypes?: string[]): string[] {
   return acceptedMimeTypes && acceptedMimeTypes.length > 0
     ? acceptedMimeTypes

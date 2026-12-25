@@ -37,6 +37,8 @@ export interface TaxReliefCategoryDefinition {
   name: string
   limit: number
   isInherited?: boolean
+  /** The earlier year an inherited limit comes from. Absent from servers that predate it. */
+  inheritedFromYear?: number | null
   isPendingSync?: boolean
   isPendingDelete?: boolean
   pendingSyncOperationId?: string
@@ -56,6 +58,8 @@ export interface TaxYearReliefSummary {
   pendingReviewAmount: number
   documentCount: number
   categories: TaxReliefCategorySummary[]
+  /** Documents of this year in no category's row: unset, or under one no longer set up. */
+  unassignedDocumentCount?: number
 }
 
 /**
@@ -87,9 +91,18 @@ export interface PendingVaultDocument {
   reliefCategory: string
   amount?: number
   amountCurrency?: 'MYR' | 'OTHER'
+  /** Names this one upload, so sending it again after a lost reply cannot file it twice. */
+  uploadKey?: string
+  /** Why the server would not take it. It stays on this device until the person changes it. */
+  refusedReason?: string
 }
 
 export interface TransactionDocumentChanges {
   pending: PendingVaultDocument[]
   unlinkIds: number[]
+  /**
+   * Set when the form was opened on the changes already waiting for this transaction, so what it
+   * hands back is all of them rather than more of them.
+   */
+  replacesStaged?: boolean
 }

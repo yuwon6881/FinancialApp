@@ -25,6 +25,7 @@ import {
   invalidateDocumentReliefCategoryData,
 } from './documentsCache'
 import { downloadCsvBlob } from '../csvExport'
+import { getErrorMessage } from '../errors'
 import type { DocumentSort } from '../documentOrdering'
 
 export async function uploadDocument(
@@ -75,6 +76,8 @@ export interface BulkDocumentCategoryUpdateResult {
 
 export interface DocumentOverview {
   currentTaxYear?: number
+  /** The last year whose limits can be set up. Absent from servers that only allow the current one. */
+  maxConfigurableTaxYear?: number
   usage: DocumentVaultUsage
   availableYears: number[]
   retention: DocumentRetentionReview
@@ -103,20 +106,66 @@ export function getDocumentOverview(taxYear?: number): Promise<DocumentOverview>
   }), { staleTime: DOCUMENT_CACHE_TTL.derived })
 }
 
+/** Two at a time: each one is read by AI on the server, and a phone's uplink gains nothing from more. */
+const UPLOAD_CONCURRENCY = 2
+const uploadKeys = new WeakMap<File, string>()
+
+export function createDocumentUploadKey(): string {
+  return `vault-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`
+}
+
+/** The same picked file keeps its key, so pressing Upload again after a failure repeats, not adds. */
+function uploadKeyFor(file: File, taxYear: number, reliefCategory: string | undefined): string {
+  let key = uploadKeys.get(file)
+  if (!key) {
+    key = createDocumentUploadKey()
+    uploadKeys.set(file, key)
+  }
+  // Re-filed under another year or category, it is a different request: answering it with the first
+  // one's document would leave the file where the person has just moved it from.
+  return `${key}-${taxYear}-${hashText(reliefCategory ?? '')}`
+}
+
+function hashText(value: string): string {
+  let hash = 0
+  for (let index = 0; index < value.length; index++) hash = (hash * 31 + value.charCodeAt(index)) >>> 0
+  return hash.toString(36)
+}
+
+/**
+ * Uploads a batch as one request per file. Sent together they shared one request, and anything
+ * past 32 MB was turned away before it reached the app, so a few phone photos could fail at once.
+ *
+ * Resolves with a result per file, in order. When nothing was saved and every file failed for the
+ * same reason, that reason is thrown instead: it is about the batch, not about any one file.
+ */
 export async function uploadDocuments(
   files: File[],
   taxYear: number,
   reliefCategory?: string,
 ): Promise<BulkDocumentResult[]> {
-  const formData = new FormData()
-  files.forEach(file => formData.append('files', file))
-  formData.append('taxYear', taxYear.toString())
-  if (reliefCategory) formData.append('reliefCategory', reliefCategory)
-  const response = await apiFetch('/documents/bulk', { method: 'POST', body: formData })
-  if (!response.ok) await throwApiError(response, 'Failed to upload documents')
-  const data = await response.json() as { results: BulkDocumentResult[] }
-  invalidateDocumentDerivedData()
-  return data.results
+  const results: BulkDocumentResult[] = new Array(files.length)
+  const failures: unknown[] = []
+  let nextIndex = 0
+  const worker = async () => {
+    while (nextIndex < files.length) {
+      const index = nextIndex++
+      const file = files[index]
+      try {
+        const { id } = await uploadDocument(file, taxYear, undefined, uploadKeyFor(file, taxYear, reliefCategory), reliefCategory)
+        results[index] = { fileName: file.name, uploaded: true, id }
+      } catch (error) {
+        failures.push(error)
+        results[index] = { fileName: file.name, uploaded: false, message: getErrorMessage(error, 'The document could not be uploaded.') }
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(UPLOAD_CONCURRENCY, files.length) }, worker))
+  if (failures.length > 0 && failures.length === files.length
+    && new Set(results.map(result => result.message)).size === 1) {
+    throw failures[0]
+  }
+  return results
 }
 
 export async function listDocuments(
@@ -126,6 +175,7 @@ export async function listDocuments(
   take = 50,
   reliefCategories?: string[],
   sort: DocumentSort = 'uploaded-desc',
+  amountStatus?: VaultDocument['amountStatus'],
 ): Promise<{ items: VaultDocument[]; totalCount: number }> {
   const params = new URLSearchParams()
   if (taxYear !== undefined) params.append('taxYear', taxYear.toString())
@@ -135,26 +185,44 @@ export async function listDocuments(
   params.append('skip', skip.toString())
   params.append('take', take.toString())
   params.append('sort', sort)
+  if (amountStatus) params.append('amountStatus', amountStatus)
 
-  const cacheKey = documentListCacheKey(taxYear, transactionId, skip, take, reliefCategories, sort)
+  const cacheKey = documentListCacheKey(taxYear, transactionId, skip, take, reliefCategories, sort, amountStatus)
   return cachedGet(cacheKey, () => request<{ items: VaultDocument[]; totalCount: number }>(`/documents?${params.toString()}`, {
     method: 'GET',
     errorMessage: 'Failed to load documents',
   }), { staleTime: DOCUMENT_CACHE_TTL.list })
 }
 
-export async function listAllDocumentsForTransaction(transactionId: string): Promise<VaultDocument[]> {
-  const documents: VaultDocument[] = []
-  const pageSize = 100
+const LIST_PAGE_LIMIT = 100
 
+async function listEveryDocument(
+  taxYear?: number,
+  transactionId?: string,
+  amountStatus?: VaultDocument['amountStatus'],
+): Promise<VaultDocument[]> {
+  const documents: VaultDocument[] = []
   while (true) {
-    const page = await listDocuments(undefined, transactionId, documents.length, pageSize)
+    const page = await listDocuments(taxYear, transactionId, documents.length, LIST_PAGE_LIMIT, undefined, 'uploaded-desc', amountStatus)
     documents.push(...page.items)
     if (page.items.length === 0 || documents.length >= page.totalCount) {
       return documents
     }
   }
 }
+
+export const listAllDocumentsForTransaction = (transactionId: string): Promise<VaultDocument[]> =>
+  listEveryDocument(undefined, transactionId)
+
+export const listAllDocumentsForTaxYear = (taxYear: number): Promise<VaultDocument[]> =>
+  listEveryDocument(taxYear)
+
+/**
+ * Every amount in the year still waiting to be checked. Filtered again here because a server that
+ * predates the filter ignores it and answers with the whole year.
+ */
+export const listDocumentsToReview = async (taxYear?: number): Promise<VaultDocument[]> =>
+  (await listEveryDocument(taxYear, undefined, 'NeedsReview')).filter(document => document.amountStatus === 'NeedsReview')
 
 export function getDocumentContentUrl(id: number): string {
   return `/documents/${id}/content`
@@ -342,15 +410,37 @@ export async function bulkUpdateDocumentTransactionLinks(
   return results
 }
 
-export async function bulkDeleteDocuments(ids: number[]): Promise<{ id: number; deleted: boolean; message?: string | null }[]> {
-  const result = await request<{ results: { id: number; deleted: boolean; message?: string | null }[] }>('/documents/bulk-delete', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ids }),
-    errorMessage: 'Failed to delete documents',
-  })
-  invalidateDocumentDerivedData()
-  return result.results
+export interface BulkDocumentDeleteResult {
+  id: number
+  deleted: boolean
+  message?: string | null
+}
+
+export async function bulkDeleteDocuments(ids: number[]): Promise<BulkDocumentDeleteResult[]> {
+  const results: BulkDocumentDeleteResult[] = []
+  try {
+    for (let index = 0; index < ids.length; index += DOCUMENT_BULK_LIMIT) {
+      const result = await request<{ results: BulkDocumentDeleteResult[] }>('/documents/bulk-delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids: ids.slice(index, index + DOCUMENT_BULK_LIMIT) }),
+        errorMessage: 'Failed to delete documents',
+      })
+      results.push(...result.results)
+    }
+  } finally {
+    // The files of a chunk that went through are gone even when the next one fails.
+    invalidateDocumentDerivedData()
+  }
+  return results
+}
+
+/** Deletes the documents of a deleted transaction, and says how many the server kept. */
+export async function deleteTransactionDocuments(ids: number[]): Promise<void> {
+  const kept = (await bulkDeleteDocuments(ids)).filter(result => !result.deleted).length
+  if (kept > 0) {
+    throw new Error(`The transaction was deleted, but ${kept} of its ${ids.length} documents could not be removed. You can delete ${kept === 1 ? 'it' : 'them'} in your Document Vault.`)
+  }
 }
 
 export async function downloadDocumentArchive(taxYear?: number): Promise<void> {

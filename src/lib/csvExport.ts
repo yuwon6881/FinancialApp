@@ -5,6 +5,8 @@ import { Capacitor } from '@capacitor/core'
 /** Excel reads a BOM-less UTF-8 CSV as the system codepage; the server export writes one too. */
 const UTF8_BOM = '\ufeff'
 
+const DOWNLOAD_URL_LIFETIME_MS = 60_000
+
 function escapeCsvField(val: string | number): string {
   const str = String(val)
   // A bare \r is a record break to spreadsheet readers, so it needs quoting like \n.
@@ -77,7 +79,9 @@ export async function downloadCsvBlob(blob: Blob, filename: string): Promise<voi
   document.body.appendChild(link)
   link.click()
   document.body.removeChild(link)
-  URL.revokeObjectURL(url)
+  // The browser reads the URL after the click returns. Revoked straight away, Safari and Firefox
+  // could find it already gone and save nothing, which showed up on larger archives.
+  setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_URL_LIFETIME_MS)
 }
 
 export async function downloadCsvRows(rows: Transaction[], filename: string, accounts: ReadonlyArray<Pick<LedgerAccount, 'id' | 'name'>> = []): Promise<void> {

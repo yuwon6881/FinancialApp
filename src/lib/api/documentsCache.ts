@@ -29,6 +29,7 @@ export function documentListCacheKey(
   take: number,
   reliefCategories?: string[],
   sort: DocumentSort = 'uploaded-desc',
+  amountStatus?: string,
 ): string {
   return DOCUMENT_CACHE_KEYS.listPrefix + JSON.stringify([
     taxYear ?? 'all',
@@ -38,6 +39,7 @@ export function documentListCacheKey(
     // Sorted so selection order never changes the cache key for the same set of categories.
     [...(reliefCategories ?? [])].sort(),
     sort,
+    amountStatus ?? 'any',
   ])
 }
 

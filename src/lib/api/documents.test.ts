@@ -1,6 +1,7 @@
 ﻿import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { invalidateAllDocumentCaches } from './documentsCache'
 import {
+  bulkDeleteDocuments,
   bulkUpdateDocumentCategories,
   bulkUpdateDocumentTransactionLinks,
   addTaxReliefCategory,
@@ -11,6 +12,7 @@ import {
   getDocumentOverview,
   getTaxReliefCategories,
   listDocuments,
+  listDocumentsToReview,
   primeDocumentOverview,
   updateDocument,
   uploadDocument,
@@ -32,13 +34,10 @@ describe('documents API', () => {
     vi.useRealTimers()
   })
 
-  it('uploads multiple files in one multipart request and returns per-file results', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(okJson({
-      results: [
-        { fileName: 'one.pdf', uploaded: true, id: 1 },
-        { fileName: 'too-large.pdf', uploaded: false, message: 'The document exceeds the maximum allowed size.' },
-      ],
-    }))
+  it('sends each file of a batch on its own, so their sizes never add up, and returns per-file results', async () => {
+    const fetchMock = vi.fn(async (_url: string, init: { body: FormData }) => (init.body.get('file') as File).name === 'one.pdf'
+      ? okJson({ id: 1 })
+      : { ...okJson({ message: 'The document exceeds the maximum allowed size.' }), ok: false, status: 400 })
     vi.stubGlobal('fetch', fetchMock)
     const files = [
       new File(['one'], 'one.pdf', { type: 'application/pdf' }),
@@ -47,11 +46,59 @@ describe('documents API', () => {
 
     const results = await uploadDocuments(files, 2025, 'lifestyle')
 
-    expect(results).toHaveLength(2)
-    expect(results[1].uploaded).toBe(false)
-    const form = fetchMock.mock.calls[0][1].body as FormData
-    expect(form.getAll('files')).toHaveLength(2)
-    expect(form.get('reliefCategory')).toBe('lifestyle')
+    expect(results).toEqual([
+      expect.objectContaining({ fileName: 'one.pdf', uploaded: true, id: 1 }),
+      expect.objectContaining({ fileName: 'too-large.pdf', uploaded: false, message: 'The document exceeds the maximum allowed size.' }),
+    ])
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    const forms = fetchMock.mock.calls.map(call => call[1].body)
+    expect(forms.map(form => form.getAll('file').length)).toEqual([1, 1])
+    expect(forms[0].get('reliefCategory')).toBe('lifestyle')
+    expect(forms[0].get('clientKey')).not.toBe(forms[1].get('clientKey'))
+  })
+
+  it('repeats the key when the same file is sent again, and changes it when it is filed elsewhere', async () => {
+    const fetchMock = vi.fn(async (_url: string, _init: { body: FormData }) => okJson({ id: 1 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const file = new File(['one'], 'one.pdf', { type: 'application/pdf' })
+
+    await uploadDocuments([file], 2025, 'lifestyle')
+    await uploadDocuments([file], 2025, 'lifestyle')
+    await uploadDocuments([file], 2024, 'lifestyle')
+
+    const [first, again, elsewhere] = fetchMock.mock.calls.map(call => call[1].body.get('clientKey'))
+    expect(first).toBeTruthy()
+    expect(again).toBe(first)
+    expect(elsewhere).not.toBe(first)
+  })
+
+  it('asks for the amounts to review by status, page after page', async () => {
+    const item = (id: number, amountStatus: string) => ({ id, amountStatus })
+    const fetchMock = vi.fn(async (url: string) => {
+      const skip = Number(new URL(url, 'https://x.test').searchParams.get('skip') ?? 0)
+      const items = skip === 0
+        ? Array.from({ length: 100 }, (_, index) => item(index + 1, 'NeedsReview'))
+        : [item(101, 'NeedsReview'), item(102, 'Confirmed')]
+      return okJson({ items, totalCount: 102 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const documents = await listDocumentsToReview(2025)
+
+    expect(documents).toHaveLength(101)
+    expect(String(fetchMock.mock.calls[0][0])).toContain('amountStatus=NeedsReview')
+  })
+
+  it('deletes more documents than one request may carry', async () => {
+    const fetchMock = vi.fn(async (_url: string, init: { body: string }) => okJson({
+      results: (JSON.parse(init.body) as { ids: number[] }).ids.map(id => ({ id, deleted: true })),
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const results = await bulkDeleteDocuments(Array.from({ length: 230 }, (_, index) => index + 1))
+
+    expect(results).toHaveLength(230)
+    expect(fetchMock).toHaveBeenCalledTimes(3)
   })
 
   it('saves multiple document category changes in one request', async () => {
@@ -237,10 +284,14 @@ describe('documents API', () => {
     })
     vi.stubGlobal('fetch', fetchMock)
 
+    vi.useFakeTimers()
     await downloadDocument(9, 'fallback.pdf')
 
     expect(String(fetchMock.mock.calls[0][0])).toContain('/api/documents/9/content')
     expect(createObjectUrl).toHaveBeenCalledOnce()
+    // The browser is still reading it when the click returns.
+    expect(revokeObjectUrl).not.toHaveBeenCalled()
+    vi.runAllTimers()
     expect(revokeObjectUrl).toHaveBeenCalledWith('blob:test')
   })
 
@@ -278,12 +329,14 @@ describe('documents API', () => {
     })
     vi.stubGlobal('fetch', fetchMock)
 
+    vi.useFakeTimers()
     await downloadSelectedDocumentArchive([3, 7])
 
     expect(String(fetchMock.mock.calls[0][0])).toContain('/api/documents/export-selected')
     expect(fetchMock.mock.calls[0][1].method).toBe('POST')
     expect(fetchMock.mock.calls[0][1].body).toBe(JSON.stringify({ ids: [3, 7] }))
     expect(createObjectUrl).toHaveBeenCalledOnce()
+    vi.runAllTimers()
     expect(revokeObjectUrl).toHaveBeenCalledWith('blob:selected')
     sessionStorage.removeItem('csrf_token')
   })
