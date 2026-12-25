@@ -57,15 +57,22 @@ export function useCycleSummary(options: UseCycleSummaryOptions) {
 
   const cycleDay = dashboardData?.setting.cycleDay || 28
 
-  const [currentCycle, setCurrentCycle] = useState(() => getCurrentCycleYearAndMonth(cycleDay))
+  const [rolloverTick, setRolloverTick] = useState(0)
+  const currentCycle = useMemo(
+    () => getCurrentCycleYearAndMonth(cycleDay),
+    [cycleDay, rolloverTick],
+  )
+  const currentKey = cycleKeyOf(currentCycle.year, currentCycle.monthIndex)
   useEffect(() => {
-    const syncCycle = () => setCurrentCycle(prev => {
-      const next = getCurrentCycleYearAndMonth(cycleDay)
-      return next.year === prev.year && next.monthIndex === prev.monthIndex ? prev : next
-    })
-    syncCycle()
     if (!token) return
-    const check = () => { if (!document.hidden) syncCycle() }
+    const check = () => {
+      if (document.hidden) return
+      const next = getCurrentCycleYearAndMonth(cycleDay)
+      if (cycleKeyOf(next.year, next.monthIndex) !== currentKey) {
+        setRolloverTick(tick => tick + 1)
+      }
+    }
+    check()
     const timer = window.setInterval(check, 30_000)
     window.addEventListener('focus', check)
     document.addEventListener('visibilitychange', check)
@@ -74,11 +81,10 @@ export function useCycleSummary(options: UseCycleSummaryOptions) {
       window.removeEventListener('focus', check)
       document.removeEventListener('visibilitychange', check)
     }
-  }, [token, cycleDay])
+  }, [token, cycleDay, currentKey])
   const advancedKeyRef = useRef<string | null>(null)
   const onAdvanceCycleRef = useRef(onAdvanceCycle)
   useEffect(() => { onAdvanceCycleRef.current = onAdvanceCycle }, [onAdvanceCycle])
-  const currentKey = cycleKeyOf(currentCycle.year, currentCycle.monthIndex)
   const justClosed = useMemo(
     () => prevCycle(currentCycle.year, currentCycle.monthIndex),
     [currentCycle.year, currentCycle.monthIndex]

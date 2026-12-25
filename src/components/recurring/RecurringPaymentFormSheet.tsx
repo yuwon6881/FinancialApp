@@ -233,7 +233,6 @@ export const RecurringPaymentFormSheet: React.FC<RecurringPaymentFormSheetProps>
           <DatePicker
             value={endDateInput}
             onChange={onEndDateChange}
-            min={startDateInput || undefined}
             clearable
             clearAriaLabel="Clear end billing date"
             placeholder="No end date"
