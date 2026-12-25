@@ -1,7 +1,6 @@
 import type { QueuedOp } from '../../lib/outbox'
 import * as api from '../../lib/api'
 import { CACHE_KEYS, setCachedJSON } from '../../lib/cache'
-import { getErrorMessage } from '../../lib/errors'
 import type { ToastAction, ToastTone } from '../../components/ui/ToastViewport'
 import type {
   TransactionCategory,
@@ -67,29 +66,6 @@ export function createOutboxRefreshHandler(options: UseOutboxRefreshOptions) {
     documentOwner,
   } = options
 
-  // Memory first; after a reload only the durable copy is left.
-  const loadDocumentChanges = async (targetId: string): Promise<TransactionDocumentChanges | undefined> => {
-    const inMemory = pendingTransactionDocumentsRef.current.get(targetId)
-    if (inMemory || !documentOwner) return inMemory
-    try {
-      const { loadDraftTransactionDocumentChanges } = await import('../../lib/draftTransactionDocuments')
-      const stored = await loadDraftTransactionDocumentChanges(documentOwner, targetId)
-      return stored.pending.length > 0 || stored.unlinkIds.length > 0 ? stored : undefined
-    } catch {
-      return undefined
-    }
-  }
-  const forgetDocumentChanges = async (targetId: string) => {
-    pendingTransactionDocumentsRef.current.delete(targetId)
-    if (!documentOwner) return
-    try {
-      const { deleteDraftTransactionDocumentChanges } = await import('../../lib/draftTransactionDocuments')
-      await deleteDraftTransactionDocumentChanges(documentOwner, targetId)
-    } catch {
-      // A leftover record is retried on the next sync and cleared by the local-data wipe.
-    }
-  }
-
   const awaitInvestmentReconciliation = async (operationIds?: string[]) => {
     const reconciliations: Promise<void>[] = []
     window.dispatchEvent(new CustomEvent('investment-sync', {
@@ -117,114 +93,21 @@ export function createOutboxRefreshHandler(options: UseOutboxRefreshOptions) {
   ) => {
     const ops = successfulOps.map(({ op }) => op)
     let documentsNeedRefresh = false
-    for (const op of ops) {
-      if (op.entity !== 'transaction') continue
-
-      if (op.type === 'delete') {
-        const memoryIds = pendingTransactionDocumentDeletesRef.current.get(op.targetId)
-        const payloadIds = Array.isArray(op.payload?.documentIdsToDelete)
-          ? (op.payload.documentIdsToDelete as unknown[]).filter((id): id is number => typeof id === 'number')
-          : undefined
-        const documentIds = memoryIds ?? (payloadIds && payloadIds.length > 0 ? payloadIds : undefined)
-        if (!documentIds) continue
-        documentsNeedRefresh = true
-        pendingTransactionDocumentDeletesRef.current.delete(op.targetId)
-        try {
-          const { deleteDocument } = await import('../../lib/api/documents')
-          for (const documentId of documentIds) {
-            await deleteDocument(documentId)
-          }
-        } catch (error) {
-          showToast(
-            getErrorMessage(error, 'The transaction was deleted, but its attached documents could not be removed. They are still in your Document Vault.'),
-            'Document Vault',
-            'error',
-          )
-        }
-        continue
-      }
-
-      if (op.type !== 'add' && op.type !== 'update') continue
-      const documentChanges = await loadDocumentChanges(op.targetId)
-      if (!documentChanges) continue
-      documentsNeedRefresh = true
-
-      // An Undo tapped on the add's own success toast queues the delete while this refresh is
-      // still running, so uploading here would attach files to a row that is about to go and
-      // leave them orphaned in the vault with the user believing they undid the whole thing.
-      if (getPendingOps().some(pending => queuedTransactionDeleteCoversTarget(pending, op.targetId))) {
-        await forgetDocumentChanges(op.targetId)
-        continue
-      }
-
-      let remainingUnlinkIds = documentChanges.unlinkIds
-      let remainingPending = documentChanges.pending
+    const transactionOps = ops.filter(op => op.entity === 'transaction')
+    if (transactionOps.length > 0) {
       try {
-        // Both imported lazily: this hook sits on the eager critical path, while the
-        // vault API and the canvas compression helper are only needed once a queued
-        // document change actually drains.
-        const { bulkUpdateDocumentTransactionLinks, uploadDocument } = await import('../../lib/api/documents')
-
-        // One call for every detach on this transaction, not a PATCH per document. Uploads below
-        // stay per file because each carries its own bytes; a link change carries one column.
-        if (remainingUnlinkIds.length > 0) {
-          await bulkUpdateDocumentTransactionLinks(
-            remainingUnlinkIds.map(documentId => ({ id: documentId, transactionId: null })),
-          )
-          remainingUnlinkIds = []
-        }
-        if (remainingPending.length > 0) {
-          const { compressImageFile } = await import('../../lib/imageCompression')
-
-          for (let index = 0; index < documentChanges.pending.length; index++) {
-            const pending = documentChanges.pending[index]
-            const uploadFile = await compressImageFile(pending.file)
-            await uploadDocument(
-              uploadFile,
-              pending.taxYear,
-              op.targetId,
-              undefined,
-              pending.reliefCategory,
-              pending.amount,
-              pending.amountCurrency,
-            )
-            remainingPending = documentChanges.pending.slice(index + 1)
-          }
-        }
-        await forgetDocumentChanges(op.targetId)
+        // Lazy: this runs on the app's critical path, and nothing in it is needed before a sync.
+        const { syncTransactionDocuments } = await import('../../lib/transactionDocumentSync')
+        documentsNeedRefresh = await syncTransactionDocuments(transactionOps, {
+          staged: pendingTransactionDocumentsRef.current,
+          deletes: pendingTransactionDocumentDeletesRef.current,
+          owner: documentOwner,
+          isBeingDeleted: targetId => getPendingOps().some(pending => queuedTransactionDeleteCoversTarget(pending, targetId)),
+          showToast,
+        })
       } catch (error) {
-        const status = (error as { status?: number } | null)?.status
-        const online = typeof navigator === 'undefined' || navigator.onLine !== false
-        const retryable = status === undefined
-          ? (!online || error instanceof TypeError || (error instanceof Error && /network|fetch|timeout|abort/i.test(error.message)))
-          : (status === 0 || status === 401 || status === 408 || status === 423 || status === 425 || status === 429 || status >= 500)
-        if (retryable && (remainingUnlinkIds.length > 0 || remainingPending.length > 0)) {
-          const remaining: TransactionDocumentChanges = {
-            pending: remainingPending,
-            unlinkIds: remainingUnlinkIds,
-          }
-          pendingTransactionDocumentsRef.current.set(op.targetId, remaining)
-          if (documentOwner) {
-            try {
-              const { saveDraftTransactionDocumentChanges } = await import('../../lib/draftTransactionDocuments')
-              await saveDraftTransactionDocumentChanges(documentOwner, op.targetId, remaining)
-            } catch {
-              // Keep the in-memory copy even if IndexedDB is temporarily unavailable.
-            }
-          }
-        } else {
-          await forgetDocumentChanges(op.targetId)
-        }
-        showToast(
-          getErrorMessage(
-            error,
-            retryable
-              ? 'The transaction was saved, but one or more document changes could not upload yet. Pending files were kept on this device.'
-              : 'The transaction was saved, but one or more document changes failed. Any uploaded document remains safe in the Document Vault.',
-          ),
-          'Document Vault',
-          'error',
-        )
+        // The ledger still has to refresh. What was staged stays staged.
+        console.warn('Transaction documents could not be processed', error)
       }
     }
 

@@ -16,20 +16,24 @@ export function useDraftTransactionsState() {
   const pendingTransactionDocumentDeletesRef = useRef(new Map<string, number[]>())
 
   /**
-   * Merged, never replaced. `enqueue` collapses a second edit of the same transaction into the
-   * queued add/update, so a plain `set` here dropped the first edit's uploads and detaches on the
-   * floor — silently, and invisibly, since the form reads its existing documents from the server
-   * and never showed the queued file at all.
+   * Returns everything now staged for the transaction, which is what has to be kept on the device.
+   *
+   * `enqueue` collapses a second edit of the same transaction into the queued add/update, so the
+   * first edit's uploads and detaches must survive it. A form that opened on them hands all of them
+   * back; otherwise what it hands back is added to them.
    */
-  const stageTransactionDocumentChanges = useCallback((targetId: string, changes: TransactionDocumentChanges) => {
-    if (changes.pending.length === 0 && changes.unlinkIds.length === 0) return
-    const existing = pendingTransactionDocumentsRef.current.get(targetId)
-    pendingTransactionDocumentsRef.current.set(targetId, existing
-      ? {
-          pending: [...existing.pending, ...changes.pending],
-          unlinkIds: [...new Set([...existing.unlinkIds, ...changes.unlinkIds])],
-        }
-      : changes)
+  const stageTransactionDocumentChanges = useCallback((
+    targetId: string,
+    changes: TransactionDocumentChanges,
+  ): TransactionDocumentChanges => {
+    const existing = changes.replacesStaged ? undefined : pendingTransactionDocumentsRef.current.get(targetId)
+    const staged = {
+      pending: [...existing?.pending ?? [], ...changes.pending],
+      unlinkIds: [...new Set([...existing?.unlinkIds ?? [], ...changes.unlinkIds])],
+    }
+    if (staged.pending.length === 0 && staged.unlinkIds.length === 0) pendingTransactionDocumentsRef.current.delete(targetId)
+    else pendingTransactionDocumentsRef.current.set(targetId, staged)
+    return staged
   }, [])
 
   // Persist draft transactions to localStorage

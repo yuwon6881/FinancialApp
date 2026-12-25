@@ -68,6 +68,7 @@ export interface UseTransactionFormOptions {
   onUpdateTransaction?: (id: string, transaction: Omit<Transaction, 'id'>, documentChanges?: TransactionDocumentChanges, original?: Transaction) => Promise<void> | void
   onUpdateDraftTransaction?: (id: string, transaction: Omit<Transaction, 'id'>, documentChanges: TransactionDocumentChanges) => Promise<void> | void
   onLoadDraftDocumentChanges?: (id: string) => Promise<TransactionDocumentChanges>
+  onLoadStagedDocumentChanges?: (id: string) => Promise<TransactionDocumentChanges>
   onStartEditPending?: (id: string | null) => void
   onAddFormOpenChange?: (open: boolean) => void
   autoOpenAddForm?: boolean

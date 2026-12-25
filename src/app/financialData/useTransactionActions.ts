@@ -23,7 +23,7 @@ interface TransactionActionDependencies {
   hideSensitive: boolean
   guardSensitive: () => boolean
   createLocalId: (prefix: string, separator?: string) => string
-  stageTransactionDocumentChanges: (targetId: string, changes: TransactionDocumentChanges) => void
+  stageTransactionDocumentChanges: (targetId: string, changes: TransactionDocumentChanges) => TransactionDocumentChanges
   loadAll: (
     month?: string,
     year?: number,
@@ -140,6 +140,11 @@ export function useTransactionActions(deps: TransactionActionDependencies) {
     const { loadDraftTransactionDocumentChanges } = await import('../../lib/draftTransactionDocuments')
     return loadDraftTransactionDocumentChanges(username, id)
   }, [username])
+
+  /** What is still waiting on this device for a transaction that has already left the drafts. */
+  const loadStagedTransactionDocumentChanges = useCallback(async (id: string) =>
+    pendingTransactionDocumentsRef.current.get(id) ?? await loadDraftTransactionDocumentChanges(id),
+  [loadDraftTransactionDocumentChanges, pendingTransactionDocumentsRef])
 
   const handleDeleteDraftTransaction = async (id: string) => {
     const index = draftTransactions.findIndex(draft => draft.id === id)
@@ -322,6 +327,13 @@ export function useTransactionActions(deps: TransactionActionDependencies) {
             : undefined
           await loadAll(selectedMonth || undefined, selectedYear || undefined, true, false, () => true, slices)
           removePendingLedgerTransaction(deleteId)
+          if (attachedDocumentIdsToDelete?.length) {
+            try {
+              await (await import('../../lib/api/documents')).deleteTransactionDocuments(attachedDocumentIdsToDelete)
+            } catch (error) {
+              showToast(getErrorMessage(error, 'The attached documents could not be removed. They are still in your Document Vault.'), 'Document Vault', 'error')
+            }
+          }
           const goalName = allSavingsGoals.find(goal => goal.id === transaction.savingsGoalId)?.name
           const fallbackName = transaction.description.replace(/^Completed commitment:\s*/i, '')
           const undoCopy = buildUndoSuccessToast(goalName || fallbackName, 'savings goal')
@@ -339,6 +351,9 @@ export function useTransactionActions(deps: TransactionActionDependencies) {
     // Any queued attachment work for this row is void now, and would otherwise upload a file to a
     // transaction that is on its way out.
     pendingTransactionDocumentsRef.current.delete(deleteId)
+    void import('../../lib/draftTransactionDocuments')
+      .then(({ deleteDraftTransactionDocumentChanges }) => deleteDraftTransactionDocumentChanges(username, deleteId))
+      .catch(() => undefined)
     const documentIdsToDelete = attachedDocumentIdsToDelete?.length ? [...attachedDocumentIdsToDelete] : undefined
     if (documentIdsToDelete) {
       pendingTransactionDocumentDeletesRef.current.set(deleteId, documentIdsToDelete)
@@ -364,13 +379,12 @@ export function useTransactionActions(deps: TransactionActionDependencies) {
     void triggerHaptic(15)
     const previousTransaction = allTransactions.find(t => String(t.id) === String(id)) ?? original
     snapshotForUndo('transaction', String(id), previousTransaction)
-    if (documentChanges) {
-      stageTransactionDocumentChanges(id, documentChanges)
-      if (documentChanges.pending.length > 0 || documentChanges.unlinkIds.length > 0) {
-        void import('../../lib/draftTransactionDocuments')
-          .then(({ saveDraftTransactionDocumentChanges }) => saveDraftTransactionDocumentChanges(username, id, documentChanges))
-          .catch(() => undefined)
-      }
+    if (documentChanges && (documentChanges.replacesStaged || documentChanges.pending.length > 0 || documentChanges.unlinkIds.length > 0)) {
+      const staged = stageTransactionDocumentChanges(id, documentChanges)
+      void import('../../lib/draftTransactionDocuments')
+        .then(documents => documents.storeEditedTransactionDocumentChanges(
+          pendingTransactionDocumentsRef.current, username, id, staged, documentChanges.replacesStaged))
+        .catch(() => undefined)
     }
     mutateQueue(prev => enqueue(prev, 'transaction', 'update', id, {
       ...updatedTx,
@@ -384,6 +398,7 @@ export function useTransactionActions(deps: TransactionActionDependencies) {
     handleStageDraftTransactions,
     handleUpdateDraftTransaction,
     loadDraftTransactionDocumentChanges,
+    loadStagedTransactionDocumentChanges,
     handleDeleteDraftTransaction,
     requestDeleteDraftTransaction,
     handleSyncDraftBatch,

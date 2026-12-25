@@ -1,21 +1,28 @@
 import { createRef } from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { TaxReliefCategoryDefinition, VaultDocument } from '../../../types'
+import type { TaxReliefCategoryDefinition, TransactionDocumentChanges, VaultDocument } from '../../../types'
 import { TransactionDocumentsField, type TransactionDocumentsFieldRef } from './TransactionDocumentsField'
 
 vi.mock('../../../contexts/AppContext', () => ({
-  useAppPrefs: () => ({ hideSensitive: false }),
+  useAppPrefs: () => ({ hideSensitive }),
 }))
 
 let categories: TaxReliefCategoryDefinition[] = []
+let categoriesByYear: Record<number, TaxReliefCategoryDefinition[]> = {}
+let hideSensitive = false
 vi.mock('../../../lib/api/documents', () => ({
   getDocumentConstraints: async () => ({
     maxDocumentBytes: 20 * 1024 * 1024,
     maxBulkDocuments: 10,
     maxTotalBytesPerUser: 2 * 1024 * 1024 * 1024,
   }),
-  getTaxReliefCategories: async () => categories,
+  getTaxReliefCategories: async (year: number) => categoriesByYear[year] ?? categories,
+  createDocumentUploadKey: () => 'key-new',
+}))
+vi.mock('../../../lib/financialDate', async importOriginal => ({
+  ...await importOriginal<typeof import('../../../lib/financialDate')>(),
+  financialDate: () => '2026-12-25',
 }))
 
 const filed: VaultDocument = {
@@ -32,13 +39,17 @@ const filed: VaultDocument = {
   retentionUntil: '2033-12-31T00:00:00Z',
 }
 
-const renderField = (existingDocuments: VaultDocument[] = []) => {
+const renderField = (
+  existingDocuments: VaultDocument[] = [],
+  { defaultTaxYear = 2026, initialChanges }: { defaultTaxYear?: number; initialChanges?: TransactionDocumentChanges } = {},
+) => {
   const ref = createRef<TransactionDocumentsFieldRef>()
   render(
     <TransactionDocumentsField
       ref={ref}
       existingDocuments={existingDocuments}
-      defaultTaxYear={2026}
+      defaultTaxYear={defaultTaxYear}
+      initialChanges={initialChanges}
       transactionAmount="99"
       currency="MYR"
     />,
@@ -56,6 +67,8 @@ const attach = async (name = 'receipt.jpg') => {
 
 describe('TransactionDocumentsField', () => {
   beforeEach(() => {
+    categoriesByYear = {}
+    hideSensitive = false
     categories = [
       { id: 'dental', name: 'Dental examination', limit: 1000 },
       { id: 'medical', name: 'Medical', limit: 1000 },
@@ -96,5 +109,53 @@ describe('TransactionDocumentsField', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
     expect(ref.current!.getChanges().unlinkIds).toEqual([])
     expect(await screen.findByText(/Dental examination · RM\s?99\.00 · YA 2026/)).toBeTruthy()
+  })
+
+  it('names the relief from the document’s own tax year, and says when that relief is gone', async () => {
+    categoriesByYear = { 2024: [{ id: 'dental', name: 'Dental (2024 rules)', limit: 500 }] }
+    renderField([
+      { ...filed, taxYear: 2024 },
+      { ...filed, id: 8, originalFileName: 'old.pdf', taxYear: 2024, reliefCategory: 'relief-1766600000-x1' },
+    ])
+
+    expect(await screen.findByText(/Dental \(2024 rules\)/)).toBeTruthy()
+    expect(await screen.findByText(/Relief no longer set up/)).toBeTruthy()
+    expect(screen.queryByText(/relief-1766600000-x1/)).toBeNull()
+  })
+
+  it('says why nothing can be attached to a transaction from outside the years that can be filed', async () => {
+    renderField([], { defaultTaxYear: 2015 })
+
+    expect(await screen.findByText(/Documents can be filed for 2019 to 2026, and this transaction is dated 2015/)).toBeTruthy()
+    expect((screen.getByRole('button', { name: /Attach/ }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('opens on the files still waiting on this device and hands every one of them back', async () => {
+    const file = new File(['x'], 'waiting.jpg', { type: 'image/jpeg' })
+    const ref = renderField([], {
+      initialChanges: {
+        pending: [{ file, taxYear: 2026, reliefCategory: 'dental', amount: 10, uploadKey: 'key-1', refusedReason: 'Storage quota exceeded.' }],
+        unlinkIds: [],
+        replacesStaged: true,
+      },
+    })
+
+    expect(await screen.findByText('waiting.jpg')).toBeTruthy()
+    expect(screen.getByText(/Not filed yet: Storage quota exceeded\./)).toBeTruthy()
+    expect(ref.current!.getChanges()).toMatchObject({
+      replacesStaged: true,
+      pending: [{ uploadKey: 'key-1', reliefCategory: 'dental' }],
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /Remove waiting\.jpg/ }))
+    expect(ref.current!.getChanges()).toMatchObject({ replacesStaged: true, pending: [] })
+  })
+
+  it('hides limits and pictures in privacy mode', async () => {
+    hideSensitive = true
+    renderField([filed])
+    const preview = await screen.findByRole('button', { name: /Preview dental-receipt\.pdf/ })
+    expect((preview as HTMLButtonElement).disabled).toBe(true)
+    expect(document.body.textContent).not.toContain('1,000')
   })
 })

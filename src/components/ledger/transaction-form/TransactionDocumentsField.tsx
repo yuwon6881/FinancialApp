@@ -6,13 +6,16 @@ import {
   type TransactionDocumentChanges,
   type VaultDocument,
 } from '../../../types'
-import { getDocumentConstraints, getTaxReliefCategories } from '../../../lib/api/documents'
+import { createDocumentUploadKey, getDocumentConstraints, getTaxReliefCategories } from '../../../lib/api/documents'
 import { useAppPrefs } from '../../../contexts/AppContext'
-import { cn, formatCurrencyVal } from '../../../lib/utils'
+import { cn, formatCurrencyVal, SENSITIVE_AMOUNT_MASK } from '../../../lib/utils'
+import { isDragWithin } from '../../ui/dragEvents'
 import { Input } from '../../ui/Input'
 import { Button } from '../../ui/Button'
 import { FiledDocumentRow, StagedDocumentRow } from './TransactionDocumentRows'
 import { openNativeFilePicker } from '../../../lib/native/systemHandoff'
+import { financialDate } from '../../../lib/financialDate'
+import { prepareUploadFile } from '../../../lib/imageCompression'
 
 import {
   FALLBACK_DOCUMENT_CONSTRAINTS,
@@ -22,6 +25,7 @@ import {
   isSupportedDocumentUpload,
   normalizeDocumentConstraints,
   oversizeUploadMessage,
+  taxYearFilingRange,
 } from '../../../lib/documentUploadTypes'
 
 // The preview pulls in the PDF renderer; the form only pays for it when a document is opened.
@@ -71,6 +75,9 @@ export const TransactionDocumentsField = React.forwardRef<
   TransactionDocumentsFieldProps
 >(({ existingDocuments = [], initialChanges, disabled = false, defaultTaxYear, transactionAmount, currency }, ref) => {
   const { hideSensitive } = useAppPrefs()
+  const filingRange = taxYearFilingRange(Number(financialDate().slice(0, 4)))
+  const isFilingYear = defaultTaxYear >= filingRange.from && defaultTaxYear <= filingRange.to
+  const filingYearMessage = `Documents can be filed for ${filingRange.from} to ${filingRange.to}, and this transaction is dated ${defaultTaxYear}.`
   const [pendingDocs, setPendingDocs] = useState<PendingDocument[]>(() =>
     (initialChanges?.pending ?? []).map(document => ({
       ...document,
@@ -78,6 +85,9 @@ export const TransactionDocumentsField = React.forwardRef<
     })))
   const [unlinkIds, setUnlinkIds] = useState<number[]>(() => [...(initialChanges?.unlinkIds ?? [])])
   const [reliefCategories, setReliefCategories] = useState<TaxReliefCategoryDefinition[]>([])
+  // A document can be filed under another year than the transaction's own date, and its category
+  // name belongs to that year.
+  const [categoriesByYear, setCategoriesByYear] = useState<Record<number, TaxReliefCategoryDefinition[]>>({})
   const [categoriesLoaded, setCategoriesLoaded] = useState(false)
   const [categoryLoadFailed, setCategoryLoadFailed] = useState(false)
   const [reloadAttempt, setReloadAttempt] = useState(0)
@@ -147,16 +157,19 @@ export const TransactionDocumentsField = React.forwardRef<
       getChanges: () => ({
         // The transaction posting date is authoritative, even when the date was
         // changed after a file was attached.
-        pending: pendingDocs.map(({ file, reliefCategory, amount, amountCurrency }) => ({
+        pending: pendingDocs.map(({ file, reliefCategory, amount, amountCurrency, uploadKey }) => ({
           file,
+          uploadKey,
           taxYear: defaultTaxYear,
           reliefCategory,
           amount,
           amountCurrency,
         })),
         unlinkIds,
+        ...(initialChanges?.replacesStaged ? { replacesStaged: true } : {}),
       }),
       getValidationError: () => {
+        if (pendingDocs.length > 0 && !isFilingYear) return `${filingYearMessage} Remove them or change the date.`
         const unsupported = pendingDocs.find(document =>
           !isSupportedDocumentUpload(document.file, constraints.acceptedUploadTypes))
         if (unsupported) return `${unsupported.file.name}: ${UNSUPPORTED_DOCUMENT_TYPE_MESSAGE}`
@@ -183,7 +196,7 @@ export const TransactionDocumentsField = React.forwardRef<
         setShowCategoryErrors(false)
       },
     }),
-    [categoriesLoaded, categoryLoadFailed, constraints, defaultTaxYear, pendingDocs, unlinkIds],
+    [categoriesLoaded, categoryLoadFailed, constraints, defaultTaxYear, filingYearMessage, initialChanges?.replacesStaged, isFilingYear, pendingDocs, unlinkIds],
   )
 
   useEffect(() => () => {
@@ -192,8 +205,32 @@ export const TransactionDocumentsField = React.forwardRef<
     })
   }, [])
 
-  const addFiles = (selected: File[]) => {
-    if (selected.length === 0) return
+  const existingYearsKey = [...new Set(existingDocuments.map(document => document.taxYear))].sort().join(',')
+  useEffect(() => {
+    if (!existingYearsKey) return
+    let active = true
+    for (const year of existingYearsKey.split(',').map(Number)) {
+      if (year === defaultTaxYear) continue
+      void getTaxReliefCategories(year)
+        .then(categories => { if (active) setCategoriesByYear(current => ({ ...current, [year]: categories })) })
+        // The row then says so in words; the document itself is unaffected.
+        .catch(() => { if (active) setCategoriesByYear(current => ({ ...current, [year]: [] })) })
+    }
+    return () => { active = false }
+  }, [defaultTaxYear, existingYearsKey])
+
+  const categoryNameOf = (document: VaultDocument): string => {
+    if (!document.reliefCategory) return 'No relief category'
+    const isOwnYear = document.taxYear === defaultTaxYear
+    const known = isOwnYear ? (categoriesLoaded ? reliefCategories : undefined) : categoriesByYear[document.taxYear]
+    if (!known) return 'Loading relief…'
+    return known.find(category => category.id === document.reliefCategory)?.name
+      ?? (known.length === 0 ? 'Relief not loaded' : 'Relief no longer set up')
+  }
+
+  const addFiles = async (picked: File[]) => {
+    if (picked.length === 0) return
+    const selected = await Promise.all(picked.map(prepareUploadFile))
     // The accept attribute is only a hint the OS dialog lets the user override, and a drop ignores
     // it entirely, so the type has to be checked here. Refusing at attach time beats listing a file
     // that only fails on save.
@@ -213,6 +250,7 @@ export const TransactionDocumentsField = React.forwardRef<
       ...previous,
       ...selected.map(file => ({
         file,
+        uploadKey: createDocumentUploadKey(),
         previewUrl: file.type.startsWith('image/') ? URL.createObjectURL(file) : null,
         taxYear: defaultTaxYear,
         reliefCategory: suggestedCategory(reliefCategories, previous),
@@ -223,7 +261,7 @@ export const TransactionDocumentsField = React.forwardRef<
   }
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    addFiles(Array.from(event.target.files ?? []))
+    void addFiles(Array.from(event.target.files ?? []))
     if (fileInputRef.current) fileInputRef.current.value = ''
   }
 
@@ -249,9 +287,12 @@ export const TransactionDocumentsField = React.forwardRef<
 
   const categoryOptions = [
     { value: '', label: categoriesLoaded ? 'Choose tax relief category' : 'Loading categories…', disabled: true },
-    ...reliefCategories.map(category => ({ value: category.id, label: `${category.name} · ${formatCurrencyVal(category.limit, 'MYR')}` })),
+    ...reliefCategories.map(category => ({
+      value: category.id,
+      label: `${category.name} · ${hideSensitive ? SENSITIVE_AMOUNT_MASK : formatCurrencyVal(category.limit, 'MYR')}`,
+    })),
   ]
-  const canAttach = !disabled && categoriesLoaded && reliefCategories.length > 0
+  const canAttach = !disabled && isFilingYear && categoriesLoaded && reliefCategories.length > 0
   const hasRows = existingDocuments.length > 0 || pendingDocs.length > 0
   const attachedCount = existingDocuments.length - unlinkIds.length + pendingDocs.length
 
@@ -281,7 +322,7 @@ export const TransactionDocumentsField = React.forwardRef<
             <FiledDocumentRow
               key={document.id}
               document={document}
-              categoryName={reliefCategories.find(category => category.id === document.reliefCategory)?.name ?? document.reliefCategory ?? undefined}
+              categoryName={categoryNameOf(document)}
               currency={currency}
               masked={Boolean(hideSensitive)}
               isDetaching={unlinkIds.includes(document.id)}
@@ -295,7 +336,8 @@ export const TransactionDocumentsField = React.forwardRef<
             <StagedDocumentRow
               key={`${document.file.name}-${index}`}
               file={document.file}
-              previewUrl={document.previewUrl}
+              previewUrl={hideSensitive ? null : document.previewUrl}
+              refusedReason={document.refusedReason}
               reliefCategory={document.reliefCategory}
               categoryOptions={categoryOptions}
               categoriesReady={categoriesLoaded && reliefCategories.length > 0}
@@ -315,12 +357,12 @@ export const TransactionDocumentsField = React.forwardRef<
           event.preventDefault()
           setIsDragging(true)
         }}
-        onDragLeave={() => setIsDragging(false)}
+        onDragLeave={event => { if (!isDragWithin(event)) setIsDragging(false) }}
         onDrop={event => {
           if (!canAttach) return
           event.preventDefault()
           setIsDragging(false)
-          addFiles(Array.from(event.dataTransfer.files ?? []))
+          void addFiles(Array.from(event.dataTransfer.files ?? []))
         }}
       >
         <Button
@@ -355,7 +397,8 @@ export const TransactionDocumentsField = React.forwardRef<
       />
       {attachError && <p className="text-caption text-destructive" role="alert">{attachError}</p>}
       {disabled && <p className="text-caption text-muted-foreground">Attachments are unavailable while offline.</p>}
-      {!disabled && categoriesLoaded && reliefCategories.length === 0 && (
+      {!disabled && !isFilingYear && <p className="text-caption text-muted-foreground">{filingYearMessage}</p>}
+      {!disabled && isFilingYear && categoriesLoaded && reliefCategories.length === 0 && (
         <div className="flex flex-wrap items-center gap-2 text-caption text-muted-foreground">
           <span>
             {categoryLoadFailed

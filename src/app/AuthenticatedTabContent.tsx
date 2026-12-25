@@ -420,6 +420,7 @@ export function AuthenticatedTabContent({
           stabilityTopUpContext={stabilityTopUpContext}
           onFetchPagedTransactions={apiClient.fetchPagedTransactions}
           onFetchTransactionById={apiClient.fetchTransactionById}
+          onLoadStagedDocumentChanges={financial.loadStagedTransactionDocumentChanges}
           onExportTransactions={apiClient.exportTransactionsCsv}
           onShowAlert={alert}
           onStartEditPending={financial.setEditingPendingId}

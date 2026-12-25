@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   clearDraftTransactionDocuments,
+  listAwaitingTransactionDocumentChanges,
   loadDraftTransactionDocumentChanges,
+  mergeTransactionDocumentChanges,
   saveDraftTransactionDocumentChanges,
 } from './draftTransactionDocuments'
 
@@ -46,6 +48,13 @@ function createIndexedDbDouble(): IDBFactory {
             queueMicrotask(() => transaction.oncomplete?.(new Event('complete') as Event))
             return result
           },
+          index: () => ({
+            getAll: (owner: string) => {
+              const result = request([...records.values()].filter(record => record.owner === owner))
+              queueMicrotask(() => transaction.oncomplete?.(new Event('complete') as Event))
+              return result
+            },
+          }),
           delete: (key: string) => {
             records.delete(key)
             const result = request(undefined)
@@ -115,5 +124,30 @@ describe('draft transaction document storage', () => {
     const restored = await loadDraftTransactionDocumentChanges('account-a', 'draft-1')
     expect(restored.unlinkIds).toEqual([7])
     expect(restored.pending[0].file.name).toBe('receipt.pdf')
+  })
+
+  const staged = (name: string, uploadKey: string) => ({
+    file: new File(['receipt'], name, { type: 'application/pdf' }), taxYear: 2026, reliefCategory: 'medical', uploadKey,
+  })
+
+  it('lists only files whose transaction is already saved, for this account', async () => {
+    const changes = { pending: [{ ...staged('a.pdf', 'key-a'), refusedReason: 'Storage quota exceeded.' }], unlinkIds: [] }
+    await saveDraftTransactionDocumentChanges('sam', 'saved', changes, { awaitingUpload: true })
+    await saveDraftTransactionDocumentChanges('sam', 'draft', changes)
+    await saveDraftTransactionDocumentChanges('kim', 'other', changes, { awaitingUpload: true })
+
+    const waiting = await listAwaitingTransactionDocumentChanges('sam')
+
+    expect(waiting.map(item => item.targetId)).toEqual(['saved'])
+    expect(waiting[0].changes.pending[0]).toMatchObject({ uploadKey: 'key-a', refusedReason: 'Storage quota exceeded.' })
+  })
+
+  it('merges two sets of staged files without repeating or dropping one', () => {
+    const merged = mergeTransactionDocumentChanges(
+      { pending: [staged('a.pdf', 'key-a'), staged('b.pdf', 'key-b')], unlinkIds: [1] },
+      { pending: [staged('b2.pdf', 'key-b'), staged('c.pdf', 'key-c')], unlinkIds: [1, 2] },
+    )
+    expect(merged.pending.map(document => document.file.name)).toEqual(['a.pdf', 'b2.pdf', 'c.pdf'])
+    expect(merged.unlinkIds).toEqual([1, 2])
   })
 })

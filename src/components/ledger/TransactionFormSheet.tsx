@@ -76,6 +76,7 @@ export interface TransactionFormSheetProps {
     documentChanges: TransactionDocumentChanges,
   ) => Promise<void> | void
   onLoadDraftDocumentChanges?: (id: string) => Promise<TransactionDocumentChanges>
+  onLoadStagedDocumentChanges?: (id: string) => Promise<TransactionDocumentChanges>
   onStartEditPending?: (id: string | null) => void
   onAddFormOpenChange?: (open: boolean) => void
   autoOpenAddForm?: boolean

@@ -14,6 +14,7 @@ import { canReviewFailedOpWhileMasked, readSettingWriteValue } from '../lib/outb
 import { useProjectedFinancialData } from './financialData/useProjectedFinancialData'
 import { useFinancialDomainActions } from './financialData/useFinancialDomainActions'
 import { createOutboxRefreshHandler } from './financialData/useOutboxRefresh'
+import { useStagedDocumentRetry } from './financialData/useStagedDocumentRetry'
 import { useDirectSyncState } from './financialData/useDirectSyncState'
 import { useDraftTransactionsState } from './financialData/useDraftTransactionsState'
 import { useAccountPlacementReview } from './financialData/useAccountPlacementReview'
@@ -210,11 +211,25 @@ export function useFinancialData(options: Omit<UseFinancialDataOptions, 'usernam
         for (const transactionId of transactionIds) {
           if (typeof transactionId === 'string') pendingTransactionDocumentsRef.current.delete(transactionId)
         }
+        void import('../lib/draftTransactionDocuments')
+          .then(({ deleteDraftTransactionDocumentChanges }) => Promise.all(transactionIds.map(transactionId =>
+            deleteDraftTransactionDocumentChanges(username, String(transactionId)))))
+          .catch(() => undefined)
       }
     }
     mutateQueue(previous => enqueue(previous, entity, type, targetId, payload, isUndo))
     return true
-  }, [enqueue, mutateQueue])
+  }, [enqueue, mutateQueue, username])
+
+  useStagedDocumentRetry({
+    enabled: Boolean(token) && !isLocked,
+    owner: username,
+    getPendingOps,
+    pendingCount: pendingOps.length,
+    editingId: editingPendingId,
+    pendingTransactionDocumentsRef,
+    showToast,
+  })
 
   useEffect(() => {
     if (!token) return

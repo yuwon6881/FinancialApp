@@ -106,6 +106,7 @@ interface LedgerViewProps {
   stabilityTopUpContext?: StabilityTopUpContext
   onFetchPagedTransactions?: (params: any) => Promise<PagedTransactionResult>
   onFetchTransactionById?: (id: string) => Promise<Transaction>
+  onLoadStagedDocumentChanges?: (id: string) => Promise<TransactionDocumentChanges>
   onExportTransactions?: (params: any) => Promise<{ blob: Blob; filename: string }>
   onShowAlert?: (message: string, title?: string) => void
   onOutsideCycleSave?: (date: string) => void
@@ -402,6 +403,7 @@ export const LedgerView: React.FC<LedgerViewProps> = (props) => {
         aiEditDraft={props.aiEditDraft}
         onAiEditDraftConsumed={props.onAiEditDraftConsumed}
         onFetchTransactionById={props.onFetchTransactionById}
+        onLoadStagedDocumentChanges={props.onLoadStagedDocumentChanges}
         onShowAlert={props.onShowAlert}
         receiptSplitDraft={props.receiptSplitDraft}
         failedReceiptSplitJob={props.failedReceiptSplitJob}

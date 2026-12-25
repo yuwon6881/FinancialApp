@@ -35,7 +35,7 @@ function DocumentTile({ contentType, previewUrl }: { contentType: string; previe
 
 interface FiledDocumentRowProps {
   document: VaultDocument
-  categoryName: string | undefined
+  categoryName: string
   currency: string
   masked: boolean
   isDetaching: boolean
@@ -57,7 +57,7 @@ export function FiledDocumentRow({
   onUndoDetach,
 }: FiledDocumentRowProps) {
   const facts = [
-    categoryName ?? 'No relief category',
+    categoryName,
     document.amount != null ? (masked ? SENSITIVE_AMOUNT_MASK : formatDocumentAmount(document.amount, document.amountCurrency)) : null,
     `YA ${document.taxYear}`,
   ].filter(Boolean).join(' · ')
@@ -80,7 +80,7 @@ export function FiledDocumentRow({
           </Button>
         ) : (
           <span className="flex shrink-0 items-center gap-0.5">
-            <IconButton label={`Preview ${document.originalFileName}`} tooltip="Preview" onClick={onPreview} className="text-muted-foreground hover:text-foreground">
+            <IconButton label={`Preview ${document.originalFileName}`} tooltip={masked ? 'Hidden in privacy mode' : 'Preview'} onClick={onPreview} disabled={masked} className="text-muted-foreground hover:text-foreground">
               <Eye className="size-4" aria-hidden="true" />
             </IconButton>
             <IconButton
@@ -105,6 +105,8 @@ interface StagedDocumentRowProps {
   reliefCategory: string
   categoryOptions: SelectOption<string>[]
   categoriesReady: boolean
+  /** The server's answer to an earlier attempt, when this file was sent and not accepted. */
+  refusedReason?: string
   /** Only once a save has been tried: a file just picked has not done anything wrong yet. */
   showError: boolean
   onCategoryChange: (value: string) => void
@@ -118,6 +120,7 @@ export function StagedDocumentRow({
   reliefCategory,
   categoryOptions,
   categoriesReady,
+  refusedReason,
   showError,
   onCategoryChange,
   onRemove,
@@ -135,6 +138,7 @@ export function StagedDocumentRow({
           <p className="truncate text-caption text-muted-foreground tabular-nums">
             {formatBytes(file.size)} · uploads when you save
           </p>
+          {refusedReason && <p className="text-caption text-destructive">Not filed yet: {refusedReason}</p>}
         </div>
         <IconButton label={`Remove ${file.name}`} tooltip="Remove" onClick={onRemove} className="shrink-0 text-muted-foreground hover:text-destructive">
           <X className="size-4" aria-hidden="true" />

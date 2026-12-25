@@ -42,7 +42,7 @@ export interface UseFinancialDomainActionsOptions {
   allTransactions: Transaction[]
   allSavingsGoals: SavingsGoal[]
   createLocalId: (prefix: string, separator?: string) => string
-  stageTransactionDocumentChanges: (targetId: string, changes: TransactionDocumentChanges) => void
+  stageTransactionDocumentChanges: (targetId: string, changes: TransactionDocumentChanges) => TransactionDocumentChanges
   loadAll: (
     month?: string,
     year?: number,

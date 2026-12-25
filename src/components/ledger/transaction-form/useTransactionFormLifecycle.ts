@@ -22,6 +22,8 @@ export interface UseTransactionFormLifecycleOptions {
   onFetchTransactionById?: (id: string) => Promise<Transaction | undefined>
   onStartEditPending?: (id: string | null) => void
   onLoadDraftDocumentChanges?: (id: string) => Promise<TransactionDocumentChanges>
+  /** Documents this device is still holding for a transaction that is already in the ledger. */
+  onLoadStagedDocumentChanges?: (id: string) => Promise<TransactionDocumentChanges>
   onShowAlert?: (message: string, title?: string) => void
   descriptionRef: MutableRefObject<string>
   autocompletedDescriptionRef: MutableRefObject<string | null>
@@ -54,6 +56,7 @@ export function useTransactionFormLifecycle(options: UseTransactionFormLifecycle
     onFetchTransactionById,
     onStartEditPending,
     onLoadDraftDocumentChanges,
+    onLoadStagedDocumentChanges,
     onShowAlert,
     descriptionRef,
     autocompletedDescriptionRef,
@@ -124,6 +127,16 @@ export function useTransactionFormLifecycle(options: UseTransactionFormLifecycle
     }
     const lookupId = ++documentLookupRef.current
     setExistingDocuments([])
+    if (onLoadStagedDocumentChanges) {
+      void onLoadStagedDocumentChanges(t.id)
+        .then(staged => {
+          if (documentLookupRef.current !== lookupId || (staged.pending.length === 0 && staged.unlinkIds.length === 0)) return
+          setInitialDocumentChanges({ ...staged, replacesStaged: true })
+          setDocumentFieldRevision(revision => revision + 1)
+        })
+        // Without them the form adds to what is staged instead of replacing it, so nothing is lost.
+        .catch(() => undefined)
+    }
     void import('../../../lib/api/documents')
       .then(({ listAllDocumentsForTransaction }) => listAllDocumentsForTransaction(t.id))
       .then(documents => {
@@ -135,7 +148,7 @@ export function useTransactionFormLifecycle(options: UseTransactionFormLifecycle
         }
       })
     openTransactionForm()
-  }, [accounts, deriveIncomeSplitAccountIds, hideSensitive, suggestions, onStartEditPending, onShowAlert, openTransactionForm, setExistingDocuments, setInitialDocumentChanges, setDocumentFieldRevision, dispatch, descriptionRef, autocompletedDescriptionRef])
+  }, [accounts, deriveIncomeSplitAccountIds, hideSensitive, suggestions, onLoadStagedDocumentChanges, onStartEditPending, onShowAlert, openTransactionForm, setExistingDocuments, setInitialDocumentChanges, setDocumentFieldRevision, dispatch, descriptionRef, autocompletedDescriptionRef])
 
   const handleStartDraft = useCallback(async (draft: Transaction) => {
     if (hideSensitiveRef.current && !isSessionSafeDraft(draft.id)) return
