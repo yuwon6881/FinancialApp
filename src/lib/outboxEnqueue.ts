@@ -79,7 +79,11 @@ export function enqueue(
     isUndo
   }
 
+  // A relief category keeps its id from year to year, so the id alone names one row per tax year.
+  // Matched without the year, an edit to 2025's limit was merged into the one still waiting for
+  // 2026, and whichever was typed second replaced the first.
   const sameTarget = (op: QueuedOp) => op.entity === entity && op.targetId === targetIdStr
+    && (entity !== 'taxReliefCategory' || op.payload?.taxYear === payload?.taxYear)
   const queuedAdd = queue.find(op => sameTarget(op) && op.type === 'add')
   const queuedAddNotInFlight = queuedAdd !== undefined && !activeSyncOpIds?.has(queuedAdd.id)
   const queuedGoalRestore = entity === 'savingsGoal'
@@ -117,7 +121,7 @@ export function enqueue(
     if (queuedAddNotInFlight) {
       // Update against an unsent add: merge into the add op's payload
       return queue.map(op => {
-        if (op.entity === entity && op.targetId === targetIdStr && op.type === 'add') {
+        if (sameTarget(op) && op.type === 'add') {
           return {
             ...op,
             payload: withoutUndoSnapshot({ ...op.payload, ...payload })
@@ -127,7 +131,7 @@ export function enqueue(
       })
     } else {
       // Update against existing entity: replace existing queued update payload or append
-      const existingUpdateIndex = queue.findIndex(op => op.entity === entity && op.targetId === targetIdStr && op.type === 'update' && !activeSyncOpIds?.has(op.id))
+      const existingUpdateIndex = queue.findIndex(op => sameTarget(op) && op.type === 'update' && !activeSyncOpIds?.has(op.id))
       if (existingUpdateIndex >= 0) {
         const next = [...queue]
         const existingPayload = next[existingUpdateIndex].payload
@@ -147,7 +151,7 @@ export function enqueue(
     if (queuedAddNotInFlight) {
       // Toggle against an unsent add: set active in place on add payload
       return queue.map(op => {
-        if (op.entity === entity && op.targetId === targetIdStr && op.type === 'add') {
+        if (sameTarget(op) && op.type === 'add') {
           const nextActive = payload && typeof payload.active === 'boolean' ? payload.active : op.payload?.active !== true
           return {
             ...op,
@@ -158,7 +162,7 @@ export function enqueue(
       })
     } else {
       // Toggle against an existing entity: replace existing queued toggle payload or append
-      const existingToggleIndex = queue.findIndex(op => op.entity === entity && op.targetId === targetIdStr && op.type === 'toggle' && !activeSyncOpIds?.has(op.id))
+      const existingToggleIndex = queue.findIndex(op => sameTarget(op) && op.type === 'toggle' && !activeSyncOpIds?.has(op.id))
       if (existingToggleIndex >= 0) {
         const next = [...queue]
         // The toggle payload is the absolute desired state, so it replaces rather than merges --

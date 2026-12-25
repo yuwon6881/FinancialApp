@@ -778,6 +778,17 @@ describe('optimistic list ordering', () => {
     ])
   })
 
+  it('keeps edits to one relief in two tax years apart', () => {
+    const edit = (queue: QueuedOp[], type: 'update' | 'delete', taxYear: number, limit?: number) =>
+      enqueue(queue, 'taxReliefCategory', type, 'medical', { name: 'Medical', taxYear, ...(limit ? { limit } : {}) })
+
+    const queue = edit(edit(edit([], 'update', 2025, 8000), 'update', 2026, 10_000), 'update', 2026, 11_000)
+    expect(queue.map(op => [op.payload?.taxYear, op.payload?.limit])).toEqual([[2025, 8000], [2026, 11_000]])
+
+    const afterDelete = edit(queue, 'delete', 2026)
+    expect(afterDelete.map(op => [op.type, op.payload?.taxYear])).toEqual([['update', 2025], ['delete', 2026]])
+  })
+
   it('repositions an optimistic category update using the same shared order', () => {
     const base: TestItem[] = [
       { id: 'cat-a', name: 'Bills' },

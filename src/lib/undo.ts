@@ -41,6 +41,28 @@ export function snapshotForUndo(
   snapshots.set(key, clean)
 }
 
+const DOCUMENT_AMOUNT_FIELDS = ['amount', 'amountCurrency', 'amountStatus'] as const
+
+/**
+ * Puts back only what this edit changed. A whole snapshot also carries the document's tax year,
+ * category and ledger link as they were then, so undoing a corrected amount moved a document that
+ * had been re-filed or re-linked since back to where it used to be.
+ */
+function documentUndoPayload(before: VaultDocument, changed: OutboxPayload | undefined): OutboxPayload {
+  const undo: OutboxPayload = { name: before.originalFileName }
+  // An amount, its currency and its status are one fact, and the server files them together.
+  if (DOCUMENT_AMOUNT_FIELDS.some(field => changed?.[field] !== undefined)) {
+    undo.amount = before.amount ?? null
+    undo.amountCurrency = before.amountCurrency
+    // The other statuses describe a reading the server made; only these two can be sent to it.
+    if (before.amountStatus === 'Confirmed' || before.amountStatus === 'NeedsReview') undo.amountStatus = before.amountStatus
+  }
+  if (changed?.reliefCategory !== undefined) undo.reliefCategory = before.reliefCategory ?? null
+  if (changed?.taxYear !== undefined) undo.taxYear = before.taxYear
+  if (changed?.transactionId !== undefined) undo.transactionId = before.transactionId ?? null
+  return undo
+}
+
 /**
  * Drop a captured snapshot without building an undo from it. `buildUndoAction` consumes the map on
  * the success path only, so every terminal failure has to release its own key: capture is
@@ -288,7 +310,7 @@ export function buildUndoAction(
     case 'investmentCashFlow:update':
       return before ? action('investmentCashFlow', 'update', String(op.targetId), toPayload(before)) : undefined
     case 'vaultDocument:update':
-      return before ? action('vaultDocument', 'update', String(op.targetId), toPayload(before)) : undefined
+      return before ? action('vaultDocument', 'update', String(op.targetId), documentUndoPayload(before as VaultDocument, op.payload)) : undefined
     case 'investmentPlan:update':
       return persisted && typeof persisted === 'object'
         ? action('investmentPlan', 'update', String(op.targetId), { ...(persisted as object) })

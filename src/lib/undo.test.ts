@@ -8,6 +8,21 @@ const op = (entity: QueuedOp['entity'], type: QueuedOp['type'], targetId = '1', 
 })
 
 describe('undo helpers', () => {
+  it('undoes only what a document edit changed, so a link made since then survives', () => {
+    const enqueue = vi.fn()
+    const before = {
+      id: 7, originalFileName: 'tax.pdf', taxYear: 2026, transactionId: null, reliefCategory: 'medical',
+      amount: 40, amountCurrency: 'MYR', amountStatus: 'NeedsReview',
+    }
+    buildUndoAction(new Map(), op('vaultDocument', 'update', '7', { reliefCategory: 'dental', undoSnapshot: before }), undefined, enqueue)?.onAction()
+    expect(enqueue).toHaveBeenLastCalledWith('vaultDocument', 'update', '7', { name: 'tax.pdf', reliefCategory: 'medical' })
+
+    buildUndoAction(new Map(), op('vaultDocument', 'update', '7', { amount: 45, amountCurrency: 'MYR', amountStatus: 'Confirmed', undoSnapshot: before }), undefined, enqueue)?.onAction()
+    expect(enqueue).toHaveBeenLastCalledWith('vaultDocument', 'update', '7', {
+      name: 'tax.pdf', amount: 40, amountCurrency: 'MYR', amountStatus: 'NeedsReview',
+    })
+  })
+
   it('undoes both rows of a grouped card settlement together', () => {
     const enqueue = vi.fn()
     const transactions = [
