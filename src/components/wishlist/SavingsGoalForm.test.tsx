@@ -98,4 +98,14 @@ describe('SavingsGoalForm funding bucket', () => {
     fireEvent.click(screen.getByRole('option', { name: 'Stability' }))
     expect(props.onFundingBucketChange).toHaveBeenCalledWith('Stability')
   })
+
+  it('renders JSX-returning formatSensitive in the lower-target hint without [object Object]', () => {
+    renderForm({
+      releasedByLowerTarget: 250,
+      formatSensitive: value => <span>RM {value.toFixed(2)}</span>,
+    })
+
+    expect(screen.getByText(/RM 250\.00/)).toBeTruthy()
+    expect(document.body.textContent).not.toContain('[object Object]')
+  })
 })

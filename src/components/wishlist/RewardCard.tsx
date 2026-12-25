@@ -86,10 +86,12 @@ export const RewardCard: React.FC<RewardCardProps> = ({
           percent={pct}
           size={44}
           thickness={4}
-          color={canAfford && !cutsIntoCommitments ? 'var(--color-emerald-500)' : rewardsColor}
-          label={canAfford
-            ? 'Enough free rewards to claim this'
-            : hideSensitive ? 'Share of this reward covered by free rewards' : `${pct.toFixed(0)}% of this reward covered by free rewards`}
+          color={!hideSensitive && canAfford && !cutsIntoCommitments ? 'var(--color-emerald-500)' : rewardsColor}
+          label={hideSensitive
+            ? 'Share of this reward covered by free rewards'
+            : canAfford
+              ? 'Enough free rewards to claim this'
+              : `${pct.toFixed(0)}% of this reward covered by free rewards`}
           valueHidden={hideSensitive}
         >
           <span className="text-micro font-semibold tabular-nums text-foreground">{hideSensitive ? '•' : `${pct.toFixed(0)}%`}</span>
@@ -112,7 +114,9 @@ export const RewardCard: React.FC<RewardCardProps> = ({
 
         <GoalRowStrip
           className="col-span-3 row-start-2 @2xl:col-span-1 @2xl:col-start-3 @2xl:row-start-1"
-          summary={cutsIntoCommitments ? (
+          summary={hideSensitive ? (
+            <p className="text-muted-foreground">Unhide to check funding</p>
+          ) : cutsIntoCommitments ? (
             <p className={statusTone} title="Buying this leaves your commitments short of what they need this cycle">
               Leaves commitments <span className="font-semibold tabular-nums">{formatSensitive(goalPaceShortfall)}</span> short
             </p>
@@ -121,14 +125,16 @@ export const RewardCard: React.FC<RewardCardProps> = ({
           ) : (
             <p>Need <span className="font-semibold tabular-nums text-foreground">{formatSensitive(item.price - claimableBalance)}</span> more</p>
           )}
-          status={cutsIntoCommitments
-            ? 'Claimable'
-            : canAfford
-              ? <><CheckCircle2 className="size-3.5 shrink-0" aria-hidden />Ready to claim</>
-              : <span className="font-normal" title={visibleTimeline ?? undefined}>{timelineShort}</span>}
-          statusClassName={canAfford ? statusTone : 'text-muted-foreground'}
+          status={hideSensitive
+            ? null
+            : cutsIntoCommitments
+              ? 'Claimable'
+              : canAfford
+                ? <><CheckCircle2 className="size-3.5 shrink-0" aria-hidden />Ready to claim</>
+                : <span className="font-normal" title={visibleTimeline ?? undefined}>{timelineShort}</span>}
+          statusClassName={!hideSensitive && canAfford ? statusTone : 'text-muted-foreground'}
           percent={pct}
-          color={canAfford && !cutsIntoCommitments ? 'var(--color-emerald-500)' : rewardsColor}
+          color={!hideSensitive && canAfford && !cutsIntoCommitments ? 'var(--color-emerald-500)' : rewardsColor}
           meterLabel={hideSensitive ? 'Share of this reward covered' : `${pct.toFixed(0)}% of this reward covered`}
           valueHidden={hideSensitive}
         />
@@ -137,7 +143,7 @@ export const RewardCard: React.FC<RewardCardProps> = ({
           {/* The claim slot keeps its size on every row, so the menus line up down the list; it
               only holds a button once the free money covers the price. */}
           <span className="flex size-11 shrink-0 items-center justify-center lg:size-9">
-            {canAfford && (
+            {!hideSensitive && canAfford && (
               <IconButton
                 variant={cutsIntoCommitments ? 'secondary' : 'primary'}
                 onClick={() => onClaim(item)}

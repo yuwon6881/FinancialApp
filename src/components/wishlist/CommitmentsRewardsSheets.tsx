@@ -82,7 +82,7 @@ export function CommitmentsRewardsSheets(props: Props) {
             </FormField>
             {props.purchasingItem.price <= props.claimableBalance && props.purchasingItem.price > props.freeAfterGoalPace && (
               <p className="text-xs font-medium text-muted-foreground">
-                Buying this leaves your commitments <span className="font-semibold text-amber-500">{props.formatSensitive(Math.max(0, props.purchasingItem.price - props.freeAfterGoalPace))}</span> short this cycle.
+                Buying this leaves your commitments <span className="font-semibold text-amber-700 dark:text-amber-300">{props.formatSensitive(Math.max(0, props.purchasingItem.price - props.freeAfterGoalPace))}</span> short this cycle.
               </p>
             )}
             {props.isOffline && (

@@ -121,7 +121,7 @@ export const SavingsGoalCard: React.FC<SavingsGoalCardProps> = ({
               onClick={() => onTopUp(goal)}
               disabled={isBusy || hideSensitive}
               label={`Add money to ${goal.name}`}
-              tooltip={`Move free ${bucket.toLowerCase()} money into this commitment`}
+              tooltip={hideSensitive ? 'Unhide balances to add money' : `Move free ${bucket.toLowerCase()} money into this commitment`}
             >
               <Plus className="size-4" />
             </IconButton>

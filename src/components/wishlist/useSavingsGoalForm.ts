@@ -113,10 +113,14 @@ export function useSavingsGoalForm(options: UseSavingsGoalFormOptions) {
     setRecurrenceMonthsInput(readNumber(fields, 'recurrenceMonths', '12'))
     setMode('add')
     options.onAiDraftConsumed?.()
-  }, [options.aiDraft, options.onAiDraftConsumed, resetFields])
+  }, [options.aiDraft, options.hideSensitive, options.onAiDraftConsumed, resetFields])
 
   useEffect(() => {
-    if (!options.aiEditDraft || options.hideSensitive) return
+    if (!options.aiEditDraft) return
+    if (options.hideSensitive) {
+      options.onAiEditDraftConsumed?.()
+      return
+    }
     const goal = options.goals.find(candidate => candidate.id === options.aiEditDraft?.id)
     if (!goal) {
       options.onAiEditDraftConsumed?.()

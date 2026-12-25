@@ -135,7 +135,7 @@ export function useWishlistForm(options: UseWishlistFormOptions) {
 
   const validate = () => {
     const nextErrors: Record<string, string> = {}
-    if (!nameInput.trim()) nextErrors.name = 'Goal name is required.'
+    if (!nameInput.trim()) nextErrors.name = 'Reward name is required.'
     const price = Number.parseFloat(priceInput)
     if (!priceInput.trim()) nextErrors.price = 'Price is required.'
     else if (!Number.isFinite(price) || price <= 0) nextErrors.price = 'Please enter a valid price greater than 0.'
@@ -152,7 +152,7 @@ export function useWishlistForm(options: UseWishlistFormOptions) {
       focusFirstInvalidField(event.currentTarget)
       return
     }
-    const item = { name: nameInput, price, priority: priorityInput, isActive: isActiveInput }
+    const item = { name: nameInput.trim(), price, priority: priorityInput, isActive: isActiveInput }
     closeAdd()
     await options.onAddItem(item)
   }
@@ -166,7 +166,7 @@ export function useWishlistForm(options: UseWishlistFormOptions) {
       focusFirstInvalidField(event.currentTarget)
       return
     }
-    const item = { ...editingItem, name: nameInput, price, priority: priorityInput, isActive: isActiveInput }
+    const item = { ...editingItem, name: nameInput.trim(), price, priority: priorityInput, isActive: isActiveInput }
     delete item.isPendingSync
     const id = editingItem.id
     closeEdit()

@@ -62,7 +62,15 @@ export function EmergencyFundView({
 
   const schedule = useMemo(() => recovery ? buildStabilitySchedule(recovery) : null, [recovery])
 
-  if (isLoading || !recovery || !schedule) return <CycleSkeleton variant="emergency-fund" />
+  if (isLoading) return <CycleSkeleton variant="emergency-fund" />
+  if (!recovery || !schedule) {
+    return (
+      <div className="mx-auto w-full max-w-5xl space-y-5 pb-8">
+        <PageHeader title="Stability fund" />
+        <p className="py-12 text-center text-body text-muted-foreground">Stability fund details unavailable.</p>
+      </div>
+    )
+  }
 
   const sharePercent = Math.round(Math.max(0, stabilityAlloc) * 1000) / 10
   const owes = recovery.outstandingShortfall > 0
@@ -133,7 +141,7 @@ export function EmergencyFundView({
                         variant="primary"
                         size="md"
                         type="button"
-                        onClick={() => onPutBack(putBackAmount)}
+                        onClick={() => onPutBack(hideSensitive ? 0 : putBackAmount)}
                       >
                         <ArrowDownToLine className="size-4" aria-hidden />
                         Put back now
