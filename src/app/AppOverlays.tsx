@@ -147,11 +147,13 @@ export function AppOverlays({
     <>
       <PendingSubscriptionsModal
         bills={financial.allRecurringPayments}
+        accounts={financial.allAccounts}
         isOpen={dialogs.showLoginModal}
         pendingNotifications={currentPendingNotifications}
         currency={todayDashboardData?.setting.currency || financial.optimisticDashboardData?.setting?.currency || 'USD'}
         hideSensitive={prefs.hideSensitive}
         onClose={() => dialogs.setShowLoginModal(false)}
+        onRevealSensitive={() => session.setShowPasswordPrompt(true)}
         onConfirmSubscription={financial.handleConfirmSubscription}
         onDiscardSubscription={financial.handleDiscardSubscription}
         onRemoveSubscription={(recurringPaymentId) => dialogs.setConfirmModalData({

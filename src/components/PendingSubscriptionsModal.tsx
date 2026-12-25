@@ -2,8 +2,9 @@ import { Z_LAYERS } from '../lib/zLayers'
 import { useEffect, useRef, useState } from 'react'
 import { validPayment } from '../lib/variableBills'
 import { VariableAmount } from './recurring/VariableAmount'
-import type { PendingNotification, RecurringPayment } from '../types'
+import type { LedgerAccount, PendingNotification, RecurringPayment } from '../types'
 import { cn, formatCurrencyVal } from '../lib/utils'
+import { AlertBanner } from './ui/AlertBanner'
 import { BottomSheet } from './ui/BottomSheet'
 import { ToggleButton } from './ui/ToggleButton'
 import { DatePicker } from './ui/DatePicker'
@@ -24,11 +25,13 @@ const quickFractionAmount = (due: number, fraction: number) => (Math.round(due *
 
 interface PendingSubscriptionsModalProps {
   bills?: RecurringPayment[]
+  accounts?: LedgerAccount[]
   isOpen: boolean
   pendingNotifications: PendingNotification[]
   currency: string
   hideSensitive: boolean
   onClose: () => void
+  onRevealSensitive?: () => void
   onConfirmSubscription: (noti: PendingNotification, paidDate: string, amount?: number, confirmVariable?: boolean) => void
   onDiscardSubscription: (noti: PendingNotification) => void
   onRemoveSubscription: (recurringPaymentId: string) => void
@@ -41,11 +44,13 @@ type PaymentAmountState =
 
 export function PendingSubscriptionsModal({
   bills = [],
+  accounts = [],
   isOpen,
   pendingNotifications,
   currency,
   hideSensitive,
   onClose,
+  onRevealSensitive,
   onConfirmSubscription,
   onDiscardSubscription,
   onRemoveSubscription
@@ -181,6 +186,11 @@ export function PendingSubscriptionsModal({
   const today = financialDate()
   const totalDue = pendingNotifications.reduce((sum, noti) => sum + Math.abs(noti.amount), 0)
   const isEmpty = pendingNotifications.length === 0
+  const confirmableFixedBills = pendingNotifications.filter(noti => {
+    const bill = bills.find(item => item.id === noti.recurringPaymentId)
+    const isVariable = Boolean(bill?.amountMode && bill.amountMode !== 'Fixed')
+    return !isVariable && !partialModes[noti.id] && !pendingActions[noti.id]
+  })
 
   return (
     <BottomSheet
@@ -208,7 +218,24 @@ export function PendingSubscriptionsModal({
         </span>
       )}
       footer={
-        <div className="flex justify-end">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {!isEmpty && !hideSensitive && confirmableFixedBills.length >= 2 && (
+            <Button
+              variant="primary"
+              onClick={() => {
+                for (const noti of confirmableFixedBills) {
+                  runSubscriptionAction(
+                    noti,
+                    'confirm',
+                    () => onConfirmSubscription(noti, paidDates[noti.id] ?? noti.billingDate, undefined),
+                  )
+                }
+              }}
+              className="w-full sm:w-auto"
+            >
+              Confirm all fixed ({confirmableFixedBills.length})
+            </Button>
+          )}
           <Button
             variant="secondary"
             onClick={onClose}
@@ -231,6 +258,18 @@ export function PendingSubscriptionsModal({
         </div>
       ) : (
         <div key={isOpen ? 'open' : 'closed'} className="space-y-3">
+        {hideSensitive && (
+          <AlertBanner variant="info" role="note" className="mb-3 [&>div]:flex-1">
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <p className="min-w-0 flex-1">Amounts are hidden. Unhide balances to confirm, skip, or remove bills.</p>
+              {onRevealSensitive && (
+                <Button variant="secondary" size="sm" onClick={onRevealSensitive} className="shrink-0">
+                  Unhide
+                </Button>
+              )}
+            </div>
+          </AlertBanner>
+        )}
         {pendingNotifications.map((noti) => {
           const pendingAction = pendingActions[noti.id]
           const isPending = pendingAction !== undefined
@@ -240,6 +279,8 @@ export function PendingSubscriptionsModal({
           const hasPartPayment = noti.status === 'PartiallyPaid' || (noti.paidAmount ?? 0) > 0
           const isPartial = canPayPartially && Boolean(partialModes[noti.id])
           const bill = bills.find(item => item.id === noti.recurringPaymentId)
+          const accountId = noti.accountId ?? bill?.accountId
+          const accountName = accountId ? accounts.find(account => account.id === accountId)?.name : undefined
           const variable = bill?.amountMode && bill.amountMode !== 'Fixed' && !isPartial
           const actual = paidAmounts[noti.id] ?? Math.abs(noti.amount).toFixed(2)
           const paidPercent = amountState.kind === 'partial' ? (amountState.amount / amountState.due) * 100 : 0
@@ -263,6 +304,12 @@ export function PendingSubscriptionsModal({
                 </div>
                 <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-caption text-muted-foreground">
                   <span>{noti.category}</span>
+                  {accountName && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span>{accountName}</span>
+                    </>
+                  )}
                   <span aria-hidden="true">·</span>
                   <span className="inline-flex items-center gap-1">
                     <CalendarClock className="size-3.5 shrink-0" aria-hidden="true" />
@@ -447,7 +494,7 @@ export function PendingSubscriptionsModal({
                 disabled={hideSensitive || isPending}
                 title={hideSensitive ? 'Show sensitive information to change bills' : 'Stop tracking this bill'}
                 size="sm"
-                className="min-w-0 gap-1.5 whitespace-nowrap px-3 text-red-600 hover:bg-red-500/10 hover:text-red-600 disabled:cursor-wait disabled:opacity-70 sm:order-1 dark:text-red-400 dark:hover:text-red-400"
+                className="min-w-0 gap-1.5 whitespace-nowrap px-3 text-destructive hover:bg-destructive/10 hover:text-destructive disabled:cursor-wait disabled:opacity-70 sm:order-1"
               >
                 <Trash2 className="size-3.5" aria-hidden="true" />
                 Remove

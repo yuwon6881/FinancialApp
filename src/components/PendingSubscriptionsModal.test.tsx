@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import type { PendingNotification } from '../types'
+import type { LedgerAccount, PendingNotification } from '../types'
 import { PendingSubscriptionsModal } from './PendingSubscriptionsModal'
 
 vi.mock('./ui/BottomSheet', () => ({
@@ -236,6 +236,74 @@ describe('PendingSubscriptionsModal', () => {
     expect(discard.title).toMatch(/already been paid/i)
     fireEvent.click(discard)
     expect(props.onDiscardSubscription).not.toHaveBeenCalled()
+  })
+
+  it('shows the debiting account name from the occurrence or parent bill', () => {
+    const accounts: LedgerAccount[] = [
+      { id: 'acc-occ', name: 'Maybank Savings', bucket: 'Stability', kind: 'Cash', isArchived: false, remaining: 1000, createdAt: '', updatedAt: '' },
+      { id: 'acc-bill', name: 'CIMB Everyday', bucket: 'Essentials', kind: 'Cash', isArchived: false, remaining: 500, createdAt: '', updatedAt: '' },
+    ]
+    const second: PendingNotification = { ...notification, id: 'internet-Jul-2026', recurringPaymentId: 'internet', name: 'Internet', accountId: null }
+    renderModal({
+      accounts,
+      pendingNotifications: [{ ...notification, accountId: 'acc-occ' }, second],
+      bills: [{
+        ...second, id: 'internet', amountMode: 'Fixed', frequency: 'Monthly', active: true,
+        paymentMode: 'Manual', accountId: 'acc-bill', nextDueDate: second.billingDate, dueDate: 28, startDate: '2026-01-28',
+      }],
+    })
+
+    expect(screen.getByText('Maybank Savings')).toBeTruthy()
+    expect(screen.getByText('CIMB Everyday')).toBeTruthy()
+  })
+
+  it('shows an inline sensitive-mode notice with Unhide action without adding a status role', () => {
+    const onRevealSensitive = vi.fn()
+    renderModal({ hideSensitive: true, onRevealSensitive })
+
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.getByText(/Amounts are hidden\. Unhide balances to confirm, skip, or remove bills\./)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Unhide' }))
+    expect(onRevealSensitive).toHaveBeenCalledOnce()
+  })
+
+  it('confirms multiple fixed bills in one batch while skipping variable and partial bills', () => {
+    const fixedTwo: PendingNotification = {
+      ...notification,
+      id: 'internet-Jul-2026',
+      recurringPaymentId: 'internet',
+      name: 'Internet',
+      amount: 120,
+    }
+    const variable: PendingNotification = {
+      ...notification,
+      id: 'power-Jul-2026',
+      recurringPaymentId: 'power',
+      name: 'Electricity',
+      amount: 95,
+    }
+    const { onConfirmSubscription } = renderModal({
+      pendingNotifications: [notification, fixedTwo, variable],
+      bills: [
+        {
+          ...variable, id: 'power', amountMode: 'Average', frequency: 'Monthly', active: true,
+          paymentMode: 'Manual', accountId: 'main', nextDueDate: variable.billingDate, dueDate: 28, startDate: '2026-01-28',
+        },
+      ],
+    })
+
+    expect(screen.getByRole('button', { name: 'Confirm all fixed (2)' })).toBeTruthy()
+
+    // Marking one fixed bill partial leaves only 1 eligible fixed bill, hiding batch confirm.
+    fireEvent.click(screen.getByRole('switch', { name: 'Pay partial amount for Household' }))
+    expect(screen.queryByRole('button', { name: /Confirm all fixed/ })).toBeNull()
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Pay partial amount for Household' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm all fixed (2)' }))
+
+    expect(onConfirmSubscription).toHaveBeenCalledTimes(2)
+    expect(onConfirmSubscription).toHaveBeenCalledWith(notification, '2026-07-28', undefined)
+    expect(onConfirmSubscription).toHaveBeenCalledWith(fixedTwo, '2026-07-28', undefined)
   })
 
 })
