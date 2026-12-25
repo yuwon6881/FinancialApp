@@ -11,7 +11,9 @@ export interface FailedSyncOverlaysProps {
   dialogs: Pick<ReturnType<typeof useAppDialogs>, 'showFailedOpsModal' | 'setShowFailedOpsModal'>
   financial: Pick<ReturnType<typeof useFinancialData>,
     | 'failedOps' | 'discardFailedOp' | 'discardAllFailedOps' | 'retryFailedOp'
-    | 'allAccounts' | 'allRecurringPayments' | 'resolveAccountPlacementOps'>
+    | 'allAccounts' | 'allRecurringPayments' | 'resolveAccountPlacementOps'> & {
+      retryAllFailedOps?: () => void
+    }
 }
 
 /**
@@ -47,6 +49,9 @@ export function FailedSyncOverlays({ dialogs, financial, hideSensitive }: Failed
           ? () => visibleFailedOps.forEach(op => financial.discardFailedOp(op.id))
           : financial.discardAllFailedOps}
         onRetry={financial.retryFailedOp}
+        onRetryAll={hideSensitive
+          ? () => visibleFailedOps.filter(op => !op.needsAccountReview).forEach(op => financial.retryFailedOp(op.id))
+          : financial.retryAllFailedOps ?? (() => visibleFailedOps.filter(op => !op.needsAccountReview).forEach(op => financial.retryFailedOp(op.id)))}
         onOpenAccountReview={() => {
           dialogs.setShowFailedOpsModal(false)
           setIsAccountReviewOpen(true)

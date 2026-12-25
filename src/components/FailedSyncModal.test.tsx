@@ -203,4 +203,78 @@ describe('FailedSyncModal', () => {
     expect(screen.getByText('VT')).toBeTruthy()
     expect(screen.getByText('Shares')).toBeTruthy()
   })
+
+  it('shows Retry All only when two or more retryable items exist', () => {
+    const onRetryAll = vi.fn()
+    const { rerender } = render(
+      <FailedSyncModal
+        isOpen
+        failedOps={[
+          { id: 'r1', entity: 'transaction', type: 'add', targetId: '1', createdAt: 1, retryCount: 5 },
+          { id: 'a1', entity: 'transaction', type: 'add', targetId: '2', createdAt: 2, retryCount: 1, needsAccountReview: true },
+        ]}
+        onClose={vi.fn()}
+        onDiscard={vi.fn()}
+        onDiscardAll={vi.fn()}
+        onRetryAll={onRetryAll}
+      />,
+    )
+    expect(screen.queryByRole('button', { name: /Retry All/ })).toBeNull()
+
+    rerender(
+      <FailedSyncModal
+        isOpen
+        failedOps={[
+          { id: 'r1', entity: 'transaction', type: 'add', targetId: '1', createdAt: 1, retryCount: 5 },
+          { id: 'r2', entity: 'transaction', type: 'add', targetId: '2', createdAt: 2, retryCount: 5 },
+          { id: 'a1', entity: 'transaction', type: 'add', targetId: '3', createdAt: 3, retryCount: 1, needsAccountReview: true },
+        ]}
+        onClose={vi.fn()}
+        onDiscard={vi.fn()}
+        onDiscardAll={vi.fn()}
+        onRetryAll={onRetryAll}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Retry All (2)' }))
+    expect(onRetryAll).toHaveBeenCalledOnce()
+  })
+
+  it('requires confirmation before discarding multiple items, and discards a single item directly', () => {
+    const onDiscardAll = vi.fn()
+    const { rerender } = render(
+      <FailedSyncModal
+        isOpen
+        failedOps={[
+          { id: 'r1', entity: 'transaction', type: 'add', targetId: '1', createdAt: 1, retryCount: 5 },
+          { id: 'r2', entity: 'transaction', type: 'add', targetId: '2', createdAt: 2, retryCount: 5 },
+        ]}
+        onClose={vi.fn()}
+        onDiscard={vi.fn()}
+        onDiscardAll={onDiscardAll}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Discard All' }))
+    expect(onDiscardAll).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(onDiscardAll).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Discard All' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Discard all 2' }))
+    expect(onDiscardAll).toHaveBeenCalledTimes(1)
+
+    rerender(
+      <FailedSyncModal
+        isOpen
+        failedOps={[
+          { id: 'r1', entity: 'transaction', type: 'add', targetId: '1', createdAt: 1, retryCount: 5 },
+        ]}
+        onClose={vi.fn()}
+        onDiscard={vi.fn()}
+        onDiscardAll={onDiscardAll}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Discard All' }))
+    expect(onDiscardAll).toHaveBeenCalledTimes(2)
+  })
 })

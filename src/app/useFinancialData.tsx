@@ -347,7 +347,7 @@ export function useFinancialData(options: Omit<UseFinancialDataOptions, 'usernam
     loanData,
   })
 
-  const { resolveAccountPlacementOps, retryFailedOp } = useAccountPlacementReview({
+  const { resolveAccountPlacementOps, retryFailedOp, retryAllFailedOps } = useAccountPlacementReview({
     token,
     allAccounts,
     allRecurringPayments,
@@ -469,6 +469,7 @@ export function useFinancialData(options: Omit<UseFinancialDataOptions, 'usernam
     discardFailedOp,
     discardAllFailedOps,
     retryFailedOp,
+    retryAllFailedOps,
     resolveAccountPlacementOps,
     setTransactions,
     setDashboardData,

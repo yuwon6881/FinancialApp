@@ -477,6 +477,7 @@ function App() {
             syncing={financial.isBackgroundSyncing}
             editing={Boolean(financial.editingPendingId)}
             hasPendingChanges={financial.pendingOps.length > 0}
+            pendingCount={financial.pendingOps.length}
             onRetry={financial.retrySync}
           />
         )}

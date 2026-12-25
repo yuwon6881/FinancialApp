@@ -13,11 +13,12 @@ interface SyncPendingBannerProps {
   syncing: boolean
   editing: boolean
   hasPendingChanges: boolean
+  pendingCount?: number
   onRetry: () => void
 }
 
 export function SyncPendingBanner({
-  issue, countdown, offline, syncing, editing, hasPendingChanges, onRetry,
+  issue, countdown, offline, syncing, editing, hasPendingChanges, pendingCount, onRetry,
 }: SyncPendingBannerProps) {
   const [expanded, setExpanded] = useState(false)
   const detailsId = useId()
@@ -34,7 +35,7 @@ export function SyncPendingBanner({
     <AlertBanner className={frame} role="region" aria-label="Sync pending">
       <div className="flex flex-wrap items-center gap-x-3">
         <p className="flex min-h-11 flex-1 items-center whitespace-nowrap text-label font-semibold lg:min-h-9" role="status">
-          Sync pending
+          Sync pending{pendingCount && pendingCount > 0 ? ` · ${pendingCount}` : ''}
         </p>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-x-1">
           <Button

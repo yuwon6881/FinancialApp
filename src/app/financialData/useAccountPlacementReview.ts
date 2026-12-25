@@ -78,8 +78,24 @@ export function useAccountPlacementReview(options: UseAccountPlacementReviewOpti
     void processQueue()
   }, [getFailedOps, mutateFailedOps, mutateQueue, processQueue])
 
+  const retryAllFailedOps = useCallback(() => {
+    const retryable = getFailedOps().filter(item => !item.needsAccountReview)
+    if (retryable.length === 0) return
+    const retryableIds = new Set(retryable.map(item => item.id))
+    mutateFailedOps(previous => previous.filter(item => !retryableIds.has(item.id)))
+    mutateQueue(previous => {
+      const existingIds = new Set(previous.map(item => item.id))
+      const requeued = retryable
+        .filter(item => !existingIds.has(item.id))
+        .map(item => ({ ...item, retryCount: 0, lastError: undefined }))
+      return requeued.length > 0 ? [...previous, ...requeued] : previous
+    })
+    void processQueue()
+  }, [getFailedOps, mutateFailedOps, mutateQueue, processQueue])
+
   return {
     resolveAccountPlacementOps,
     retryFailedOp,
+    retryAllFailedOps,
   }
 }

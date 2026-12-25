@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { Button } from './ui/Button'
 import { ModalActions } from './ui/ModalActions'
 import type { QueuedOp } from '../lib/outbox'
@@ -11,6 +12,7 @@ interface FailedSyncModalProps {
   onDiscard: (id: string) => void
   onDiscardAll: () => void
   onRetry?: (id: string) => void
+  onRetryAll?: () => void
   onOpenAccountReview?: () => void
 }
 
@@ -272,9 +274,16 @@ function getPayloadEntries(op: QueuedOp): Array<[string, unknown]> {
 // Component
 // ---------------------------------------------------------------------------
 
-export function FailedSyncModal({ isOpen, failedOps, onClose, onDiscard, onDiscardAll, onRetry, onOpenAccountReview }: FailedSyncModalProps) {
+export function FailedSyncModal({ isOpen, failedOps, onClose, onDiscard, onDiscardAll, onRetry, onRetryAll, onOpenAccountReview }: FailedSyncModalProps) {
+  const [confirmingDiscardAll, setConfirmingDiscardAll] = useState(false)
+
+  useEffect(() => {
+    setConfirmingDiscardAll(false)
+  }, [isOpen, failedOps.length])
+
   if (failedOps.length === 0) return null
 
+  const retryableCount = failedOps.filter(op => !op.needsAccountReview).length
   const hasImmediateFailures = failedOps.some(op => op.retryCount < 5)
   const hasAccountReviews = failedOps.some(op => op.needsAccountReview)
   const failureSummary = hasAccountReviews
@@ -296,20 +305,56 @@ export function FailedSyncModal({ isOpen, failedOps, onClose, onDiscard, onDisca
       }
       footer={
         <ModalActions>
-          <Button
-            variant="secondary"
-            onClick={onDiscardAll}
-            className="rounded-xl"
-          >
-            Discard All
-          </Button>
-          <Button
-            variant="primary"
-            onClick={onClose}
-            className="rounded-xl shadow-md"
-          >
-            Close
-          </Button>
+          {confirmingDiscardAll ? (
+            <>
+              <Button
+                variant="secondary"
+                onClick={() => setConfirmingDiscardAll(false)}
+                className="rounded-xl"
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                onClick={() => {
+                  setConfirmingDiscardAll(false)
+                  onDiscardAll()
+                }}
+                className="rounded-xl"
+              >
+                Discard all {failedOps.length}
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  if (failedOps.length > 1) setConfirmingDiscardAll(true)
+                  else onDiscardAll()
+                }}
+                className="rounded-xl"
+              >
+                Discard All
+              </Button>
+              {onRetryAll && retryableCount >= 2 && (
+                <Button
+                  variant="secondary"
+                  onClick={onRetryAll}
+                  className="rounded-xl"
+                >
+                  Retry All ({retryableCount})
+                </Button>
+              )}
+              <Button
+                variant="primary"
+                onClick={onClose}
+                className="rounded-xl shadow-md"
+              >
+                Close
+              </Button>
+            </>
+          )}
         </ModalActions>
       }
     >
