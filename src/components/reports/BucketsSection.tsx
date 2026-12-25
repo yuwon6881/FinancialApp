@@ -80,7 +80,8 @@ export function BucketsSection({
   onNavigate,
 }: BucketsSectionProps) {
   const [openBuckets, setOpenBuckets] = useState<ReadonlySet<string>>(() => new Set())
-  const [accountsBucket, setAccountsBucket] = useState<CategorySummary | null>(null)
+  const [accountsBucketName, setAccountsBucketName] = useState<string | null>(null)
+  const accountsBucket = accountsBucketName ? categories.find(category => category.name === accountsBucketName) ?? null : null
   const amount = (value: number) => amountsMasked ? SENSITIVE_AMOUNT_MASK : formatCurrency(value)
   const balanceTone = (value: number) => !amountsMasked && value < 0 ? NEGATIVE_BALANCE : undefined
   const signed = (value: number) => amountsMasked
@@ -266,7 +267,7 @@ export function BucketsSection({
                     <Button
                       variant="secondary"
                       size="sm"
-                      onClick={() => setAccountsBucket(bucket)}
+                      onClick={() => setAccountsBucketName(bucket.name)}
                       title={`View ${accountCount} ${accountCount === 1 ? 'account' : 'accounts'} in ${bucket.name}`}
                       aria-label={`View account breakdown for ${bucket.name}`}
                       className="shrink-0"
@@ -316,7 +317,7 @@ export function BucketsSection({
 
       <BucketAccountsSheet
         bucket={accountsBucket}
-        onClose={() => setAccountsBucket(null)}
+        onClose={() => setAccountsBucketName(null)}
         isCurrentCycle={isCurrentCycle}
         cycleLabel={cycleLabel}
         amountsMasked={amountsMasked}

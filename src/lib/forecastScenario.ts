@@ -266,8 +266,12 @@ export function saveScenarioDraft(account: string, currency: string, scenario: F
 }
 
 export function clearForecastDrafts(): void {
-  const keys = Object.keys(localStorage).filter(key => key.startsWith(DRAFT_KEY))
-  for (const key of [...keys, 'financial-app:forecast-scenario:v1']) {
-    localStorage.removeItem(key)
+  try {
+    const keys = Object.keys(localStorage).filter(key => key.startsWith(DRAFT_KEY))
+    for (const key of [...keys, 'financial-app:forecast-scenario:v1']) {
+      localStorage.removeItem(key)
+    }
+  } catch {
+    // Storage may be unavailable in private browsing.
   }
 }

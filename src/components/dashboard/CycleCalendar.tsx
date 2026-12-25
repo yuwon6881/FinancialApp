@@ -28,10 +28,10 @@ interface CycleCalendarProps {
 }
 
 export function CycleCalendar(props: CycleCalendarProps) {
-  const [selectedDay, setSelectedDay] = useState<CycleCalendarDay | null>(null)
+  const [selectedDateKey, setSelectedDateKey] = useState<string | null>(null)
 
   useEffect(() => {
-    setSelectedDay(null)
+    setSelectedDateKey(null)
   }, [props.selectedMonth, props.selectedYear])
 
   const calendar = useMemo(() => buildCycleCalendar({
@@ -41,6 +41,7 @@ export function CycleCalendar(props: CycleCalendarProps) {
     transactions: props.transactions,
     recurringPayments: props.recurringPayments,
   }), [props.selectedMonth, props.selectedYear, props.cycleDay, props.transactions, props.recurringPayments])
+  const selectedDay = selectedDateKey ? calendar.days.find(day => day.dateKey === selectedDateKey) ?? null : null
 
   const today = formatCalendarDate(new Date())
 
@@ -91,7 +92,7 @@ export function CycleCalendar(props: CycleCalendarProps) {
             today={today}
             hideSensitive={props.hideSensitive}
             formatNet={props.formatNet}
-            onSelectDay={setSelectedDay}
+            onSelectDay={day => setSelectedDateKey(day.dateKey)}
             onSelectWeek={props.onSelectWeek}
           />
         </div>
@@ -109,9 +110,10 @@ export function CycleCalendar(props: CycleCalendarProps) {
       <CycleCalendarDaySheet
         day={selectedDay}
         isOpen={!!selectedDay}
-        onClose={() => setSelectedDay(null)}
+        onClose={() => setSelectedDateKey(null)}
         onViewInLedger={props.onSelectDate}
         formatAmount={props.formatNet}
+        hideSensitive={props.hideSensitive}
       />
     </section>
   )

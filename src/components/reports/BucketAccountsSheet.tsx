@@ -60,7 +60,7 @@ export function BucketAccountsSheet({
               Manage {bucket.name} in Settings
             </Button>
           )}
-          <Button variant="tertiary" size="sm" onClick={onClose}>
+          <Button variant="tertiary" size="sm" onClick={onClose} className="ml-auto">
             Close
           </Button>
         </div>
@@ -100,7 +100,7 @@ export function BucketAccountsSheet({
                     value={account.remaining}
                     isMasked={amountsMasked}
                     formatFn={formatCurrency}
-                    className={cn('text-body font-medium tabular-nums', account.remaining < 0 ? 'text-red-600 dark:text-red-400' : 'text-foreground')}
+                    className={cn('text-body font-medium tabular-nums', !amountsMasked && account.remaining < 0 ? 'text-destructive' : 'text-foreground')}
                   />
                   {onNavigateToAccounts && (
                     <Button

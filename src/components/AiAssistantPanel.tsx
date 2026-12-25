@@ -90,6 +90,7 @@ export const AiAssistantPanel: React.FC<AiAssistantPanelProps> = ({
     input,
     setInput,
     isSending,
+    resolvingBatchId,
     isHydrating,
     waitingForHistory,
     isResetting,
@@ -256,14 +257,14 @@ export const AiAssistantPanel: React.FC<AiAssistantPanelProps> = ({
               variant="secondary"
               size="sm"
               className="min-h-11 shrink-0 sm:min-h-0"
-              disabled={isSending || isOffline || isHydrating || isResetting}
+              disabled={isSending || resolvingBatchId !== null || isOffline || isHydrating || isResetting}
               onClick={() => void resumeActionBatch(pendingActionBatches[0])}
             >
               Resume review
             </Button>
             <IconButton
               className="size-11 shrink-0 p-0 sm:size-7"
-              disabled={isSending || isOffline}
+              disabled={isSending || resolvingBatchId !== null || isOffline}
               onClick={() => void dismissActionBatch(pendingActionBatches[0].batchId)}
               tooltip="Dismiss prepared review"
               label="Dismiss prepared review"

@@ -13,6 +13,7 @@ interface CycleCalendarDaySheetProps {
   onClose: () => void
   onViewInLedger?: (dateKey: string) => void
   formatAmount: (value: number) => React.ReactNode
+  hideSensitive?: boolean
 }
 
 /**
@@ -26,8 +27,10 @@ export const CycleCalendarDaySheet: React.FC<CycleCalendarDaySheetProps> = ({
   onClose,
   onViewInLedger,
   formatAmount,
+  hideSensitive: hideSensitiveProp,
 }) => {
-  const { hideSensitive } = useAppPrefs()
+  const prefs = useAppPrefs()
+  const hideSensitive = hideSensitiveProp ?? prefs.maskPassiveFinancialFigures ?? prefs.hideSensitive
   if (!day) return null
 
   const formattedDateTitle = day.date.toLocaleDateString('en-US', {
@@ -81,7 +84,7 @@ export const CycleCalendarDaySheet: React.FC<CycleCalendarDaySheetProps> = ({
       <div className="grid grid-cols-3 gap-2 text-center text-xs">
         <div className="rounded-control inset-group p-2">
           <span className="block text-xs text-muted-foreground">Money in</span>
-          <span className="font-semibold text-emerald-500">
+          <span className={cn('font-semibold', !hideSensitive && day.inflow > 0 ? 'text-emerald-500' : 'text-foreground')}>
             {day.inflow > 0 ? formatAmount(day.inflow) : '—'}
           </span>
         </div>
@@ -96,9 +99,13 @@ export const CycleCalendarDaySheet: React.FC<CycleCalendarDaySheetProps> = ({
           <span
             className={cn(
               'font-semibold',
-              day.net !== undefined && day.net > 0 && 'text-emerald-500',
-              day.net !== undefined && day.net < 0 && 'text-foreground',
-              (day.net === undefined || day.net === 0) && 'text-muted-foreground',
+              hideSensitive
+                ? 'text-foreground'
+                : day.net !== undefined && day.net > 0
+                  ? 'text-emerald-500'
+                  : day.net !== undefined && day.net < 0
+                    ? 'text-foreground'
+                    : 'text-muted-foreground',
             )}
           >
             {day.net !== undefined ? formatAmount(day.net) : '—'}

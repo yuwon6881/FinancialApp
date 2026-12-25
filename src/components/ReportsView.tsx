@@ -134,7 +134,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       <PageHeader
         title="Insights"
         description={view.cycleLabel}
-        titleActions={onExplainWithAi && (
+        titleActions={onExplainWithAi && selectedMonthIndex > 0 && (
           <AskAiButton
             label="Explain this cycle"
             ariaLabel="Explain this cycle with Ask AI"

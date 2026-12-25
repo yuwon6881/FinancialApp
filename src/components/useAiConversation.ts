@@ -66,6 +66,7 @@ export function useAiConversation({
   const [messages, setMessages] = useState<AiChatMessage[]>([])
   const [input, setInput] = useState('')
   const [isSending, setIsSending] = useState(false)
+  const [resolvingBatchId, setResolvingBatchId] = useState<string | null>(null)
   const [isHydrating, setIsHydrating] = useState(false)
   const [isResetting, setIsResetting] = useState(false)
   const [waitingTurn, setWaitingTurn] = useState<FailedTurn | null>(null)
@@ -125,6 +126,9 @@ export function useAiConversation({
   }, [applySnapshot, isOffline, sensitiveMode])
 
   const cancelInFlight = useCallback((options: { recoverable?: boolean } = {}) => {
+    hydrationRequestRef.current?.abort()
+    hydrationRequestRef.current = null
+    setIsHydrating(false)
     const waiting = waitingTurnRef.current
     waitingTurnRef.current = null
     setWaitingTurn(null)
@@ -397,8 +401,8 @@ export function useAiConversation({
   const dismissStoppedTurn = useCallback(() => setRecoverableTurn(null), [])
 
   const resumeActionBatch = useCallback(async (batch: AiActionBatch) => {
-    if (isOffline || isSending) return
-    setIsSending(true)
+    if (isOffline || isSending || resolvingBatchId !== null) return
+    setResolvingBatchId(batch.batchId)
     setResetError(null)
     try {
       await onActions(batch.actions)
@@ -408,26 +412,30 @@ export function useAiConversation({
     } catch (error) {
       setResetError(describeChatError(error))
     } finally {
-      setIsSending(false)
+      setResolvingBatchId(null)
     }
-  }, [isOffline, isSending, onActions, onClose])
+  }, [isOffline, isSending, resolvingBatchId, onActions, onClose])
 
   const dismissActionBatch = useCallback(async (batchId: string) => {
-    if (isOffline || isSending) return
+    if (isOffline || isSending || resolvingBatchId !== null) return
+    setResolvingBatchId(batchId)
     setResetError(null)
     try {
       await resolveAiActionBatch(batchId, 'dismissed')
       setPendingActionBatches(current => current.filter(batch => batch.batchId !== batchId))
     } catch (error) {
       setResetError(describeChatError(error))
+    } finally {
+      setResolvingBatchId(null)
     }
-  }, [isOffline, isSending])
+  }, [isOffline, isSending, resolvingBatchId])
 
   return {
     messages,
     input,
     setInput,
     isSending: isSending || waitingTurn !== null,
+    resolvingBatchId,
     waitingForHistory: waitingTurn !== null,
     isHydrating,
     isResetting,
