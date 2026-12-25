@@ -66,7 +66,7 @@ export function LoansSection({
 }: LoansSectionProps) {
   const [editingLoan, setEditingLoan] = useState<Loan | null>(null)
   const [repayingLoan, setRepayingLoan] = useState<Loan | null>(null)
-  const [advanceUndo, setAdvanceUndo] = useState<{ actionId: string; loanId: string } | null>(null)
+  const [advanceUndo, setAdvanceUndo] = useState<{ actionId: string; loanId: string; kind: 'advance' | 'settlement' } | null>(null)
 
   const openAdd = () => {
     setEditingLoan(null)
@@ -186,10 +186,10 @@ export function LoansSection({
                 onExplain={onExplain ? () => onExplain(loan) : undefined}
                 onRepay={() => setRepayingLoan(loan)}
                 onUndoAdvanceRepayment={onUndoRepayment
-                  ? actionId => setAdvanceUndo({ actionId, loanId: loan.id })
+                  ? actionId => setAdvanceUndo({ actionId, loanId: loan.id, kind: 'advance' })
                   : undefined}
                 onUndoSettlement={loan.settlementActionId && onUndoRepayment
-                  ? () => { void onUndoRepayment(loan.settlementActionId!, loan.id) }
+                  ? () => setAdvanceUndo({ actionId: loan.settlementActionId!, loanId: loan.id, kind: 'settlement' })
                   : undefined}
               />
             </div>
@@ -222,9 +222,11 @@ export function LoansSection({
 
       <CustomConfirmModal
         isOpen={Boolean(advanceUndo) && !hideSensitive}
-        title="Undo advance repayment?"
-        message="This removes the repayment entries and recalculates the loan balance and bill statuses."
-        confirmText="Undo repayment"
+        title={advanceUndo?.kind === 'settlement' ? 'Undo full settlement?' : 'Undo advance repayment?'}
+        message={advanceUndo?.kind === 'settlement'
+          ? 'This removes the settlement transaction, reopens the loan, and resumes its recurring bill schedule.'
+          : 'This removes the repayment entries and recalculates the loan balance and bill statuses.'}
+        confirmText={advanceUndo?.kind === 'settlement' ? 'Undo settlement' : 'Undo repayment'}
         onCancel={() => setAdvanceUndo(null)}
         onConfirm={() => {
           if (advanceUndo && !hideSensitive) void onUndoRepayment?.(advanceUndo.actionId, advanceUndo.loanId)

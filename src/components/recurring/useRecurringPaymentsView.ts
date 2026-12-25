@@ -273,6 +273,9 @@ export function useRecurringPaymentsView(options: UseRecurringPaymentsViewOption
     if (!paymentMode) {
       newErrors.paymentMode = 'Choose whether this bill is auto deducted or paid manually.'
     }
+    if (endDateInput && startDateInput && endDateInput < startDateInput) {
+      newErrors.endDate = 'End date cannot be before start date.'
+    }
     const matchingAccounts = accounts.filter(account => account.bucket === ledgerCategory && !account.isArchived)
     if (!accountId || !matchingAccounts.some(account => account.id === accountId)) {
       newErrors.accountId = 'Choose the account this bill is paid from.'

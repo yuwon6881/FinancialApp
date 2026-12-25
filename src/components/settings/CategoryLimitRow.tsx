@@ -1,6 +1,6 @@
 import { ChevronDown } from 'lucide-react'
 import type { CategoryLimitProgress, TransactionCategory } from '../../types'
-import { cn, getCurrencySymbol } from '../../lib/utils'
+import { cn, formatCurrencyVal, getCurrencySymbol } from '../../lib/utils'
 import { SmartAmountInput } from '../ui/SmartAmountInput'
 import { ToggleButton } from '../ui/ToggleButton'
 import { FormField } from '../ui/FormField'
@@ -166,7 +166,7 @@ export function CategoryLimitRow({
             </FormField>
             {!hideSensitive && suggested != null && suggested > 0 && (
               <Button type="button" variant="tertiary" size="sm" className="-ml-3" onClick={() => onChange(suggested.toFixed(2))}>
-                Use recent average ({symbol}{suggested.toFixed(2)})
+                Use recent average ({formatCurrencyVal(suggested, currency)})
               </Button>
             )}
           </div>

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Loan, LoanInterestMethod, LoanRateBasis, RecurringPayment } from '../../../types'
 import { formatCurrencyVal } from '../../../lib/utils'
+import { evaluateMathString } from '../../../lib/math'
 import { MAX_MONEY_AMOUNT, MAX_MONEY_AMOUNT_LABEL } from '../../../lib/moneyLimits'
 import { financialDate } from '../../../lib/financialDate'
 import { scheduledPayment } from '../../../lib/loanAmortization'
@@ -77,7 +78,7 @@ export function LoanFormSheet({ isOpen, editingLoan, payments, currency = 'MYR',
     return options
   }, [editingPaymentId, linkedPaymentIds, payments, recurringPaymentId])
 
-  const principal = Number(openingPrincipal)
+  const principal = evaluateMathString(openingPrincipal) ?? Number.NaN
   const enteredRate = Number(rateEntry)
   const annualRatePercent = annualRateFromEntry(enteredRate, rateBasis)
   const selectedPayment = payments.find(payment => payment.id === recurringPaymentId)
@@ -157,9 +158,11 @@ export function LoanFormSheet({ isOpen, editingLoan, payments, currency = 'MYR',
         : 'Interest rate must be between 0% and 100% a year.')
       return
     }
-    if (!name.trim() || !recurringPaymentId || !(principal > 0) || !trackingStartDate
+    if (!name.trim() || !recurringPaymentId || !selectedPayment || !(principal > 0) || !trackingStartDate
       || term == null) {
-      setError('Enter a name, link a bill, and complete the loan terms.')
+      setError(!selectedPayment && recurringPaymentId
+        ? 'The linked bill was deleted. Choose another bill before saving.'
+        : 'Enter a name, link a bill, and complete the loan terms.')
       return
     }
     onSave({

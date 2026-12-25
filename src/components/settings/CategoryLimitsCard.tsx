@@ -94,7 +94,7 @@ export function CategoryLimitsCard({
     const current = normalizedValue(category.cycleLimit)
     if (draft == null) return current != null
     const amount = Number(draft)
-    return current == null || (Number.isFinite(amount) && Math.abs(amount - Number(current)) >= 0.005)
+    return current == null || !draft.trim() || !Number.isFinite(amount) || Math.abs(amount - Number(current)) >= 0.005
   })
   const saved = React.useMemo(() => ({
     tracked: spendingCategories.filter(category => category.cycleLimit != null),

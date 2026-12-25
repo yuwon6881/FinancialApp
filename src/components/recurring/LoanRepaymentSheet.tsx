@@ -48,6 +48,7 @@ export function LoanRepaymentSheet({
   const initializedLoanId = useRef<string | null>(null)
   const [previewLoading, setPreviewLoading] = useState(false)
   const [previewError, setPreviewError] = useState<string | null>(null)
+  const [previewAttempt, setPreviewAttempt] = useState(0)
   const [cappedNote, setCappedNote] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -97,7 +98,9 @@ export function LoanRepaymentSheet({
 
     if (initializedLoanId.current === loan.id) return
     initializedLoanId.current = loan.id
-    const defaultAccId = payment?.accountId || eligibleAccounts[0]?.id || ''
+    const defaultAccId = eligibleAccounts.find(account => account.id === payment?.accountId)?.id
+      ?? eligibleAccounts[0]?.id
+      ?? ''
     setSelectedAccountId(defaultAccId)
     setQuoteAmount(loan.snapshot.outstandingBalance > 0 ? String(loan.snapshot.outstandingBalance) : '')
   }, [isOpen, loan, payment, eligibleAccounts])
@@ -161,7 +164,7 @@ export function LoanRepaymentSheet({
       window.clearTimeout(timer)
       controller.abort()
     }
-  }, [isOpen, loan, cycles, tab, isAutoDeduct])
+  }, [isOpen, loan, cycles, tab, isAutoDeduct, previewAttempt])
 
   if (!loan) return null
 
@@ -207,6 +210,22 @@ export function LoanRepaymentSheet({
     }
   }
 
+  const accountField = accountOptions.length > 0 ? (
+    <FormField label="Pay from account" id={`${tab}-account-select`}>
+      <CustomSelect
+        id={`${tab}-account-select`}
+        value={selectedAccountId}
+        onChange={setSelectedAccountId}
+        options={accountOptions}
+        disabled={submitting}
+      />
+    </FormField>
+  ) : (
+    <AlertBanner variant="warning" className="text-xs">
+      No open accounts available. Add an open account in Accounts first.
+    </AlertBanner>
+  )
+
   return (
     <BottomSheet
       isOpen={isOpen}
@@ -225,6 +244,7 @@ export function LoanRepaymentSheet({
           <Button
             variant="tertiary"
             type="button"
+            aria-pressed={tab === 'advance'}
             onClick={() => { setTab('advance'); setActionError(null) }}
             className={`rounded-lg py-2 transition-all cursor-pointer text-center ${
               tab === 'advance'
@@ -237,6 +257,7 @@ export function LoanRepaymentSheet({
           <Button
             variant="tertiary"
             type="button"
+            aria-pressed={tab === 'settlement'}
             onClick={() => { setTab('settlement'); setActionError(null) }}
             className={`rounded-lg py-2 transition-all cursor-pointer text-center ${
               tab === 'settlement'
@@ -328,8 +349,19 @@ export function LoanRepaymentSheet({
                     <span>Calculating cycle breakdown…</span>
                   </div>
                 ) : previewError ? (
-                  <AlertBanner variant="warning" className="text-xs">
-                    {previewError}
+                  <AlertBanner variant="warning" className="text-xs [&>div]:flex-1">
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      <span className="min-w-0 flex-1">{previewError}</span>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setPreviewAttempt(value => value + 1)}
+                        className="shrink-0"
+                      >
+                        Retry
+                      </Button>
+                    </div>
                   </AlertBanner>
                 ) : activePreview ? (
                   <div className="space-y-3">
@@ -363,17 +395,7 @@ export function LoanRepaymentSheet({
                   </div>
                 ) : null}
 
-                {accountOptions.length > 0 && (
-                  <FormField label="Pay from account" id="advance-account-select">
-                    <CustomSelect
-                      id="advance-account-select"
-                      value={selectedAccountId}
-                      onChange={setSelectedAccountId}
-                      options={accountOptions}
-                      disabled={submitting}
-                    />
-                  </FormField>
-                )}
+                {accountField}
 
                 <ModalActions className="pt-2">
                   <Button variant="secondary" type="button" onClick={onClose} disabled={submitting} className="rounded-xl">
@@ -383,11 +405,13 @@ export function LoanRepaymentSheet({
                     variant="primary"
                     type="button"
                     onClick={handleAdvanceSubmit}
-                    disabled={submitting || isPreviewPending || !activePreview || isAutoDeduct}
+                    disabled={submitting || isPreviewPending || !activePreview || !selectedAccountId || isAutoDeduct}
                     className="rounded-xl shadow-md"
                   >
                     {submitting ? (
                       <span className="flex items-center gap-1.5"><Loader2 className="size-3.5 animate-spin" /> Recording…</span>
+                    ) : previewError ? (
+                      <span>Preview unavailable</span>
                     ) : isPreviewPending || !activePreview ? (
                       <span>Calculating…</span>
                     ) : (
@@ -427,17 +451,7 @@ export function LoanRepaymentSheet({
                 />
               </FormField>
 
-              {accountOptions.length > 0 && (
-                <FormField label="Pay from account" id="settlement-account-select">
-                  <CustomSelect
-                    id="settlement-account-select"
-                    value={selectedAccountId}
-                    onChange={setSelectedAccountId}
-                    options={accountOptions}
-                    disabled={submitting}
-                  />
-                </FormField>
-              )}
+              {accountField}
             </div>
 
             <ModalActions className="pt-2">
@@ -448,7 +462,7 @@ export function LoanRepaymentSheet({
                 variant="primary"
                 type="button"
                 onClick={handleSettlementSubmit}
-                disabled={submitting || !canSettle}
+                disabled={submitting || !canSettle || !selectedAccountId}
                 className="rounded-xl shadow-md"
               >
                 {submitting ? (

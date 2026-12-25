@@ -5,6 +5,7 @@ import { describeBillDue, getBillCycleState, groupBills, type BillCycleState } f
 import { useIsDenseContent } from '../../lib/breakpoints'
 import { getCategoryDotClass } from '../../lib/categoryColors'
 import { normalizeRecurringFrequency } from '../../lib/recurringPayments'
+import { financialDate } from '../../lib/financialDate'
 import { cn } from '../../lib/utils'
 import { BottomSheet } from '../ui/BottomSheet'
 import { Button } from '../ui/Button'
@@ -46,7 +47,7 @@ interface BillRow {
 }
 
 // The year is only worth its space when it is not this one.
-const shortDate = (iso: string) => formatOccurrenceDate(iso, iso.slice(0, 4) === String(new Date().getFullYear())
+const shortDate = (iso: string) => formatOccurrenceDate(iso, iso.slice(0, 4) === financialDate().slice(0, 4)
   ? { month: 'short', day: 'numeric' }
   : { month: 'short', day: 'numeric', year: 'numeric' })
 

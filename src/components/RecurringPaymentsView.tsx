@@ -295,7 +295,7 @@ export const RecurringPaymentsView: React.FC<RecurringPaymentsViewProps> = ({
         loanCount={trackedLoans.length}
         loans={trackedLoans}
         showAddForm={view.showAddForm}
-        hideSensitive={hideSensitive}
+        hideSensitive={passiveMask}
         formatSensitive={formatPassive}
         onToggleForm={view.toggleAddForm}
         onAddLoan={() => setIsLoanFormOpen(true)}

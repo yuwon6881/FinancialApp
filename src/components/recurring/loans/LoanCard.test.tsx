@@ -102,6 +102,15 @@ describe('LoanCard headline', () => {
     expect(meter.getAttribute('aria-valuenow')).toBe('0')
   })
 
+  it('masks progress ring label and percentage while hideSensitive is true', () => {
+    render(<LoanCard {...{ ...props({ ...baseLoan, snapshot: { ...baseLoan.snapshot, outstandingBalance: 620 } }), hideSensitive: true }} />)
+
+    const meter = screen.getByRole('progressbar', { name: 'Share of tracked principal cleared' })
+    expect(meter.getAttribute('aria-valuenow')).toBeNull()
+    expect(screen.getByText('••%')).toBeTruthy()
+    expect(screen.queryByText('38%')).toBeNull()
+  })
+
   it('names the final balance instead of an instalment amount when the loan is closing out', () => {
     render(<LoanCard {...props({
       ...baseLoan,

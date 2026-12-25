@@ -4,8 +4,8 @@ import type { DashboardData } from '../../../types'
 import type { AllocationKey } from '../../../lib/allocations'
 import { useAppUi } from '../../../contexts/AppContext'
 import { getCategoryChartColor } from '../../../lib/categoryColors'
-import { getCurrencySymbol } from '../../../lib/utils'
-import { cn } from '../../../lib/utils'
+import { cn, getCurrencySymbol } from '../../../lib/utils'
+import { MAX_MONEY_AMOUNT } from '../../../lib/moneyLimits'
 import { AmountText } from '../../ui/AmountText'
 import { Badge } from '../../ui/Badge'
 import { Button } from '../../ui/Button'
@@ -144,7 +144,13 @@ export function AllocationPlan({ view, hideSensitive, settingsSyncing, settingsP
   const currencySwitchConfirmed = React.useRef(false)
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     const next = view.currencyInput
-    if (next !== currency && !currencySwitchConfirmed.current) {
+    const targetValue = Number.parseFloat(view.targetInput)
+    const formReady = view.allocSum === 100
+      && view.targetInput.trim() !== ''
+      && Number.isFinite(targetValue)
+      && targetValue >= 0
+      && targetValue <= MAX_MONEY_AMOUNT
+    if (formReady && next !== currency && !currencySwitchConfirmed.current) {
       event.preventDefault()
       confirm({
         title: `Switch currency to ${next}?`,
@@ -227,9 +233,10 @@ export function AllocationPlan({ view, hideSensitive, settingsSyncing, settingsP
                       <IconButton
                         type="button"
                         onClick={() => view.toggleLock(bucket.key)}
+                        disabled={!locked && view.lockedAllocations.length >= 2}
                         className="text-muted-foreground hover:text-foreground"
                         label={`${locked ? 'Unlock' : 'Lock'} the ${bucket.label} allocation`}
-                        tooltip={locked ? 'Unlock' : 'Lock'}
+                        tooltip={locked ? 'Unlock' : view.lockedAllocations.length >= 2 ? 'Unlock another bucket first (max 2 locked)' : 'Lock'}
                       >
                         {locked ? <Lock className="size-3.5 text-foreground" /> : <Unlock className="size-3.5" />}
                       </IconButton>

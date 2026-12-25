@@ -1,5 +1,5 @@
 import { Pencil, Trash2 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { fetchLoanSchedule } from '../../../lib/api/loans'
 import { entryRateFromAnnual, formatRatePercent, loanPayoffProgress } from '../../../lib/loanTerms'
 import type { Loan, LoanScheduleEntry } from '../../../types'
@@ -93,20 +93,27 @@ export function LoanCard({
   const [loadedSchedule, setLoadedSchedule] = useState<{ key: string; rows: LoanScheduleEntry[] } | null>(null)
   const [scheduleLoadingKey, setScheduleLoadingKey] = useState<string | null>(null)
   const [scheduleErrorKey, setScheduleErrorKey] = useState<string | null>(null)
+  const scheduleRequestRef = useRef(0)
   const loadSchedule = useCallback(async () => {
     if (loan.isPendingSync || scheduleUnavailable) return
     const key = scheduleKey
+    const requestId = ++scheduleRequestRef.current
     setScheduleLoadingKey(key)
     setScheduleErrorKey(null)
     try {
       const rows = await fetchLoanSchedule(loan.id)
+      if (scheduleRequestRef.current !== requestId) return
       setLoadedSchedule({ key, rows })
     } catch {
+      if (scheduleRequestRef.current !== requestId) return
       setScheduleErrorKey(key)
     } finally {
-      setScheduleLoadingKey(current => current === key ? null : current)
+      if (scheduleRequestRef.current === requestId) {
+        setScheduleLoadingKey(current => current === key ? null : current)
+      }
     }
   }, [loan.id, loan.isPendingSync, scheduleKey, scheduleUnavailable])
+  useEffect(() => () => { scheduleRequestRef.current += 1 }, [])
 
   const handleSectionChange = useCallback((next: LoanSection) => {
     const needsFullSchedule = next === 'schedule'
@@ -177,9 +184,9 @@ export function LoanCard({
           </IconButton>
           <IconButton
             label={`Delete ${loan.name}`}
-            tooltip={hideSensitive ? 'Unhide balances to delete' : 'Delete loan'}
+            tooltip={hideSensitive ? 'Unhide balances to delete' : loan.settlementActionId ? 'Undo settlement to delete' : 'Delete loan'}
             onClick={onDelete}
-            disabled={hideSensitive}
+            disabled={hideSensitive || Boolean(loan.settlementActionId)}
             className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
           >
             <Trash2 className="size-4" aria-hidden="true" />
@@ -205,9 +212,14 @@ export function LoanCard({
               percent={payoffProgress.percentPaid}
               size={84}
               thickness={8}
-              label={`${payoffProgress.percentPaid.toFixed(0)}% of the tracked principal cleared`}
+              valueHidden={hideSensitive}
+              label={hideSensitive
+                ? 'Share of tracked principal cleared'
+                : `${payoffProgress.percentPaid.toFixed(0)}% of the tracked principal cleared`}
             >
-              <span className="text-callout font-semibold tabular-nums text-foreground">{payoffProgress.percentPaid.toFixed(0)}%</span>
+              <span className="text-callout font-semibold tabular-nums text-foreground">
+                {hideSensitive ? '••%' : `${payoffProgress.percentPaid.toFixed(0)}%`}
+              </span>
             </ProgressRing>
           )}
           <div className="min-w-0 flex-1">

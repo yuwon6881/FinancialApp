@@ -225,6 +225,7 @@ export const RecurringPaymentFormSheet: React.FC<RecurringPaymentFormSheetProps>
 
         <FormField
           label={editingPayment?.linkedLoanId ? 'End billing date' : 'End billing date (optional)'}
+          error={errors.endDate}
           hint={editingPayment?.linkedLoanId
             ? `Changing this updates the payment count for ${editingPayment.linkedLoanName || 'the linked loan'}.`
             : undefined}
@@ -232,6 +233,9 @@ export const RecurringPaymentFormSheet: React.FC<RecurringPaymentFormSheetProps>
           <DatePicker
             value={endDateInput}
             onChange={onEndDateChange}
+            min={startDateInput || undefined}
+            clearable
+            clearAriaLabel="Clear end billing date"
             placeholder="No end date"
             className="w-full"
           />

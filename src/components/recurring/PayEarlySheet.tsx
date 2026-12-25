@@ -59,9 +59,12 @@ export function PayEarlySheet({
     setMode('full')
     setActual(undefined)
     setPartialAmount('')
-    setSelectedAccountId(payment.accountId || '')
+    const isOpenBucketAccount = Boolean(
+      payment.accountId && accounts.some(a => a.id === payment.accountId && !a.isArchived && a.bucket === payment.ledgerCategory),
+    )
+    setSelectedAccountId(isOpenBucketAccount ? payment.accountId : '')
     setError(null)
-  }, [isOpen, payment])
+  }, [isOpen, payment, accounts])
 
   // Only open accounts in the bill's own bucket. Offering every account in every bucket made the
   // picker a trap: the server settles a bill in the bucket it is scheduled against, so any other
@@ -84,7 +87,7 @@ export function PayEarlySheet({
     [bucketAccounts, payment?.accountId],
   )
   const needsAccountChoice = !assignedAccount
-  const isAccountMissing = needsAccountChoice && !selectedAccountId
+  const isAccountMissing = needsAccountChoice && !bucketAccounts.some(account => account.id === selectedAccountId)
 
   const parsedPartialAmount = useMemo(() => {
     if (mode !== 'partial') return undefined
@@ -163,6 +166,7 @@ export function PayEarlySheet({
               <Button
                 variant="tertiary"
                 type="button"
+                aria-pressed={mode === 'full'}
                 onClick={() => { setMode('full'); setError(null) }}
                 className={`rounded-lg py-2 transition-all cursor-pointer text-center ${
                   mode === 'full'
@@ -175,6 +179,7 @@ export function PayEarlySheet({
               <Button
                 variant="tertiary"
                 type="button"
+                aria-pressed={mode === 'partial'}
                 onClick={() => { setMode('partial'); setError(null) }}
                 className={`rounded-lg py-2 transition-all cursor-pointer text-center ${
                   mode === 'partial'
