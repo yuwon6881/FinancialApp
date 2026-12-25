@@ -65,13 +65,13 @@ export const AccountForm = ({ appCurrency, existingAccounts = [], busy, onCancel
       focusFirstInvalidField(event.currentTarget)
       return
     }
-    if (existingAccounts.some(account => account.name.trim() === name.trim())) {
+    if (existingAccounts.some(account => account.name.trim().toLowerCase() === name.trim().toLowerCase())) {
       setErrors({ name: 'An investment account with this name already exists.' })
       focusFirstInvalidField(event.currentTarget)
       return
     }
     setErrors({})
-    void onSave({ name, baseCurrency: currency }) 
+    void onSave({ name: name.trim(), baseCurrency: currency })
   }}>
     <div className={formGridClass}>
       <Field label="Account name" required error={errors.name}><Input maxLength={120} value={name} onChange={event => { setName(event.target.value); setErrors({}) }} /></Field>
@@ -126,7 +126,7 @@ export const InstrumentForm = ({ busy, offline, existingInstruments = [], onCanc
         </div>
       ) : <div className="grid max-h-64 gap-2 overflow-y-auto pr-1">
         {results.map(result => <Button type="button" variant="tertiary" key={`${result.symbol}-${result.mic ?? result.exchange}`} onClick={() => setSelected(result)} className="block w-full cursor-pointer rounded-xl border border-border/50 p-3 justify-start text-left transition-colors hover:bg-muted/30">
-          <span className="flex flex-wrap items-center gap-2"><strong className="text-sm text-foreground">{result.symbol}</strong><span className="rounded bg-muted px-1.5 py-0.5 text-caption font-semibold">{result.type === 'MutualFund' ? 'Mutual fund' : result.type}</span><span className={`rounded px-1.5 py-0.5 text-caption font-semibold ${marketAvailability(result) === 'Available' ? 'bg-emerald-500/10 text-emerald-500' : 'bg-amber-500/10 text-amber-500'}`}>{marketAvailability(result) === 'Available' ? 'Market data available' : marketAvailability(result) === 'Unavailable' ? 'Market data unavailable' : 'Availability not confirmed'}</span></span>
+          <span className="flex flex-wrap items-center gap-2"><strong className="text-sm text-foreground">{result.symbol}</strong><span className="rounded bg-muted px-1.5 py-0.5 text-caption font-semibold">{result.type === 'MutualFund' ? 'Mutual fund' : result.type}</span><span className={`rounded px-1.5 py-0.5 text-caption font-semibold ${marketAvailability(result) === 'Available' ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : 'bg-amber-500/10 text-amber-700 dark:text-amber-300'}`}>{marketAvailability(result) === 'Available' ? 'Market data available' : marketAvailability(result) === 'Unavailable' ? 'Market data unavailable' : 'Availability not confirmed'}</span></span>
           <span className="mt-1 block text-xs text-muted-foreground">{result.name}</span>
           <span className="mt-1 block text-xs text-muted-foreground">{[result.exchange, result.mic, result.currency, result.country].filter(Boolean).join(' · ')}</span>
           {result.availabilityMessage && <span className="mt-1 block text-xs text-muted-foreground">{result.availabilityMessage}</span>}

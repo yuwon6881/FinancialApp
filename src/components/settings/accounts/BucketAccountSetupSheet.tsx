@@ -159,14 +159,19 @@ export function BucketAccountSetupSheet({
 
   const formatAmount = (value: number) => <SensitiveAmount value={value} isMasked={hideSensitive} formatFn={amount => formatCurrencyVal(amount, currency)} className="font-semibold text-foreground" />
 
+  const handleClose = () => {
+    operationIdRef.current = null
+    onClose()
+  }
+
   return (
     <>
       <BottomSheet
         isOpen={isOpen && !view.pending}
         title={bucket ? `Update your ${bucket} account balances` : 'Update account balances'}
-        onClose={onClose}
+        onClose={handleClose}
         maxWidthClassName="max-w-2xl"
-        footer={<ModalActions><Button variant="secondary" type="button" onClick={onClose} disabled={isBusy}>Cancel</Button><Button type="button" onClick={view.prepareReview} disabled={isBusy || !view.canReview}>Review changes</Button></ModalActions>}
+        footer={<ModalActions><Button variant="secondary" type="button" onClick={handleClose} disabled={isBusy}>Cancel</Button><Button type="button" onClick={view.prepareReview} disabled={isBusy || !view.canReview}>Review changes</Button></ModalActions>}
       >
         <div className="space-y-4">
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -203,7 +208,10 @@ export function BucketAccountSetupSheet({
         cancelText="Go back"
         variant="primary"
         message={view.pending && <div className="space-y-3"><div className="space-y-1.5 rounded-control inset-group p-3"><div className="flex items-center justify-between gap-3"><span>Current bucket total</span><span>{formatAmount(view.pending.preview.bucketTotal)}</span></div><div className="flex items-center justify-between gap-3"><span>Target account total</span><span>{formatAmount(view.pending.preview.targetAccountTotal)}</span></div><div className="flex items-center justify-between gap-3 border-t border-border/50 pt-1.5"><span>Net bucket change</span><SignedAmount value={view.pending.preview.bucketDifference} currency={currency} hideSensitive={hideSensitive} /></div></div><p className="text-xs text-muted-foreground">A real transfer between accounts remains a separate Transfer entry in the Ledger.</p></div>}
-        onCancel={view.clearPending}
+        onCancel={() => {
+          operationIdRef.current = null
+          view.clearPending()
+        }}
         onConfirm={() => { void handleConfirm() }}
         isConfirming={isApplying}
         confirmingText="Applying..."

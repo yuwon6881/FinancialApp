@@ -19,6 +19,7 @@ import { ModalActions } from '../ui/ModalActions'
 import { mapServerErrorToField, type ServerFieldRule } from '../../lib/formErrors'
 import { focusFirstInvalidField } from '../ui/formValidation'
 import { openNativeFilePicker } from '../../lib/native/systemHandoff'
+import { financialDate } from '../../lib/financialDate'
 
 import {
   FALLBACK_DOCUMENT_CONSTRAINTS as FALLBACK_CONSTRAINTS,
@@ -53,7 +54,7 @@ const UPLOAD_ERROR_RULES: ServerFieldRule<'taxYear' | 'reliefCategory' | 'files'
   { field: 'files', match: ['exceeds the maximum allowed size', 'unsupported file type', 'storage quota exceeded', 'upload a photo or a pdf'] },
 ]
 
-export function DocumentUploadSheet({ currentYear = new Date().getFullYear(), isOpen, onClose, onSuccess, initialTaxYear, defaultTransactionId, onReviewUploaded }: Props) {
+export function DocumentUploadSheet({ currentYear = Number(financialDate().slice(0, 4)), isOpen, onClose, onSuccess, initialTaxYear, defaultTransactionId, onReviewUploaded }: Props) {
   const minimumTaxYear = currentYear - TAX_YEAR_LOOKBACK
   const safeInitialTaxYear = initialTaxYear !== undefined && Number.isInteger(initialTaxYear) && initialTaxYear >= minimumTaxYear && initialTaxYear <= currentYear
     ? initialTaxYear
@@ -64,6 +65,7 @@ export function DocumentUploadSheet({ currentYear = new Date().getFullYear(), is
   const [reliefCategories, setReliefCategories] = useState<TaxReliefCategoryDefinition[]>([])
   const [categoriesLoading, setCategoriesLoading] = useState(false)
   const [categoryLoadFailed, setCategoryLoadFailed] = useState(false)
+  const [categoryRetryAttempt, setCategoryRetryAttempt] = useState(0)
   const [constraints, setConstraints] = useState(FALLBACK_CONSTRAINTS)
   const [isPreparing, setIsPreparing] = useState(false)
   const [isUploading, setIsUploading] = useState(false)
@@ -83,11 +85,13 @@ export function DocumentUploadSheet({ currentYear = new Date().getFullYear(), is
     setResults(null)
     setValidationErrors({})
     setSelectionNotice(null)
+    let active = true
     api.getDocumentConstraints()
       // Normalized, not taken as-is: a response missing `maxDocumentBytes` made every
       // `file.size > max` comparison false, so the size guard below silently passed everything.
-      .then(loaded => setConstraints(normalizeDocumentConstraints(loaded)))
-      .catch(() => setConstraints(FALLBACK_CONSTRAINTS))
+      .then(loaded => { if (active) setConstraints(normalizeDocumentConstraints(loaded)) })
+      .catch(() => { if (active) setConstraints(FALLBACK_CONSTRAINTS) })
+    return () => { active = false }
   }, [isOpen, safeInitialTaxYear])
 
   useEffect(() => {
@@ -116,11 +120,10 @@ export function DocumentUploadSheet({ currentYear = new Date().getFullYear(), is
         if (active) setCategoriesLoading(false)
       })
     return () => { active = false }
-  }, [isOpen, taxYear])
+  }, [isOpen, taxYear, categoryRetryAttempt])
 
   const chooseFiles = async (selected: File[]) => {
     setResults(null)
-    setValidationErrors({})
     setValidationErrors({})
     setSelectionNotice(null)
     const unsupported = selected.find(file => !isSupportedDocumentUpload(file, constraints.acceptedUploadTypes))
@@ -360,12 +363,19 @@ export function DocumentUploadSheet({ currentYear = new Date().getFullYear(), is
               />
             </FormField>
           </div>
-          {files.length > 0 && !categoriesLoading && reliefCategories.length === 0 && (
-            <p className="-mt-2 text-caption leading-relaxed text-muted-foreground">
-              {categoryLoadFailed
-                ? 'Tax relief categories could not be loaded. Try again before uploading.'
-                : 'Add a tax relief category in Tax relief → Manage limits before uploading.'}
-            </p>
+          {!categoriesLoading && reliefCategories.length === 0 && (
+            <div className="-mt-2 flex flex-wrap items-center gap-2 text-caption leading-relaxed text-muted-foreground">
+              <span>
+                {categoryLoadFailed
+                  ? 'Tax relief categories could not be loaded. Try again before uploading.'
+                  : 'Add a tax relief category in Tax relief → Manage limits before uploading.'}
+              </span>
+              {categoryLoadFailed && (
+                <Button type="button" variant="tertiary" size="sm" onClick={() => setCategoryRetryAttempt(value => value + 1)}>
+                  Retry
+                </Button>
+              )}
+            </div>
           )}
         </>}
       </div>

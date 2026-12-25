@@ -59,6 +59,7 @@ export function DocumentReviewSheet({ request, onClose, currency, saveReview }: 
   const [categories, setCategories] = useState<TaxReliefCategoryDefinition[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [retryAttempt, setRetryAttempt] = useState(0)
   const amountRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -72,7 +73,7 @@ export function DocumentReviewSheet({ request, onClose, currency, saveReview }: 
       .then(items => { if (active) setQueue(items) })
       .catch(err => { if (active) setLoadError(getErrorMessage(err, 'The documents to review could not be loaded.')) })
     return () => { active = false }
-  }, [request])
+  }, [request, retryAttempt])
 
   const current = queue?.[index] ?? null
   const currentYear = current?.taxYear
@@ -167,7 +168,12 @@ export function DocumentReviewSheet({ request, onClose, currency, saveReview }: 
       footer={footer}
     >
       {loadError ? (
-        <p role="alert" className="rounded-control bg-destructive/10 px-3 py-3 text-body text-destructive">{loadError}</p>
+        <div role="alert" className="flex flex-wrap items-center justify-end gap-3 rounded-control bg-destructive/10 px-3 py-3 text-body text-destructive">
+          <span className="min-w-0 flex-1">{loadError}</span>
+          <Button type="button" variant="secondary" size="sm" onClick={() => setRetryAttempt(value => value + 1)} className="shrink-0">
+            Retry
+          </Button>
+        </div>
       ) : queue === null ? (
         <div className="flex min-h-48 items-center justify-center gap-2 text-caption font-semibold text-muted-foreground" role="status">
           <Loader2 className="size-4 animate-spin text-accent-ink" aria-hidden="true" />

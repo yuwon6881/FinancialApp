@@ -24,19 +24,14 @@ import { focusFirstInvalidField } from '../ui/formValidation'
 import { ReceiptScanPicker } from '../ledger/transaction-form/ReceiptScanPicker'
 import { ReceiptScanStatus } from '../ledger/transaction-form/ReceiptScanStatus'
 import { splitRatioIssue } from '../../lib/investmentSplit'
+import { financialDate } from '../../lib/financialDate'
 import { INVESTMENT_ACTIVITY_TYPES } from '../../lib/investmentActivityDisplay'
 import { SplitRatioFields } from './SplitRatioFields'
 
 // A scan reads no split ratio, so a split is always entered by hand.
 const scannableTypes = INVESTMENT_ACTIVITY_TYPES.filter(value => value.value !== 'Split')
 
-const today = () => {
-  const value = new Date()
-  const year = value.getFullYear()
-  const month = String(value.getMonth() + 1).padStart(2, '0')
-  const day = String(value.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
+const today = financialDate
 
 const numberOrUndefined = (value: string) => value.trim() === '' ? undefined : Number(value)
 const positiveNumberOrUndefined = (value: string) => {

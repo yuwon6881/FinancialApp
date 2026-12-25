@@ -33,7 +33,7 @@ export function InvestmentHistoryPanel({ instruments, groups, showGroups = true,
   masked: boolean
   refreshToken: number
 }) {
-  const { history, error, loading } = useInvestmentHistory(refreshToken)
+  const { history, error, loading, retry } = useInvestmentHistory(refreshToken)
   const [showAllYears, setShowAllYears] = useState(false)
   const sleeves = useMemo(() => buildSleeveIndex(instruments, groups), [instruments, groups])
   const currency = history?.currency ?? 'USD'
@@ -68,7 +68,10 @@ export function InvestmentHistoryPanel({ instruments, groups, showGroups = true,
         </div>
       )}
       {!history && !loading && error && (
-        <p role="status" className="mt-4 rounded-control inset-group px-4 py-5 text-center text-label text-muted-foreground">{error}</p>
+        <div role="status" className="mt-4 flex flex-col items-center gap-3 rounded-control inset-group px-4 py-5 text-center text-label text-muted-foreground">
+          <span>{error}</span>
+          <Button type="button" variant="secondary" size="sm" onClick={retry}>Retry</Button>
+        </div>
       )}
       {history && years.length === 0 && (
         <p className="mt-4 rounded-control inset-group px-4 py-5 text-center text-label text-muted-foreground">

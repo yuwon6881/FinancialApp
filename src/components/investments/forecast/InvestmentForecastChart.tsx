@@ -59,7 +59,7 @@ export function InvestmentForecastChart({
           viewBox={`0 0 ${width} ${height}`}
           className="h-full w-full overflow-visible"
           role="img"
-          aria-label={summary}
+          aria-label={masked ? 'Forecast values hidden' : summary}
         >
           {/* Gridlines at the top and middle of the scale, so a height can be read rather than guessed. */}
           <line x1="0" x2={width} y1={y(bounds.max)} y2={y(bounds.max)} stroke="var(--border)" strokeWidth="1" strokeDasharray="3 5" vectorEffect="non-scaling-stroke" />

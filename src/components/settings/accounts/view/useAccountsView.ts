@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import type { LedgerAccount, RecurringPayment } from '../../../../types'
 import { buildAccountBillRosters, type AccountBillRoster } from '../../../../lib/accountBillRoster'
 import { useSyncStatus } from '../../../../lib/useOptimisticList'
-import { BUCKET_DEFINITIONS } from '../accountOptions'
+import { ACCOUNT_KIND_LABELS, BUCKET_DEFINITIONS } from '../accountOptions'
 
 export interface BucketGroupSummary {
   bucket: LedgerAccount['bucket']
@@ -43,7 +43,8 @@ export function useAccountsView({
     if (!normalizedQuery) return rows
     return rows.filter(account =>
       account.name.toLowerCase().includes(normalizedQuery)
-      || account.kind.toLowerCase().includes(normalizedQuery),
+      || account.kind.toLowerCase().includes(normalizedQuery)
+      || (ACCOUNT_KIND_LABELS[account.kind] ?? '').toLowerCase().includes(normalizedQuery),
     )
   }, [normalizedQuery, rows])
 

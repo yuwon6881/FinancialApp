@@ -60,6 +60,7 @@ export function PdfDocumentPreview({ blob, fileName, onReady, onError, zoomScale
       active = false
       void loadingTask?.destroy()
       pdfDocRef.current = null
+      canvasHostRef.current?.replaceChildren()
       setPdfReady(false)
     }
   }, [blob])

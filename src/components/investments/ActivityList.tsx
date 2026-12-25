@@ -22,6 +22,7 @@ import { sortActivityNewestFirst, sortCashFlowsNewestFirst } from '../../lib/inv
 import { cn, formatCurrencyVal } from '../../lib/utils'
 import { INVESTMENT_ACTIVITY_TYPES, investmentActivityCashAfterCharges, investmentActivityCharges } from '../../lib/investmentActivityDisplay'
 import { splitRatioLabel } from '../../lib/investmentSplit'
+import { financialCalendarDate } from '../../lib/financialDate'
 import { useIsExpanded } from '../../lib/breakpoints'
 import { Badge, type BadgeTone } from '../ui/Badge'
 import { BottomSheet } from '../ui/BottomSheet'
@@ -99,7 +100,7 @@ const cashFlowAmount = (flow: InvestmentCashFlow, masked: boolean) => {
 
 const signedMoney = (value: number, currency: string) => `${value < 0 ? '−' : value > 0 ? '+' : ''}${money(Math.abs(value), currency)}`
 
-function dayLabel(date: string, today = new Date()): string {
+function dayLabel(date: string, today = financialCalendarDate()): string {
   const [year, month, day] = date.slice(0, 10).split('-').map(Number)
   if (!year || !month || !day) return date
   const value = new Date(year, month - 1, day)

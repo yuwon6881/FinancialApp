@@ -8,6 +8,7 @@ import { getErrorMessage } from '../../../lib/errors'
 import { cn, formatCurrencyVal, SENSITIVE_AMOUNT_MASK } from '../../../lib/utils'
 import { MAX_MONEY_AMOUNT } from '../../../lib/moneyLimits'
 import { orderTaxReliefCategories } from '../../../lib/taxReliefOrdering'
+import { financialDate } from '../../../lib/financialDate'
 import { mapServerErrorToField, type ServerFieldRule } from '../../../lib/formErrors'
 import { focusFirstInvalidField } from '../../ui/formValidation'
 import { useSyncStatus } from '../../../lib/useOptimisticList'
@@ -77,7 +78,7 @@ function zeroSummary(category: TaxReliefCategoryDefinition): TaxReliefCategorySu
 }
 
 export function TaxReliefOverview({
-  currentYear = new Date().getFullYear(),
+  currentYear = Number(financialDate().slice(0, 4)),
   summary,
   categories,
   taxYear,
@@ -329,7 +330,7 @@ export function TaxReliefOverview({
                   <div className="flex min-w-0 items-baseline justify-between gap-3 @2xl:contents">
                     <span className="flex min-w-0 items-center gap-1.5">
                       <span className="truncate text-body font-medium text-foreground" title={category.name}>{category.name}</span>
-                      {full && <CheckCircle2 className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-label="Relief limit reached" />}
+                      {full && !hideSensitive && <CheckCircle2 className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-label="Relief limit reached" />}
                       {filtered && (
                         <Badge tone="accent" className="shrink-0">
                           <Filter className="size-3" aria-hidden="true" />
@@ -346,13 +347,13 @@ export function TaxReliefOverview({
                     <Meter
                       size="sm"
                       percent={progress}
-                      tone={full ? 'bg-emerald-500' : 'bg-primary'}
+                      tone={full && !hideSensitive ? 'bg-emerald-500' : 'bg-primary'}
                       valueHidden={hideSensitive}
                       label={hideSensitive ? `${category.name} confirmed amount hidden` : `${category.name} confirmed amount`}
                     />
                     <p className="mt-1 flex flex-wrap gap-x-2 text-caption text-muted-foreground">
-                      <span className={full ? 'font-medium text-emerald-600 dark:text-emerald-400' : undefined}>
-                        {full ? 'Limit reached' : `${money(Math.max(0, category.limit - category.confirmedAmount))} left`}
+                      <span className={full && !hideSensitive ? 'font-medium text-emerald-600 dark:text-emerald-400' : undefined}>
+                        {hideSensitive ? `${money(Math.max(0, category.limit - category.confirmedAmount))} left` : full ? 'Limit reached' : `${money(Math.max(0, category.limit - category.confirmedAmount))} left`}
                         <span className="@2xl:hidden"> of {money(category.limit)}</span>
                       </span>
                       {category.pendingReviewAmount > 0 && <span className="font-medium text-amber-700 dark:text-amber-300">+{money(category.pendingReviewAmount)} review</span>}

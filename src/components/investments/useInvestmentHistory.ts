@@ -10,6 +10,7 @@ export function useInvestmentHistory(refreshToken: number) {
   const [history, setHistory] = useState<InvestmentHistory | null>(() => api.readCachedInvestmentHistory())
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(!history)
+  const [retryAttempt, setRetryAttempt] = useState(0)
 
   useEffect(() => {
     const abort = new AbortController()
@@ -27,7 +28,7 @@ export function useInvestmentHistory(refreshToken: number) {
         if (!abort.signal.aborted) setLoading(false)
       })
     return () => abort.abort()
-  }, [refreshToken])
+  }, [refreshToken, retryAttempt])
 
-  return { history, error, loading }
+  return { history, error, loading, retry: () => setRetryAttempt(value => value + 1) }
 }

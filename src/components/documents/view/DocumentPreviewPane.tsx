@@ -38,6 +38,7 @@ export function DocumentPreviewPane({ document, className }: { document: VaultDo
   const [mediaLoaded, setMediaLoaded] = useState(false)
   const [zoomScale, setZoomScale] = useState(MIN_ZOOM)
   const showToastRef = useRef(showToast)
+  const [retryAttempt, setRetryAttempt] = useState(0)
 
   useEffect(() => { showToastRef.current = showToast }, [showToast])
 
@@ -87,7 +88,7 @@ export function DocumentPreviewPane({ document, className }: { document: VaultDo
       active = false
       if (objectUrl) URL.revokeObjectURL(objectUrl)
     }
-  }, [document, hideSensitive])
+  }, [document.id, document.originalFileName, document.contentType, hideSensitive, retryAttempt])
 
   if (hideSensitive) return null
 
@@ -171,6 +172,11 @@ export function DocumentPreviewPane({ document, className }: { document: VaultDo
                 ? 'This file format is not supported by the preview. Download it to open it with another app.'
                 : 'The stored file could not be shown. You can try downloading it instead.'}
             </p>
+            {preview.status === 'error' && (
+              <Button type="button" variant="secondary" size="sm" onClick={() => setRetryAttempt(value => value + 1)} className="mt-4">
+                Retry
+              </Button>
+            )}
           </div>
         )}
       </div>

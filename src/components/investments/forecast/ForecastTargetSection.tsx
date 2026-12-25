@@ -98,7 +98,7 @@ export function ForecastTargetSection({
               <span className="text-caption text-muted-foreground">Middle estimate · {hasRequired ? money(requiredContribution * 12) : '—'} a year</span>
             </div>
             <Button variant="secondary" size="sm" disabled={masked || !canUseRequired} onClick={onUseRequiredAmount} className="w-full justify-center sm:w-auto sm:self-auto">
-              {requiredContribution !== undefined && requiredContribution > maxMonthlyContribution
+              {!masked && requiredContribution !== undefined && requiredContribution > maxMonthlyContribution
                 ? 'Above slider limit'
                 : 'Use this amount'}
             </Button>

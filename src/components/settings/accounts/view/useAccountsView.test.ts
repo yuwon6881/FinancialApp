@@ -95,4 +95,17 @@ describe('useAccountsView', () => {
     expect(result.current.billRosters.get('acc-1')?.monthlyTotal).toBe(200)
     expect(result.current.billRosters.get('acc-2')?.active).toHaveLength(0)
   })
+
+  it('matches human-readable account type labels when filtering', () => {
+    const accounts: LedgerAccount[] = [
+      makeAccount({ id: 'acc-cc', name: 'Visa Platinum', kind: 'CreditCard' }),
+      makeAccount({ id: 'acc-ew', name: 'Touch n Go', kind: 'EWallet' }),
+    ]
+
+    const cc = renderHook(() => useAccountsView({ accounts, searchQuery: 'credit card' }))
+    expect(cc.result.current.filteredRows.map(a => a.id)).toEqual(['acc-cc'])
+
+    const ew = renderHook(() => useAccountsView({ accounts, searchQuery: 'e-wallet' }))
+    expect(ew.result.current.filteredRows.map(a => a.id)).toEqual(['acc-ew'])
+  })
 })

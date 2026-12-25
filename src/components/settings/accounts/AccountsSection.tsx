@@ -5,6 +5,7 @@ import type { LedgerAccountReconcileInput } from '../../../lib/api/accounts'
 import { formatCurrencyVal } from '../../../lib/utils'
 import { bucketEarmarked, getBucketAvailability, getCommittedBreakdown } from '../../../lib/freeRewards'
 import { roundMoney } from '../../../lib/money'
+import { useAppUi } from '../../../contexts/AppContext'
 import { CustomConfirmModal } from '../../ui/CustomConfirmModal'
 import { Input } from '../../ui/Input'
 import { SensitiveAmount } from '../../ui/SensitiveAmount'
@@ -129,6 +130,7 @@ export function AccountsSection({
   useHighlightedElement(highlightTargetId, onClearHighlightedAccount)
 
   const [editingAccount, setEditingAccount] = useState<LedgerAccount | null>(null)
+  const { showToast } = useAppUi()
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editingSplit, setEditingSplit] = useState(false)
   const [editingAvailability, setEditingAvailability] = useState<ReturnType<typeof getBucketAvailability>>()
@@ -233,7 +235,7 @@ export function AccountsSection({
         )
         if (hasExternalChanges || (input.expectedCommitted !== undefined &&
           input.expectedCommitted !== availabilityFor(editingAccount.bucket)?.committed)) {
-          alert('The bucket balance or reserved money changed. Close and reopen the editor before saving.')
+          showToast('The bucket balance or reserved money changed. Close and reopen the editor before saving.', 'Account changed', 'warning')
           return false as const
         }
 
@@ -294,7 +296,7 @@ export function AccountsSection({
     const { bucket } = pendingBalanceCorrection.account
     const expectedCommitted = pendingBalanceCorrection.correction.expectedCommitted
     if (expectedCommitted !== undefined && expectedCommitted !== availabilityFor(bucket)?.committed) {
-      alert(`The amount committed in ${bucket} changed. Reopen the editor to review the new split.`)
+      showToast(`The amount committed in ${bucket} changed. Reopen the editor to review the new split.`, 'Account changed', 'warning')
       setPendingBalanceCorrection(null)
       return
     }

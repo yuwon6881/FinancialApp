@@ -23,14 +23,9 @@ import { focusFirstInvalidField } from '../ui/formValidation'
 import { ReceiptScanPicker } from '../ledger/transaction-form/ReceiptScanPicker'
 import { ReceiptScanStatus } from '../ledger/transaction-form/ReceiptScanStatus'
 import { isCashMovementScan } from '../../lib/investmentScanKind'
+import { financialDate } from '../../lib/financialDate'
 
-const today = () => {
-  const value = new Date()
-  const year = value.getFullYear()
-  const month = String(value.getMonth() + 1).padStart(2, '0')
-  const day = String(value.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
+const today = financialDate
 
 const numberOrUndefined = (value: string) => value.trim() === '' ? undefined : Number(value)
 const formGridClass = 'grid items-start gap-4 sm:grid-cols-2'

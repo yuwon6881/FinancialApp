@@ -4,6 +4,7 @@ import type { VaultDocument, DocumentVaultUsage, TaxYearReliefSummary, DocumentR
 import * as api from '../../../lib/api/documents'
 import { EMPTY_RETENTION_REVIEW } from '../../../lib/documentRetention'
 import type { DocumentSort } from '../../../lib/documentOrdering'
+import { financialDate } from '../../../lib/financialDate'
 import { getErrorMessage } from '../../../lib/errors'
 
 function clampDocumentPage(totalCount: number, page: number, pageSize: number): number {
@@ -15,7 +16,7 @@ export function useDocumentsView(showToast?: (message: string, title?: string, t
   const [documents, setDocuments] = useState<VaultDocument[]>([])
   const [totalCount, setTotalCount] = useState(0)
   const [usage, setUsage] = useState<DocumentVaultUsage | null>(null)
-  const [currentTaxYear, setCurrentTaxYear] = useState(new Date().getFullYear())
+  const [currentTaxYear, setCurrentTaxYear] = useState(() => Number(financialDate().slice(0, 4)))
   const [availableYears, setAvailableYears] = useState<number[]>([])
   const [summary, setSummary] = useState<TaxYearReliefSummary | null>(null)
   const [retentionReview, setRetentionReview] = useState<DocumentRetentionReview>(EMPTY_RETENTION_REVIEW)
@@ -94,7 +95,6 @@ export function useDocumentsView(showToast?: (message: string, title?: string, t
         setPage(Math.ceil(res.totalCount / pageSize))
       }
     } catch (err) {
-      console.error('Failed to load documents:', err)
       if (requestId === requestIdRef.current) {
         setLoadError(getErrorMessage(err, 'Your documents could not be loaded. Check your connection and try again.'))
       }
@@ -122,7 +122,6 @@ export function useDocumentsView(showToast?: (message: string, title?: string, t
     } catch (err) {
       if (requestId !== taxInsightsRequestIdRef.current) return
       setOverviewError('Tax relief totals, storage usage, and downloads may be unavailable.')
-      console.error('Failed to load document overview:', err)
       if (rethrowOnError) throw err
     } finally {
       if (requestId === taxInsightsRequestIdRef.current) {
@@ -202,9 +201,8 @@ export function useDocumentsView(showToast?: (message: string, title?: string, t
       missingYears.forEach(year => requestedCategoryYearsRef.current.add(year))
       void api.getTaxReliefCategoryBatch(missingYears)
         .then(batch => setReliefCategoriesByTaxYear(current => ({ ...current, ...batch })))
-        .catch(error => {
+        .catch(() => {
           missingYears.forEach(year => requestedCategoryYearsRef.current.delete(year))
-          console.error('Failed to load relief categories', error)
         })
       return
     }
@@ -212,11 +210,10 @@ export function useDocumentsView(showToast?: (message: string, title?: string, t
       requestedCategoryYearsRef.current.add(year)
       void api.getTaxReliefCategories(year)
         .then(categories => setReliefCategoriesByTaxYear(current => ({ ...current, [year]: categories })))
-        .catch(err => {
+        .catch(() => {
           // A year that could not be loaded is asked for again the next time its documents are
           // listed; leaving it marked as requested would make one failure permanent for the session.
           requestedCategoryYearsRef.current.delete(year)
-          console.error('Failed to load tax relief categories for', year, err)
         })
     }
   }, [documents])
@@ -261,19 +258,14 @@ export function useDocumentsView(showToast?: (message: string, title?: string, t
   const clearAllReliefCategories = useCallback(() => setSelectedReliefCategories([]), [])
 
   const deleteDocument = async (id: number) => {
-    try {
-      await api.deleteDocument(id)
-      const nextTotalCount = Math.max(0, totalCount - 1)
-      setDocuments(docs => docs.filter(d => d.id !== id))
-      setTotalCount(nextTotalCount)
-      const nextPage = clampDocumentPage(nextTotalCount, page, pageSize)
-      if (nextPage !== page) setPage(nextPage)
-      else if (nextTotalCount > 0) await loadDocuments()
-      void loadOverview(taxYear)
-    } catch (err) {
-      console.error('Failed to delete document:', err)
-      throw err
-    }
+    await api.deleteDocument(id)
+    const nextTotalCount = Math.max(0, totalCount - 1)
+    setDocuments(docs => docs.filter(d => d.id !== id))
+    setTotalCount(nextTotalCount)
+    const nextPage = clampDocumentPage(nextTotalCount, page, pageSize)
+    if (nextPage !== page) setPage(nextPage)
+    else if (nextTotalCount > 0) await loadDocuments()
+    void loadOverview(taxYear)
   }
 
   const updateDocumentMetadata = async (
@@ -282,14 +274,9 @@ export function useDocumentsView(showToast?: (message: string, title?: string, t
       amountStatus?: 'Confirmed' | 'NeedsReview'
     },
   ) => {
-    try {
-      const updated = await api.updateDocument(id, updates)
-      setDocuments(docs => docs.map(d => d.id === id ? updated : d))
-      showToast?.('Document updated.', 'Saved', 'success')
-    } catch (err) {
-      console.error('Failed to update document metadata:', err)
-      throw err
-    }
+    const updated = await api.updateDocument(id, updates)
+    setDocuments(docs => docs.map(d => d.id === id ? updated : d))
+    showToast?.('Document updated.', 'Saved', 'success')
   }
 
   const bulkUpdateDocumentCategories = useCallback(async (

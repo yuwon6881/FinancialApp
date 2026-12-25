@@ -80,6 +80,7 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
   const {
     activityRevision,
     isBackgroundRefreshing,
+    load,
     loadError,
     loading,
     portfolio: serverPortfolio,
@@ -230,6 +231,7 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
               type="button"
               variant="secondary"
               size="sm"
+              disabled={hideSensitive}
               onClick={() => isCashMovementScan(investmentScanDraft.result.type) ? openCashPanel() : openPanel('activity')}
             >
               Review scan
@@ -239,9 +241,16 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
       )}
 
       {(isOffline || loadError) && (
-        <div role="status" className="flex items-center gap-2 rounded-control bg-amber-500/10 px-4 py-3 text-caption text-amber-700 dark:text-amber-300">
-          <CloudOff className="size-4 shrink-0" />
-          {isOffline ? 'Offline: showing saved data. Edits queue; prices cannot refresh.' : loadError}
+        <div role="status" className="flex flex-wrap items-center justify-end gap-2 rounded-control bg-amber-500/10 px-4 py-3 text-caption text-amber-700 dark:text-amber-300">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            {isOffline && <CloudOff className="size-4 shrink-0" />}
+            <span>{isOffline ? 'Offline: showing saved data. Edits queue; prices cannot refresh.' : loadError}</span>
+          </div>
+          {!isOffline && loadError && (
+            <Button type="button" variant="secondary" size="sm" onClick={() => void load(range)} className="shrink-0">
+              Retry
+            </Button>
+          )}
         </div>
       )}
 
@@ -288,7 +297,7 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
         }} onNeedAccount={() => openPanel('account')} />
       </BottomSheet>
 
-      {!portfolio || ((setupPortfolio?.accounts.length ?? 0) === 0 && (setupPortfolio?.instruments.length ?? 0) === 0 && (portfolio.activityCount ?? portfolio.activity.length) === 0 && (portfolio.cashFlowCount ?? portfolio.cashFlows.length) === 0) ? (
+      {!portfolio && loadError ? null : !portfolio || ((setupPortfolio?.accounts.length ?? 0) === 0 && (setupPortfolio?.instruments.length ?? 0) === 0 && (portfolio.activityCount ?? portfolio.activity.length) === 0 && (portfolio.cashFlowCount ?? portfolio.cashFlows.length) === 0) ? (
         <EmptyState
           onAddAccount={() => openPanel('account')}
           onAddInvestment={() => openPanel('instrument')}

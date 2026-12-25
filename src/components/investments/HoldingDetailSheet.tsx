@@ -33,6 +33,7 @@ export function HoldingDetailSheet({ holding, appCurrency, masked, portfolioUpda
   const [history, setHistory] = useState<InstrumentHistory | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [retryAttempt, setRetryAttempt] = useState(0)
   const instrumentId = holding?.instrumentId
   const accountId = holding?.accountId
   // Focus lands on the sheet itself, not on the first explanation button, whose tooltip would
@@ -54,7 +55,7 @@ export function HoldingDetailSheet({ holding, appCurrency, masked, portfolioUpda
         if (!controller.signal.aborted) setLoading(false)
       })
     return () => controller.abort()
-  }, [instrumentId, accountId, portfolioUpdatedAt, refreshToken, range])
+  }, [instrumentId, accountId, portfolioUpdatedAt, refreshToken, range, retryAttempt])
 
   // Keep the previous fund's chart from flashing into the next one's sheet.
   useEffect(() => { setHistory(null) }, [instrumentId, accountId])
@@ -161,7 +162,12 @@ export function HoldingDetailSheet({ holding, appCurrency, masked, portfolioUpda
                 </div>
               )}
               {error !== null ? (
-                <p className="text-caption text-red-600 dark:text-red-400">{error}</p>
+                <div role="alert" className="flex flex-wrap items-center gap-2 text-caption text-destructive">
+                  <span>{error}</span>
+                  <Button type="button" variant="tertiary" size="sm" onClick={() => setRetryAttempt(value => value + 1)}>
+                    Retry
+                  </Button>
+                </div>
               ) : history === null ? (
                 <div className="h-40" />
               ) : (

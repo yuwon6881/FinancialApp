@@ -40,6 +40,12 @@ export function DocumentAmountEditor({ document, updateDocument, currency, disab
   const inputRef = useRef<HTMLInputElement>(null)
   useEffect(() => setValue(document.amount?.toFixed(2) ?? ''), [document.amount])
   useEffect(() => {
+    if (!hideSensitive) return
+    setEditing(false)
+    setValue(document.amount?.toFixed(2) ?? '')
+    setError(null)
+  }, [hideSensitive, document.amount])
+  useEffect(() => {
     if (!editing) return
     inputRef.current?.focus()
     inputRef.current?.select()

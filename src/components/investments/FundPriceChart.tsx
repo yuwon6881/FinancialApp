@@ -56,7 +56,7 @@ export function FundPriceChart({ history, masked }: { history: InstrumentHistory
           </p>
         </div>
         <div className="shrink-0 text-right">
-          <strong className={`block text-body font-semibold tabular-nums ${rising ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
+          <strong className={`block text-body font-semibold tabular-nums ${masked ? 'text-foreground' : rising ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
             {masked ? '••••' : `${rising ? '+' : '−'}${money(Math.abs(change))}`}
           </strong>
           <span className="text-caption text-muted-foreground">
@@ -71,7 +71,7 @@ export function FundPriceChart({ history, masked }: { history: InstrumentHistory
       {paidComparison !== undefined && (
         <p className="mt-2 text-caption text-muted-foreground">
           The latest price is{' '}
-          <b className={paidComparison >= 0 ? 'text-emerald-600 dark:text-emerald-400 tabular-nums' : 'text-red-600 dark:text-red-400 tabular-nums'}>
+          <b className={masked ? 'text-foreground tabular-nums' : paidComparison >= 0 ? 'text-emerald-600 dark:text-emerald-400 tabular-nums' : 'text-red-600 dark:text-red-400 tabular-nums'}>
             {masked ? '••••' : `${money(Math.abs(paidComparison))} ${paidComparison >= 0 ? 'above' : 'below'}`}
           </b>{' '}
           what you paid on average.
@@ -136,7 +136,7 @@ export function FundPriceChart({ history, masked }: { history: InstrumentHistory
       </div>
 
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-caption font-medium text-muted-foreground">
-        <span className="flex items-center gap-1.5"><i className="inline-block size-2 rounded-full bg-violet-500 ring-1 ring-background" /> Price</span>
+        <span className="flex items-center gap-1.5"><i className="inline-block size-2 rounded-full ring-1 ring-background" style={{ backgroundColor: 'var(--ledger-purple-500)' }} /> Price</span>
         {history.averageCostNative !== undefined && (
           <span className="flex items-center gap-1.5"><i className="inline-block w-4 border-t-2 border-dashed border-amber-500 align-middle" /> What you paid on average</span>
         )}
