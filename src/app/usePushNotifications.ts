@@ -69,7 +69,7 @@ export function usePushNotifications(
       setStatus(next)
       return next
     } catch (error) {
-      console.error('Could not fetch push notification status.', error)
+      console.warn('Could not fetch push notification status.', error)
       return null
     } finally {
       setLoading(false)
@@ -99,7 +99,7 @@ export function usePushNotifications(
       }))
       .then(id => { if (!cancelled) setDeviceId(id) })
       .catch(error => {
-        console.error('Could not reconcile push notification status.', error)
+        console.warn('Could not reconcile push notification status.', error)
       })
       .finally(() => { if (!cancelled) setLoading(false) })
     if (urgent) run()

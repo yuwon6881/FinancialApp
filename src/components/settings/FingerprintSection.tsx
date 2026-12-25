@@ -1,5 +1,5 @@
 import { CheckCircle2, KeyRound, Loader2, ShieldCheck, Trash2 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Capacitor } from '@capacitor/core'
 import * as api from '../../lib/api'
 import type { FingerprintCredentialSummary } from '../../lib/api'
@@ -33,27 +33,41 @@ export function FingerprintSection() {
   const [busy, setBusy] = useState(false)
   const [removingCredentialId, setRemovingCredentialId] = useState<string | null>(null)
   const [capability, setCapability] = useState<'checking' | 'supported' | 'unsupported'>('checking')
+  const [confirmEnrollment, setConfirmEnrollment] = useState(false)
   const enrollmentAbortRef = useRef<AbortController | null>(null)
   const username = localStorage.getItem('auth_username') || ''
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    if (hideSensitive) setConfirmEnrollment(false)
+  }, [hideSensitive])
   const load = async () => {
     setCredentialsLoaded(false)
     setCredentialsError('')
     try {
-      setCredentials(await api.listFingerprintCredentials())
+      const next = await api.listFingerprintCredentials()
+      if (!mountedRef.current) return
+      setCredentials(next)
     } catch (error) {
+      if (!mountedRef.current) return
       setCredentialsError(getErrorMessage(error, 'Could not load registered credentials.'))
     } finally {
-      setCredentialsLoaded(true)
+      if (mountedRef.current) setCredentialsLoaded(true)
     }
   }
   useEffect(() => {
+    mountedRef.current = true
+    let cancelled = false
     void load()
     // A credential-creation call is not a silent capability probe: browsers show their native
     // passkey prompt before the promise can be cancelled. Only the explicit setup action below
     // may invoke WebAuthn creation.
     void isPlatformAuthenticatorAvailable()
-      .then(available => setCapability(available ? 'supported' : 'unsupported'))
-      .catch(() => setCapability('unsupported'))
+      .then(available => { if (!cancelled) setCapability(available ? 'supported' : 'unsupported') })
+      .catch(() => { if (!cancelled) setCapability('unsupported') })
+    return () => {
+      mountedRef.current = false
+      cancelled = true
+    }
   }, [])
 
   useEffect(() => () => {
@@ -61,11 +75,8 @@ export function FingerprintSection() {
     enrollmentAbortRef.current = null
   }, [])
 
-  const enrolledHere = useMemo(() => {
-    const stored = getDeviceUnlockRegistrationMarker(username)
-    if (!stored || credentials.length === 0) return false
-    return credentials.some(credential => credential.id.toUpperCase() === stored)
-  }, [credentials, username])
+  const storedMarker = getDeviceUnlockRegistrationMarker(username)
+  const enrolledHere = Boolean(storedMarker && credentials.some(credential => credential.id.toUpperCase() === storedMarker))
 
   const enabledOnAccount = credentials.length > 0
   // The account owns a credential but this browser cannot name one. Usually site data was
@@ -82,7 +93,6 @@ export function FingerprintSection() {
         ? { label: 'Available', className: 'text-accent-ink' }
         : { label: 'Not enabled', className: 'text-muted-foreground' }
 
-  const [confirmEnrollment, setConfirmEnrollment] = useState(false)
   const enroll = async (password: string) => {
     if (hideSensitive || capability !== 'supported') return
     enrollmentAbortRef.current?.abort()
@@ -244,7 +254,7 @@ export function FingerprintSection() {
           <div className="space-y-1.5">
             {credentials.map(c => {
               const isRemoving = removingCredentialId === c.id
-              const isCurrent = getDeviceUnlockRegistrationMarker(username) === c.id.toUpperCase()
+              const isCurrent = storedMarker === c.id.toUpperCase()
               return (
                 <div
                   key={c.id}

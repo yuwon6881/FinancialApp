@@ -10,6 +10,7 @@ import { getErrorMessage } from '../lib/errors'
 import { useAppUi } from '../contexts/AppContext'
 import { buildMutationSuccessToast } from '../lib/mutationToast'
 import { Button } from './ui/Button'
+import { AlertBanner } from './ui/AlertBanner'
 import { FormField } from './ui/FormField'
 import { focusFirstInvalidField } from './ui/formValidation'
 import { ModalActions } from './ui/ModalActions'
@@ -28,6 +29,7 @@ export const TwoFactorSection: React.FC<TwoFactorSectionProps> = ({ hideSensitiv
   const [open, setOpen] = useState(false)
   const [enabled, setEnabled] = useState(false)
   const [loaded, setLoaded] = useState(false)
+  const [loadFailed, setLoadFailed] = useState(false)
 
   // Setup-in-progress state (between "start setup" and a confirmed code)
   const [setupSecret, setSetupSecret] = useState<string | null>(null)
@@ -48,22 +50,44 @@ export const TwoFactorSection: React.FC<TwoFactorSectionProps> = ({ hideSensitiv
   const [disableBusy, setDisableBusy] = useState(false)
   const [disableErrors, setDisableErrors] = useState<Record<string, string>>({})
 
-  const loadStatus = async () => {
+  const loadStatus = async (isCancelled?: () => boolean) => {
     try {
       const status = await api.getTwoFactorStatus()
+      if (isCancelled?.()) return
       setEnabled(status.enabled)
-    } catch (err) {
-      console.error(err)
+      setLoadFailed(false)
+    } catch {
+      if (isCancelled?.()) return
+      setLoadFailed(true)
     } finally {
-      setLoaded(true)
+      if (!isCancelled?.()) setLoaded(true)
     }
   }
 
   useEffect(() => {
-    loadStatus()
+    let cancelled = false
+    void loadStatus(() => cancelled)
+    return () => { cancelled = true }
   }, [])
 
   const [showSetupPassword, setShowSetupPassword] = useState(false)
+
+  useEffect(() => {
+    if (!hideSensitive) return
+    setSetupSecret(null)
+    setQrDataUrl(null)
+    setSetupCode('')
+    setSetupError(null)
+    setRecoveryCodes(null)
+    setDisablePassword('')
+    setDisableCode('')
+    setDisableErrors({})
+    setShowDisableForm(false)
+    setShowSetupPassword(false)
+    setShowRegenerateModal(false)
+    setShowRecoveryQuestions(false)
+  }, [hideSensitive])
+
   const handleStartSetup = async (password: string) => {
     if (hideSensitive) return
     setSetupBusy(true)
@@ -169,8 +193,8 @@ export const TwoFactorSection: React.FC<TwoFactorSectionProps> = ({ hideSensitiv
       icon={loaded && enabled ? <ShieldCheck className="text-emerald-500" /> : <ShieldOff className="text-muted-foreground" />}
       title="Two-Factor Authentication"
       status={(
-        <span className={loaded && enabled ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'}>
-          {loaded ? (enabled ? 'Enabled' : 'Disabled') : 'Checking…'}
+        <span className={loaded && !loadFailed && enabled ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'}>
+          {!loaded ? 'Checking…' : loadFailed ? 'Unavailable' : enabled ? 'Enabled' : 'Disabled'}
         </span>
       )}
     >
@@ -178,7 +202,24 @@ export const TwoFactorSection: React.FC<TwoFactorSectionProps> = ({ hideSensitiv
         <p className="text-caption text-muted-foreground animate-pulse">Checking two-factor status…</p>
       )}
 
-      {loaded && enabled && !showDisableForm && (
+      {loaded && loadFailed && (
+        <AlertBanner variant="error" className="[&>div]:flex-1">
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <span className="min-w-0 flex-1">Could not check two-factor status.</span>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => { setLoaded(false); setLoadFailed(false); void loadStatus() }}
+              className="shrink-0"
+            >
+              Retry
+            </Button>
+          </div>
+        </AlertBanner>
+      )}
+
+      {loaded && !loadFailed && enabled && !showDisableForm && (
         <div className="space-y-2">
           <Button
             variant="secondary"

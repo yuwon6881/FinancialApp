@@ -96,8 +96,6 @@ export function useAutoLock(options: UseAutoLockOptions): void {
           .catch(err => {
             if (err?.message && (err.message.includes('401') || err.message.toLowerCase().includes('unauthorized'))) {
               onAuthError()
-            } else {
-              console.warn('Failed to lock session on server; the local inactivity lock remains active:', err)
             }
           })
           .finally(() => {

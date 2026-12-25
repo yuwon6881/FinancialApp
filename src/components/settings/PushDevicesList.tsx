@@ -45,6 +45,11 @@ export const PushDevicesList: React.FC<PushDevicesListProps> = ({ refreshKey, on
   // which is exactly how a broken roster gets mistaken for a broken enrolment.
   const [failed, setFailed] = React.useState(false)
   const [revokingId, setRevokingId] = React.useState<string | null>(null)
+  const mountedRef = React.useRef(true)
+  React.useEffect(() => {
+    mountedRef.current = true
+    return () => { mountedRef.current = false }
+  }, [])
 
   const load = React.useCallback(async (signal?: AbortSignal) => {
     const { getExistingDeviceId } = await import('../../lib/push/deviceId')
@@ -53,17 +58,17 @@ export const PushDevicesList: React.FC<PushDevicesListProps> = ({ refreshKey, on
       // No local device id yet means this browser has never enrolled, but the account may still
       // have other devices worth showing -- the id only decides which row is marked "this device".
       const next = await api.fetchPushDevices(deviceId ?? '', signal)
-      if (!signal?.aborted) {
+      if (!signal?.aborted && mountedRef.current) {
         setDevices(next)
         setFailed(false)
       }
     } catch (error) {
-      if (!signal?.aborted) {
+      if (!signal?.aborted && mountedRef.current) {
         console.warn('Could not load the devices receiving notifications.', error)
         setFailed(true)
       }
     } finally {
-      if (!signal?.aborted) setLoading(false)
+      if (!signal?.aborted && mountedRef.current) setLoading(false)
     }
   }, [])
 

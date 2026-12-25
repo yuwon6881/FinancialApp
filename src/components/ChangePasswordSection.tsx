@@ -1,5 +1,5 @@
 import { Input } from './ui/Input'
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { KeyRound } from 'lucide-react'
 import * as api from '../lib/api'
 import type { ToastTone } from './ui/ToastViewport'
@@ -27,6 +27,14 @@ export const ChangePasswordSection: React.FC<ChangePasswordSectionProps> = ({ hi
   const [confirmPassword, setConfirmPassword] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    if (!hideSensitive) return
+    setCurrentPassword('')
+    setNewPassword('')
+    setConfirmPassword('')
+    setErrors({})
+  }, [hideSensitive])
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()

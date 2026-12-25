@@ -60,7 +60,6 @@ export function PasswordPromptModal({ isOpen, onClose, onVerified, onTryFingerpr
       }
     } catch (error) {
       if (!controller.signal.aborted && !isDevicePromptCancellation(error)) {
-        console.error(error)
         setDeviceError(getErrorMessage(error, 'Device verification failed. Try again or use your password.'))
       }
     } finally {
@@ -99,7 +98,6 @@ export function PasswordPromptModal({ isOpen, onClose, onVerified, onTryFingerpr
               setPasswordError(res.message || 'Incorrect password.')
             }
           } catch (err) {
-            console.error(err)
             if (!controller.signal.aborted) setPasswordError(getErrorMessage(err, 'Failed to contact verification server.'))
           } finally {
             setPromptVerifying(false)

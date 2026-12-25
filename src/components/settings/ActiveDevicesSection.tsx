@@ -1,7 +1,7 @@
 import { CalendarDays, Loader2, LogOut, MonitorSmartphone, Trash2 } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { IconButton } from '../ui/IconButton'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import * as api from '../../lib/api'
 import type { SessionSummary } from '../../lib/api'
 import { getErrorMessage } from '../../lib/errors'
@@ -30,16 +30,20 @@ export function ActiveDevicesSection() {
   const [loadFailed, setLoadFailed] = useState(false)
   const [revokingSessionId, setRevokingSessionId] = useState<string | null>(null)
   const [revokingOthers, setRevokingOthers] = useState(false)
+  const mountedRef = useRef(true)
+  useEffect(() => () => { mountedRef.current = false }, [])
   const load = async () => {
     setLoading(true)
     try {
-      setSessions(await api.getSessions())
+      const next = await api.getSessions()
+      if (!mountedRef.current) return
+      setSessions(next)
       setLoadFailed(false)
-    } catch (error) {
-      console.error(error)
+    } catch {
+      if (!mountedRef.current) return
       setLoadFailed(true)
     } finally {
-      setLoading(false)
+      if (mountedRef.current) setLoading(false)
     }
   }
   useEffect(() => { void load() }, [])

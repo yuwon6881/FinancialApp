@@ -314,8 +314,8 @@ export function useAppSession(options: UseAppSessionOptions): AppSession {
 
     try {
       await api.logout()
-    } catch (error) {
-      console.error('Logout request failed; clearing the local session anyway.', error)
+    } catch {
+      // api.logout() already logs and clears session state; continue local sign-out cleanup.
     }
 
     // api.logout() normally clears the token store itself. Keep this fallback

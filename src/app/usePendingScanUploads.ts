@@ -51,6 +51,7 @@ export function usePendingScanUploads({ enabled, ownerId, onScanStarted, showToa
     try {
       const { drainPendingScanUploads } = await import('../lib/api/scanUploadQueue')
       const result = await drainPendingScanUploads(ownerId)
+      if (!enabledRef.current || ownerRef.current !== ownerId) return
       for (const started of result.started) {
         handlersRef.current.onScanStarted(started.kind, started.scanId)
       }
@@ -82,13 +83,19 @@ export function usePendingScanUploads({ enabled, ownerId, onScanStarted, showToa
     window.addEventListener('online', resume)
     window.addEventListener('pageshow', resume)
     document.addEventListener('visibilitychange', visible)
+    let disposed = false
     let removeNative: (() => void) | undefined
     void CapacitorApp.addListener('appStateChange', ({ isActive }) => {
-      if (isActive) resume()
+      if (isActive && !disposed) resume()
     }).then(handle => {
+      if (disposed) {
+        void handle.remove()
+        return
+      }
       removeNative = () => { void handle.remove() }
     })
     return () => {
+      disposed = true
       window.removeEventListener('online', resume)
       window.removeEventListener('pageshow', resume)
       document.removeEventListener('visibilitychange', visible)

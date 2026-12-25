@@ -133,6 +133,7 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => {
   const hideSensitiveSyncing = syncIds.includes('hideSensitive')
   const hideSensitivePending = Boolean(hideSensitiveOperation && !hideSensitiveOperation.isCompleted && !hideSensitiveSyncing)
 
+  const scope = props.scope ?? 'settings'
   const view = useSettingsView({
     ...props,
     darkMode,
@@ -141,6 +142,7 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => {
     activeSyncIds,
     deletingId,
     onToast,
+    loadCategoryUsage: scope === 'budget',
   })
 
   const hasSpendingGuides = React.useMemo(
@@ -150,7 +152,6 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => {
       && isSpendingGuideCategory(category)),
     [props.categoriesList])
 
-  const scope = props.scope ?? 'settings'
   // Settings proper is a two-pane page once there is room for both: its sections down the side,
   // the open one beside them. Budget and Accounts keep their tabs across the top.
   const isDense = useIsDenseContent()

@@ -1,10 +1,6 @@
 import { useCallback, useEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import { getCachedDashboardPeriod } from '../lib/cache'
 
-const debugLog = (...args: unknown[]) => {
-  if (import.meta.env.DEV) console.log(...args)
-}
-
 interface StartupSyncOptions {
   token: string | null
   isServerAwakeRef: RefObject<boolean>
@@ -49,7 +45,6 @@ export function useStartupSync({
       }
       if (cancelledRef.current) return
       if (isServerAwakeRef.current) {
-        debugLog('Initial data load completed; processing the offline queue...')
         processQueueRef.current()
         return
       }
@@ -77,7 +72,6 @@ export function useStartupSync({
     }
     void wakeUpAndSync()
     const online = () => {
-      debugLog('Browser went online, retrying the initial data load...')
       void wakeUpAndSync()
     }
     window.addEventListener('online', online)

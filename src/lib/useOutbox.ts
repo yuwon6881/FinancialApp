@@ -145,10 +145,15 @@ export function useOutbox(options: UseOutboxOptions): UseOutboxResult {
       setSyncCountdownMs(0)
       return
     }
-    const update = () => setSyncCountdownMs(Math.max(0, syncBackoffUntil - Date.now()))
-    update()
-    const interval = window.setInterval(update, 1000)
-    return () => window.clearInterval(interval)
+    let id = 0
+    const tick = () => {
+      const remaining = Math.max(0, syncBackoffUntil - Date.now())
+      setSyncCountdownMs(remaining)
+      if (!remaining && id) { window.clearInterval(id); id = 0 }
+    }
+    id = syncBackoffUntil > Date.now() ? window.setInterval(tick, 1000) : 0
+    tick()
+    return () => window.clearInterval(id)
   }, [syncBackoffUntil])
 
   const enqueue = useCallback<UseOutboxResult['enqueue']>((queue, entity, type, targetId, payload, isUndo) => {

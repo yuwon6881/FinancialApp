@@ -31,6 +31,7 @@ export interface UseSettingsViewOptions {
   activeSyncId?: string | null
   activeSyncIds?: ReadonlyArray<string>
   deletingId?: string | null
+  loadCategoryUsage?: boolean
 }
 
 const USAGE_LOOKBACK_CYCLES = 6
@@ -54,6 +55,7 @@ export function useSettingsView(options: UseSettingsViewOptions) {
     activeSyncId,
     activeSyncIds,
     deletingId,
+    loadCategoryUsage = true,
   } = options
 
   const { isSyncing: isCatSyncing, isDeleting: isCatDeleting } = useSyncStatus(
@@ -116,6 +118,7 @@ export function useSettingsView(options: UseSettingsViewOptions) {
   const usageCycleDayRef = useRef<number | null>(null)
 
   useEffect(() => {
+    if (!loadCategoryUsage) return
     let cancelled = false
     // A catch-up reload keeps the counts on screen until the new ones arrive.
     if (usageCycleDayRef.current !== activeSettings.cycleDay) setUsageCounts(null)
@@ -135,7 +138,7 @@ export function useSettingsView(options: UseSettingsViewOptions) {
       })
     return () => { cancelled = true }
     // Transactions added or recategorised on another device change these counts.
-  }, [activeSettings.cycleDay, catchUpTick])
+  }, [activeSettings.cycleDay, catchUpTick, loadCategoryUsage])
 
   useEffect(() => {
     setTargetInput(activeSettings.targetStabilityFund.toString())
@@ -284,7 +287,6 @@ export function useSettingsView(options: UseSettingsViewOptions) {
         onToast('AI did not find category cleanup changes worth proposing.', 'AI Review Complete', 'info')
       }
     } catch (err: unknown) {
-      console.error(err)
       setCleanupReviewError(getErrorMessage(err, 'Could not review categories.'))
       onToast(getErrorMessage(err, 'Could not review categories.'), 'AI Review Failed', 'error')
     } finally {
