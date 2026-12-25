@@ -25,6 +25,7 @@ import type { AiInvocationContext } from '../lib/api/ai'
 import { HighlightNavigationContext } from '../components/ui/highlightNavigationContext'
 import { AuthenticatedTabContent } from './AuthenticatedTabContent'
 import { ContentViewFallback } from './ContentViewFallback'
+import { PAGE_FRAME } from './PageBarPlaceholder'
 
 const UiSpecimen = lazy(() => import('../components/ui/UiSpecimen').then(module => ({ default: module.UiSpecimen })))
 
@@ -196,7 +197,7 @@ export function AuthenticatedView({
         <PageContainer
           as="main"
           id="main-content"
-          className="pb-nav-safe relative flex-1 overflow-x-clip pt-2 sm:pt-8 lg:pt-10"
+          className={PAGE_FRAME}
           aria-busy={prefs.sensitivePreferenceStatus === 'pending' || financial.loading}
         >
           <ErrorBoundary variant="inline" resetKey={prefs.activeTab}>
@@ -204,7 +205,7 @@ export function AuthenticatedView({
               revision: nav.highlightRevision,
               onMiss: () => dialogs.showToast('The record could not be located in this view.', 'Record unavailable', 'warning'),
             }}>
-            <Suspense fallback={<ContentViewFallback tab={prefs.activeTab} />}>
+            <Suspense fallback={<ContentViewFallback tab={prefs.activeTab} draftCount={draftCount} />}>
               <LaunchReady>
                 {showUiSpecimen ? <UiSpecimen /> : <AuthenticatedTabContent
                   prefs={prefs}

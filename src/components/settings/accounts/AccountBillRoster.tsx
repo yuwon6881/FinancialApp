@@ -1,5 +1,3 @@
-import { useState } from 'react'
-import { ChevronDown } from 'lucide-react'
 import type { AccountBillRoster as AccountBillRosterType, AccountBillSummary } from '../../../lib/accountBillRoster'
 import { formatBillDueDate, isBillDueSoon } from '../../../lib/accountBillRoster'
 import { hasBillingEnded, RECURRING_PAYMENT_MODE_LABELS } from '../../../lib/recurringPayments'
@@ -42,11 +40,9 @@ function BillItemRow({
   const modeLabel = RECURRING_PAYMENT_MODE_LABELS[payment.paymentMode] ?? payment.paymentMode
 
   return (
-    <div
+    <li
       data-testid={`bill-roster-item-${payment.id}`}
-      className={`flex items-start justify-between gap-3 rounded-control inset-group p-2.5 sm:items-center ${
-        isPaused ? 'opacity-70' : ''
-      }`}
+      className={`flex items-start justify-between gap-3 p-2.5 sm:items-center ${isPaused ? 'opacity-70' : ''}`}
     >
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
@@ -112,18 +108,17 @@ function BillItemRow({
           View bill
         </Button>
       </div>
-    </div>
+    </li>
   )
 }
 
+/** The bills an account pays, inside its opened line. */
 export function AccountBillRoster({
   roster,
   currency,
   hideSensitive,
   onNavigateToRecurring,
 }: AccountBillRosterProps) {
-  const [isOpen, setIsOpen] = useState(false)
-
   const activeBills = roster?.active ?? []
   const pausedBills = roster?.paused ?? []
   const totalCount = activeBills.length + pausedBills.length
@@ -138,80 +133,49 @@ export function AccountBillRoster({
     }
   }
 
-  // An account that pays no bills has nothing to disclose; a "· 0" row under every such account
-  // only made the list longer.
+  // An account that pays no bills has nothing to say; a "0 bills" line only made the list longer.
   if (totalCount === 0) return null
 
-  return (
-    <details
-      // Aligned under the account name from 640px up; on a phone the 50px gutter under the icon cost
-      // every bill row a third of its width, so the list runs the row's full width there.
-      className="group/roster mt-1 rounded-control sm:ml-[3.125rem]"
-      open={isOpen}
-      onToggle={event => setIsOpen(event.currentTarget.open)}
-    >
-      <summary className="-mx-2 flex min-h-11 cursor-pointer select-none items-center justify-between gap-2 rounded-control px-2 text-caption text-muted-foreground outline-none transition-colors hover:bg-surface-2/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 lg:min-h-9">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
-          <span>{totalCount} {totalCount === 1 ? 'bill' : 'bills'} paid from here</span>
-          {monthlyTotal > 0 && (
-            <>
-              <span aria-hidden="true">·</span>
-              <span className="flex items-center gap-1">
-                <span>about</span>
-                <SensitiveAmount
-                  value={monthlyTotal}
-                  isMasked={hideSensitive}
-                  formatFn={val => formatCurrencyVal(val, currency)}
-                  className="font-semibold text-foreground"
-                />
-                <span>/mo</span>
-              </span>
-            </>
-          )}
-        </div>
-
-        <ChevronDown
-          className="size-3.5 shrink-0 transition-transform duration-200 group-open/roster:rotate-180"
-          aria-hidden="true"
+  const billList = (bills: AccountBillSummary[], isPaused: boolean) => (
+    <ul className="divide-y divide-foreground/10 rounded-control inset-group">
+      {bills.map(summary => (
+        <BillItemRow
+          key={summary.payment.id}
+          summary={summary}
+          currency={currency}
+          hideSensitive={hideSensitive}
+          onNavigate={handleNavigate}
+          isPaused={isPaused}
         />
-      </summary>
+      ))}
+    </ul>
+  )
 
-      <div className="mt-1 space-y-3 pb-2">
-            {/* Said here rather than from a hint in the summary: a control inside a summary is not
-                reliably reachable by keyboard or screen reader. */}
-            {activeBills.some(({ payment }) => payment.frequency === 'Annually') && <p className="text-caption text-muted-foreground">Annual bills count as a twelfth of their amount each month.</p>}
-            {activeBills.length > 0 && (
-              <div className="space-y-1.5">
-                {activeBills.map(summary => (
-                  <BillItemRow
-                    key={summary.payment.id}
-                    summary={summary}
-                    currency={currency}
-                    hideSensitive={hideSensitive}
-                    onNavigate={handleNavigate}
-                  />
-                ))}
-              </div>
-            )}
-
-            {pausedBills.length > 0 && (
-              <div className="space-y-1.5 pt-1">
-                <p className="text-label font-medium text-muted-foreground">
-                  Paused or ended bills ({pausedBills.length})
-                </p>
-                {pausedBills.map(summary => (
-                  <BillItemRow
-                    key={summary.payment.id}
-                    summary={summary}
-                    currency={currency}
-                    hideSensitive={hideSensitive}
-                    onNavigate={handleNavigate}
-                    isPaused
-                  />
-                ))}
-              </div>
-            )}
-      </div>
-    </details>
+  return (
+    <div className="space-y-2">
+      <p className="text-caption text-muted-foreground">
+        {totalCount} {totalCount === 1 ? 'bill' : 'bills'} paid from here
+        {monthlyTotal > 0 && (
+          <>
+            {' · about '}
+            <SensitiveAmount
+              value={monthlyTotal}
+              isMasked={hideSensitive}
+              formatFn={val => formatCurrencyVal(val, currency)}
+              className="font-semibold text-foreground"
+            />
+            {' a month'}
+          </>
+        )}
+        {activeBills.some(({ payment }) => payment.frequency === 'Annually') && '. Annual bills count as a twelfth of their amount each month.'}
+      </p>
+      {activeBills.length > 0 && billList(activeBills, false)}
+      {pausedBills.length > 0 && (
+        <>
+          <p className="pt-1 text-caption text-muted-foreground">Paused or ended bills ({pausedBills.length})</p>
+          {billList(pausedBills, true)}
+        </>
+      )}
+    </div>
   )
 }

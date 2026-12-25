@@ -11,7 +11,7 @@ test('Insights opens Food activity with the six-cycle bounds on the first reques
     insights: { last6CategoryBreakdown: [{ category: 'Food', amount: 30 }] },
   })
   await establishSession(page)
-  await page.goto('/insights?month=Jul&year=2026')
+  await page.goto('/insights?month=Jul&year=2026&section=spending')
   const outflow = page.getByRole('heading', { name: 'Outflow categories' }).locator('../..').locator('..')
   await outflow.getByRole('button', { name: 'Last 6 cycles' }).click()
 

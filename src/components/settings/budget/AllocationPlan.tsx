@@ -18,6 +18,7 @@ import { MutationButtonContent } from '../../ui/MutationButtonContent'
 import { RangeInput } from '../../ui/RangeInput'
 import { SegmentedMeter } from '../../ui/SegmentedMeter'
 import { SensitiveMask } from '../../ui/SensitiveAmount'
+import { StickyActionBar } from '../../ui/StickyActionBar'
 import { panelClass } from '../../ui/panelStyles'
 import type { useSettingsView } from '../view/useSettingsView'
 import { CurrencySwitchNotice } from './CurrencySwitchNotice'
@@ -354,10 +355,7 @@ export function AllocationPlan({ view, hideSensitive, settingsSyncing, settingsP
       {/* Save lives with the changes rather than at the foot of a long form: it appears once
           something differs from what is saved, and stays reachable above the tab bar on a phone. */}
       {showSaveBar && (
-        <div className="glass-surface sticky bottom-[calc(88px+env(safe-area-inset-bottom,0px))] z-20 flex items-center gap-2 rounded-full p-2 pl-5 shadow-(--app-shadow-overlay) animate-in fade-in duration-150 sm:bottom-4">
-          <span className="min-w-0 flex-1 truncate text-label font-medium text-foreground">
-            {settingsSyncing ? 'Saving your plan…' : settingsPending ? 'Waiting to sync' : 'Unsaved changes'}
-          </span>
+        <StickyActionBar message={settingsSyncing ? 'Saving your plan…' : settingsPending ? 'Waiting to sync' : 'Unsaved changes'}>
           {dirty && (
             <Button variant="tertiary" size="sm" type="button" onClick={discard} disabled={settingsSyncing}>
               Discard
@@ -377,7 +375,7 @@ export function AllocationPlan({ view, hideSensitive, settingsSyncing, settingsP
               idleIcon={<Save className="size-3.5" />}
             />
           </Button>
-        </div>
+        </StickyActionBar>
       )}
     </form>
   )

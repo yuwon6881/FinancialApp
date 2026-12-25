@@ -11,8 +11,8 @@ const bill = (overrides: Partial<ActiveRecurringPayment>): ActiveRecurringPaymen
 } as ActiveRecurringPayment)
 
 const model = (endTime: number, bills: ActiveRecurringPayment[]): BillTimelineModel => ({
-  startTime: endTime - 1, endTime, durationMs: 1, startLabel: '', endLabel: '',
-  processedPayments: bills, cycleTotal: null,
+  startTime: endTime - 1, endTime, durationMs: 1,
+  processedPayments: bills,
   timelineNodes: bills.map(row => ({ dueDate: row.dueDate, percent: 0, bills: [row] })),
 })
 

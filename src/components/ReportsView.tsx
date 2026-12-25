@@ -2,32 +2,35 @@ import { Button } from './ui/Button'
 import { AskAiButton } from './ui/AskAiButton'
 import React from 'react'
 import { ChartNoAxesCombined } from 'lucide-react'
-import type { AppTab, DashboardData, SavingsGoal, Transaction, WishlistItem } from '../types'
+import type { AppTab, DashboardData, RecurringPayment, SavingsGoal, Transaction, WishlistItem } from '../types'
 import { useAppPrefs } from '../contexts/AppContext'
+import type { InsightsSection } from '../lib/appLocation'
 import { getCycleProgress, MONTH_NAMES } from '../lib/cycle'
 import { CycleSkeleton } from './ui/CycleSkeleton'
 import { useDashboardView } from './dashboard/useDashboardView'
 import { TrendLineChart } from './dashboard/TrendLineChart'
 import { CycleCalendar } from './dashboard/CycleCalendar'
 import { getCategoryLimitCardId } from './dashboard/types'
-import { SubscriptionsTimelineCard } from './dashboard/SubscriptionsTimelineCard'
 import { useHighlightedElement } from './ui/useHighlightedElement'
 import { calculateStabilityMetric } from '../lib/financialPlanMetrics'
 import { buildBillTimelineModel } from '../lib/billTimeline'
 import { isReportableOutflow } from '../lib/transactionReportSemantics'
 import { PageHeader } from './ui/PageHeader'
+import { CycleBillsLine } from './reports/CycleBillsLine'
 import { CycleReportHero } from './reports/CycleReportHero'
 import { BucketsSection } from './reports/BucketsSection'
 import { SpendingSection } from './reports/SpendingSection'
 
 interface ReportsViewProps {
+  /** Which third of the page the address names. */
+  section?: InsightsSection
   dashboardData: DashboardData | null
   transactions: Transaction[]
+  recurringPayments?: RecurringPayment[]
   wishlist?: WishlistItem[]
   savingsGoals?: SavingsGoal[]
   hideBalanceAmounts: boolean
   onNavigate?: (tab: AppTab) => void
-  onNavigateToRecurring?: (recurringPaymentId: string) => void
   onNavigateToAccounts?: (target?: string | null) => void
   onNavigateToLedger?: (options: {
     category?: string | null
@@ -51,13 +54,14 @@ interface ReportsViewProps {
 }
 
 export const ReportsView: React.FC<ReportsViewProps> = ({
+  section = 'overview',
   dashboardData,
   transactions,
+  recurringPayments,
   wishlist = [],
   savingsGoals = [],
   hideBalanceAmounts,
   onNavigate = () => undefined,
-  onNavigateToRecurring,
   onNavigateToAccounts,
   onNavigateToLedger,
   isCurrentCycle = true,
@@ -96,11 +100,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   )
   const selectedCycleRecurring = React.useMemo(() => buildBillTimelineModel({
     activeRecurringPayments: view.activeRecurring,
+    allPayments: recurringPayments,
     transactions: reportTransactions,
     selectedMonth: view.activeSettings.selectedMonth,
     selectedYear: view.activeSettings.selectedYear,
     cycleDay: view.activeSettings.cycleDay,
   }).processedPayments, [
+    recurringPayments,
     reportTransactions,
     view.activeRecurring,
     view.activeSettings.cycleDay,
@@ -154,76 +160,74 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         )}
       />
 
-      <CycleReportHero
-        stats={view.stats}
-        insights={dashboardData?.cycleSummaryInsights}
-        currency={currency}
-        isMasked={hideSensitive}
-        formatSensitive={view.formatSensitive}
-        onNavigateToLedger={onNavigateToLedger}
-        onSelectLargestExpense={largestExpenseTransaction ? () => onNavigateToLedger?.({ highlightedTxId: largestExpenseTransaction.id }) : undefined}
-      />
+      {section === 'overview' && <>
+        <div className="space-y-3">
+          <CycleReportHero
+            stats={view.stats}
+            insights={dashboardData?.cycleSummaryInsights}
+            currency={currency}
+            isMasked={hideSensitive}
+            formatSensitive={view.formatSensitive}
+            onNavigateToLedger={onNavigateToLedger}
+            onSelectLargestExpense={largestExpenseTransaction ? () => onNavigateToLedger?.({ highlightedTxId: largestExpenseTransaction.id }) : undefined}
+          />
+          <CycleBillsLine bills={selectedCycleRecurring} onOpen={() => onNavigate('recurring')} />
+        </div>
 
-      <BucketsSection
-        categories={view.categories}
-        isCurrentCycle={isCurrentCycle}
-        cycleLabel={view.cycleLabel}
-        pendingDeductionsByCategory={view.pendingDeductionsByCategory}
-        savingsGoals={savingsGoals}
-        currency={currency}
-        amountsMasked={view.areBalanceAmountsMasked}
-        formatCurrency={view.formatCurrency}
-        formatSensitive={view.formatSensitive}
-        growthMetric={view.growthMetric}
-        essentialsMetric={view.essentialsMetric}
-        stabilityMetric={stabilityMetric}
-        targetStabilityFund={historicalStabilityTarget ?? view.activeSettings.targetStabilityFund}
-        onNavigateToAccounts={onNavigateToAccounts}
-        onNavigateToLedger={onNavigateToLedger}
-        onNavigate={onNavigate}
-      />
-
-      <SpendingSection
-        dashboardData={dashboardData}
-        selectedYear={view.activeSettings.selectedYear}
-        limits={view.categoryLimitProgress}
-        formatSensitive={view.formatSensitive}
-        onNavigateToLedger={onNavigateToLedger}
-        onNavigate={onNavigate}
-        highlightedCategory={highlightedCategory}
-      />
-
-      <div className="grid min-w-0 grid-cols-1 gap-8 @4xl:grid-cols-2 @4xl:gap-6">
-        <SubscriptionsTimelineCard
-          activeRecurring={selectedCycleRecurring}
+        <BucketsSection
+          categories={view.categories}
+          isCurrentCycle={isCurrentCycle}
+          cycleLabel={view.cycleLabel}
+          pendingDeductionsByCategory={view.pendingDeductionsByCategory}
+          savingsGoals={savingsGoals}
+          currency={currency}
+          amountsMasked={view.areBalanceAmountsMasked}
+          formatCurrency={view.formatCurrency}
           formatSensitive={view.formatSensitive}
+          growthMetric={view.growthMetric}
+          essentialsMetric={view.essentialsMetric}
+          stabilityMetric={stabilityMetric}
+          targetStabilityFund={historicalStabilityTarget ?? view.activeSettings.targetStabilityFund}
+          onNavigateToAccounts={onNavigateToAccounts}
+          onNavigateToLedger={onNavigateToLedger}
           onNavigate={onNavigate}
-          onNavigateToRecurring={onNavigateToRecurring}
-          cycleKey={`${view.activeSettings.selectedMonth}-${view.activeSettings.selectedYear}`}
         />
+      </>}
+
+      {section === 'spending' && <>
+        <SpendingSection
+          dashboardData={dashboardData}
+          selectedYear={view.activeSettings.selectedYear}
+          limits={view.categoryLimitProgress}
+          formatSensitive={view.formatSensitive}
+          onNavigateToLedger={onNavigateToLedger}
+          onNavigate={onNavigate}
+          highlightedCategory={highlightedCategory}
+        />
+
+        <CycleCalendar
+          selectedMonth={view.activeSettings.selectedMonth}
+          selectedYear={view.activeSettings.selectedYear}
+          cycleDay={view.activeSettings.cycleDay}
+          transactions={reportTransactions}
+          recurringPayments={view.activeRecurring}
+          formatNet={view.formatCompactSensitive}
+          hideSensitive={hideSensitive}
+          onSelectDate={date => onNavigateToLedger?.({ date })}
+          onSelectWeek={week => onNavigateToLedger?.({
+            startDate: week.startDate,
+            endDate: week.endDate,
+            txType: 'outflow',
+          })}
+        />
+      </>}
+
+      {section === 'trends' && (
         <TrendLineChart
           dashboardData={dashboardData}
           growthBalance={view.categories.find(category => category.name === 'Growth')?.remaining ?? 0}
         />
-      </div>
-
-      <CycleCalendar
-        selectedMonth={view.activeSettings.selectedMonth}
-        selectedYear={view.activeSettings.selectedYear}
-        cycleDay={view.activeSettings.cycleDay}
-        cycleLabel={view.cycleLabel}
-        transactions={reportTransactions}
-        recurringPayments={view.activeRecurring}
-        formatNet={view.formatCompactSensitive}
-        hideSensitive={hideSensitive}
-        onSelectDate={date => onNavigateToLedger?.({ date })}
-        onSelectWeek={week => onNavigateToLedger?.({
-          startDate: week.startDate,
-          endDate: week.endDate,
-          txType: 'outflow',
-        })}
-      />
-
+      )}
     </div>
   )
 }

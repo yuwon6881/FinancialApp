@@ -1,15 +1,15 @@
 import { lazy, Suspense } from 'react'
 import type { AppTab } from '../types'
-import { Skeleton } from '../components/ui/Skeleton'
+import { CycleSkeletonFallback } from './AppShellComponents'
 import { getGoalsSkeletonTab, getPageSkeletonVariant } from './pageSkeletonUtils'
 
 const CycleSkeleton = lazy(() => import('../components/ui/CycleSkeleton').then(module => ({ default: module.CycleSkeleton })))
 
-/** Page-shaped placeholder shown while a lazily loaded view's chunk is fetched. */
-export const ContentViewFallback = ({ tab }: { tab: AppTab }) => (
+/** Page-shaped placeholder shown while the first figures or a lazily loaded view's chunk arrive. */
+export const ContentViewFallback = ({ tab, draftCount }: { tab: AppTab; draftCount: number }) => (
   <div className="w-full" role="status" aria-label="Loading page">
-    <Suspense fallback={<div className="space-y-6" aria-hidden="true"><Skeleton className="h-40 w-full rounded-2xl" /><Skeleton className="h-64 w-full rounded-2xl" /></div>}>
-      <CycleSkeleton variant={getPageSkeletonVariant(tab)} goalsTab={getGoalsSkeletonTab()} fullPage />
+    <Suspense fallback={<CycleSkeletonFallback />}>
+      <CycleSkeleton variant={getPageSkeletonVariant(tab)} goalsTab={getGoalsSkeletonTab()} draftCount={draftCount} fullPage />
     </Suspense>
   </div>
 )

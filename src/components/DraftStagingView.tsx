@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Reorder } from 'framer-motion'
 import { AlertTriangle, CheckCircle2, FileText, Paperclip, Plus } from 'lucide-react'
 import type { Transaction, TransactionCategory, TransactionDocumentChanges } from '../types'
-import { formatCurrencyVal } from '../lib/utils'
+import { cn, formatCurrencyVal } from '../lib/utils'
 import { getDraftTransactionIssues } from '../lib/draftTransactionValidation'
 import { useSessionSafeDraftIds } from '../lib/sessionSafeDrafts'
 import type { SensitivePreferenceStatus } from '../app/useAppPreferences'
@@ -20,7 +20,7 @@ import { SensitiveMask } from './ui/SensitiveAmount'
 import { DraftQueueCard } from './drafts/DraftQueueCard'
 import { DraftReorderItem } from './drafts/DraftReorderItem'
 import { EmptyState } from './ui/EmptyState'
-import { Badge } from './ui/Badge'
+import { StickyActionBar } from './ui/StickyActionBar'
 import { panelClass } from './ui/panelStyles'
 
 type EditorProps = Omit<TransactionFormSheetProps,
@@ -51,6 +51,8 @@ interface DraftStagingViewProps {
   highlightedDraftId?: string | null
   onClearHighlightedDraft?: () => void
 }
+
+const RECORDING_ORDER = 'The top draft records first. In the Ledger’s default newest-first view, same-day drafts appear in reverse order.'
 
 export function DraftStagingView({
   draftTransactions, highlightedDraftId = null, onClearHighlightedDraft,
@@ -158,23 +160,33 @@ export function DraftStagingView({
     handleReorderDrafts(reordered)
   }
 
-  const recordingOrderExplanation = 'The top draft records first. In the Ledger’s default newest-first view, same-day drafts appear in reverse order.'
+  // One draft says everything on its own card. A total, an order and a summary only help a queue.
+  const isQueue = draftTransactions.length > 1
+  const actionMessage = primaryBlockedByPrivacy
+    ? 'Reveal sensitive data first'
+    : invalidCount > 0
+      ? `${invalidCount} ${invalidCount === 1 ? 'needs' : 'need'} review`
+      : 'Ready to add'
 
   return (
     <section className="max-w-5xl space-y-4 sm:space-y-5" aria-labelledby="draft-transactions-title">
       <PageHeader
         titleId="draft-transactions-title"
         title={<span data-page-title-text="draft-transactions" className="inline-block whitespace-nowrap">Review drafts</span>}
-        description={
-          <div className="space-y-1">
-            <p className="flex flex-wrap items-center gap-1 text-body text-muted-foreground">
-              <Badge tone="neutral">{draftTransactions.length}</Badge>
-              <span>draft{draftTransactions.length === 1 ? '' : 's'} in queue</span>
-              <InfoHint text={recordingOrderExplanation} label="draft recording order" align="left" />
-              <span className="sr-only">{recordingOrderExplanation}</span>
-            </p>
-          </div>
-        }
+        titleActionsAtEnd
+        titleActions={onAddAnother && draftTransactions.length > 0 && (
+          <Button variant="secondary" onClick={onAddAnother} size="sm">
+            <Plus className="size-4" aria-hidden="true" />
+            Add draft
+          </Button>
+        )}
+        description={isQueue && (
+          <p className="flex flex-wrap items-center gap-1">
+            {draftTransactions.length} drafts, recorded from the top down
+            <InfoHint text={RECORDING_ORDER} label="draft recording order" align="left" />
+            <span className="sr-only">{RECORDING_ORDER}</span>
+          </p>
+        )}
       />
 
       {draftTransactions.length === 0 ? (
@@ -188,67 +200,49 @@ export function DraftStagingView({
         />
       ) : (
         <>
-          <section
-            className={`flex flex-wrap items-center gap-x-5 gap-y-2 ${panelClass} px-4 py-3.5 sm:px-5`}
-            aria-label="Batch overview"
-          >
-            <div className="mr-auto min-w-0">
-              <span className="block text-label text-muted-foreground">Batch total</span>
-              <span className="block truncate text-title text-foreground tabular-nums">
-                {hideSensitive ? <SensitiveMask /> : formatCurrencyVal(draftTotal, currency)}
+          {isQueue && (
+            <section
+              className={cn(panelClass, 'flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3.5 sm:px-5')}
+              aria-label="Queue summary"
+            >
+              <div className="mr-auto min-w-0">
+                <span className="block text-label text-muted-foreground">Total</span>
+                <span className="block truncate text-title text-foreground tabular-nums">
+                  {hideSensitive ? <SensitiveMask /> : formatCurrencyVal(draftTotal, currency)}
+                </span>
+              </div>
+              <span className={cn('inline-flex items-center gap-1.5 text-label font-medium', invalidCount > 0 ? 'text-amber-700 dark:text-amber-300' : 'text-emerald-700 dark:text-emerald-300')}>
+                {invalidCount > 0
+                  ? <AlertTriangle className="size-3.5" aria-hidden="true" />
+                  : <CheckCircle2 className="size-3.5" aria-hidden="true" />}
+                {invalidCount > 0 ? `${invalidCount} ${invalidCount === 1 ? 'needs' : 'need'} review` : 'All ready'}
               </span>
-            </div>
-            <span className={`inline-flex items-center gap-1.5 text-label font-medium ${invalidCount > 0 ? 'text-amber-700 dark:text-amber-300' : 'text-emerald-700 dark:text-emerald-300'}`}>
-              {invalidCount > 0
-                ? <AlertTriangle className="size-3.5" aria-hidden="true" />
-                : <CheckCircle2 className="size-3.5" aria-hidden="true" />}
-              {invalidCount > 0 ? `${invalidCount} ${invalidCount === 1 ? 'needs' : 'need'} review` : 'All ready'}
-            </span>
-            <span className={`inline-flex items-center gap-1.5 text-label ${documentLoadError ? 'text-destructive' : 'text-muted-foreground'}`}>
-              <Paperclip className="size-3.5" aria-hidden="true" />
-              {attachmentsLoading
-                ? 'Checking attachments…'
-                : documentLoadError
-                  ? 'Attachment check failed'
-                  : attachmentCount === 0
-                    ? 'No attachments'
-                    : `${attachmentCount} attachment${attachmentCount === 1 ? '' : 's'}`}
-            </span>
-          </section>
+              <span className={cn('inline-flex items-center gap-1.5 text-label', documentLoadError ? 'text-destructive' : 'text-muted-foreground')}>
+                <Paperclip className="size-3.5" aria-hidden="true" />
+                {attachmentsLoading
+                  ? 'Checking attachments…'
+                  : documentLoadError
+                    ? 'Attachment check failed'
+                    : attachmentCount === 0
+                      ? 'No attachments'
+                      : `${attachmentCount} attachment${attachmentCount === 1 ? '' : 's'}`}
+              </span>
+            </section>
+          )}
 
           {submitError && <AlertBanner variant="error">{submitError}</AlertBanner>}
           {documentLoadError && <div className="flex flex-col gap-3 rounded-control bg-destructive/10 px-4 py-3 text-body text-destructive sm:flex-row sm:items-center sm:justify-between" role="alert"><span>{documentLoadError}</span><Button variant="secondary" size="sm" onClick={() => setAttachmentRevision(revision => revision + 1)} className="shrink-0">Retry</Button></div>}
 
-          <section aria-labelledby="draft-review-queue-title">
-            <div className="mb-2.5 flex min-h-11 items-center justify-between gap-3 px-0.5 sm:min-h-9">
-              <h3 id="draft-review-queue-title" className="text-subsection text-foreground">Review drafts</h3>
-              {onAddAnother && (
-                <Button
-                  variant="secondary"
-                  onClick={onAddAnother}
-                  size="sm"
-                  className="shrink-0 gap-1.5"
-                >
-                  <Plus className="size-4" aria-hidden="true" />
-                  Add draft
-                </Button>
-              )}
-            </div>
-            <Reorder.Group axis="y" values={draftTransactions} onReorder={handleReorderDrafts} className="space-y-3" aria-label="Draft transaction recording order">
-              {draftTransactions.map((draft, index) => (
-                <DraftReorderItem key={draft.id} value={draft} position={index + 1} count={draftTransactions.length} disabled={!canEditDraft(draft.id)} onMove={direction => moveDraft(draft.id, direction)}>
-                  {grip => <DraftQueueCard draft={draft} grip={grip} issues={issuesById.get(draft.id) ?? []} documentCount={documentCounts[draft.id] ?? 0} currency={currency} hideSensitive={hideSensitive} canEdit={canEditDraft(draft.id)} hint={index === 0} onEdit={() => openDraft(draft)} onDelete={() => { if (canEditDraft(draft.id)) onDeleteDraftTransaction(draft.id) }} />}
-                </DraftReorderItem>
-              ))}
-            </Reorder.Group>
-          </section>
+          <Reorder.Group axis="y" values={draftTransactions} onReorder={handleReorderDrafts} className="space-y-3" aria-label="Draft transaction recording order">
+            {draftTransactions.map((draft, index) => (
+              <DraftReorderItem key={draft.id} value={draft} position={index + 1} count={draftTransactions.length} disabled={!canEditDraft(draft.id)} onMove={direction => moveDraft(draft.id, direction)}>
+                {grip => <DraftQueueCard draft={draft} grip={grip} issues={issuesById.get(draft.id) ?? []} documentCount={documentCounts[draft.id] ?? 0} currency={currency} hideSensitive={hideSensitive} canEdit={canEditDraft(draft.id)} hint={index === 0} onEdit={() => openDraft(draft)} onDelete={() => { if (canEditDraft(draft.id)) onDeleteDraftTransaction(draft.id) }} />}
+              </DraftReorderItem>
+            ))}
+          </Reorder.Group>
 
-          <div className="glass-surface sticky bottom-[calc(88px+env(safe-area-inset-bottom,0px))] z-20 grid gap-3 rounded-full p-2 pl-5 shadow-(--app-shadow-overlay) grid-cols-[minmax(0,1fr)_auto] items-center sm:bottom-4">
-            <p className="min-w-0 truncate text-label text-muted-foreground">
-              <span className="text-foreground">{invalidCount > 0 ? `${invalidCount} ${invalidCount === 1 ? 'needs' : 'need'} review` : 'Ready to add'}</span>
-              <span aria-hidden="true"> · </span>
-              {hideSensitive ? <SensitiveMask /> : formatCurrencyVal(draftTotal, currency)}
-            </p>
+          {/* The page's one Review button. It opens the first draft that needs a look, or records them all. */}
+          <StickyActionBar message={actionMessage}>
             <Button
               onClick={() => void handlePrimaryAction()}
               aria-label={firstInvalidDraft
@@ -260,11 +254,11 @@ export function DraftStagingView({
               title={primaryBlockedByPrivacy
                 ? firstInvalidDraft ? 'Reveal sensitive data to review earlier drafts' : 'Reveal sensitive data to add earlier drafts to the Ledger'
                 : undefined}
-              className="sm:min-w-44"
+              className="shrink-0 sm:min-w-44"
             >
-              {firstInvalidDraft ? 'Review' : isSubmitting ? 'Adding…' : 'Add to Ledger'}
+              {invalidCount > 0 && (firstInvalidDraft || primaryBlockedByPrivacy) ? 'Review' : isSubmitting ? 'Adding…' : 'Add to Ledger'}
             </Button>
-          </div>
+          </StickyActionBar>
         </>
       )}
 

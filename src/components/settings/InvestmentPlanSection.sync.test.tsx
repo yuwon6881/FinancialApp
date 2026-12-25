@@ -61,6 +61,9 @@ const classifyOp: QueuedOp = {
   createdAt: 1, retryCount: 0, payload: { sleeve: BONDS, undoSnapshot: { sleeve: SHARES } },
 }
 
+const editTargets = () => fireEvent.click(screen.getByRole('button', { name: 'Edit targets' }))
+const isEditing = () => screen.queryByRole('button', { name: 'Done' }) !== null
+
 describe('InvestmentPlanSection sync outcomes', () => {
   beforeEach(() => {
     vi.mocked(api.readCachedInvestmentAllocation).mockReturnValue(allocation)
@@ -88,9 +91,9 @@ describe('InvestmentPlanSection sync outcomes', () => {
       <InvestmentPlanSection initialOverview={valued} />
     </AppProvider>)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Locked' }))
+    editTargets()
     fireEvent.click(screen.getByRole('button', { name: 'Match current mix' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Save investment plan' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save plan' }))
 
     expect(queueMutation).toHaveBeenCalledWith('investmentPlan', 'update', 'three-fund', expect.objectContaining({
       groups: [
@@ -133,15 +136,16 @@ describe('InvestmentPlanSection sync outcomes', () => {
     })
   })
 
-  it('locks a saved target mix again after its edits are discarded', () => {
+  it('puts the sliders away and the saved mix back after its edits are cancelled', () => {
     render(<AppProvider value={context}><InvestmentPlanSection initialOverview={allocation} /></AppProvider>)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Locked' }))
+    editTargets()
     fireEvent.change(screen.getByRole('slider', { name: 'Shares target' }), { target: { value: '60' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
 
-    expect(screen.getByRole('button', { name: 'Locked' })).toBeTruthy()
-    expect(screen.getByRole<HTMLInputElement>('slider', { name: 'Shares target' }).disabled).toBe(true)
+    expect(isEditing()).toBe(false)
+    expect(screen.queryByRole('slider')).toBeNull()
+    expect(screen.getByRole('list', { name: 'Target mix' }).textContent).toBe('Shares70%Bonds30%')
   })
 
   it('keeps a hundredth slider step while a decimal mix passes through whole percents', () => {
@@ -150,7 +154,7 @@ describe('InvestmentPlanSection sync outcomes', () => {
       { key: BONDS, label: 'Bonds', targetPercentage: 33.33, forecastClass: null },
     ] } }
     render(<AppProvider value={context}><InvestmentPlanSection initialOverview={decimal} /></AppProvider>)
-    fireEvent.click(screen.getByRole('button', { name: 'Locked' }))
+    editTargets()
     const shares = () => screen.getByRole<HTMLInputElement>('slider', { name: 'Shares target' })
 
     fireEvent.change(shares(), { target: { value: '60' } })
@@ -161,14 +165,14 @@ describe('InvestmentPlanSection sync outcomes', () => {
     expect(screen.getByRole<HTMLInputElement>('slider', { name: 'Bonds target' }).value).toBe('39.5')
   })
 
-  it('locks a newly enabled target mix once it is saved', () => {
+  it('opens a newly enabled mix for editing and settles it once it is saved', () => {
     const untargeted = { ...allocation, plan: { ...allocation.plan, targetsEnabled: false } }
     render(<AppProvider value={context}><InvestmentPlanSection initialOverview={untargeted} /></AppProvider>)
 
     fireEvent.click(screen.getByRole('switch', { name: 'Use portfolio targets' }))
-    expect(screen.getByRole('button', { name: 'Unlocked' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Save investment plan' }))
+    expect(isEditing()).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Save plan' }))
 
-    expect(screen.getByRole('button', { name: 'Locked' })).toBeTruthy()
+    expect(isEditing()).toBe(false)
   })
 })

@@ -42,6 +42,8 @@ const renderOverview = ({ onAddCategory, onDeleteCategory, summary = null, curre
     taxYear={CURRENT_YEAR}
     currency={currency}
     isLoading={false}
+    isOpen
+    onToggle={vi.fn()}
     onShowReliefDocuments={vi.fn()}
     onAddCategory={onAddCategory ?? vi.fn(async () => undefined)}
     onUpdateCategory={vi.fn(async () => undefined)}
@@ -60,6 +62,78 @@ function httpError(message: string, status: number): Error {
   return error
 }
 
+describe('tax relief as one line', () => {
+  const props = {
+    summary: { ...summaryWithDocuments(2), pendingReviewAmount: 300 },
+    categories: [category],
+    taxYear: CURRENT_YEAR,
+    currency: 'MYR',
+    isLoading: false,
+    onShowReliefDocuments: vi.fn(),
+    onAddCategory: vi.fn(async () => undefined),
+    onUpdateCategory: vi.fn(async () => undefined),
+    onDeleteCategory: vi.fn(async () => undefined),
+  }
+
+  it('says what is claimed, and keeps every relief behind the line until it is opened', () => {
+    const onToggle = vi.fn()
+    const { rerender } = render(<TaxReliefOverview {...props} isOpen={false} onToggle={onToggle} />)
+
+    const line = screen.getByRole('button', { name: `Details for ${CURRENT_YEAR} tax relief` })
+    expect(line.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.getByText(/of RM\s?1,000\.00 claimed/)).toBeTruthy()
+    expect(screen.queryByRole('list', { name: 'Tax relief categories' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Manage limits' })).toBeNull()
+
+    fireEvent.click(line)
+    expect(onToggle).toHaveBeenCalledTimes(1)
+    rerender(<TaxReliefOverview {...props} isOpen onToggle={onToggle} />)
+    expect(screen.getByRole('list', { name: 'Tax relief categories' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Manage limits' })).toBeTruthy()
+    expect(screen.getByText(/300\.00 to review/)).toBeTruthy()
+  })
+
+  it('never states a claimed total it does not have', () => {
+    render(<TaxReliefOverview {...props} summary={null} isOpen={false} onToggle={vi.fn()} />)
+
+    expect(screen.getByText('1 relief set up')).toBeTruthy()
+    expect(screen.queryByText(/claimed/)).toBeNull()
+    expect(screen.queryByRole('progressbar')).toBeNull()
+  })
+
+  it('offers the first step directly when no relief is set up', () => {
+    render(<TaxReliefOverview {...props} summary={null} categories={[]} isOpen={false} onToggle={vi.fn()} />)
+
+    expect(screen.queryByRole('button', { name: /Details for/ })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Manage limits' })).toBeTruthy()
+  })
+
+  it('holds its place, unfilled, while another year loads', () => {
+    render(<TaxReliefOverview {...props} summary={null} categories={[]} isLoading isOpen onToggle={vi.fn()} />)
+
+    expect(screen.getByRole('heading', { name: `${CURRENT_YEAR} tax relief` })).toBeTruthy()
+    expect(screen.getByText('Loading tax relief…')).toBeTruthy()
+    // Nothing may be added against a year whose reliefs have not arrived.
+    expect((screen.getByRole('button', { name: 'Manage limits' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('asks for a look at the amounts read by AI, and says nothing while amounts are hidden', () => {
+    const onReview = vi.fn()
+    const { rerender } = render(<TaxReliefOverview {...props} isOpen={false} onToggle={vi.fn()} reviewCount={2} onReview={onReview} />)
+    expect(screen.getByText('2 amounts to check')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Review' }))
+    expect(onReview).toHaveBeenCalledTimes(1)
+
+    rerender(
+      <AppPrefsContext.Provider value={{ hideSensitive: true, currency: 'MYR', darkMode: false, formatSensitive: () => '••••' }}>
+        <TaxReliefOverview {...props} isOpen={false} onToggle={vi.fn()} reviewCount={2} onReview={onReview} />
+      </AppPrefsContext.Provider>,
+    )
+    expect(screen.queryByText('2 amounts to check')).toBeNull()
+    expect(document.body.textContent).not.toMatch(/1,000/)
+  })
+})
+
 describe('tax relief currency', () => {
   it('caps the claimed total per category and retains the confirmed receipt amount', () => {
     const summary = summaryWithDocuments(2)
@@ -69,7 +143,7 @@ describe('tax relief currency', () => {
     summary.categories.push({ ...summary.categories[0], ...lifestyle, confirmedAmount: 200 })
     renderOverview({ summary, categories: [category, lifestyle] })
 
-    expect(screen.getByText(/RM\s?1,200/).parentElement?.textContent).toMatch(/claimed.*2,000/)
+    expect(screen.getByText(/RM\s?1,200/).parentElement?.textContent).toMatch(/1,200\.00 of RM\s?2,000\.00 claimed/)
     expect(screen.getByTestId('relief-row-education').textContent).toMatch(/RM\s?1,500/)
   })
 
@@ -192,6 +266,10 @@ describe('TaxReliefOverview sync status', () => {
         taxYear={CURRENT_YEAR}
         currency="MYR"
         isLoading={false}
+
+        isOpen
+
+        onToggle={vi.fn()}
         selectedReliefCategories={['education']}
         onShowReliefDocuments={vi.fn()}
         onAddCategory={vi.fn(async () => undefined)}
@@ -215,6 +293,10 @@ describe('TaxReliefOverview sync status', () => {
         taxYear={CURRENT_YEAR}
         currency="MYR"
         isLoading={false}
+
+        isOpen
+
+        onToggle={vi.fn()}
         onShowReliefDocuments={onShowReliefDocuments}
         onAddCategory={vi.fn(async () => undefined)}
         onUpdateCategory={vi.fn(async () => undefined)}
@@ -248,6 +330,10 @@ describe('TaxReliefOverview sync status', () => {
         taxYear={CURRENT_YEAR}
         currency="MYR"
         isLoading={false}
+
+        isOpen
+
+        onToggle={vi.fn()}
         onShowReliefDocuments={vi.fn()}
         onAddCategory={vi.fn(async () => undefined)}
         onUpdateCategory={vi.fn(async () => undefined)}
@@ -296,6 +382,10 @@ describe('TaxReliefOverview sensitive accessibility', () => {
           taxYear={CURRENT_YEAR}
           currency="MYR"
           isLoading={false}
+
+          isOpen
+
+          onToggle={vi.fn()}
           onShowReliefDocuments={vi.fn()}
           onAddCategory={vi.fn(async () => undefined)}
           onUpdateCategory={vi.fn(async () => undefined)}

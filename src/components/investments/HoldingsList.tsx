@@ -1,9 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
-import { ChevronRight, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { ChevronRight } from 'lucide-react'
 import type { InvestmentPortfolio } from '../../types'
 import { cn, formatCurrencyVal } from '../../lib/utils'
-import { buildSleeveIndex, sleeveLabelFor } from '../../lib/investmentAllocation'
-import { CASH_SLICE_KEY, filterHoldings, matchesCashFilter, type AllocationFilter } from '../../lib/investmentHoldingFilter'
 import { useIsExpanded } from '../../lib/breakpoints'
 import { AmountText } from '../ui/AmountText'
 import { Button } from '../ui/Button'
@@ -50,23 +48,15 @@ export function TickerTile({ symbol, className }: { symbol?: string; className?:
  * opens the fund's detail sheet, which carries every other figure and how the value was worked
  * out. At the expanded tier it is the seven-column table.
  */
-export const HoldingsTable = ({ portfolio, masked, filter, onSelectHolding, onClearFilter }: {
+export const HoldingsTable = ({ portfolio, masked, onSelectHolding }: {
   portfolio: InvestmentPortfolio
   masked: boolean
-  filter: AllocationFilter
   onSelectHolding: (holding: Holding) => void
-  onClearFilter?: () => void
 }) => {
   const expanded = useIsExpanded()
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState<(typeof PAGE_SIZES)[number]>(10)
-  const sleeveIndex = useMemo(() => buildSleeveIndex(portfolio.instruments, portfolio.allocation.plan.groups),
-    [portfolio.instruments, portfolio.allocation.plan.groups])
-  const filterLabel = filter?.key === CASH_SLICE_KEY ? 'Cash'
-    : filter?.mode === 'sleeve' ? sleeveLabelFor(filter.key, sleeveIndex) : filter?.key
-  const currency = portfolio.appCurrency
-
-  const holdings = filterHoldings(portfolio.holdings, filter, sleeveIndex)
+  const { appCurrency: currency, holdings } = portfolio
   const total = holdings.length
   const pages = Math.max(1, Math.ceil(total / pageSize))
 
@@ -79,8 +69,7 @@ export const HoldingsTable = ({ portfolio, masked, filter, onSelectHolding, onCl
   const accountGroups = portfolio.accounts
     .map(account => {
       const accountHoldings = holdings.filter(holding => holding.accountId === account.id)
-      const cash = portfolio.cashBalances.filter(balance =>
-        balance.accountId === account.id && matchesCashFilter(balance, filter))
+      const cash = portfolio.cashBalances.filter(balance => balance.accountId === account.id)
       const accountTotal = [...accountHoldings.map(value => value.valueApp), ...cash.map(value => value.amountApp)]
         .reduce<number | undefined>((sum, value) => sum === undefined || value === undefined ? undefined : sum + value, 0)
       // Name the actual gap: an unpriced fund is a missing price, not a missing exchange rate.
@@ -108,16 +97,9 @@ export const HoldingsTable = ({ portfolio, masked, filter, onSelectHolding, onCl
 
   return (
     <section aria-labelledby="holdings-title" className={cn(panelClass, '@container min-w-0 overflow-hidden')}>
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-5 pt-5 sm:px-6">
-        <div className="min-w-0">
-          <h2 id="holdings-title" className="text-section text-foreground">What you hold</h2>
-          <p className="mt-0.5 text-caption text-muted-foreground">
-            {filter ? <>Showing only {filterLabel}</> : `${total} fund${total === 1 ? '' : 's'}`}
-          </p>
-        </div>
-        {filter && onClearFilter && (
-          <Button variant="secondary" size="sm" className="shrink-0 whitespace-nowrap" onClick={onClearFilter}><X className="size-3.5 shrink-0" aria-hidden="true" /> Show all</Button>
-        )}
+      <div className="px-5 pt-5 sm:px-6">
+        <h2 id="holdings-title" className="text-section text-foreground">What you hold</h2>
+        <p className="mt-0.5 text-caption text-muted-foreground">{total} fund{total === 1 ? '' : 's'}</p>
       </div>
 
       {!expanded ? (

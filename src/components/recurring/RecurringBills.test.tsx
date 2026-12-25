@@ -27,12 +27,19 @@ const basePayment: RecurringPayment = {
 
 const noop = () => {}
 
-function renderCards(payments: RecurringPayment[], overrides: Partial<React.ComponentProps<typeof RecurringBills>> = {}) {
-  return render(
+type BillsProps = React.ComponentProps<typeof RecurringBills>
+
+// The page owns which bill is open, so the summary card can open one too.
+function Bills({ payments, ...overrides }: Partial<BillsProps> & { payments: RecurringPayment[] }) {
+  const [selectedId, setSelectedId] = React.useState<string | null>(null)
+  return (
     <RecurringBills
       payments={payments}
       occurrences={[]}
       totalCount={payments.length}
+      viewKey="test"
+      selectedId={selectedId}
+      onSelect={setSelectedId}
       hideSensitive={false}
       formatSensitive={val => `$${val.toFixed(2)}`}
       isPaymentSyncing={() => false}
@@ -45,6 +52,9 @@ function renderCards(payments: RecurringPayment[], overrides: Partial<React.Comp
     />
   )
 }
+
+const renderCards = (payments: RecurringPayment[], overrides: Partial<BillsProps> = {}) =>
+  render(<Bills payments={payments} {...overrides} />)
 
 describe('RecurringBills reminder controls', () => {
   beforeAll(() => {
@@ -249,7 +259,7 @@ describe('RecurringBills list', () => {
     })
 
     const groups = screen.getAllByRole('region').map(region => region.getAttribute('aria-labelledby')).filter(Boolean)
-    expect(groups).toEqual(['bill-group-overdue', 'bill-group-due-soon', 'bill-group-paid', 'bill-group-later', 'bill-group-paused'])
+    expect(groups).toEqual(['bill-group-overdue', 'bill-group-due-soon', 'bill-group-paid', 'bill-group-upcoming', 'bill-group-paused'])
     expect(screen.getByText('7 days overdue')).toBeTruthy()
     expect(screen.getByText('Due in 2 days')).toBeTruthy()
     expect(screen.getByText(/Paid (Oct 4|4 Oct)/)).toBeTruthy()
@@ -261,6 +271,30 @@ describe('RecurringBills list', () => {
     expect(within(detail).getByText('This cycle')).toBeTruthy()
     expect(within(detail).getByText('Paid on')).toBeTruthy()
     vi.useRealTimers()
+  })
+
+  it('moves a bill to Paid once its occurrence is settled', () => {
+    const bills = [{ ...basePayment, id: 'a', name: 'Gym' }, { ...basePayment, id: 'b', name: 'Phone' }]
+    const due = [occurrence({ id: 'o1', recurringPaymentId: 'a' }), occurrence({ id: 'o2', recurringPaymentId: 'b' })]
+    const { rerender } = render(<Bills payments={bills} occurrences={due} />)
+    expect(screen.queryByRole('region', { name: /^Paid this cycle/ })).toBeNull()
+
+    rerender(<Bills payments={bills} occurrences={[{ ...due[0], status: 'Paid', isPaid: true, paidDate: '2026-10-19' }, due[1]]} />)
+    const paidGroup = screen.getByRole('region', { name: /^Paid this cycle/ })
+    expect(within(paidGroup).getByRole('button', { name: 'Show details for Gym' })).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: 'Show details for Gym' })).toHaveLength(1)
+  })
+
+  it('puts the toolbar beside the first heading, and keeps it when nothing matches', () => {
+    const toolbar = <span>toolbar</span>
+    const { rerender } = render(<Bills payments={[basePayment]} toolbar={toolbar} />)
+    const heading = screen.getByRole('heading', { level: 2, name: /Not due this cycle/ })
+    expect(heading.parentElement?.contains(screen.getByText('toolbar'))).toBe(true)
+    expect(screen.getAllByRole('heading', { level: 2, name: /Not due this cycle/ })).toHaveLength(1)
+
+    rerender(<Bills payments={[]} totalCount={1} toolbar={toolbar} />)
+    expect(screen.getByText('toolbar')).toBeTruthy()
+    expect(screen.getByText('No bills match this filter.')).toBeTruthy()
   })
 
   it('lists only the bills due on a day picked from the strip', () => {

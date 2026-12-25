@@ -4,6 +4,7 @@ import { getCachedDashboardPeriod, getCachedCycleSnapshot } from '../lib/cache'
 import type { AppTab, DashboardData, Transaction } from '../types'
 import type { StabilityReloadFilter, TransactionLinkFilter, TransactionSearchMode } from '../lib/transactionFilters'
 import {
+  clearInsightsFocus,
   ledgerRouteSearch,
   readAppLocation,
   updateAppSearch,
@@ -319,7 +320,7 @@ export function useCycleNavigation(options: UseCycleNavigationOptions) {
   const clearHighlightedReportSection = useCallback(() => {
     setHighlightedReportSection(null)
     setHighlightedReportCategory(null)
-    updateAppSearch({ focus: null, focusCategory: null })
+    clearInsightsFocus()
   }, [])
 
   const handleNavigateToAccounts = useCallback((targetIdOrBucket?: string | null) => {

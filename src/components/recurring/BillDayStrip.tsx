@@ -4,13 +4,11 @@ import type { ActiveRecurringPayment } from '../../types'
 import type { BillTimelineModel } from '../../lib/billTimeline'
 import { cn } from '../../lib/utils'
 import { Button } from '../ui/Button'
-import { panelClass } from '../ui/panelStyles'
 import { useScrollEdgeFade } from '../ui/useScrollEdgeFade'
 import { MONTH_NAMES } from '../../lib/cycle'
 
 interface BillDayStripProps {
   model: BillTimelineModel
-  formatSensitive: (val: number) => React.ReactNode
   selectedDay: string | null
   onSelectDay: (day: string | null) => void
 }
@@ -51,7 +49,7 @@ function billTone(bill: ActiveRecurringPayment, iso: string, todayIso: string): 
  * The cycle as a row of days, every day visible at once: a dot under each day a bill falls on,
  * coloured by whether it is paid. Tapping a day narrows the list below to that day's bills.
  */
-export const BillDayStrip: React.FC<BillDayStripProps> = ({ model, formatSensitive, selectedDay, onSelectDay }) => {
+export const BillDayStrip: React.FC<BillDayStripProps> = ({ model, selectedDay, onSelectDay }) => {
   const scrollRef = React.useRef<HTMLOListElement>(null)
   const todayIso = financialDate()
   const nodesByDay = React.useMemo(() => new Map(model.timelineNodes.map(node => [node.dueDate, node])), [model.timelineNodes])
@@ -77,22 +75,10 @@ export const BillDayStrip: React.FC<BillDayStripProps> = ({ model, formatSensiti
 
   const { edges, onScroll, style: fadeStyle } = useScrollEdgeFade(scrollRef, days)
 
-  const billCount = model.processedPayments.length
+  const tones = new Set(model.timelineNodes.flatMap(node => node.bills.map(bill => billTone(bill, node.dueDate, todayIso))))
 
   return (
-    <section aria-label="Bills this cycle" className={cn(panelClass, 'p-4 sm:p-5')}>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <div className="flex items-baseline gap-2">
-          <h2 className="text-subsection text-foreground">This cycle</h2>
-          <span className="text-caption text-muted-foreground tabular-nums">{model.startLabel} – {model.endLabel}</span>
-        </div>
-        <p className="text-label text-muted-foreground tabular-nums">
-          {billCount} {billCount === 1 ? 'bill' : 'bills'}
-          {' · '}
-          <span className="font-semibold text-foreground">{model.cycleTotal == null ? 'Unavailable' : formatSensitive(model.cycleTotal)}</span>
-        </p>
-      </div>
-
+    <div className="mt-4 border-t border-border/60 pt-3">
       <ol
         ref={scrollRef}
         onScroll={onScroll}
@@ -102,7 +88,7 @@ export const BillDayStrip: React.FC<BillDayStripProps> = ({ model, formatSensiti
         aria-label="Days in this cycle"
         // Focusable so the row can be scrolled from the keyboard even on a cycle with no bills.
         tabIndex={0}
-        className="no-scrollbar rounded-control focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring -mx-1 mt-3 grid auto-cols-[minmax(2.5rem,1fr)] grid-flow-col overflow-x-auto px-1 pb-1"
+        className="no-scrollbar rounded-control focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring -mx-1 grid auto-cols-[minmax(2.5rem,1fr)] grid-flow-col overflow-x-auto px-1 pb-1"
       >
         {days.map(date => {
           const iso = isoOf(date)
@@ -157,13 +143,13 @@ export const BillDayStrip: React.FC<BillDayStripProps> = ({ model, formatSensiti
       </ol>
 
       <ul aria-label="Colour key" className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-caption text-muted-foreground">
-        {(['paid', 'part', 'upcoming', 'overdue'] as const).map(tone => (
+        {(['paid', 'part', 'upcoming', 'overdue', 'skipped'] as const).filter(tone => tones.has(tone)).map(tone => (
           <li key={tone} className="flex items-center gap-1.5">
             <span aria-hidden="true" className={cn('size-1.5 rounded-full', DOT[tone])} />
             {TONE_LABEL[tone].replace(/^./, letter => letter.toUpperCase())}
           </li>
         ))}
       </ul>
-    </section>
+    </div>
   )
 }

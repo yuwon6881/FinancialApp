@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react'
 import { ArrowLeftRight, ChartPie, ChartSpline, House, Landmark } from 'lucide-react'
 import type { AppTab } from '../../types'
-import { isLoansLocation, isRewardsLocation } from '../../lib/appLocation'
+import { insightsSectionOf, isLoansLocation, isRewardsLocation } from '../../lib/appLocation'
 
 /**
  * The five Lumen destinations. Every tab belongs to exactly one, except Settings, which is a
@@ -76,7 +76,17 @@ export const DESTINATIONS: readonly Destination[] = [
       { id: 'vault', label: 'Vault', tab: 'documents' },
     ],
   },
-  { id: 'insights', label: 'Insights', Icon: ChartSpline, tabs: ['reports'] },
+  {
+    id: 'insights',
+    label: 'Insights',
+    Icon: ChartSpline,
+    tabs: ['reports'],
+    sections: [
+      { id: 'overview', label: 'Overview', tab: 'reports', search: { section: null, focus: null, focusCategory: null } },
+      { id: 'spending', label: 'Spending', tab: 'reports', search: { section: 'spending', focus: null, focusCategory: null } },
+      { id: 'trends', label: 'Trends', tab: 'reports', search: { section: 'trends', focus: null, focusCategory: null } },
+    ],
+  },
 ] as const
 
 export function destinationForTab(tab: AppTab): Destination | null {
@@ -89,6 +99,7 @@ export function activeSectionId(destination: Destination, tab: AppTab, pathname:
   if (!sections) return null
   if (tab === 'recurring') return isLoansLocation(pathname, search) ? 'loans' : 'bills'
   if (tab === 'wishlist') return isRewardsLocation(pathname, search) ? 'rewards' : 'commitments'
+  if (tab === 'reports') return insightsSectionOf(search)
   return sections.find(section => section.tab === tab)?.id ?? null
 }
 

@@ -59,6 +59,18 @@ describe('Plan sections', () => {
     expect(landingInEntry('plan', bills).id).toBe('loans')
   })
 
+  it('addresses the three Insights sections on the one Insights page', () => {
+    const insights = destinationForTab('reports')!
+    expect(insights.sections!.map(section => [section.label, section.search?.section ?? null])).toEqual([
+      ['Overview', null], ['Spending', 'spending'], ['Trends', 'trends'],
+    ])
+    // Choosing a section drops a link's highlight, which would otherwise keep naming its own section.
+    expect(insights.sections!.every(section => section.search?.focus === null && section.search.focusCategory === null)).toBe(true)
+    expect(activeSectionId(insights, 'reports', '/insights', '')).toBe('overview')
+    expect(activeSectionId(insights, 'reports', '/insights', '?section=trends')).toBe('trends')
+    expect(activeSectionId(insights, 'reports', '/insights', '?focus=category-limits')).toBe('spending')
+  })
+
   it('leaves destinations without groups as they were, minus hidden sections', () => {
     const activity = destinationForTab('ledger')!
     expect(hubEntries(activity).map(entry => entry.id)).toEqual(['transactions', 'review'])

@@ -1,4 +1,4 @@
-import { lazy, Suspense, type Dispatch, type SetStateAction } from 'react'
+import { lazy, Suspense, useRef, type Dispatch, type SetStateAction } from 'react'
 import type { AppTab, DashboardData, SavingsGoalFundingBucket } from '../types'
 import type { useAiActionRouter } from './useAiActionRouter'
 import type { useAppDialogs } from './useAppDialogs'
@@ -13,21 +13,22 @@ import type { useInvestmentScanPolling } from '../lib/useInvestmentScanPolling'
 import type { useReceiptScanPolling } from '../lib/useReceiptScanPolling'
 import type { useReceiptSplitPolling } from '../lib/useReceiptSplitPolling'
 import type { AiInvocationContext } from '../lib/api/ai'
+import type { InsightsSection } from '../lib/appLocation'
 import { AuthenticatedSettingsRoute } from './AuthenticatedSettingsRoute'
-import { activeSectionId, destinationForTab, rememberSection } from '../components/nav/navModel'
+import { rememberSection } from '../components/nav/navModel'
 import { useAppLocationKey } from '../lib/useAppLocationKey'
 import { deferTabChange } from '../lib/sheetMotion'
 import { ContentViewFallback } from './ContentViewFallback'
+import { pageBarState } from './pageBar'
+import { cyclePlaceholder, PAGE_BAR, sectionsPlaceholder } from './PageBarPlaceholder'
 import { pendingBucketBills } from '../lib/freeRewards'
 import { financialDate } from '../lib/financialDate'
 // Lazy like the views it sits above: the picker's select control is not part of the eager
 // critical path, and the pages that need it are lazily loaded anyway.
 // The section row only exists on hub destinations, so it travels with their lazy views rather than
-// with the shell; the placeholder keeps its height so the page does not shift when it lands.
+// with the shell; the placeholders keep their height so the page does not shift when they land.
 const HubNav = lazy(() => import('../components/nav/HubNav').then(module => ({ default: module.HubNav })))
 const CycleSwitcher = lazy(() => import('../components/ui/CycleSwitcher').then(module => ({ default: module.CycleSwitcher })))
-
-/** Tabs whose figures are read from the selected financial cycle rather than from today. */
 
 const DashboardView = lazy(() => import('../components/DashboardView').then(module => ({ default: module.DashboardView })))
 const ReportsView = lazy(() => import('../components/ReportsView').then(module => ({ default: module.ReportsView })))
@@ -167,26 +168,13 @@ export function AuthenticatedTabContent({
     && prefs.ledgerCyclesRange === 'all'
   // Read the address through the hook's value rather than `window.location`: the compiler memoises
   // this on its React inputs, so a direct read went stale when Bills switched to Loans in place.
-  const locationKey = useAppLocationKey()
-  const queryStart = locationKey.indexOf('?')
-  const destination = destinationForTab(prefs.activeTab)
-  const sectionId = destination
-    ? activeSectionId(
-        destination,
-        prefs.activeTab,
-        queryStart < 0 ? locationKey : locationKey.slice(0, queryStart),
-        queryStart < 0 ? '' : locationKey.slice(queryStart),
-      )
-    : null
-  const showCycleSwitcher = prefs.activeTab === 'ledger' || prefs.activeTab === 'reports' || sectionId === 'bills'
-  // Review only appears while drafts wait, so Activity alone has a single section and no row.
-  const hiddenSections = draftCount > 0 ? undefined : ['review']
-  const showHubNav = (destination?.sections ?? []).filter(section => !hiddenSections?.includes(section.id)).length > 1
-  // A section row and a cycle picker share one line on wide screens: where you are, and when.
-  const pageBar = (showHubNav || showCycleSwitcher) && (
-    <div className="mb-6 flex flex-col gap-3 sm:mb-8 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between">
-      {showHubNav && destination && (
-        <Suspense fallback={<div className="h-13 w-64 max-w-full rounded-full bg-surface-2 lg:h-11" aria-hidden />}>
+  const { destination, sectionId, hiddenSections, showSections, showPages, showCyclePicker } =
+    pageBarState(prefs.activeTab, useAppLocationKey(), draftCount)
+  const pageRef = useRef<HTMLDivElement>(null)
+  const pageBar = (showSections || showCyclePicker) && (
+    <div className={PAGE_BAR}>
+      {showSections && destination && (
+        <Suspense fallback={sectionsPlaceholder(showPages)}>
           <HubNav
             destination={destination}
             activeSectionId={sectionId}
@@ -199,10 +187,11 @@ export function AuthenticatedTabContent({
           />
         </Suspense>
       )}
-      {showCycleSwitcher && (
-        <Suspense fallback={<div className="h-12 w-72 max-w-full rounded-full border border-border/60 bg-card" aria-hidden />}>
+      {showCyclePicker && (
+        <Suspense fallback={cyclePlaceholder(nav.selectedMonth !== currentCycleMonth || nav.selectedYear !== currentCycleYear)}>
           <CycleSwitcher
-            className={showHubNav ? 'lg:justify-end' : undefined}
+            pageRef={pageRef}
+            className={showSections ? 'lg:justify-end' : undefined}
             selectedMonth={nav.selectedMonth}
             selectedYear={nav.selectedYear}
             availableYears={financial.optimisticDashboardData?.availableYears || [nav.selectedYear]}
@@ -227,8 +216,8 @@ export function AuthenticatedTabContent({
   return (
     <div className="w-full">
       {pageBar}
-    <Suspense fallback={<ContentViewFallback tab={prefs.activeTab} />}>
-    <div key={prefs.activeTab === 'recurring' ? `recurring-${sectionId}` : prefs.activeTab} className="w-full">
+    <Suspense fallback={<ContentViewFallback tab={prefs.activeTab} draftCount={draftCount} />}>
+    <div ref={pageRef} key={prefs.activeTab === 'recurring' ? `recurring-${sectionId}` : prefs.activeTab} className="w-full">
       {prefs.activeTab === 'dashboard' && (
         <DashboardView
           dashboardData={todayDashboardData}
@@ -263,12 +252,13 @@ export function AuthenticatedTabContent({
       {prefs.activeTab === 'reports' && (
         <ReportsView
           dashboardData={financial.optimisticDashboardData}
+          section={sectionId as InsightsSection}
           transactions={financial.allTransactions}
+          recurringPayments={financial.allRecurringPayments}
           wishlist={financial.allWishlist}
           savingsGoals={financial.allSavingsGoals}
           hideBalanceAmounts={false}
           onNavigate={prefs.setActiveTab}
-          onNavigateToRecurring={nav.handleNavigateToRecurring}
           onNavigateToAccounts={nav.handleNavigateToAccounts}
           onNavigateToLedger={nav.handleNavigateToLedger}
           isCurrentCycle={isCurrentCycle}

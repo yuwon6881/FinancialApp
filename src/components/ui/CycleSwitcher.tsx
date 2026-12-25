@@ -1,3 +1,4 @@
+import type { RefObject } from 'react'
 import { ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react'
 import { Button } from './Button'
 import { IconButton } from './IconButton'
@@ -5,6 +6,8 @@ import { CustomSelect } from './CustomSelect'
 import { getCycleLabelForDropdown } from '../../lib/cycleLabels'
 import { MONTH_NAMES } from '../../lib/cycle'
 import { cn } from '../../lib/utils'
+import { useCycleSlide } from './useCycleSlide'
+import { useCycleSwipe } from './useCycleSwipe'
 
 export interface CycleSwitcherProps {
   selectedMonth: string
@@ -26,12 +29,15 @@ export interface CycleSwitcherProps {
    * moved the whole page up by the switcher's height on every toggle.
    */
   unavailableReason?: string
+  /** The page these cycles belong to, which slides the way the cycle moved. */
+  pageRef?: RefObject<HTMLElement | null>
   className?: string
 }
 
 /**
  * The one cycle picker for every cycle-dependent page: a compact pill with step arrows either side
  * of the cycle and year, so moving one cycle back is a single tap and jumping further is a pick.
+ * Swiping it by touch moves one cycle too.
  */
 // The step arrows, hidden on a phone pill narrower than 19rem -- a 320px phone, or large text -- so
 // the cycle range itself stays readable. Both pickers still reach every cycle without them.
@@ -49,6 +55,7 @@ export function CycleSwitcher({
   surfaceLabel,
   disabled = false,
   unavailableReason,
+  pageRef,
   className,
 }: CycleSwitcherProps) {
   const isDisabled = disabled || Boolean(unavailableReason)
@@ -74,13 +81,18 @@ export function CycleSwitcher({
   const atEnd = periodMode === 'year'
     ? selectedYear >= maxYear
     : selectedYear >= maxYear && selectedMonth === MONTH_NAMES[11]
+  const swipe = useCycleSwipe<HTMLDivElement>({ disabled: isDisabled, atStart, atEnd, onStep: step })
+  useCycleSlide(pageRef, selectedMonth, selectedYear)
 
   return (
     <div className={cn('relative z-40 flex min-w-0 flex-wrap items-center gap-2', className)}>
       {/* Full width on a phone: the month picker is the flexible part, and inside a shrink-wrapped
           pill "flex-1" resolved to nothing, leaving only the year. On a phone the pill is also a
           size container, so a narrow one drops the step arrows rather than truncate the range. */}
-      <div className="flex w-full min-w-0 max-w-full items-center gap-0.5 rounded-full border border-border/70 bg-card p-1 max-sm:@container sm:w-auto">
+      <div
+        {...swipe}
+        className="flex w-full min-w-0 max-w-full touch-pan-y items-center gap-0.5 rounded-full border border-border/70 bg-card p-1 max-sm:@container sm:w-auto"
+      >
         <IconButton
           label={periodMode === 'year' ? 'Previous year' : 'Previous cycle'}
           onClick={() => step(-1)}

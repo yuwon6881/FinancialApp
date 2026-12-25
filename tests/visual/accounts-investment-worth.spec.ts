@@ -23,18 +23,18 @@ test('the accounts total leads with worth today beside money in, without overflo
   await expect(page.getByText("Balances shown here are today's")).toHaveCount(0)
   const comparison = /RM\s?511\.50 above net broker deposits/
   await expect(total.getByText(comparison)).toBeVisible()
-  // The Growth card repeats the pairing in its header and must contain it at every width.
-  const growth = page.locator('#bucket-account-group-Growth')
-  await expect(growth.getByText('Worth today')).toBeVisible()
-  await expect(growth.getByText('Money in', { exact: true })).toBeVisible()
-  await expect(growth.getByText(comparison)).toBeVisible()
+  // Said once on the page; the explanation waits behind the help icon and stays on screen.
+  await expect(page.getByText(comparison)).toHaveCount(1)
+  await total.getByRole('button', { name: /worth today/i }).click()
+  await expect(page.getByText(/Net broker deposits were RM\s?3,988\.50 after withdrawals/)).toBeInViewport()
+  await page.keyboard.press('Escape')
   const rewards = page.locator('#bucket-account-group-Rewards')
   await expect(rewards.getByText('Reserved for bills and goals', { exact: true })).toBeVisible()
   await expect(rewards.getByText(/RM\s?37\.50/)).toBeVisible()
-  expect(await growth.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
+  expect(await rewards.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   await page.getByRole('navigation', { name: 'Wealth sections' }).getByRole('button', { name: 'Investments' }).click()
-  await expect(page.getByRole('region', { name: 'Investment summary' }).getByText(comparison)).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Investment summary' }).getByText(/\+RM\s?511\.50/)).toBeVisible({ timeout: 15_000 })
 })
 
 test('Loans hides the cycle selector and Bills keeps the selected cycle', async ({ page }) => {

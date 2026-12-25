@@ -23,10 +23,15 @@ export function investmentMarketValue(
   if (!portfolio || portfolio.appCurrency.toUpperCase() !== ledgerCurrency.toUpperCase()) return null
   if (!portfolio.accounts.some(account => !account.isArchived)) return null
   const { totalValue, netDeposits } = portfolio.summary
-  if (totalValue === undefined || netDeposits === undefined) return { kind: 'unknown' }
+  const gain = totalInvestmentGain(portfolio.summary)
+  if (totalValue === undefined || netDeposits === undefined || gain === undefined) return { kind: 'unknown' }
   if (totalValue === 0 && netDeposits === 0) return null
-  const round = (value: number) => Math.round(value * 100) / 100
-  return { kind: 'known', worth: totalValue, sent: netDeposits, gain: round(totalValue - netDeposits) }
+  return { kind: 'known', worth: totalValue, sent: netDeposits, gain }
+}
+
+/** What the portfolio is worth beyond the money sent to the broker; unknown while either side is. */
+export function totalInvestmentGain({ totalValue, netDeposits }: Pick<InvestmentPortfolio['summary'], 'totalValue' | 'netDeposits'>): number | undefined {
+  return totalValue === undefined || netDeposits === undefined ? undefined : Math.round((totalValue - netDeposits) * 100) / 100
 }
 
 /** True when every holding lacking a market price is a custom/manual instrument. */

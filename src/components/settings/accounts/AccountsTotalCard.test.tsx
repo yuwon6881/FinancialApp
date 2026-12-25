@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../../../lib/api'
 import type { InvestmentPortfolio } from '../../../types'
@@ -19,6 +19,8 @@ const props = {
   onAddAccount: vi.fn(), onUpdateAccount: vi.fn(), onRequestDeleteAccount: vi.fn(), onReconcileAccounts: vi.fn(),
 }
 
+const explainWorth = () => fireEvent.click(screen.getByRole('button', { name: /worth today/i }))
+
 describe('Accounts total beside what the investments are worth today', () => {
   afterEach(() => vi.restoreAllMocks())
 
@@ -36,8 +38,11 @@ describe('Accounts total beside what the investments are worth today', () => {
     // 5,988.50 recorded across accounts, plus the 511.50 market gain.
     expect(screen.getByText(/RM\s?6,500\.00/)).toBeTruthy()
     expect(screen.getAllByText(/RM\s?5,988\.50/).length).toBeGreaterThan(0)
-    // Once on the total card and once on the Growth card.
-    expect(screen.getAllByText(/RM\s?511\.50 above net broker deposits/)).toHaveLength(2)
+    // Said once, on the total; the Growth bucket keeps to the balance its accounts add up to.
+    expect(screen.getAllByText(/RM\s?511\.50 above net broker deposits/)).toHaveLength(1)
+    expect(within(document.querySelector<HTMLElement>('#bucket-account-group-Growth')!).getAllByText(/RM\s?3,988\.50/)).toHaveLength(2)
+    expect(screen.queryByText(/Net broker deposits were/)).toBeNull()
+    explainWorth()
     expect(screen.getByText(/worth RM\s?4,500\.00\. Net broker deposits were RM\s?3,988\.50 after withdrawals/)).toBeTruthy()
   })
 
@@ -47,7 +52,7 @@ describe('Accounts total beside what the investments are worth today', () => {
 
     render(<AccountsSection {...props} />)
 
-    expect(screen.getAllByText(/RM\s?1\.47 below net broker deposits/)).toHaveLength(2)
+    expect(screen.getAllByText(/RM\s?1\.47 below net broker deposits/)).toHaveLength(1)
     expect(screen.getByText(/RM\s?5,987\.03/)).toBeTruthy()
   })
 
@@ -55,6 +60,7 @@ describe('Accounts total beside what the investments are worth today', () => {
     vi.spyOn(api, 'readCachedInvestmentPortfolio').mockReturnValue(portfolio({ netDeposits: 3988.5 }))
     vi.spyOn(api, 'fetchInvestmentPortfolio').mockRejectedValue(new Error('offline'))
     const { rerender, container } = render(<AccountsSection {...props} />)
+    explainWorth()
     expect(screen.getByText(/enough exchange-rate data to compare with net broker deposits/)).toBeTruthy()
     expect(screen.getAllByText('Worth today')[0]).toBeTruthy()
     expect(screen.getAllByText('Unknown')[0]).toBeTruthy()
@@ -63,7 +69,9 @@ describe('Accounts total beside what the investments are worth today', () => {
     vi.spyOn(api, 'readCachedInvestmentPortfolio').mockReturnValue(portfolio({ totalValue: 4500, netDeposits: 3988.5 }))
     rerender(<AccountsSection key="masked" {...props} hideSensitive />)
     expect(screen.getAllByText('Worth today')[0]).toBeTruthy()
-    expect(container.textContent).not.toMatch(/4,500|511\.50|6,500|above net broker deposits/)
+    explainWorth()
+    expect(screen.getByText(/adjusts your ledger balance/)).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/4,500|511\.50|6,500|above net broker deposits/)
   })
 
   it('never mixes today’s prices with an account balance in another currency', () => {
@@ -71,35 +79,5 @@ describe('Accounts total beside what the investments are worth today', () => {
     vi.spyOn(api, 'readCachedInvestmentPortfolio').mockReturnValue(portfolio({ totalValue: 4500, netDeposits: 3988.5 }, 'USD'))
     render(<AccountsSection {...props} />)
     expect(screen.queryByText('Worth today')).toBeNull()
-  })
-})
-
-describe('Growth bucket beside what was put in', () => {
-  afterEach(() => vi.restoreAllMocks())
-
-  it('shows worth today and money in on the Growth card only, never on an account row', async () => {
-    vi.spyOn(api, 'readCachedInvestmentPortfolio').mockReturnValue(null)
-    vi.spyOn(api, 'fetchInvestmentPortfolio').mockResolvedValue(portfolio({ totalValue: 4500, netDeposits: 3988.5 }))
-
-    const { container } = render(<AccountsSection {...props} />)
-
-    const growth = await waitFor(() => {
-      const card = container.querySelector<HTMLElement>('#bucket-account-group-Growth')!
-      expect(within(card).getByText('Worth today')).toBeTruthy()
-      return card
-    })
-    // Growth holds 3,988.50 in the ledger; the market added 511.50.
-    expect(within(growth).getByText(/RM\s?4,500\.00/)).toBeTruthy()
-    expect(within(growth).getByText('Money in')).toBeTruthy()
-    expect(within(growth).getAllByText(/RM\s?3,988\.50/).length).toBeGreaterThan(0)
-    expect(within(growth).getByText(/RM\s?511\.50 above net broker deposits/)).toBeTruthy()
-    expect(within(container.querySelector<HTMLElement>('#bucket-account-group-Essentials')!).queryByText('Worth today')).toBeNull()
-  })
-
-  it('keeps an unknown worth unknown', () => {
-    vi.spyOn(api, 'readCachedInvestmentPortfolio').mockReturnValue(portfolio({ netDeposits: 3988.5 }))
-    vi.spyOn(api, 'fetchInvestmentPortfolio').mockRejectedValue(new Error('offline'))
-    const { container } = render(<AccountsSection {...props} />)
-    expect(within(container.querySelector<HTMLElement>('#bucket-account-group-Growth')!).getByText('Unknown')).toBeTruthy()
   })
 })

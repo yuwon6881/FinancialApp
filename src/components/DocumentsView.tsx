@@ -1,10 +1,10 @@
 import { CustomSelect } from './ui/CustomSelect'
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
-import { Download, Loader2, ScanSearch, Sparkles, UploadCloud } from 'lucide-react'
+import { Download, Loader2, UploadCloud } from 'lucide-react'
 import { DocumentUploadSheet } from './documents/DocumentUploadSheet'
 import { VaultRetentionNotice } from './documents/VaultRetentionNotice'
 import { useDocumentsView } from './documents/view/useDocumentsView'
-import { DocumentFilterBar } from './documents/view/DocumentFilterBar'
+import { ActiveReliefFilters, DocumentFilterBar } from './documents/view/DocumentFilterBar'
 import { StorageUsageMeter } from './documents/view/StorageUsageMeter'
 import { DocumentList } from './documents/view/DocumentList'
 import { DocumentPagination } from './documents/view/DocumentPagination'
@@ -12,8 +12,6 @@ import { DocumentsLoadError } from './documents/view/DocumentsLoadError'
 import { DocumentReviewSheet, type DocumentReviewRequest } from './documents/view/DocumentReviewSheet'
 import type { UpdateDocumentFn } from './documents/view/documentRowParts'
 import type { VaultDocument } from '../types'
-import { panelClass } from './ui/panelStyles'
-import { cn } from '../lib/utils'
 import { useAppPrefs, useAppSync, useAppUi } from '../contexts/AppContext'
 import { TaxReliefOverview } from './documents/view/TaxReliefOverview'
 import { DocumentDeleteModals } from './documents/view/DocumentDeleteModals'
@@ -131,6 +129,7 @@ export function DocumentsView({ onNavigateToTransaction }: DocumentsViewProps) {
     })
   }
   const [reviewRequest, setReviewRequest] = useState<DocumentReviewRequest | null>(null)
+  const [isReliefOpen, setIsReliefOpen] = useState(false)
 
   const selectedReliefYear = taxYear ?? currentTaxYear
   const taxReliefOperations = useMemo(() => operations.filter(operation =>
@@ -181,6 +180,12 @@ export function DocumentsView({ onNavigateToTransaction }: DocumentsViewProps) {
     setIsUploadSheetOpen(true)
   }
   const downloadLabel = isDownloadingArchive ? 'Preparing ZIP…' : taxYear ? `Download ${taxYear}` : 'Download all'
+  const yearOptions = [
+    { value: 'all', label: 'All years' },
+    ...Array.from(new Set([...availableYears, ...Array.from({ length: 8 }, (_, index) => currentTaxYear - index)]))
+      .sort((left, right) => right - left)
+      .map(year => ({ value: String(year), label: String(year) })),
+  ]
   const isFiltered = taxYear !== undefined || selectedReliefCategories.length > 0
   const isEmptyVault = !isInitialLoading && usage?.documentCount === 0 && totalCount === 0 && !isFiltered
   // Counts come from the tracker's summary, which describes one tax year, so they are only shown
@@ -203,8 +208,7 @@ export function DocumentsView({ onNavigateToTransaction }: DocumentsViewProps) {
     section.focus({ preventScroll: true })
   }
 
-  // The tracker's own count, for the year it describes, so the notice and the "to review" figure
-  // under the tracker heading always agree.
+  // Counted from the same summary as the relief line, so the two always agree.
   const pendingReviewCount = summary?.categories.reduce((total, category) => total + (category.pendingReviewCount ?? 0), 0) ?? 0
 
   const toggleSelectAllVisible = () => {
@@ -216,11 +220,29 @@ export function DocumentsView({ onNavigateToTransaction }: DocumentsViewProps) {
     })
   }
 
+  const filters = ((!isEmptyVault && (!isInitialLoading || availableYears.length > 0)) || loadError) && (
+    <DocumentFilterBar
+      sortOrder={sortOrder}
+      setSortOrder={setSortOrder}
+      reliefOptions={reliefOptions}
+      selectedReliefIds={selectedReliefCategories}
+      onToggleReliefCategory={toggleReliefCategory}
+      onClearAllReliefCategories={clearAllReliefCategories}
+    />
+  )
+
   const header = (
     <header className="pt-1">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="min-w-0 text-title text-foreground sm:text-display">Vault</h1>
-        <div className="flex shrink-0 items-center gap-2">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-2 sm:gap-x-3">
+        <h1 className="text-title text-foreground sm:text-display">Vault</h1>
+        {/* The year sets the whole page: the relief line and the documents both follow it. */}
+        <CustomSelect ariaLabel="Vault tax year" className="w-28 sm:w-32"
+          value={String(taxYear ?? 'all')}
+          disabled={!hasLoadedYears}
+          onChange={value => setTaxYear(value === 'all' ? undefined : Number(value))}
+          options={yearOptions}
+        />
+        <div className="ml-auto flex shrink-0 items-center gap-2">
           <Button
             variant="secondary"
             type="button"
@@ -273,61 +295,22 @@ export function DocumentsView({ onNavigateToTransaction }: DocumentsViewProps) {
     <div data-testid={isInitialLoading ? 'documents-skeleton' : undefined} className="space-y-5" aria-busy={isInitialLoading}>
       {header}
 
-      <section aria-label="Vault tax year" className={cn(panelClass, 'flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between')}>
-        <div>
-          <h2 className="font-semibold">Tax year</h2>
-          <p className="text-caption text-muted-foreground">
-            {taxYear === undefined
-              ? 'Documents span all years. Relief limits and totals apply to ' + currentTaxYear + '.'
-              : 'Relief limits, totals and documents for ' + taxYear + '.'}
-          </p>
-          {optimisticReliefCategories.some(category => category.isInherited) && (
-            <p className="text-caption text-muted-foreground">Limits carried forward. Review them in Manage limits for this tax year.</p>
-          )}
-        </div>
-        <CustomSelect ariaLabel="Vault tax year" className="sm:w-48" align="right"
-          value={String(taxYear ?? 'all')}
-          onChange={value => setTaxYear(value === 'all' ? undefined : Number(value))}
-          options={[{ value: 'all', label: 'All years' }, ...Array.from(new Set([
-            ...availableYears, ...Array.from({ length: 8 }, (_, index) => currentTaxYear - index),
-          ])).sort((left, right) => right - left).map(year => ({ value: String(year), label: String(year) }))]}
-        />
-      </section>
-
       <VaultRetentionNotice review={retentionReview} />
 
-      {/* One compact row: what needs a look, and the way to it on the trailing edge. */}
-      {pendingReviewCount > 0 && summary?.taxYear === selectedReliefYear && !hideSensitive && (
-        <section aria-labelledby="vault-review-notice" className={cn(panelClass, 'flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:gap-4')}>
-          <div className="flex min-w-0 flex-1 items-start gap-3 sm:items-center">
-            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-amber-500/12 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400">
-              <Sparkles className="size-4" aria-hidden="true" />
-            </span>
-            <div className="min-w-0">
-              <h2 id="vault-review-notice" className="text-body font-semibold text-foreground">
-                {pendingReviewCount} amount{pendingReviewCount === 1 ? '' : 's'} to check
-              </h2>
-              <p className="text-caption text-muted-foreground">
-                Read from your {summary.taxYear} receipts by AI. A quick look confirms {pendingReviewCount === 1 ? 'it counts' : 'they count'} towards your relief.
-              </p>
-            </div>
-          </div>
-          <Button size="sm" className="shrink-0 self-end sm:self-auto" onClick={() => { if (guardSensitive()) setReviewRequest({ taxYear: summary.taxYear }) }}>
-            <ScanSearch className="size-4" aria-hidden="true" />
-            Review now
-          </Button>
-        </section>
-      )}
-
       {/* Always shown once a year is known, even for an empty vault: an upload needs a relief
-          category, and this tracker's Manage limits is where the first one is set up. */}
-      {reliefTaxYear === selectedReliefYear && (
+          category, and Manage limits here is where the first one is set up. While another year's
+          reliefs load, the line holds its place so the documents below it do not move. */}
+      {(reliefTaxYear === selectedReliefYear || isTaxInsightsLoading) && (
         <TaxReliefOverview key={selectedReliefYear} currentYear={currentTaxYear}
-          summary={summary}
-          categories={optimisticReliefCategories}
+          summary={reliefTaxYear === selectedReliefYear ? summary : null}
+          categories={reliefTaxYear === selectedReliefYear ? optimisticReliefCategories : []}
           taxYear={selectedReliefYear}
           currency={currency}
           isLoading={isTaxInsightsLoading}
+          isOpen={isReliefOpen}
+          onToggle={() => setIsReliefOpen(open => !open)}
+          reviewCount={summary?.taxYear === selectedReliefYear ? pendingReviewCount : 0}
+          onReview={() => { if (guardSensitive()) setReviewRequest({ taxYear: selectedReliefYear }) }}
           selectedReliefCategories={selectedReliefCategories}
           onShowReliefDocuments={showReliefDocuments}
           onAddCategory={async input => {
@@ -375,17 +358,8 @@ export function DocumentsView({ onNavigateToTransaction }: DocumentsViewProps) {
           className="mb-3"
         />
 
-        {((!isEmptyVault && (!isInitialLoading || availableYears.length > 0)) || loadError) && (
-          <DocumentFilterBar
-            sortOrder={sortOrder}
-            setSortOrder={setSortOrder}
-            reliefOptions={reliefOptions}
-            selectedReliefIds={selectedReliefCategories}
-            onToggleReliefCategory={toggleReliefCategory}
-            onClearReliefCategory={clearReliefCategory}
-            onClearAllReliefCategories={clearAllReliefCategories}
-          />
-        )}
+        {/* With no list to sit above, the filters still have to be there: they may be what to change. */}
+        {loadError && documents.length === 0 && <div className="mb-3 flex items-center">{filters}</div>}
 
         {overviewError && <DocumentsLoadError title="Document overview unavailable" message={overviewError} isLoading={isTaxInsightsLoading} onRetry={() => void loadOverview(taxYear, usage === null && taxYear === undefined)} />}
         {loadError && <DocumentsLoadError message={loadError} isLoading={isLoading} onRetry={() => void loadDocuments()} />}
@@ -411,6 +385,13 @@ export function DocumentsView({ onNavigateToTransaction }: DocumentsViewProps) {
                   setTaxYear(undefined)
                 }}
                 onUpload={hideSensitive ? undefined : openUpload}
+                filters={filters}
+                activeFilters={<ActiveReliefFilters
+                  reliefOptions={reliefOptions}
+                  selectedReliefIds={selectedReliefCategories}
+                  onClearReliefCategory={clearReliefCategory}
+                  onClearAllReliefCategories={clearAllReliefCategories}
+                />}
                 setDocToDelete={setDocToDelete}
                 selectedIds={selectedIds}
                 toggleSelected={id => setSelectedIds(current => {

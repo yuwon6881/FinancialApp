@@ -17,7 +17,6 @@ describe('CycleCalendar component', () => {
       selectedMonth="Jul"
       selectedYear={2026}
       cycleDay={1}
-      cycleLabel="Jul 1 ~ Jul 31, 2026"
       transactions={[]}
       recurringPayments={[]}
       formatNet={value => `$${value}`}
@@ -38,6 +37,20 @@ describe('CycleCalendar component', () => {
     expect(weeks).toHaveLength(5)
     expect(within(weeks[0]).getByText(/Jul 1 – Jul 4/)).toBeTruthy()
     for (const week of weeks) expect(within(week).getAllByRole('button').length).toBeLessThanOrEqual(7 + 1)
+  })
+
+  it('says roughly what a coming week will cost instead of showing a negative estimate', () => {
+    renderCalendar({
+      recurringPayments: [{
+        id: 'rent-jul', recurringPaymentId: 'rent', name: 'Rent', amount: 297, category: 'Bills', ledgerCategory: 'Essentials',
+        dueDate: '2026-07-28', isPaid: false, isDiscarded: false, status: 'Pending',
+      }],
+    })
+
+    const week = within(screen.getByLabelText('Cycle weeks')).getAllByRole('listitem').at(-1)!
+    expect(within(week).getByText('About $297')).toBeTruthy()
+    expect(within(week).getByText('Bills due')).toBeTruthy()
+    expect(week.textContent).not.toMatch(/[~-]\$/)
   })
 
   it('marks today with a filled date and aria-current', () => {
@@ -92,7 +105,6 @@ describe('CycleCalendar component', () => {
 
     expect(screen.queryByRole('button', { name: /Net Flow/ })).toBeNull()
     expect(screen.queryByRole('button', { name: /Activity/ })).toBeNull()
-    expect(screen.getByText(/more spending that day/)).toBeTruthy()
   })
 
   it('shows the spending for the week, never the positive net of a salary day', () => {
@@ -140,7 +152,6 @@ describe('CycleCalendar component', () => {
         selectedMonth="Jul"
         selectedYear={2026}
         cycleDay={1}
-        cycleLabel="Jul 1 ~ Jul 31, 2026"
         transactions={[
           { id: 'tx1', date: '2026-07-10', description: 'Dinner Out', category: 'Dining', ledgerCategory: 'Essentials', amount: -45 },
         ]}
@@ -194,7 +205,6 @@ describe('CycleCalendar component', () => {
         selectedMonth="Jul"
         selectedYear={2026}
         cycleDay={1}
-        cycleLabel="Jul 1st ~ Jul 31st, 2026"
         transactions={[transaction]}
         recurringPayments={[]}
         formatNet={value => `$${value}`}
@@ -209,7 +219,6 @@ describe('CycleCalendar component', () => {
         selectedMonth="Aug"
         selectedYear={2026}
         cycleDay={1}
-        cycleLabel="Aug 1st ~ Aug 31st, 2026"
         transactions={[]}
         recurringPayments={[]}
         formatNet={value => `$${value}`}
@@ -225,7 +234,6 @@ describe('CycleCalendar component', () => {
         selectedMonth="Jul"
         selectedYear={2026}
         cycleDay={1}
-        cycleLabel="Jul 1 ~ Jul 31, 2026"
         transactions={[]}
         recurringPayments={[
           {
@@ -255,7 +263,6 @@ describe('CycleCalendar component', () => {
         selectedMonth="Jul"
         selectedYear={2026}
         cycleDay={1}
-        cycleLabel="Jul 1 ~ Jul 31, 2026"
         transactions={[]}
         recurringPayments={[
           {

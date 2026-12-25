@@ -3,18 +3,14 @@ import { ChartPie, Plus, X } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { AnchoredPopover } from '../ui/AnchoredPopover'
 import { BottomSheet } from '../ui/BottomSheet'
-import { useIsCompact } from '../../lib/breakpoints'
+import { useIsCompact, useIsExpanded } from '../../lib/breakpoints'
 import type { Loan } from '../../types'
-import type { RecurringYearProjection } from '../../lib/recurringPayments'
 import { StatDistributionBreakdown, type DistributionBreakdownMode } from './StatDistributionBreakdown'
 import { PageHeader } from '../ui/PageHeader'
 import { panelClass } from '../ui/panelStyles'
 
 interface RecurringPaymentsHeaderProps {
   activeView: 'recurring' | 'loans'
-  recurringYear: RecurringYearProjection
-  activeCount: number
-  totalCount: number
   loanTotalOutstanding?: number | null
   loanTotalAnnual?: number | null
   loanCount?: number
@@ -27,8 +23,8 @@ interface RecurringPaymentsHeaderProps {
 }
 
 /**
- * One stat tile. Both tabs render the same tile so the summary card keeps its shape when the
- * view switches -- the values differ, the type scale and truncation behaviour do not.
+ * One loan total. Interactive and plain tiles share the type scale and truncation behaviour, so the
+ * summary keeps one shape.
  */
 const StatTile: React.FC<{
   label: string
@@ -39,7 +35,7 @@ const StatTile: React.FC<{
 }> = ({ label, value, tone = 'figure', title, className = '' }) => (
   // `justify-between` pins the value to the bottom of the row so every tile's figure sits on one
   // line, even when a neighbour's label needs two.
-  <div className={`flex h-full min-w-0 flex-col justify-between overflow-hidden ${className}`}>
+  <div data-stat-tile className={`flex h-full min-w-0 flex-col justify-between overflow-hidden ${className}`}>
     <span className="block text-label leading-tight text-muted-foreground">
       {label}
     </span>
@@ -59,7 +55,6 @@ const InteractiveStatTile: React.FC<{
   title?: string
   className?: string
   mode: DistributionBreakdownMode
-  recurringYear?: RecurringYearProjection
   loans?: Loan[]
   loanTotalOutstanding?: number | null
   loanTotalAnnual?: number | null
@@ -73,7 +68,6 @@ const InteractiveStatTile: React.FC<{
   title,
   className = '',
   mode,
-  recurringYear,
   loans,
   loanTotalOutstanding,
   loanTotalAnnual,
@@ -126,14 +120,10 @@ const InteractiveStatTile: React.FC<{
     if (!pinned && !isInsideBreakdown(event.relatedTarget)) setOpen(false)
   }
 
-  const sheetTitle = mode === 'recurring-annual'
-    ? 'Yearly Bills Distribution'
-    : mode === 'loan-owed'
-      ? 'Total Still Owed Distribution'
-      : 'Yearly Loan Distribution'
+  const sheetTitle = mode === 'loan-owed' ? 'Total Still Owed Distribution' : 'Yearly Loan Distribution'
 
   return (
-    <div className={`flex h-full min-w-0 flex-col overflow-hidden ${className}`}>
+    <div data-stat-tile className={`flex h-full min-w-0 flex-col overflow-hidden ${className}`}>
       <Button
         variant="tertiary"
         ref={anchorRef}
@@ -207,7 +197,6 @@ const InteractiveStatTile: React.FC<{
         >
           <StatDistributionBreakdown
             mode={mode}
-            recurringYear={recurringYear}
             loans={loans}
             loanTotalOutstanding={loanTotalOutstanding}
             loanTotalAnnual={loanTotalAnnual}
@@ -227,7 +216,6 @@ const InteractiveStatTile: React.FC<{
           <div className="p-1">
             <StatDistributionBreakdown
               mode={mode}
-              recurringYear={recurringYear}
               loans={loans}
               loanTotalOutstanding={loanTotalOutstanding}
               loanTotalAnnual={loanTotalAnnual}
@@ -241,12 +229,9 @@ const InteractiveStatTile: React.FC<{
   )
 }
 
-// Header section with Stats
+/** The page title and its add action. Loans carry their totals here; Bills answer in their own card. */
 export const RecurringPaymentsHeader: React.FC<RecurringPaymentsHeaderProps> = ({
   activeView,
-  recurringYear,
-  activeCount,
-  totalCount,
   loanTotalOutstanding = null,
   loanTotalAnnual = null,
   loanCount = 0,
@@ -259,13 +244,14 @@ export const RecurringPaymentsHeader: React.FC<RecurringPaymentsHeaderProps> = (
 }) => {
   const isLoansView = activeView === 'loans'
   const isMobile = useIsCompact()
+  const isExpanded = useIsExpanded()
 
   const renderAddButton = (size?: 'sm') => isLoansView ? (
     <Button variant="primary" size={size} onClick={onAddLoan} disabled={hideSensitive || !onAddLoan} title={hideSensitive ? 'Unhide balances to add a loan' : undefined}>
       <Plus className="size-4" aria-hidden="true" />New loan
     </Button>
   ) : (
-    <Button variant="primary" size={size} onClick={onToggleForm} disabled={hideSensitive} title={hideSensitive ? 'Unhide balances to add a subscription' : undefined}>
+    <Button variant="primary" size={size} onClick={onToggleForm} disabled={hideSensitive} title={hideSensitive ? 'Unhide balances to add a bill' : undefined}>
       {showAddForm ? <X className="size-4" /> : <Plus className="size-4" />}
       {showAddForm ? 'Cancel' : 'New bill'}
     </Button>
@@ -276,75 +262,43 @@ export const RecurringPaymentsHeader: React.FC<RecurringPaymentsHeaderProps> = (
       <PageHeader
         titleId={isLoansView ? 'loans-heading' : 'recurring-payments-heading'}
         title={isLoansView ? 'Loans' : 'Bills & subscriptions'}
-        // A phone carries the add action beside the title, where a compact button fits; a lone
-        // full-size button on a row of its own under the title only pushed the totals down.
-        titleActions={isMobile ? renderAddButton('sm') : undefined}
-        actions={isMobile ? undefined : renderAddButton()}
+        // Below the expanded tier the add action sits beside the title: a lone button on a row of its
+        // own under the title only pushed the page's answer down.
+        titleActions={isExpanded ? undefined : renderAddButton('sm')}
+        actions={isExpanded ? renderAddButton() : undefined}
       >
-          {/* Two figures per row until the rail-narrowed page can hold four. At the medium tier a
-              four-column row gave each currency figure about a hundred pixels, so neighbouring
-              totals ran into the divider between them. */}
-          {/* Loans carry three figures, so they take three equal columns rather than leaving the
-              fourth column of the bills layout empty. */}
-          <div className={`@container mt-5 grid min-w-0 grid-cols-2 gap-x-4 gap-y-4 ${panelClass} px-4 py-4 sm:px-5 lg:gap-y-0 ${isLoansView ? 'lg:grid-cols-3' : 'lg:grid-cols-4'}`}>
-            {isLoansView ? (
-              <>
-                <InteractiveStatTile
-                  label="Total still owed"
-                  value={loanTotalOutstanding == null ? 'Unavailable' : formatSensitive(loanTotalOutstanding)}
-                  mode="loan-owed"
-                  loans={loans}
-                  loanTotalOutstanding={loanTotalOutstanding}
-                  formatSensitive={formatSensitive}
-                  hideSensitive={hideSensitive}
-                  isMobile={isMobile}
-                  className="pr-2"
-                />
-                <InteractiveStatTile
-                  label="Annualized payments"
-                  value={loanTotalAnnual == null ? 'Unavailable' : formatSensitive(loanTotalAnnual)}
-                  mode="loan-annual"
-                  loans={loans}
-                  loanTotalAnnual={loanTotalAnnual}
-                  formatSensitive={formatSensitive}
-                  hideSensitive={hideSensitive}
-                  isMobile={isMobile}
-                  className="border-l border-border/70 pl-2 pr-1 lg:px-2"
-                />
-                <StatTile
-                  label="Loans tracked"
-                  value={loanCount}
-                  tone="count"
-                  className="col-span-2 border-t border-border/70 pt-3 lg:col-span-1 lg:border-t-0 lg:border-l lg:pl-2 lg:pt-0"
-                />
-              </>
-            ) : (
-              <>
-                <StatTile label="Monthly average" value={formatSensitive(recurringYear.total / 12)} className="pr-2" />
-                <InteractiveStatTile
-                  label="Yearly total"
-                  value={formatSensitive(recurringYear.total)}
-                  mode="recurring-annual"
-                  recurringYear={recurringYear}
-                  formatSensitive={formatSensitive}
-                  hideSensitive={hideSensitive}
-                  isMobile={isMobile}
-                  className="border-l border-border/70 pl-2 pr-1 lg:px-2"
-                />
-                <StatTile
-                  label="Daily average"
-                  value={formatSensitive(recurringYear.total / recurringYear.days)}
-                  className="border-t border-border/70 pr-2 pt-3 lg:border-t-0 lg:border-l lg:px-2 lg:pt-0"
-                />
-                <StatTile
-                  label="Active bills"
-                  value={`${activeCount} / ${totalCount}`}
-                  tone="count"
-                  className="border-l border-t border-border/70 pl-2 pt-3 lg:border-t-0 lg:px-2 lg:pt-0"
-                />
-              </>
-            )}
+        {isLoansView && (
+          <div className={`@container mt-5 grid min-w-0 grid-cols-2 gap-x-4 gap-y-4 ${panelClass} px-4 py-4 sm:px-5 lg:grid-cols-3 lg:gap-y-0`}>
+            <InteractiveStatTile
+              label="Total still owed"
+              value={loanTotalOutstanding == null ? 'Unavailable' : formatSensitive(loanTotalOutstanding)}
+              mode="loan-owed"
+              loans={loans}
+              loanTotalOutstanding={loanTotalOutstanding}
+              formatSensitive={formatSensitive}
+              hideSensitive={hideSensitive}
+              isMobile={isMobile}
+              className="pr-2"
+            />
+            <InteractiveStatTile
+              label="Paid per year"
+              value={loanTotalAnnual == null ? 'Unavailable' : formatSensitive(loanTotalAnnual)}
+              mode="loan-annual"
+              loans={loans}
+              loanTotalAnnual={loanTotalAnnual}
+              formatSensitive={formatSensitive}
+              hideSensitive={hideSensitive}
+              isMobile={isMobile}
+              className="border-l border-border/70 pl-2 pr-1 lg:px-2"
+            />
+            <StatTile
+              label="Loans tracked"
+              value={loanCount}
+              tone="count"
+              className="col-span-2 border-t border-border/70 pt-3 lg:col-span-1 lg:border-t-0 lg:border-l lg:pl-2 lg:pt-0"
+            />
           </div>
+        )}
       </PageHeader>
     </div>
   )

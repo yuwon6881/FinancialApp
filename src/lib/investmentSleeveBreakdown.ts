@@ -5,6 +5,22 @@ type InvestmentHolding = InvestmentPortfolio['holdings'][number]
 
 export type SleeveConstituent = InvestmentHolding & { shareOfSleeve?: number }
 
+/** The holdings of one group, largest first, each with its share of that group. */
+export function withGroupShares(constituents: readonly InvestmentHolding[]): SleeveConstituent[] {
+  // One unpriced holding makes the group's total unknown, and a share of an unknown total is
+  // unknown too: dividing by the priced holdings alone would inflate every other share.
+  const totalKnown = constituents.every(holding => holding.valueApp !== undefined)
+  const valuedTotal = constituents.reduce((sum, holding) => sum + (holding.valueApp ?? 0), 0)
+  return constituents
+    .map(holding => ({
+      ...holding,
+      shareOfSleeve: !totalKnown || holding.valueApp === undefined || valuedTotal <= 0
+        ? undefined
+        : holding.valueApp / valuedTotal * 100,
+    }))
+    .sort((left, right) => (right.valueApp ?? Number.NEGATIVE_INFINITY) - (left.valueApp ?? Number.NEGATIVE_INFINITY))
+}
+
 /**
  * Groups holdings into the plan's baskets, keyed by sleeve key — never by label,
  * see the note on `SleeveIndexEntry`. A holding with no value yet keeps an
@@ -20,20 +36,5 @@ export function breakdownBySleeve(
     grouped.set(key, [...(grouped.get(key) ?? []), holding])
   })
 
-  return new Map([...grouped].map(([key, constituents]) => {
-    // One unpriced holding makes the sleeve's total unknown, and a share of an unknown total is
-    // unknown too: dividing by the priced holdings alone would inflate every other share.
-    const sleeveTotalKnown = constituents.every(holding => holding.valueApp !== undefined)
-    const valuedTotal = constituents
-      .flatMap(holding => holding.valueApp === undefined ? [] : [holding.valueApp])
-      .reduce((sum, value) => sum + value, 0)
-    return [key, constituents
-      .map<SleeveConstituent>(holding => ({
-        ...holding,
-        shareOfSleeve: !sleeveTotalKnown || holding.valueApp === undefined || valuedTotal <= 0
-          ? undefined
-          : holding.valueApp / valuedTotal * 100,
-      }))
-      .sort((left, right) => (right.valueApp ?? Number.NEGATIVE_INFINITY) - (left.valueApp ?? Number.NEGATIVE_INFINITY))]
-  }))
+  return new Map([...grouped].map(([key, constituents]) => [key, withGroupShares(constituents)]))
 }

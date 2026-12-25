@@ -1,7 +1,7 @@
-import { TrendingUp } from 'lucide-react'
 import { getCategoryChartColor } from '../../../lib/categoryColors'
 import type { InvestmentMarketValue } from '../../../lib/investmentMarketValue'
 import { formatCurrencyVal } from '../../../lib/utils'
+import { InfoHint } from '../../ui/InfoHint'
 import { SegmentedMeter } from '../../ui/SegmentedMeter'
 import { SensitiveAmount } from '../../ui/SensitiveAmount'
 import { panelClass } from '../../ui/panelStyles'
@@ -37,7 +37,10 @@ export function AccountsTotalCard({ bucketTotals, netTotal, investmentValue, ope
           {investmentValue ? (
             <>
               <div className="min-w-0">
-                <p className="text-label text-muted-foreground">Worth today</p>
+                <p className="flex items-center gap-1 text-label text-muted-foreground">
+                  Worth today
+                  <InfoHint label="worth today" text={worthExplanation(investmentValue, money, hideSensitive)} align="left" />
+                </p>
                 <WorthFigure value={investmentValue} netTotal={netTotal} money={money} hideSensitive={hideSensitive} />
               </div>
               <div className="min-w-0 sm:self-start sm:border-l sm:border-border/60 sm:pl-8">
@@ -62,7 +65,8 @@ export function AccountsTotalCard({ bucketTotals, netTotal, investmentValue, ope
         label={bucketTotals.map(item => `${item.bucket} ${hideSensitive ? '' : money(item.total)}`.trim()).join(', ')}
         segments={bucketTotals.map(item => ({ label: item.bucket, value: Math.max(0, item.total), color: getCategoryChartColor(item.bucket) }))}
       />
-      <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-label">
+      {/* On a phone the bucket headings start just below, with the same colours and totals. */}
+      <ul className="mt-3 hidden flex-wrap gap-x-5 gap-y-1.5 text-label sm:flex">
         {bucketTotals.map(item => (
           <li key={item.bucket} className="flex items-center gap-1.5">
             <span aria-hidden="true" className="size-2 rounded-full" style={{ backgroundColor: getCategoryChartColor(item.bucket) }} />
@@ -71,7 +75,6 @@ export function AccountsTotalCard({ bucketTotals, netTotal, investmentValue, ope
           </li>
         ))}
       </ul>
-      {investmentValue && <WorthNote value={investmentValue} money={money} hideSensitive={hideSensitive} />}
     </div>
   )
 }
@@ -95,20 +98,8 @@ function WorthFigure({ value, netTotal, money, hideSensitive }: {
   )
 }
 
-function WorthNote({ value, money, hideSensitive }: {
-  value: InvestmentMarketValue
-  money: (amount: number) => string
-  hideSensitive: boolean
-}) {
-  const text = value.kind === 'unknown'
-    ? 'Worth today needs the value of your investments and broker cash, plus enough exchange-rate data to compare with net broker deposits.'
-    : hideSensitive
-      ? 'Worth today adjusts your ledger balance by the difference between your portfolio value and net broker deposits.'
-      : `Investments and broker cash are worth ${money(value.worth)}. Net broker deposits were ${money(value.sent)} after withdrawals. Both use today’s exchange rates. Growth money not yet sent to the broker counts in full in both figures, so only the market ${value.gain < 0 ? 'loss' : 'gain'} separates them.`
-  return (
-    <p className="mt-4 flex items-start gap-2 border-t border-border/60 pt-4 text-caption text-muted-foreground">
-      <TrendingUp className="mt-px size-4 shrink-0" aria-hidden="true" />
-      {text}
-    </p>
-  )
+function worthExplanation(value: InvestmentMarketValue, money: (amount: number) => string, hideSensitive: boolean) {
+  if (value.kind === 'unknown') return 'Worth today needs the value of your investments and broker cash, plus enough exchange-rate data to compare with net broker deposits.'
+  if (hideSensitive) return 'Worth today adjusts your ledger balance by the difference between your portfolio value and net broker deposits.'
+  return `Investments and broker cash are worth ${money(value.worth)}. Net broker deposits were ${money(value.sent)} after withdrawals. Both use today’s exchange rates. Growth money not yet sent to the broker counts in full in both figures, so only the market ${value.gain < 0 ? 'loss' : 'gain'} separates them.`
 }

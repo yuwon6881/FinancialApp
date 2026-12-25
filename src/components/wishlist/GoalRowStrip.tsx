@@ -30,7 +30,7 @@ export const GoalRowStrip: React.FC<GoalRowStripProps> = ({
   valueHidden,
   className,
 }) => (
-  <div className={cn('flex min-w-0 flex-col justify-center gap-1 rounded-control inset-group px-3 py-2 text-label', className)}>
+  <div data-goal-strip className={cn('flex min-w-0 flex-col justify-center gap-1 rounded-control inset-group px-3 py-2 text-label', className)}>
     <div className="min-w-0 text-muted-foreground [overflow-wrap:anywhere]">{summary}</div>
     <div className="flex min-w-0 items-center gap-3">
       <Meter size="sm" percent={percent} color={color} label={meterLabel} valueHidden={valueHidden} className="min-w-0 flex-1" />

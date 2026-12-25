@@ -69,7 +69,7 @@ const mockRoster: AccountBillRosterType = {
 }
 
 describe('AccountBillRoster', () => {
-  it('renders closed summary with total count and estimated monthly total', () => {
+  it('says how many bills leave the account and what they come to a month', () => {
     render(
       <AccountBillRoster
         roster={mockRoster}
@@ -79,17 +79,10 @@ describe('AccountBillRoster', () => {
     )
 
     expect(screen.getByText(/3 bills/)).toBeDefined()
-    expect(screen.getByText('about')).toBeDefined()
-    expect(screen.getByText('$950.00')).toBeDefined()
-    expect(screen.getByText('/mo')).toBeDefined()
+    expect(screen.getByText('$950.00').closest('p')?.textContent).toBe('3 bills paid from here · about $950.00 a month')
   })
 
-  it('keeps controls out of the summary, where keyboards and screen readers cannot reach them reliably', () => {
-    const { container } = render(<AccountBillRoster roster={mockRoster} currency="USD" hideSensitive={false} />)
-    expect(container.querySelector('summary')?.querySelector('a, button, input, select, textarea, [tabindex]')).toBeNull()
-  })
-
-  it('renders bill details when expanded and calls onNavigateToRecurring on click', () => {
+  it('lists each bill and calls onNavigateToRecurring on click', () => {
     const onNavigate = vi.fn()
     render(
       <AccountBillRoster

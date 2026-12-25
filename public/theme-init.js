@@ -15,6 +15,8 @@
     var accent = isDark ? '#5e5eef' : '#4f49e6'
     var root = document.documentElement
     if (isDark) root.classList.add('dark')
+    // The sidebar's fold decides where the page starts, so it is set before the first frame.
+    if (localStorage.getItem('lumen:sidebar-collapsed') === '1') root.dataset.sidebar = 'collapsed'
     root.style.setProperty('--launch-surface', surface)
     root.style.setProperty('--launch-accent', accent)
     root.style.backgroundColor = surface

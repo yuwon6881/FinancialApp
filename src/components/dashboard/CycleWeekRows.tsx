@@ -56,7 +56,7 @@ export const CycleWeekRows: React.FC<CycleWeekRowsProps> = ({
         aria-label={`${label}. ${stateLabel}.${billsLabel}`}
         aria-current={isToday ? 'date' : undefined}
         data-state={state}
-        className="relative flex h-14 min-w-0 flex-col items-center justify-end gap-1 rounded-control pb-1 hover:bg-surface-2/60 focus-visible:outline-offset-1"
+        className="relative flex h-12 min-w-0 @xl:h-14 flex-col items-center justify-end gap-1 rounded-control pb-1 hover:bg-surface-2/60 focus-visible:outline-offset-1"
         onClick={() => onSelectDay(day)}
       >
         <span className="flex w-full flex-1 items-end justify-center" aria-hidden="true">
@@ -102,7 +102,7 @@ export const CycleWeekRows: React.FC<CycleWeekRowsProps> = ({
     const notStarted = week.elapsedDayCount === 0
     const showProjection = notStarted && week.transactionCount === 0
     const figure = showProjection
-      ? week.projectedBillsAmount > 0 ? <>~{formatNet(-week.projectedBillsAmount)}</> : '—'
+      ? week.projectedBillsAmount > 0 ? <>About {formatNet(week.projectedBillsAmount)}</> : '—'
       : formatNet(-week.totalOutflow)
     const caption = showProjection
       ? week.projectedBillsAmount > 0 ? 'Bills due' : 'Not here yet'
@@ -136,11 +136,11 @@ export const CycleWeekRows: React.FC<CycleWeekRowsProps> = ({
         return (
           <li
             key={week.startDate}
-            className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-2.5 @xl:grid-cols-[8.5rem_minmax(0,1fr)_7.5rem] @xl:gap-x-5"
+            className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 py-1.5 @xl:grid-cols-[8.5rem_minmax(0,1fr)_7.5rem] @xl:gap-x-5"
           >
             <p className="min-w-0 text-label font-medium text-foreground @xl:row-start-1">
               {formatShortDate(week.startDate)} – {formatShortDate(week.endDate)}
-              <span className="block text-caption font-normal text-muted-foreground">Week {week.weekNumber}</span>
+              <span className="hidden text-caption font-normal text-muted-foreground @xl:block">Week {week.weekNumber}</span>
             </p>
             <div className="col-span-2 grid grid-cols-7 gap-1 @xl:col-span-1 @xl:col-start-2 @xl:row-start-1">
               {row.map((day, index) => day ? renderDay(day) : <div key={`blank-${rowIndex}-${index}`} aria-hidden="true" />)}

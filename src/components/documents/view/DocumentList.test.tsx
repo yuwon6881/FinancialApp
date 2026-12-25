@@ -335,12 +335,12 @@ describe('DocumentList selection toolbar', () => {
     const toggle = screen.getByRole('button', { name: 'Details for tax.pdf' })
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
     const details = window.document.getElementById(toggle.getAttribute('aria-controls')!)!
-    expect(details.className).toContain('hidden')
+    expect(details.hasAttribute('inert')).toBe(true)
     expect(details.querySelector('dl')?.textContent).toContain('Keep until')
 
     fireEvent.click(toggle)
     expect(toggle.getAttribute('aria-expanded')).toBe('true')
-    expect(details.className).not.toContain('hidden')
+    expect(details.hasAttribute('inert')).toBe(false)
 
     fireEvent.click(toggle)
     expect(toggle.getAttribute('aria-expanded')).toBe('false')

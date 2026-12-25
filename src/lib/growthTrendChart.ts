@@ -1,5 +1,6 @@
 import type { TrendPoint } from '../types'
 import { MONTH_NAMES } from './cycle'
+import { roundMoney } from './money'
 
 /** Plot area inside the Growth trend's 500x120 view box. */
 export const TREND_PLOT = { left: 15, right: 485, top: 15, bottom: 105 } as const
@@ -51,6 +52,13 @@ export function trendPointLabel(point: TrendPoint): string {
   if (ordinal === null) return point.month
   const year = Math.floor((ordinal - 1) / 12)
   return `${MONTH_NAMES[(ordinal - 1) % 12]} ${year}`
+}
+
+/** Every point with how much the balance moved since the one before it, newest first. */
+export function trendChanges(points: readonly TrendPoint[]): Array<{ point: TrendPoint; change: number | null }> {
+  return points
+    .map((point, index) => ({ point, change: index === 0 ? null : roundMoney(point.balance - points[index - 1].balance) }))
+    .reverse()
 }
 
 /**

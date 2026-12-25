@@ -49,7 +49,7 @@ export function DisclosurePanel({
         {status != null && <span className="shrink-0 text-label">{status}</span>}
         <ChevronDown
           aria-hidden="true"
-          className={cn('size-4 shrink-0 text-muted-foreground transition-transform duration-200 ease-fluid', open && 'rotate-180')}
+          className={cn('size-4 shrink-0 text-muted-foreground transition-transform duration-(--duration-enter) ease-fluid', open && 'rotate-180')}
         />
       </Button>
       <CollapsibleBody open={open}>

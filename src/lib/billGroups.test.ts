@@ -39,8 +39,8 @@ describe('getBillCycleState', () => {
   })
 
   it('falls back to the next due date when the cycle holds nothing for the bill', () => {
-    expect(getBillCycleState(bill({ nextDueDate: '2027-01-01' }), [], today)).toMatchObject({ group: 'later', date: '2027-01-01' })
-    expect(getBillCycleState(bill({ nextDueDate: null }), [], today)).toMatchObject({ group: 'later', date: null })
+    expect(getBillCycleState(bill({ nextDueDate: '2027-01-01' }), [], today)).toMatchObject({ group: 'upcoming', date: '2027-01-01' })
+    expect(getBillCycleState(bill({ nextDueDate: null }), [], today)).toMatchObject({ group: 'upcoming', date: null })
   })
 
   it('files paused and ended bills together, whatever they owe', () => {
@@ -72,18 +72,20 @@ describe('groupBills', () => {
     ]
     expect(groupBills(rows).map(group => [group.label, group.rows.map(row => row.name)])).toEqual([
       ['Overdue', ['b']],
-      ['Later', ['a', 'c']],
+      ['Later this cycle', ['a', 'c']],
     ])
   })
 
-  it('places Paid this cycle before Later', () => {
+  it('puts every unpaid bill of the cycle above the paid ones, and bills of other cycles below', () => {
     const rows = [
+      { name: 'internet', state: getBillCycleState(bill(), [occ({ dueDate: '2026-10-25' })], today) },
       { name: 'youtube', state: getBillCycleState(bill({ nextDueDate: '2027-08-01' }), [], today) },
       { name: 'gym', state: getBillCycleState(bill(), [occ({ status: 'Paid', isPaid: true, paidDate: '2026-10-01' })], today) },
     ]
     expect(groupBills(rows).map(group => [group.label, group.rows.map(row => row.name)])).toEqual([
+      ['Later this cycle', ['internet']],
       ['Paid this cycle', ['gym']],
-      ['Later', ['youtube']],
+      ['Not due this cycle', ['youtube']],
     ])
   })
 })

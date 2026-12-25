@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TrendPoint } from '../types'
-import { TREND_PLOT, cycleOrdinal, trendAxisLabels, trendPointLabel, trendPositions } from './growthTrendChart'
+import { TREND_PLOT, cycleOrdinal, trendAxisLabels, trendChanges, trendPointLabel, trendPositions } from './growthTrendChart'
 
 const point = (cycleKey: string, balance: number): TrendPoint => ({ cycleKey, month: cycleKey.slice(5), balance })
 
@@ -13,6 +13,16 @@ describe('growthTrendChart', () => {
     // A year apart, then half a year: the last gap is half the others.
     expect(xs[1] - xs[0]).toBeCloseTo(xs[2] - xs[1])
     expect(xs[3] - xs[2]).toBeCloseTo((xs[2] - xs[1]) / 2)
+  })
+
+  it('lists what each point changed by, newest first, with no change claimed for the first', () => {
+    const points = [point('2026-01', 100.1), point('2026-02', 100.4), point('2026-03', 80.4)]
+    expect(trendChanges(points)).toEqual([
+      { point: points[2], change: -20 },
+      { point: points[1], change: 0.3 },
+      { point: points[0], change: null },
+    ])
+    expect(trendChanges([])).toEqual([])
   })
 
   it('scales to the balances themselves instead of padding the top to 1000', () => {

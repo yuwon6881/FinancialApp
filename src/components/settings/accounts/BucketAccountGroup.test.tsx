@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import type { LedgerAccount } from '../../../types'
 import { BucketAccountGroup } from './BucketAccountGroup'
 
@@ -15,8 +15,12 @@ const makeAccount = (partial: Partial<LedgerAccount>): LedgerAccount => ({
   ...partial,
 })
 
+/** Every account these tests make, already opened; a closed one is its own test. */
+const openIds: ReadonlySet<string> = new Set(['acc-1', 'acc-2', 'acc-visa', 'acc-amex', 'acc-bank'])
+const openMenu = (bucket: string) => fireEvent.click(screen.getByRole('button', { name: `More actions for ${bucket} accounts` }))
+
 describe('BucketAccountGroup', () => {
-  it('renders bucket name, balance, account rows, and Add account button', () => {
+  it('names the bucket with its total, lists its accounts, and keeps both bucket actions in one menu', () => {
     const acc1 = makeAccount({ id: 'acc-1', name: 'Maybank Checking', remaining: 2500 })
     const acc2 = makeAccount({ id: 'acc-2', name: 'Cash Wallet', kind: 'Cash', remaining: 300 })
 
@@ -34,15 +38,18 @@ describe('BucketAccountGroup', () => {
         onEdit={vi.fn()}
         onDelete={vi.fn()}
         onMoveMoney={vi.fn()}
+        openAccountIds={openIds}
+        onToggleAccount={vi.fn()}
       />,
     )
 
-    expect(screen.getByText('Essentials')).toBeDefined()
-    expect(screen.getByText('Everyday spending')).toBeDefined()
+    expect(screen.getByRole('heading', { name: 'Essentials' })).toBeDefined()
+    expect(screen.getByText(/2,800\.00/)).toBeDefined()
     expect(screen.getByText('Maybank Checking')).toBeDefined()
     expect(screen.getByText('Cash Wallet')).toBeDefined()
-    expect(screen.getByRole('button', { name: 'Add account' })).toBeDefined()
-    expect(screen.getByRole('button', { name: 'Update balances' })).toBeDefined()
+    openMenu('Essentials')
+    expect(screen.getByRole('menuitem', { name: 'Add account' })).toBeDefined()
+    expect(screen.getByRole('menuitem', { name: 'Update balances' })).toBeDefined()
   })
 
   it('hides "Update balances" when there are fewer than two open accounts', () => {
@@ -62,17 +69,20 @@ describe('BucketAccountGroup', () => {
         onEdit={vi.fn()}
         onDelete={vi.fn()}
         onMoveMoney={vi.fn()}
+        openAccountIds={openIds}
+        onToggleAccount={vi.fn()}
       />,
     )
 
     expect(screen.getByText('Only Checking')).toBeDefined()
-    expect(screen.getByRole('button', { name: 'Add account' })).toBeDefined()
-    expect(screen.queryByRole('button', { name: 'Update balances' })).toBeNull()
+    openMenu('Essentials')
+    expect(screen.getByRole('menuitem', { name: 'Add account' })).toBeDefined()
+    expect(screen.queryByRole('menuitem', { name: 'Update balances' })).toBeNull()
   })
 
   it('shows the Rewards split only when money is committed and masks its values', () => {
     const account = makeAccount({ bucket: 'Rewards', remaining: 1000 })
-    const props = { bucket: 'Rewards' as const, description: 'Plans and treats', accounts: [account], allBucketAccounts: [account], currency: 'MYR', isDeleting: () => false, isSyncing: () => false, onAdd: vi.fn(), onEdit: vi.fn(), onDelete: vi.fn(), onMoveMoney: vi.fn() }
+    const props = { bucket: 'Rewards' as const, description: 'Plans and treats', accounts: [account], allBucketAccounts: [account], currency: 'MYR', isDeleting: () => false, isSyncing: () => false, onAdd: vi.fn(), onEdit: vi.fn(), onDelete: vi.fn(), onMoveMoney: vi.fn(), openAccountIds: openIds, onToggleAccount: vi.fn() }
     const { rerender } = render(<BucketAccountGroup {...props} hideSensitive={false} availability={{ committed: 300, freeToSpend: 700 }} />)
     expect(screen.getByText('Reserved for bills and goals')).toBeTruthy()
     expect(screen.getByText('Free to spend')).toBeTruthy()
@@ -98,12 +108,39 @@ describe('BucketAccountGroup', () => {
         onEdit={vi.fn()}
         onDelete={vi.fn()}
         onMoveMoney={vi.fn()}
+        openAccountIds={openIds}
+        onToggleAccount={vi.fn()}
       />,
     )
 
     expect(screen.getByText('No accounts added for Rewards yet.')).toBeDefined()
+    expect(screen.getByText('Plans and treats')).toBeDefined()
     expect(screen.getByRole('button', { name: 'Add the first account' })).toBeDefined()
-    expect(screen.queryByRole('button', { name: 'Update balances' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /More actions/ })).toBeNull()
+  })
+
+  it('keeps an account to its name, balance and one status until it is opened', () => {
+    const visa = makeAccount({ id: 'acc-visa', name: 'Visa', kind: 'CreditCard', remaining: -5100, creditLimit: 5000 })
+    const onToggleAccount = vi.fn()
+    const props = { bucket: 'Essentials' as const, description: 'Everyday spending', accounts: [visa], allBucketAccounts: [visa], currency: 'MYR', isDeleting: () => false, isSyncing: () => false, onAdd: vi.fn(), onEdit: vi.fn(), onDelete: vi.fn(), onMoveMoney: vi.fn(), onClearCard: vi.fn(), onToggleAccount }
+    const { rerender } = render(<BucketAccountGroup {...props} hideSensitive={false} openAccountIds={new Set()} />)
+    const line = screen.getByRole('button', { name: 'Details for Visa' })
+    expect(line.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.getByText('over its limit')).toBeDefined()
+    expect(screen.getByText('Owed')).toBeDefined()
+    expect(screen.queryByText('Credit limit')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Edit Visa' })).toBeNull()
+    fireEvent.click(line)
+    expect(onToggleAccount).toHaveBeenCalledWith('acc-visa')
+
+    rerender(<BucketAccountGroup {...props} hideSensitive={false} openAccountIds={new Set(['acc-visa'])} />)
+    expect(screen.getByRole('button', { name: 'Details for Visa' }).getAttribute('aria-expanded')).toBe('true')
+    for (const name of ['Pay Visa', 'Edit Visa', 'Delete Visa']) expect(screen.getByRole('button', { name })).toBeDefined()
+
+    // Hidden balances take the status that was read from the balance with them.
+    rerender(<BucketAccountGroup {...props} hideSensitive openAccountIds={new Set()} />)
+    expect(screen.queryByText(/over its limit/)).toBeNull()
+    expect(screen.queryByText(/5,100/)).toBeNull()
   })
 })
 
@@ -124,6 +161,8 @@ describe('BucketAccountGroup credit card rows', () => {
         onEdit={vi.fn()}
         onDelete={vi.fn()}
         onMoveMoney={vi.fn()}
+        openAccountIds={openIds}
+        onToggleAccount={vi.fn()}
       />,
     )
   }
@@ -174,6 +213,8 @@ describe('BucketAccountGroup credit card rows', () => {
         onEdit={vi.fn()}
         onDelete={vi.fn()}
         onMoveMoney={vi.fn()}
+        openAccountIds={openIds}
+        onToggleAccount={vi.fn()}
         onClearCard={onClearCard}
       />,
     )

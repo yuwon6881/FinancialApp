@@ -200,11 +200,8 @@ test('accounts bucket groups use the complete card shell', async ({ page }) => {
     await page.goto('/wealth/accounts', { waitUntil: 'domcontentloaded' })
     const skeleton = page.getByTestId('accounts-skeleton')
     const rows = skeleton.getByTestId('account-skeleton-row')
-    await expect(rows).toHaveCount(8)
+    await expect(rows).toHaveCount(5)
     for (const row of await rows.all()) await expect(row).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-    const creditDetails = skeleton.locator('.flex.justify-between.gap-3.px-3.py-2')
-    await expect(creditDetails).toBeVisible()
-    await expect(creditDetails).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   } finally {
     releaseAccountsChunk()
   }
@@ -494,6 +491,7 @@ test('global search reveals a closed account on the next page', async ({ page })
   const target = page.locator('#account-row-search-account-12')
   await expect(target).toHaveClass(/search-target-highlight/)
   await expect(target).toBeInViewport()
+  await expect(target.getByRole('button', { name: 'Edit Search Account 12' })).toBeVisible()
 })
 
 test('global search uses the shared highlight on the responsive Ledger row', async ({ page }) => {

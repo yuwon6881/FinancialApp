@@ -6,14 +6,17 @@ import {
   ReportsHeaderSkeleton,
   RewardsPoolSkeleton,
   RecurringHeaderSkeleton,
-  BillDayStripSkeleton,
+  BillCycleCardSkeleton,
   ReportBucketsSkeleton,
+  ReportResultSkeleton,
+  ReportSpendingSkeleton,
   CommitmentPoolSkeleton,
   CommitmentsCycleSkeleton,
   RewardsListSkeleton,
   CycleCalendarSkeleton,
   LoansSectionSkeleton,
 } from './skeletons/FeatureSkeletons'
+import { insightsSectionOf } from '../../lib/appLocation'
 import { panelClass } from './panelStyles'
 import { PageHeader } from './PageHeader'
 import { AccountsPageSkeleton, BudgetSkeleton, SettingsPageSkeleton } from './skeletons/SettingsPageSkeletons'
@@ -78,7 +81,15 @@ const PanelSkeleton = ({ height = 'h-40' }: { height?: string }) => (
   </div>
 )
 
-export const CycleSkeleton: React.FC<{ variant: PageSkeletonVariant; fullPage?: boolean; goalsTab?: 'commitments' | 'rewards' }> = ({ variant, fullPage = false, goalsTab = 'commitments' }) => {
+interface CycleSkeletonProps {
+  variant: PageSkeletonVariant
+  fullPage?: boolean
+  goalsTab?: 'commitments' | 'rewards'
+  /** Drafts live on this device, so their number is known before the page is. */
+  draftCount?: number
+}
+
+export const CycleSkeleton: React.FC<CycleSkeletonProps> = ({ variant, fullPage = false, goalsTab = 'commitments', draftCount = 1 }) => {
   if (variant === 'dashboard') {
     // Mirrors Today's layout -- title, hero, plan tiles beside the reward and bills column -- so
     // the page settles into place rather than reflowing when the data lands.
@@ -108,47 +119,23 @@ export const CycleSkeleton: React.FC<{ variant: PageSkeletonVariant; fullPage?: 
   }
 
   if (variant === 'reports') {
-    // Mirrors Insights: the cycle hero with its glance strip, the buckets, "Where it went", the
-    // subscriptions beside the Growth trend, then the calendar with its weekly pacing.
+    // Mirrors Insights, which shows one of its three sections: the address says which.
+    const section = insightsSectionOf(window.location.search)
     return (
-      <div data-testid="reports-skeleton" className="@container space-y-8">
+      <div data-testid="reports-skeleton" data-section={section} className="@container space-y-8">
         <ReportsHeaderSkeleton />
-        <div className={cn(panelClass, '@container overflow-hidden')}>
-          <div className="flex flex-col gap-5 p-5 sm:p-6 @3xl:flex-row @3xl:items-end @3xl:justify-between @3xl:gap-10">
-            <div className="space-y-3 @3xl:max-w-md @3xl:flex-1"><Skeleton className="h-3.5 w-24" /><Skeleton className="h-10 w-52 max-w-full @xs:h-11" /><Skeleton className="h-1.5 w-full rounded-full" /><Skeleton className="h-3 w-40" /></div>
-            <div className="grid grid-cols-1 gap-2 @xs:grid-cols-2 @3xl:w-[26rem]">
-              {[1, 2].map(i => <div key={i} className="space-y-2 rounded-control inset-group px-3.5 py-3 sm:px-4"><Skeleton className="h-3.5 w-16" /><Skeleton className="h-5 w-24" /><Skeleton className="h-3 w-28 max-w-full" /></div>)}
-            </div>
+        {section === 'overview' && <><ReportResultSkeleton /><ReportBucketsSkeleton /></>}
+        {section === 'spending' && <><ReportSpendingSkeleton /><CycleCalendarSkeleton /></>}
+        {section === 'trends' && (
+          <div className="grid gap-8 @4xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @4xl:gap-6">
+            {['h-56', 'h-96'].map(height => (
+              <div key={height} className="space-y-3">
+                <div className="space-y-2"><Skeleton className="h-5 w-40" /><Skeleton className="h-3.5 w-48" /></div>
+                <PanelSkeleton height={height} />
+              </div>
+            ))}
           </div>
-          <div className="grid grid-cols-2 gap-px border-t border-border/60 bg-border/60 @xl:grid-cols-4">
-            {[1, 2, 3, 4].map(i => <div key={i} className="space-y-1.5 bg-card px-4 py-3.5 sm:px-6"><Skeleton className="h-3 w-20" /><Skeleton className="h-4 w-14" /></div>)}
-          </div>
-        </div>
-        <ReportBucketsSkeleton />
-        <div className="space-y-3">
-          <div className="space-y-2"><Skeleton className="h-5 w-32" /><Skeleton className="h-3.5 w-80 max-w-full" /></div>
-          <div className={cn(panelClass, 'grid gap-6 p-4 sm:p-5 @4xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]')}>
-            <div className="space-y-5">
-              <div className="flex flex-wrap justify-between gap-3"><div className="space-y-1.5"><Skeleton className="h-4 w-36" /><Skeleton className="h-3 w-44" /></div><Skeleton className="h-11 w-48 rounded-full lg:h-9" /></div>
-              <div className="flex flex-col items-center gap-5 @sm:flex-row"><Skeleton className="size-44 shrink-0 rounded-full" /><div className="w-full space-y-3">{[1, 2, 3, 4, 5].map(i => <Skeleton key={i} className="h-3.5 w-full" />)}</div></div>
-            </div>
-            <div className="space-y-4 border-t border-border/60 pt-5 @4xl:border-l @4xl:border-t-0 @4xl:pl-6 @4xl:pt-0">
-              <div className="flex justify-between"><Skeleton className="h-4 w-32" /><Skeleton className="h-3 w-28" /></div>
-              {[1, 2, 3, 4].map(i => (
-                <div key={i} className="flex items-center gap-3"><Skeleton className="size-8 shrink-0 rounded-[0.625rem]" /><div className="flex-1 space-y-2"><div className="flex justify-between"><Skeleton className="h-4 w-24" /><Skeleton className="h-3.5 w-28" /></div><Skeleton className="h-1.5 w-full rounded-full" /></div></div>
-              ))}
-            </div>
-          </div>
-        </div>
-        <div className="grid grid-cols-1 gap-8 @4xl:grid-cols-2 @4xl:gap-6">
-          {[1, 2].map(i => (
-            <div key={i} className="space-y-3">
-              <div className="space-y-2"><Skeleton className="h-5 w-40" /><Skeleton className="h-3.5 w-48" /></div>
-              <PanelSkeleton height="h-48" />
-            </div>
-          ))}
-        </div>
-        <CycleCalendarSkeleton />
+        )}
       </div>
     )
   }
@@ -179,20 +166,23 @@ export const CycleSkeleton: React.FC<{ variant: PageSkeletonVariant; fullPage?: 
     return (
       <div data-testid="recurring-skeleton" className="space-y-6">
         <RecurringHeaderSkeleton />
-        <BillDayStripSkeleton />
-        <div className="flex items-center justify-between gap-3">
+        <BillCycleCardSkeleton />
+        <div className="hidden items-center justify-between gap-3 lg:flex">
           <div className="flex min-w-0 gap-1.5 overflow-hidden">{[1, 2, 3, 4, 5].map(i => <Skeleton key={i} className="h-9 w-20 shrink-0 rounded-full" />)}</div>
-          <Skeleton className="hidden h-10 w-52 rounded-full sm:block" />
+          <Skeleton className="h-10 w-52 rounded-full" />
         </div>
         <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(20rem,24rem)]">
-          <div className="divide-y divide-border/60 rounded-panel border border-border/60 bg-card">
-            {[1, 2, 3, 4, 5, 6].map(i => (
-              <div key={i} className="flex items-center gap-3 px-4 py-3">
-                <Skeleton className="size-9 shrink-0 rounded-full" />
-                <div className="min-w-0 flex-1 space-y-1.5"><Skeleton className="h-4 w-32" /><Skeleton className="h-3 w-24" /></div>
-                <Skeleton className="h-4 w-16" />
-              </div>
-            ))}
+          <div className="min-w-0">
+            <div className="flex h-8 items-center px-1 lg:h-7 lg:items-start"><Skeleton className="h-4 w-28" /></div>
+            <div data-skeleton="bill-list" className="divide-y divide-border/60 rounded-panel border border-border/60 bg-card">
+              {[1, 2, 3, 4, 5, 6].map(i => (
+                <div key={i} className="flex items-center gap-3 px-4 py-3">
+                  <Skeleton className="size-9 shrink-0 rounded-full" />
+                  <div className="min-w-0 flex-1 space-y-1.5"><Skeleton className="h-4 w-32" /><Skeleton className="h-3 w-24" /></div>
+                  <Skeleton className="h-4 w-16" />
+                </div>
+              ))}
+            </div>
           </div>
           <div className="hidden space-y-4 rounded-panel border border-border/60 bg-card p-5 xl:block">
             <div className="flex items-center gap-3"><Skeleton className="size-10 rounded-full" /><Skeleton className="h-5 w-32" /></div>
@@ -237,14 +227,20 @@ export const CycleSkeleton: React.FC<{ variant: PageSkeletonVariant; fullPage?: 
 
   return (
     <section data-testid="drafts-skeleton" className="max-w-5xl space-y-4 sm:space-y-5" aria-label="Loading draft transactions">
-      <PageHeader title={<Skeleton className="h-7 w-36 sm:h-[34px]" />} description={<Skeleton className="h-5 w-64 max-w-full" />} />
-      <div className={cn(panelClass, 'flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3.5 sm:px-5')}>
-        <div className="mr-auto space-y-1"><Skeleton className="h-4 w-20" /><Skeleton className="h-7 w-28" /></div>
-        <Skeleton className="h-4 w-20" /><Skeleton className="h-4 w-24" />
-      </div>
+      <PageHeader
+        title={<Skeleton className="h-7 w-36 sm:h-[34px]" />}
+        titleActionsAtEnd
+        titleActions={<Skeleton className="h-11 w-28 rounded-full lg:h-9" />}
+        description={draftCount > 1 && <Skeleton className="h-5 w-64 max-w-full" />}
+      />
+      {draftCount > 1 && (
+        <div className={cn(panelClass, 'flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3.5 sm:px-5')}>
+          <div className="mr-auto space-y-1"><Skeleton className="h-4 w-20" /><Skeleton className="h-7 w-28" /></div>
+          <Skeleton className="h-4 w-20" /><Skeleton className="h-4 w-24" />
+        </div>
+      )}
       <div className="space-y-3">
-        <div className="flex min-h-11 items-center justify-between gap-3 sm:min-h-9"><Skeleton className="h-5 w-32" /><Skeleton className="h-9 w-28 rounded-full" /></div>
-        {[1, 2, 3, 4].map(i => <DraftRowSkeleton key={i} />)}
+        {Array.from({ length: Math.min(4, Math.max(1, draftCount)) }, (_, i) => <DraftRowSkeleton key={i} />)}
       </div>
     </section>
   )

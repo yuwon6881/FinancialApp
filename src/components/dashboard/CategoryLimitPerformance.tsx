@@ -22,7 +22,7 @@ interface CategoryLimitPerformanceProps {
 }
 
 /** Rows a compact list shows before the rest wait behind "Show all". */
-const COMPACT_ROWS = 4
+const COMPACT_ROWS = 3
 
 const statusRank = CATEGORY_LIMIT_STATUS_RANK
 

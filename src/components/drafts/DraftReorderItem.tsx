@@ -24,7 +24,8 @@ export function DraftReorderItem({
   const controls = useDragControls()
   const reduceMotion = useReducedMotion()
 
-  const grip = (
+  // A single draft has nothing to be ordered against.
+  const grip = count > 1 && (
     <Button size="icon"
       variant="tertiary"
       type="button"

@@ -1,6 +1,9 @@
 import type React from 'react'
 import type { RecurringFrequency } from '../../types'
 import { formatCurrencyVal } from '../../lib/utils'
+import { financialDate } from '../../lib/financialDate'
+import { formatOccurrenceDate } from '../../lib/formatOccurrenceDate'
+import type { BillCycleState } from '../../lib/billGroups'
 import { SensitiveMask } from '../ui/SensitiveAmount'
 
 export { formatOccurrenceDate } from '../../lib/formatOccurrenceDate'
@@ -37,6 +40,18 @@ export const getRecurrenceDescription = (
   const month = getMonthName(startDate)
   return month ? `Every year on ${month} ${day}` : `Every year on the ${day}`
 }
+
+/** A bill's date in a row. The year is only worth its space when it is not this one. */
+export const formatBillDate = (iso: string) => formatOccurrenceDate(iso, iso.slice(0, 4) === financialDate().slice(0, 4)
+  ? { month: 'short', day: 'numeric' }
+  : { month: 'short', day: 'numeric', year: 'numeric' })
+
+/** Red once a bill is late, amber when it is due by tomorrow, quiet otherwise. */
+export const billDueTone = (state: BillCycleState): string => state.group === 'overdue'
+  ? 'text-red-600 dark:text-red-400'
+  : state.group === 'due-soon' && (state.daysAway ?? 99) <= 1
+    ? 'text-amber-700 dark:text-amber-300'
+    : 'text-muted-foreground'
 
 export const formatCurrencyAmount = (val: number, currency: string): string => {
   return formatCurrencyVal(val, currency)

@@ -3,7 +3,7 @@ import { useMemo, useRef, useState } from 'react'
 import type { DashboardData } from '../../types'
 import { cn, formatCurrencyVal } from '../../lib/utils'
 import { nearestDatedChartIndex } from '../../lib/chartSeries'
-import { TREND_PLOT, trendAxisLabels, trendPointLabel, trendPositions } from '../../lib/growthTrendChart'
+import { TREND_PLOT, trendAxisLabels, trendChanges, trendPointLabel, trendPositions } from '../../lib/growthTrendChart'
 import { useAppPrefs } from '../../contexts/AppContext'
 import { AmountText } from '../ui/AmountText'
 import { SectionHeader } from '../ui/SectionHeader'
@@ -42,6 +42,7 @@ const buildSmoothSpline = (positions: Array<{ x: number; y: number }>) => {
   return d
 }
 
+/** The Growth balance over time: the line, then the same points cycle by cycle with what each one changed. */
 export function TrendLineChart({ dashboardData, growthBalance }: { dashboardData: DashboardData | null; growthBalance: number }) {
   const reduceMotion = useReducedMotion()
   const prefs = useAppPrefs()
@@ -87,13 +88,14 @@ export function TrendLineChart({ dashboardData, growthBalance }: { dashboardData
   }
 
   return (
+    <div className="grid min-w-0 gap-8 @4xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @4xl:gap-6">
     <section id="report-section-growth" aria-labelledby="report-growth-heading" className="flex min-w-0 flex-col gap-3">
       <SectionHeader
         titleId="report-growth-heading"
         title="Growth ledger balance"
         description="How the Growth bucket has built up over time."
       />
-      <div className={cn(panelClass, 'flex flex-1 flex-col p-4 sm:p-5')}>
+      <div className={cn(panelClass, 'p-4 sm:p-5')}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-label text-muted-foreground">Growth savings</p>
@@ -166,24 +168,6 @@ export function TrendLineChart({ dashboardData, growthBalance }: { dashboardData
                   )
                 })}
               </svg>
-              {/* Screen-reader-only data table: the SVG scrubber is pointer-only, so expose the
-                  underlying points as a real table for assistive tech and keyboard users. */}
-              {!hideSensitive && <div className="sr-only">
-                <table>
-                  <caption>{chartSummary}</caption>
-                  <thead>
-                    <tr><th scope="col">Cycle</th><th scope="col">Growth balance</th></tr>
-                  </thead>
-                  <tbody>
-                    {points.map((point, index) => (
-                      <tr key={index}>
-                        <th scope="row">{trendPointLabel(point)}</th>
-                        <td>{formatSensitive(point.balance)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>}
             </>
           ) : (
             <div className="grid h-full place-items-center pb-6 text-center text-caption text-muted-foreground">
@@ -212,8 +196,42 @@ export function TrendLineChart({ dashboardData, growthBalance }: { dashboardData
             </>
           )}
         </ChartPointReadout>
-        <p className="mt-auto pt-3 text-caption text-muted-foreground">{footerLabel}</p>
+        <p className="pt-3 text-caption text-muted-foreground">{footerLabel}</p>
       </div>
     </section>
+
+    {/* The chart answers a pointer only, so this is also where a keyboard or screen reader gets its points. */}
+    {points.length > 0 && (
+      <section aria-labelledby="report-months-heading" className="flex min-w-0 flex-col gap-3">
+        <SectionHeader
+          titleId="report-months-heading"
+          title={isYearEndSeries ? 'Year by year' : 'Month by month'}
+          description="The balance at each point, and what changed since the one before."
+        />
+        <div className={cn(panelClass, 'px-4 py-2 sm:px-5')}>
+          <table className="w-full text-label tabular-nums">
+            <thead className="text-caption text-muted-foreground">
+              <tr className="h-9">
+                <th scope="col" className="text-left font-normal">Cycle</th>
+                <th scope="col" className="text-right font-normal">Balance</th>
+                <th scope="col" className="text-right font-normal">Change</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/60 border-t border-border/60">
+              {trendChanges(points).map(({ point, change }) => (
+                <tr key={point.cycleKey || point.month} className="h-11 lg:h-10">
+                  <th scope="row" className="text-left font-medium text-foreground">{trendPointLabel(point)}</th>
+                  <td className="text-right text-foreground"><AmountText value={point.balance} currency={currency} isMasked={hideSensitive} /></td>
+                  <td className="text-right text-muted-foreground">
+                    {change === null ? '—' : <AmountText value={change} currency={currency} isMasked={hideSensitive} signDisplay={change === 0 ? 'auto' : 'always'} tone="positive" />}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    )}
+    </div>
   )
 }

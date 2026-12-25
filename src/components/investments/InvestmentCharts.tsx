@@ -8,14 +8,11 @@ import { hasOnlyManualUnpricedHoldings } from '../../lib/investmentMarketValue'
 import { cn, formatCurrencyVal } from '../../lib/utils'
 import { Button } from '../ui/Button'
 import { ChartPointReadout, ResponsiveChartFrame } from '../ui/ResponsiveChartFrame'
-import { panelClass } from '../ui/panelStyles'
-
-export type { AllocationFilter } from '../../lib/investmentHoldingFilter'
-
 
 const money = (value: number, currency: string) =>
   formatCurrencyVal(value, currency)
 
+/** The line behind the headline: value against money put in. It sits inside the summary card. */
 export function ValueChart({ portfolio, masked, range, isFetching, onRangeChange }: {
   portfolio: InvestmentPortfolio
   masked: boolean
@@ -54,11 +51,10 @@ export function ValueChart({ portfolio, masked, range, isFetching, onRangeChange
     : 'No chart data is available.'
 
   return (
-    <section aria-labelledby="value-chart-title" className={cn(panelClass, 'min-w-0 p-5 sm:p-6')}>
-      <div className="flex flex-col gap-3 @container sm:flex-row sm:items-center sm:justify-between">
-        <h2 id="value-chart-title" className="text-section text-foreground">Portfolio value</h2>
+    <section aria-label="Value over time" className="min-w-0">
+      <div className="flex justify-start @4xl:justify-end">
         {/* One scrolling line of ranges: seven pills wrapped onto two rows on a phone. */}
-        <div className="no-scrollbar -mx-1 flex max-w-full gap-0.5 self-start overflow-x-auto rounded-full bg-surface-2 p-1 sm:mx-0" role="group" aria-label="Chart range">
+        <div className="no-scrollbar flex max-w-full gap-0.5 overflow-x-auto rounded-full bg-surface-2 p-1" role="group" aria-label="Chart range">
           {chartRanges.map(item => (
             <Button
               key={item.value}
@@ -89,7 +85,7 @@ export function ValueChart({ portfolio, masked, range, isFetching, onRangeChange
           </span>
         </div>
       ) : (
-        <div className="relative mt-5">
+        <div className="relative mt-4">
           {isFetching && (
             <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
               <span className="flex items-center gap-2 rounded-full bg-card px-3.5 py-1.5 text-caption font-medium text-muted-foreground shadow-(--app-shadow-overlay)">
@@ -140,8 +136,14 @@ export function ValueChart({ portfolio, masked, range, isFetching, onRangeChange
               </span>
             ))}
           </div>
+          {/* The key and the point being read share one line, so nothing is held empty for the other. */}
           <ChartPointReadout>
-            {!masked && !isFetching && hoveredIndex !== null && portfolio.chart[hoveredIndex] && (
+            {masked || isFetching || hoveredIndex === null || !portfolio.chart[hoveredIndex] ? (
+              <>
+                <span><i className="mr-1 inline-block size-2 rounded-full" style={{ backgroundColor: 'var(--ledger-purple-500)' }} /> Total value</span>
+                <span><i className="mr-1 inline-block w-4 border-t-2 border-dashed border-amber-500 align-middle" /> Money put in</span>
+              </>
+            ) : (
               <>
                 <b>{readoutDate(portfolio.chart[hoveredIndex].date)}</b>
                 <span className="font-semibold text-accent-ink">
@@ -155,13 +157,9 @@ export function ValueChart({ portfolio, masked, range, isFetching, onRangeChange
           </ChartPointReadout>
         </div>
       )}
-      <div className="mt-3 flex flex-wrap gap-4 text-caption font-medium text-muted-foreground">
-        <span><i className="mr-1 inline-block size-2 rounded-full" style={{ backgroundColor: 'var(--ledger-purple-500)' }} /> Total value</span>
-        <span><i className="mr-1 inline-block w-4 border-t-2 border-dashed border-amber-500 align-middle" /> Money put in</span>
-      </div>
       {/* Every point uses today's rate (constant currency), so a past point is not the figure
           seen on that day. Said only when something has been held in another currency. */}
-      {heldAbroad && <p className="mt-1.5 text-caption text-muted-foreground">Past values are converted at today’s exchange rates. The line also reflects money added and withdrawn.</p>}
+      {heldAbroad && hasAnyMarketValue && <p className="mt-1 text-caption text-muted-foreground">Past values are converted at today’s exchange rates. The line also reflects money added and withdrawn.</p>}
       <div className="sr-only">
         <table>
           <caption>Portfolio value chart data</caption>

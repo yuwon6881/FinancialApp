@@ -7,6 +7,7 @@ import { AmountText } from '../../ui/AmountText'
 import { SensitiveMask } from '../../ui/SensitiveAmount'
 import { Button } from '../../ui/Button'
 import { Checkbox } from '../../ui/Checkbox'
+import { CollapsibleBody } from '../../ui/CollapsibleBody'
 import { CustomSelect } from '../../ui/CustomSelect'
 import { RowSyncStatus } from '../../ui/RowSyncBadge'
 import { SwipeableRow } from '../../ui/SwipeableRow'
@@ -216,7 +217,7 @@ export function DocumentCard({
           )}
           {!isSelecting && (
             <ChevronDown
-              className={cn('pointer-events-none relative hidden size-4 shrink-0 text-muted-foreground transition-transform duration-200 @md:block', showDetails && 'rotate-180')}
+              className={cn('pointer-events-none relative hidden size-4 shrink-0 text-muted-foreground transition-transform duration-(--duration-enter) ease-fluid @md:block', showDetails && 'rotate-180')}
               aria-hidden="true"
             />
           )}
@@ -225,108 +226,106 @@ export function DocumentCard({
         {/* The details continue the row rather than boxing it: a hairline, then one grid in which the
             two editable fields and the filing facts share columns and label style. From @md the
             block hangs from the filename column so the icon keeps its gutter. */}
-        <div
-          id={detailsId}
-          data-testid={`document-details-${document.id}`}
-          className={cn('px-3 pb-3 @xs:px-4 @md:pl-17', !showDetails && 'hidden')}
-        >
-          <div className="space-y-4 border-t border-border/60 pt-3">
-            <div className="grid grid-cols-2 gap-x-4 gap-y-3 @lg:grid-cols-4">
-              <div className="col-span-2 min-w-0">
-                <p className="flex min-h-5 items-center text-caption text-muted-foreground">Amount</p>
-                <div className="mt-0.5">
-                  <DocumentAmountEditor document={document} updateDocument={updateDocument} currency={currency} disabled={isBusy} />
+        <CollapsibleBody id={detailsId} open={showDetails}>
+          <div data-testid={`document-details-${document.id}`} className="px-3 pb-3 @xs:px-4 @md:pl-17">
+            <div className="space-y-4 border-t border-border/60 pt-3">
+              <div className="grid grid-cols-2 gap-x-4 gap-y-3 @lg:grid-cols-4">
+                <div className="col-span-2 min-w-0">
+                  <p className="flex min-h-5 items-center text-caption text-muted-foreground">Amount</p>
+                  <div className="mt-0.5">
+                    <DocumentAmountEditor document={document} updateDocument={updateDocument} currency={currency} disabled={isBusy} />
+                  </div>
+                  {amountCaption && <p className="mt-0.5 text-caption text-muted-foreground">{amountCaption}</p>}
                 </div>
-                {amountCaption && <p className="mt-0.5 text-caption text-muted-foreground">{amountCaption}</p>}
-              </div>
 
-              <div className="col-span-2 min-w-0" onKeyDown={event => { if (event.key === 'Escape' && canCancelRelief) { event.stopPropagation(); setEditingRelief(false) } }}>
-                <div className="flex min-h-5 items-center justify-between gap-2">
-                  <p className="text-caption text-muted-foreground">
-                    Tax relief category{showReliefPicker && <span className="text-destructive">*</span>}
-                  </p>
-                  {canCancelRelief && (
-                    <Button size="icon"
-                      variant="tertiary"
-                      type="button"
-                      onClick={() => setEditingRelief(false)}
-                      aria-label={`Keep ${reliefName} as the tax relief category for ${document.originalFileName}`}
-                      title="Keep the current category"
-                      className="-my-3 size-11 shrink-0 text-muted-foreground sm:size-8 lg:-my-1.5 lg:size-8"
-                    >
-                      <X className="size-3.5" />
-                    </Button>
-                  )}
-                </div>
-                <div className="mt-0.5">
-                  {showReliefPicker ? (
-                    <CustomSelect
-                      disabled={hideSensitive || isBusy}
-                      value={reliefId}
-                      onChange={value => {
-                        onReliefCategoryChange(document.id, String(value))
-                        setEditingRelief(false)
-                      }}
-                      options={[
-                        ...(reliefId ? [] : [{ value: '', label: 'Choose tax relief category', disabled: true }]),
-                        ...reliefCategories.map(category => ({ value: category.id, label: category.name })),
-                      ]}
-                      ariaLabel={`Tax relief category for ${document.originalFileName}`}
-                      className="w-full"
-                    />
-                  ) : reliefName ? (
-                    <Button
-                      variant="tertiary"
-                      size="sm"
-                      type="button"
-                      disabled={hideSensitive || isBusy}
-                      onClick={() => setEditingRelief(true)}
-                      aria-label={`Change tax relief category for ${document.originalFileName}`}
-                      className="group -ml-2 max-w-full gap-1.5 px-2 font-semibold"
-                    >
-                      <span className="truncate">{reliefName}</span>
-                      <Pencil className="size-3.5 shrink-0 text-muted-foreground opacity-60 transition-opacity group-hover:opacity-100" aria-hidden="true" />
-                    </Button>
-                  ) : (
-                    // Neither a name nor a picker: this year's categories are still on their way.
-                    <p className="flex min-h-11 items-center text-caption text-muted-foreground lg:min-h-9">Loading categories…</p>
-                  )}
+                <div className="col-span-2 min-w-0" onKeyDown={event => { if (event.key === 'Escape' && canCancelRelief) { event.stopPropagation(); setEditingRelief(false) } }}>
+                  <div className="flex min-h-5 items-center justify-between gap-2">
+                    <p className="text-caption text-muted-foreground">
+                      Tax relief category{showReliefPicker && <span className="text-destructive">*</span>}
+                    </p>
+                    {canCancelRelief && (
+                      <Button size="icon"
+                        variant="tertiary"
+                        type="button"
+                        onClick={() => setEditingRelief(false)}
+                        aria-label={`Keep ${reliefName} as the tax relief category for ${document.originalFileName}`}
+                        title="Keep the current category"
+                        className="-my-3 size-11 shrink-0 text-muted-foreground sm:size-8 lg:-my-1.5 lg:size-8"
+                      >
+                        <X className="size-3.5" />
+                      </Button>
+                    )}
+                  </div>
+                  <div className="mt-0.5">
+                    {showReliefPicker ? (
+                      <CustomSelect
+                        disabled={hideSensitive || isBusy}
+                        value={reliefId}
+                        onChange={value => {
+                          onReliefCategoryChange(document.id, String(value))
+                          setEditingRelief(false)
+                        }}
+                        options={[
+                          ...(reliefId ? [] : [{ value: '', label: 'Choose tax relief category', disabled: true }]),
+                          ...reliefCategories.map(category => ({ value: category.id, label: category.name })),
+                        ]}
+                        ariaLabel={`Tax relief category for ${document.originalFileName}`}
+                        className="w-full"
+                      />
+                    ) : reliefName ? (
+                      <Button
+                        variant="tertiary"
+                        size="sm"
+                        type="button"
+                        disabled={hideSensitive || isBusy}
+                        onClick={() => setEditingRelief(true)}
+                        aria-label={`Change tax relief category for ${document.originalFileName}`}
+                        className="group -ml-2 max-w-full gap-1.5 px-2 font-semibold"
+                      >
+                        <span className="truncate">{reliefName}</span>
+                        <Pencil className="size-3.5 shrink-0 text-muted-foreground opacity-60 transition-opacity group-hover:opacity-100" aria-hidden="true" />
+                      </Button>
+                    ) : (
+                      // Neither a name nor a picker: this year's categories are still on their way.
+                      <p className="flex min-h-11 items-center text-caption text-muted-foreground lg:min-h-9">Loading categories…</p>
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>
 
-            <dl className="grid grid-cols-2 gap-x-4 gap-y-3 @lg:grid-cols-4">
-              <div className="min-w-0">
-                <dt className="text-caption text-muted-foreground">Tax year</dt>
-                <dd className="mt-0.5 text-label font-medium text-foreground tabular-nums">{document.taxYear}</dd>
-              </div>
-              <div className="min-w-0">
-                <dt className="text-caption text-muted-foreground">Uploaded</dt>
-                <dd className="mt-0.5 text-label font-medium text-foreground">{formatDate(document.uploadedAt)}</dd>
-              </div>
-              <div className="min-w-0">
-                <dt className="text-caption text-muted-foreground">Size</dt>
-                <dd className="mt-0.5 text-label font-medium text-foreground tabular-nums">{formatBytes(document.sizeBytes)}</dd>
-              </div>
-              <div className="min-w-0">
-                <dt className="text-caption text-muted-foreground">Keep until</dt>
-                <dd className="mt-0.5 text-label font-medium text-foreground">{formatDate(document.retentionUntil)}</dd>
-              </div>
-            </dl>
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-3 @lg:grid-cols-4">
+                <div className="min-w-0">
+                  <dt className="text-caption text-muted-foreground">Tax year</dt>
+                  <dd className="mt-0.5 text-label font-medium text-foreground tabular-nums">{document.taxYear}</dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-caption text-muted-foreground">Uploaded</dt>
+                  <dd className="mt-0.5 text-label font-medium text-foreground">{formatDate(document.uploadedAt)}</dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-caption text-muted-foreground">Size</dt>
+                  <dd className="mt-0.5 text-label font-medium text-foreground tabular-nums">{formatBytes(document.sizeBytes)}</dd>
+                </div>
+                <div className="min-w-0">
+                  <dt className="text-caption text-muted-foreground">Keep until</dt>
+                  <dd className="mt-0.5 text-label font-medium text-foreground">{formatDate(document.retentionUntil)}</dd>
+                </div>
+              </dl>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <PreviewDocumentButton document={document} onPreview={onPreview} disabled={isBusy} className={cn(DETAIL_ACTION_CLASS, '@xl:hidden')} />
-              <DownloadDocumentButton document={document} downloadFailed={downloadFailed} disabled={isBusy} className={DETAIL_ACTION_CLASS} />
-              <LinkedTransactionButton document={document} openingTransactionId={openingTransactionId} onOpen={onOpenLinkedTransaction} />
-              <DeleteDocumentButton
-                document={document}
-                setDocToDelete={setDocToDelete}
-                disabled={isBusy}
-                className={cn(DETAIL_ACTION_CLASS, 'ml-auto text-destructive hover:bg-destructive/10 dark:hover:bg-destructive/14')}
-              />
+              <div className="flex flex-wrap items-center gap-2">
+                <PreviewDocumentButton document={document} onPreview={onPreview} disabled={isBusy} className={cn(DETAIL_ACTION_CLASS, '@xl:hidden')} />
+                <DownloadDocumentButton document={document} downloadFailed={downloadFailed} disabled={isBusy} className={DETAIL_ACTION_CLASS} />
+                <LinkedTransactionButton document={document} openingTransactionId={openingTransactionId} onOpen={onOpenLinkedTransaction} />
+                <DeleteDocumentButton
+                  document={document}
+                  setDocToDelete={setDocToDelete}
+                  disabled={isBusy}
+                  className={cn(DETAIL_ACTION_CLASS, 'ml-auto text-destructive hover:bg-destructive/10 dark:hover:bg-destructive/14')}
+                />
+              </div>
             </div>
           </div>
-        </div>
+        </CollapsibleBody>
       </SwipeableRow>
     </div>
   )

@@ -56,6 +56,7 @@ test('Rewards account edit shows fixed commitments, lets only free-to-spend chan
   await expect(rewardsGroup.getByText(/487\.25/)).toBeVisible()
   await expect(rewardsGroup.getByText(/565\.18/)).toBeVisible()
 
+  await rewardsGroup.getByRole('button', { name: 'Details for RYT Reward', exact: true }).click()
   await rewardsGroup.getByRole('button', { name: 'Edit RYT Reward', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Edit Rewards account' })
   await expect(dialog).toBeVisible()

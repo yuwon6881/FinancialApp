@@ -1,24 +1,27 @@
 import { expect, test } from '@playwright/test'
 import { establishSession, mockApi } from './visualTestSupport'
 
-const tileName = /yearly total.*breakdown/i
-const breakdownName = 'Yearly Bills Distribution'
+const tileName = /total still owed.*breakdown/i
+const breakdownName = 'Total Still Owed Distribution'
 
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-11-23T10:00:00+08:00'))
   await establishSession(page)
   await mockApi(page, {
-    recurringPayments: Array.from({ length: 8 }, (_, index) => ({
-      id: `bill-${index}`, name: index === 0 ? 'Xiaomi 18 pro installment' : `Household bill ${index}`,
-      amount: 1271.33 - index, frequency: 'Monthly', category: 'Loan', ledgerCategory: 'Essentials',
-      accountId: 'account-visual-essentials', nextDueDate: '2026-12-19', dueDate: 19,
-      startDate: '2026-11-19', active: true, paymentMode: 'AutoDeduct',
+    loans: Array.from({ length: 8 }, (_, index) => ({
+      id: `loan-${index}`, name: index === 0 ? 'Xiaomi 18 pro installment' : `Household loan ${index}`,
+      recurringPaymentId: `bill-${index}`, openingPrincipal: 9_000, trackingStartDate: '2026-01-01', annualRatePercent: 0,
+      termPeriods: 12, interestMethod: 'ReducingBalance', scheduleStatus: 'Complete',
+      snapshot: {
+        outstandingBalance: 8_000 - index, scheduledPayment: 750, totalScheduledInterest: 0,
+        totalInterestPaid: 0, payments: [], futureSchedule: [],
+      },
     })),
   })
-  await page.goto('/recurring', { waitUntil: 'domcontentloaded' })
+  await page.goto('/plan/loans', { waitUntil: 'domcontentloaded' })
 })
 
-test('mouse can move from the yearly total into the wider breakdown and scroll', async ({ page, hasTouch }) => {
+test('mouse can move from a loan total into the wider breakdown and scroll', async ({ page, hasTouch }) => {
   test.skip(hasTouch, 'Requires a mouse.')
   const tile = page.getByRole('button', { name: tileName })
   const breakdown = page.getByRole('dialog', { name: breakdownName })
@@ -48,7 +51,7 @@ test('mouse can move from the yearly total into the wider breakdown and scroll',
   await expect(breakdown).toBeHidden()
 })
 
-test('tapping the yearly total opens the mobile breakdown sheet', async ({ page, hasTouch }) => {
+test('tapping a loan total opens the mobile breakdown sheet', async ({ page, hasTouch }) => {
   test.skip(!hasTouch, 'Requires a touch viewport.')
   const tile = page.getByRole('button', { name: tileName })
   const sheet = page.getByRole('dialog', { name: breakdownName })

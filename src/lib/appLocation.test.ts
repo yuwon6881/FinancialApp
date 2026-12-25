@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   APP_CONTEXT_WILL_CHANGE_EVENT,
   canonicalizeAppLocation,
+  clearInsightsFocus,
+  insightsSectionOf,
   ledgerRouteSearch,
   navigateToAppTab,
   isRewardsLocation,
@@ -180,6 +182,37 @@ describe('app URL state', () => {
     expect(readAppLocation().tab).toBe(tab)
     canonicalizeAppLocation()
     expect(window.location.pathname).toBe(canonical)
+  })
+
+  it.each([
+    ['', 'overview'],
+    ['?section=spending', 'spending'],
+    ['?section=trends', 'trends'],
+    ['?section=nonsense', 'overview'],
+    // A link to a part of the page opens the section that part lives in, whatever section it names.
+    ['?focus=category-limits', 'spending'],
+    ['?focus=category-limits&focusCategory=Food', 'spending'],
+    ['?focusCategory=Food', 'spending'],
+    ['?focus=calendar', 'spending'],
+    ['?focus=growth', 'trends'],
+    ['?focus=buckets&section=trends', 'overview'],
+  ] as const)('reads the Insights section from %s as %s', (search, section) => {
+    expect(insightsSectionOf(search)).toBe(section)
+  })
+
+  it('stays on the section a link opened once its highlight has passed', () => {
+    window.history.replaceState({}, '', '/insights?month=Jul&focus=category-limits&focusCategory=Food')
+    clearInsightsFocus()
+    expect(window.location.search).toBe('?month=Jul&section=spending')
+    clearInsightsFocus()
+    expect(window.location.search).toBe('?month=Jul&section=spending')
+  })
+
+  it('does not write an Insights section onto another page', () => {
+    window.history.replaceState({}, '', '/insights?focus=category-limits')
+    navigateToAppTab('settings')
+    clearInsightsFocus()
+    expect(window.location.pathname + window.location.search).toBe('/settings')
   })
 
   it('leaves the automation-only specimen page where it is', () => {

@@ -48,6 +48,10 @@ function renderView(overrides: Partial<React.ComponentProps<typeof DraftStagingV
   return props
 }
 
+/** The page's action stays off until every draft's attachments have been read back. */
+const waitForAttachmentCheck = (action: string) => waitFor(() =>
+  expect((screen.getByRole('button', { name: action }) as HTMLButtonElement).disabled).toBe(false))
+
 describe('DraftStagingView', () => {
   beforeEach(() => {
     clearSessionSafeDrafts()
@@ -125,24 +129,48 @@ describe('DraftStagingView', () => {
     expect(screen.getByText(/same-day drafts appear in reverse order/i)).toBeTruthy()
   })
 
-  it('summarizes readiness and exposes edit and delete actions on the card', async () => {
+  it('summarizes a queue, and leaves a single draft to its own card', async () => {
+    window.innerWidth = 500
+    renderView({ draftTransactions: [draft, { ...draft, id: 'draft-2', description: 'Groceries', amount: -45 }] })
+
+    const summary = screen.getByRole('region', { name: 'Queue summary' })
+    expect(summary.textContent).toContain('75.00')
+    expect(screen.getByText('All ready')).toBeTruthy()
+    expect(screen.getAllByText('Ready')).toHaveLength(2)
+    await screen.findByText('No attachments')
+  })
+
+  it('shows one draft with one title and one action', async () => {
+    window.innerWidth = 500
+    renderView({ draftTransactions: [{ ...draft, ledgerCategory: 'Stability', stabilityReloadIntent: 'Unanswered' }], onAddAnother: vi.fn() })
+    await waitForAttachmentCheck('Review Car Fuel')
+
+    expect(screen.getAllByText('Review drafts')).toHaveLength(1)
+    expect(screen.queryByRole('region', { name: 'Queue summary' })).toBeNull()
+    expect(screen.queryByText(/same-day drafts appear in reverse order/i)).toBeNull()
+    expect(screen.queryByRole('button', { name: /Reorder/ })).toBeNull()
+    expect(screen.getAllByText('Review')).toHaveLength(1)
+  })
+
+  it('opens a draft from anywhere on its card on a phone', async () => {
     window.innerWidth = 500
     renderView()
+    await waitForAttachmentCheck('Add 1 draft to Ledger')
 
-    expect(screen.getByRole('region', { name: 'Batch overview' })).toBeTruthy()
-    expect(screen.getByText('All ready')).toBeTruthy()
-    expect(screen.getByText('Ready')).toBeTruthy()
-    await screen.findByText('No attachments')
-
-    expect(screen.queryByRole('button', { name: 'More actions for Car Fuel' })).toBeNull()
-    fireEvent.click(screen.getAllByRole('button', { name: 'Edit Car Fuel' })[0])
+    fireEvent.click(screen.getByText('Transport'))
     expect(await screen.findByRole('heading', { name: 'Edit Draft' })).toBeTruthy()
+  })
+
+  it('says how many files are attached on the card itself', async () => {
+    renderView({ onLoadDraftDocumentChanges: vi.fn().mockResolvedValue({ pending: [{}], unlinkIds: [] }) })
+
+    expect(await screen.findByText('1 attachment')).toBeTruthy()
   })
 
   it('uses one Add draft action across responsive layouts', async () => {
     const onAddAnother = vi.fn()
     renderView({ onAddAnother })
-    await screen.findByText('No attachments')
+    await waitForAttachmentCheck('Add 1 draft to Ledger')
 
     const addDraft = screen.getByRole('button', { name: 'Add draft' })
     expect(addDraft.className).not.toContain('hidden')
@@ -285,7 +313,10 @@ describe('DraftStagingView', () => {
     const onReorderDraftTransactions = vi.fn()
     const onSyncDraftBatch = vi.fn()
     renderView({
-      draftTransactions: [{ ...draft, ledgerCategory: 'Stability', stabilityReloadIntent: 'Unanswered' }],
+      draftTransactions: [
+        { ...draft, ledgerCategory: 'Stability', stabilityReloadIntent: 'Unanswered' },
+        { ...draft, id: 'draft-2', description: 'Groceries' },
+      ],
       hideSensitive: true,
       onDeleteDraftTransaction,
       onReorderDraftTransactions,
@@ -296,7 +327,12 @@ describe('DraftStagingView', () => {
     for (const editButton of screen.getAllByRole('button', { name: 'Edit Car Fuel' })) {
       expect((editButton as HTMLButtonElement).disabled).toBe(true)
     }
-    expect((screen.getByRole('button', { name: 'Review' }) as HTMLButtonElement).disabled).toBe(true)
+    const review = screen.getByText('Review').closest('button')!
+    expect(review.disabled).toBe(true)
+    // The bar says what to do about it; a dead button on its own reads as broken.
+    expect(screen.getByText('Reveal sensitive data first')).toBeTruthy()
+    fireEvent.click(screen.getAllByText('Transport')[0])
+    expect(screen.queryByRole('heading', { name: 'Edit Draft' })).toBeNull()
     expect((screen.getAllByRole('button', { name: 'Delete Car Fuel' })[0] as HTMLButtonElement).disabled).toBe(true)
     expect((screen.getByRole('button', { name: /Reorder Car Fuel/i }) as HTMLButtonElement).disabled).toBe(true)
     fireEvent.keyDown(screen.getByRole('button', { name: /Reorder Car Fuel/i }), { key: 'ArrowDown' })
@@ -309,7 +345,7 @@ describe('DraftStagingView', () => {
   it('blocks submitting an earlier-session draft even when it is already valid', async () => {
     const onSyncDraftBatch = vi.fn()
     renderView({ hideSensitive: true, onSyncDraftBatch })
-    await screen.findByText('No attachments')
+    await screen.findByText('Reveal sensitive data first')
 
     const addToLedger = screen.getByRole('button', { name: 'Reveal sensitive data to add earlier drafts to Ledger' }) as HTMLButtonElement
     expect(addToLedger.disabled).toBe(true)
@@ -382,7 +418,7 @@ describe('DraftStagingView', () => {
       editorProps,
     }
     const { rerender } = render(<DraftStagingView {...props} />)
-    await screen.findByText('No attachments')
+    await waitForAttachmentCheck('Add 1 draft to Ledger')
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Edit Car Fuel' })[0])
     expect(await screen.findByRole('heading', { name: 'Edit Draft' })).toBeTruthy()

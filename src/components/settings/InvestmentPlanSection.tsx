@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type SetStateAction } from 'react'
 import { Reorder } from 'framer-motion'
-import { AlertCircle, RotateCcw, Save, WifiOff } from 'lucide-react'
+import { AlertCircle, Save } from 'lucide-react'
 import type {
   InvestmentAllocationOverview,
   InvestmentAllocationSleeve,
@@ -13,11 +13,12 @@ import { MutationButtonContent } from '../ui/MutationButtonContent'
 import { RowSyncStatus } from '../ui/RowSyncBadge'
 import { validateInvestmentPlan } from '../../lib/investmentAllocation'
 import { groupHoldingValues, projectQueuedAllocation } from '../../lib/investmentAllocationProjection'
-import { currentGroupMix, getInvestmentGroups, groupingEnabled, hasActiveTargets, hasCompleteTargets, releasedByRemoval, targetsEnabled, weightedGroupTargets } from '../../lib/investmentGroups'
+import { currentGroupMix, getInvestmentGroups, groupingEnabled, hasCompleteTargets, releasedByRemoval, targetsEnabled, weightedGroupTargets } from '../../lib/investmentGroups'
 import { InvestmentTargetsPanel } from './InvestmentTargetsPanel'
 import { InvestmentGroupsPanel } from './InvestmentGroupsPanel'
 import { InvestmentClassificationRow } from './InvestmentClassificationRow'
 import { EmptyState } from '../ui/EmptyState'
+import { StickyActionBar } from '../ui/StickyActionBar'
 import { InvestmentPlanSettingsSkeleton } from '../ui/skeletons/InvestmentPlanSettingsSkeleton'
 import { panelClass } from '../ui/panelStyles'
 import { cn } from '../../lib/utils'
@@ -29,6 +30,16 @@ const defaults: InvestmentPlan = {
   watchDrift: 3,
   alertDrift: 5,
 }
+
+/** What saving sends, in one fixed shape, so a draft moved back to where it began is no change. */
+const planSettings = (plan: InvestmentPlan) => ({
+  groups: getInvestmentGroups(plan),
+  groupingEnabled: groupingEnabled(plan),
+  targetsEnabled: targetsEnabled(plan),
+  watchDrift: plan.watchDrift,
+  alertDrift: plan.alertDrift,
+})
+const isSamePlan = (left: InvestmentPlan, right: InvestmentPlan) => JSON.stringify(planSettings(left)) === JSON.stringify(planSettings(right))
 
 interface InvestmentPlanSectionProps {
   initialOverview?: InvestmentAllocationOverview | null
@@ -50,14 +61,13 @@ export function InvestmentPlanSection({ initialOverview: providedOverview }: Inv
     [operations],
   )
   const isActive = (targetId: string) => activeSyncIds.includes(targetId) || activeSyncId === targetId
-  const planOperation = useMemo(() => [...investmentOps].reverse().find(operation =>
-    operation.entity === 'investmentPlan' && operation.type === 'update'), [investmentOps])
-  const orderOperation = useMemo(() => [...investmentOps].reverse().find(operation =>
-    operation.entity === 'investmentAllocationOrder' && operation.type === 'update'), [investmentOps])
+  const hasQueuedUpdate = (entity: string, targetId?: string) => investmentOps.some(operation =>
+    operation.entity === entity && operation.type === 'update' && !operation.isCompleted
+    && (!targetId || operation.targetId === targetId))
   const planSyncing = isActive('three-fund')
-  const planPending = Boolean(planOperation && !planOperation.isCompleted && !planSyncing)
+  const planPending = !planSyncing && hasQueuedUpdate('investmentPlan')
   const orderSyncing = isActive('classification')
-  const orderPending = Boolean(orderOperation && !orderOperation.isCompleted && !orderSyncing)
+  const orderPending = !orderSyncing && hasQueuedUpdate('investmentAllocationOrder')
   const cachedOverview = () => providedOverview ?? api.readCachedInvestmentAllocation()
   const projectQueuedChanges = (value: InvestmentAllocationOverview | null) =>
     value ? projectQueuedAllocation(value, investmentOps) : null
@@ -65,15 +75,22 @@ export function InvestmentPlanSection({ initialOverview: providedOverview }: Inv
   const [overview, setOverview] = useState<InvestmentAllocationOverview | null>(initialOverview)
   const [draft, setDraft] = useState<InvestmentPlan | null>(null)
   const draftBase = useRef<InvestmentPlan | null>(null)
+  // The sliders are out only while the targets are being edited; saving or cancelling puts them away.
+  const [editingTargets, setEditingTargets] = useState(false)
   const discardDraft = () => {
     draftBase.current = null
     setDraft(null)
+    setEditingTargets(false)
   }
   const savedPlan = overview?.plan ?? defaults
   const plan = draft ?? savedPlan
+  const hasChanges = draft !== null
   const setPlan = (change: SetStateAction<InvestmentPlan>) => {
-    draftBase.current ??= savedPlan
-    setDraft(previous => typeof change === 'function' ? change(previous ?? savedPlan) : change)
+    if (!hasChanges) draftBase.current = savedPlan
+    setDraft(previous => {
+      const next = typeof change === 'function' ? change(previous ?? savedPlan) : change
+      return isSamePlan(next, savedPlan) ? null : next
+    })
   }
   const [loading, setLoading] = useState(() => !cachedOverview())
   const [error, setError] = useState('')
@@ -158,25 +175,13 @@ export function InvestmentPlanSection({ initialOverview: providedOverview }: Inv
 
   const save = () => {
     if (hideSensitive || validation || !overview) return
-    const payload = {
-      groups,
-      groupingEnabled: groupingEnabled(plan),
-      targetsEnabled: targetsEnabled(plan),
-      watchDrift: plan.watchDrift,
-      alertDrift: plan.alertDrift,
-    }
+    const payload = planSettings(plan)
     // The server releases investments from removed groups in the same save; undo puts them back.
     const released = releasedByRemoval(groups, [...overview.assignments, ...(overview.archivedAssignments ?? [])])
     const base = draftBase.current ?? overview.plan
     const accepted = queueMutation('investmentPlan', 'update', 'three-fund', {
       ...payload,
-      expectedPlan: {
-        groups: getInvestmentGroups(base),
-        groupingEnabled: groupingEnabled(base),
-        targetsEnabled: targetsEnabled(base),
-        watchDrift: base.watchDrift,
-        alertDrift: base.alertDrift,
-      },
+      expectedPlan: planSettings(base),
       undoSnapshot: {
         ...overview.plan,
         groups: getInvestmentGroups(overview.plan),
@@ -267,7 +272,7 @@ export function InvestmentPlanSection({ initialOverview: providedOverview }: Inv
   }, [hideSensitive])
 
   if (!overview && isOffline) {
-    return <div role="status" className={cn(panelClass, 'flex h-40 flex-col items-center justify-center gap-2 p-5 text-center')}><WifiOff className="size-6 text-muted-foreground" /><p className="text-subsection text-foreground">Investment plan unavailable offline</p><p className="text-caption text-muted-foreground">Connect once to load your investment plan on this device.</p></div>
+    return <EmptyState role="status" title="Investment plan unavailable offline" description="Connect once to load your investment plan on this device." />
   }
   if (!overview && loading) {
     return <InvestmentPlanSettingsSkeleton />
@@ -294,16 +299,20 @@ export function InvestmentPlanSection({ initialOverview: providedOverview }: Inv
     : investmentOps.some(operation => operation.entity === 'investmentAllocation') ? [] : overview?.sleeves ?? []
   const currentMix = currentGroupMix(groups, groupValues)
   const changeGroups = (groups: InvestmentPlan['groups']) => setPlan(previous => ({ ...previous, groups }))
-  const changeTargets = (enabled: boolean) => setPlan(previous => {
-    const current = getInvestmentGroups(previous)
-    // The first mix a person sees follows what they already hold, or an even split without prices.
-    const seeded = enabled && !hasCompleteTargets(current) ? weightedGroupTargets(current, currentMix) : current
-    return { ...previous, targetsEnabled: enabled, groups: seeded }
-  })
+  const changeTargets = (enabled: boolean) => {
+    setPlan(previous => {
+      const current = getInvestmentGroups(previous)
+      // The first mix a person sees follows what they already hold, or an even split without prices.
+      const seeded = enabled && !hasCompleteTargets(current) ? weightedGroupTargets(current, currentMix) : current
+      return { ...previous, targetsEnabled: enabled, groups: seeded }
+    })
+    // A mix just switched on is a suggestion, so it opens ready to change.
+    setEditingTargets(enabled)
+  }
 
   return (
-    <div id="settings-panel-investment-plan" role="tabpanel" aria-labelledby="settings-tab-investment-plan"
-      className="grid w-full min-w-0 grid-cols-1 items-start gap-6 xl:grid-cols-2">
+    <div id="settings-panel-investment-plan" role="tabpanel" aria-labelledby="settings-tab-investment-plan" className="w-full min-w-0 space-y-4">
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2">
       <InvestmentGroupsPanel enabled={grouping} groups={groups} assignments={assignments}
         targetsActive={grouping && targets} disabled={planBusy} onChange={changeGroups}
         onEnabledChange={enabled => setPlan(previous => ({ ...previous, groupingEnabled: enabled }))} />
@@ -323,7 +332,9 @@ export function InvestmentPlanSection({ initialOverview: providedOverview }: Inv
             </p>
           )}
         </div>
-        <Reorder.Group
+        {orderedAssignments.length === 0 ? (
+          <EmptyState density="compact" className="bg-transparent p-5" title="Add investments first, then return here to classify them." />
+        ) : <Reorder.Group
           axis="y"
           values={orderedAssignments}
           onReorder={reorderAssignments}
@@ -342,38 +353,30 @@ export function InvestmentPlanSection({ initialOverview: providedOverview }: Inv
               isSyncing={isActive(value.instrumentId)}
               orderBusy={orderSyncing || orderPending}
               mutationsDisabled={hideSensitive}
-              isPending={Boolean(investmentOps.find(operation =>
-                operation.entity === 'investmentAllocation'
-                && operation.type === 'update'
-                && operation.targetId === value.instrumentId
-                && !operation.isCompleted
-              ))}
+              isPending={hasQueuedUpdate('investmentAllocation', value.instrumentId)}
             />
           ))}
-          {!overview?.assignments.length && (
-            <EmptyState density="compact" className="bg-transparent p-5" title="Add investments first, then return here to classify them." />
-          )}
-        </Reorder.Group>
+        </Reorder.Group>}
       </section>
 
       <InvestmentTargetsPanel enabled={targets} grouping={grouping} groups={groups}
-        savedTargetsActive={hasActiveTargets(savedPlan)} currentMix={currentMix}
-        plan={plan} savedPlan={overview?.plan} setPlan={setPlan} disabled={planBusy} dirty={draft !== null}
+        currentMix={currentMix} plan={plan} savedPlan={overview?.plan} setPlan={setPlan} disabled={planBusy}
+        editing={editingTargets} onEditingChange={setEditingTargets}
         onEnabledChange={changeTargets} onGroupsChange={changeGroups} />
 
-      {(draft !== null || validation || error || planSyncing || planPending) && (
-        <div className="flex flex-wrap items-center justify-end gap-3 xl:col-span-2">
-          {(validation || error) && <p role="alert" className="mr-auto flex gap-2 text-caption text-destructive"><AlertCircle className="size-4 shrink-0" />{validation || error}</p>}
-          {draft && !validation && !error && <p role="status" className="mr-auto text-caption text-muted-foreground">You have unsaved changes.</p>}
-          <Button variant="tertiary" disabled={planBusy || !draft} onClick={discardDraft}>
-            <RotateCcw className="size-4" aria-hidden="true" /> Discard changes
-          </Button>
-          <Button variant="primary" disabled={planBusy || Boolean(validation) || !draft} aria-busy={planSyncing} onClick={save}>
+      </div>
+      {(validation || error) && (
+        <p role="alert" className="flex gap-2 text-label text-destructive"><AlertCircle className="mt-px size-4 shrink-0" aria-hidden="true" />{validation || error}</p>
+      )}
+      {(hasChanges || planSyncing || planPending) && (
+        <StickyActionBar message={planSyncing ? 'Saving your plan…' : planPending ? 'Waiting to sync' : 'Unsaved changes'}>
+          {hasChanges && <Button variant="tertiary" size="sm" disabled={planBusy} onClick={discardDraft}>Cancel</Button>}
+          <Button size="sm" disabled={planBusy || Boolean(validation) || !hasChanges} aria-busy={planSyncing} onClick={save}>
             <MutationButtonContent state={planSyncing ? 'syncing' : planPending ? 'pending' : null}
-              entityLabel="investment plan" idleLabel="Save investment plan"
-              busyLabel={planSyncing ? 'Saving…' : 'Pending'} idleIcon={<Save className="size-4" />} />
+              entityLabel="investment plan" idleLabel="Save plan"
+              busyLabel={planSyncing ? 'Saving…' : 'Pending'} idleIcon={<Save className="size-3.5" />} />
           </Button>
-        </div>
+        </StickyActionBar>
       )}
     </div>
   )

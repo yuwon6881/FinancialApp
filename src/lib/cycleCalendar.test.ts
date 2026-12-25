@@ -86,8 +86,7 @@ describe('buildCycleCalendar', () => {
     expect(futureDay?.isFuture).toBe(true)
 
     expect(result.weeks.length).toBeGreaterThan(3)
-    expect(result.stats.totalOutflow).toBe(150)
-    expect(result.stats.noSpendDaysCount).toBe(13) // up to today (15 days total - 2 spent days = 13 no-spend days)
+    expect(result.weeks.reduce((sum, week) => sum + week.totalOutflow, 0)).toBe(150)
   })
 
   it('does not overflow a January day-31 boundary into March', () => {

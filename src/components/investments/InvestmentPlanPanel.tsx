@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react'
-import { ArrowRight, Circle, Settings2 } from 'lucide-react'
+import { Settings2 } from 'lucide-react'
 import type { AppTab, InvestmentAllocationOverview, InvestmentAllocationStatus, InvestmentPortfolio } from '../../types'
 import { Button } from '../ui/Button'
 import { Badge, type BadgeTone } from '../ui/Badge'
+import { CustomSelect } from '../ui/CustomSelect'
 import { InfoHint } from '../ui/InfoHint'
-import { SegmentedMeter } from '../ui/SegmentedMeter'
 import { cn, formatCurrencyVal } from '../../lib/utils'
 import {
   allocationStatusLabel,
@@ -13,11 +13,13 @@ import {
   UNASSIGNED_SLEEVE_KEY,
   UNASSIGNED_SLEEVE_LABEL,
 } from '../../lib/investmentAllocation'
-import { breakdownBySleeve } from '../../lib/investmentSleeveBreakdown'
+import { buildInvestmentMix, type MixLens } from '../../lib/investmentMix'
+import { breakdownBySleeve, type SleeveConstituent } from '../../lib/investmentSleeveBreakdown'
 import { getInvestmentGroups, groupingEnabled, hasActiveGroups, hasActiveTargets, investmentGroupColor } from '../../lib/investmentGroups'
 import { hasOnlyManualUnpricedHoldings } from '../../lib/investmentMarketValue'
-import { SleeveCard } from './SleeveCard'
 import { InvestmentMovementPlanner } from './InvestmentMovementPlanner'
+import { InvestmentSetupChecklist } from './InvestmentSetupChecklist'
+import { MixRow } from './MixRow'
 import { panelClass } from '../ui/panelStyles'
 import type { AppNavigationOptions } from '../../lib/appLocation'
 
@@ -30,28 +32,47 @@ const STATUS_TONES: Record<InvestmentAllocationStatus, BadgeTone> = {
 }
 
 const UNSORTED_COLOR = 'var(--muted-foreground)'
-/** A checklist longer than this hides the rest behind "Show all": nine lines of setup was a wall. */
-const CHECKLIST_PREVIEW = 3
 
+const LENSES: Array<{ value: 'group' | MixLens; label: string }> = [
+  { value: 'group', label: 'By group' },
+  { value: 'fund', label: 'By fund' },
+  { value: 'kind', label: 'By kind' },
+  { value: 'account', label: 'By account' },
+  { value: 'currency', label: 'By currency' },
+]
+
+const driftText = (points: number) => Math.abs(points) < 0.05
+  ? 'on target'
+  : `${Math.abs(points).toFixed(1)} points ${points > 0 ? 'above' : 'below'} target`
+
+/**
+ * How the money is split, once: each group's share of what is invested with its target ticked on
+ * the same bar, or the same money split by fund, kind, account or currency.
+ */
 export function InvestmentPlanPanel({
   allocation,
   holdings,
+  cashBalances = [],
   instruments,
   fxRates = [],
   masked,
   onNavigate,
+  onSelectHolding,
 }: {
   allocation: InvestmentAllocationOverview
   holdings: InvestmentPortfolio['holdings']
+  cashBalances?: InvestmentPortfolio['cashBalances']
   instruments: InvestmentPortfolio['instruments']
   fxRates?: InvestmentPortfolio['planFxRates']
-  /** Retained for callers during the portfolio contract transition; native ETF rates are used. */
-  reference?: { currency: string; rate: number }
   masked: boolean
   onNavigate: (tab: AppTab, options?: AppNavigationOptions) => void
+  onSelectHolding?: (holding: SleeveConstituent) => void
 }) {
-  const [showAllSteps, setShowAllSteps] = useState(false)
+  const [preferredLens, setLens] = useState<'group' | MixLens>('group')
   const currency = allocation.appCurrency
+  const grouped = hasActiveGroups(allocation.plan)
+  const showTargets = grouped && hasActiveTargets(allocation.plan)
+  const lens = preferredLens === 'group' && !grouped ? 'fund' : preferredLens
 
   const money = (value?: number) => value === undefined
     ? 'Incomplete'
@@ -59,171 +80,179 @@ export function InvestmentPlanPanel({
   const configure = () => {
     onNavigate('settings', { search: { section: 'investment-plan' } })
   }
-  const showGuidance = allocation.incompleteReasons.length > 0
-  const classificationIncomplete = allocation.status === 'Incomplete'
-  const showTargets = hasActiveTargets(allocation.plan)
-  // Grouped once here, not per row — every row needs a different slice of the
-  // same single pass over the holdings.
-  const constituentsBySleeve = useMemo(
-    () => breakdownBySleeve(holdings, buildSleeveIndex(instruments, getInvestmentGroups(allocation.plan))),
-    [holdings, instruments, allocation.plan],
-  )
-  const unassigned = constituentsBySleeve.get(UNASSIGNED_SLEEVE_KEY) ?? []
-  const unassignedValue = unassigned.every(holding => holding.valueApp != null)
-    ? unassigned.reduce((sum, holding) => sum + holding.valueApp!, 0)
-    : undefined
-  const steps = showAllSteps ? allocation.incompleteReasons : allocation.incompleteReasons.slice(0, CHECKLIST_PREVIEW)
-  const hiddenSteps = allocation.incompleteReasons.length - steps.length
-  const actualKnown = allocation.sleeves.some(sleeve => sleeve.currentPercentage !== undefined)
-  // Without a current mix, say what is actually missing: money, sorting, or prices.
-  const valuesKnown = holdings.every(holding => holding.valueApp != null) &&
-    allocation.sleeves.every(sleeve => sleeve.value != null)
-  const manualOnlyUnpriced = hasOnlyManualUnpricedHoldings(holdings, instruments)
-  let mixUnavailable = manualOnlyUnpriced ? 'No live price (manual)' : 'Waiting on prices'
-  if (valuesKnown) {
-    if (holdings.length === 0) mixUnavailable = 'Nothing invested yet'
-    else if (unassigned.length > 0) mixUnavailable = 'Sort every holding into a group to see your mix'
-    else mixUnavailable = 'No positive value to show in the mix'
-  }
-  const allCurrentPercentagesKnown =allocation.sleeves.every(sleeve => sleeve.currentPercentage !== undefined)
-  const shown = allCurrentPercentagesKnown && unassigned.length === 0
-    ? roundSharesToTenth(allocation.sleeves.map(s => s.currentPercentage!))
-    : null
-  const displayShare = (index: number): string => {
-    if (shown) return shown[index].toFixed(1)
-    const sleeve = allocation.sleeves[index]
-    return sleeve?.currentPercentage !== undefined ? sleeve.currentPercentage.toFixed(1) : 'unknown'
-  }
-
-  if (!hasActiveGroups(allocation.plan)) {
-    return (
-      <section aria-labelledby="investment-plan-heading" className={cn(panelClass, 'flex flex-wrap items-center justify-between gap-3 p-5 sm:p-6')}>
-        <div className="min-w-0">
-          <h2 id="investment-plan-heading" className="text-section text-foreground">Investment plan</h2>
-          <p className="mt-1 text-caption text-muted-foreground">{groupingEnabled(allocation.plan)
-            ? 'Add a group to see your investments grouped here.' : 'Investment grouping is off.'}</p>
-        </div>
-        <Button variant="secondary" size="sm" onClick={configure}><Settings2 className="size-4" aria-hidden="true" /> Configure</Button>
-      </section>
-    )
-  }
+  const rowProps = { masked, money, onSelectHolding }
 
   return (
     <section aria-labelledby="investment-plan-heading" className={cn(panelClass, '@container overflow-hidden')}>
       <div className="flex items-start justify-between gap-3 px-5 pt-5 sm:px-6">
         <div className="min-w-0">
           <h2 id="investment-plan-heading" className="flex items-center gap-1 text-section text-foreground">
-            {showTargets ? 'Investment plan' : 'Investment groups'}
+            Your mix
             <InfoHint
-              label="the investment plan"
+              label="your mix"
               align="left"
-              text={showTargets ? 'See your target mix, current holdings, and what to buy next.' : 'See what you hold in each investment group.'}
+              text={`${showTargets
+                ? 'Each bar is a group’s share of what you have invested. The tick is the share you are aiming for.'
+                : 'Each bar is a share of what you hold.'}${allocation.freshness.asOf ? ` Market data checked ${new Date(allocation.freshness.asOf).toLocaleString()}.` : ''}`}
             />
           </h2>
           {showTargets && <Badge tone={STATUS_TONES[allocation.status]} className="mt-1">{allocationStatusLabel(allocation.status)}</Badge>}
         </div>
-        <Button variant="secondary" size="sm" onClick={configure} className="shrink-0 @max-xs:size-11 @max-xs:p-0">
-          <Settings2 className="size-4" aria-hidden="true" /> <span className="@max-xs:sr-only">Configure</span>
-        </Button>
+        <div className="flex shrink-0 items-center gap-2">
+          <CustomSelect
+            value={lens}
+            onChange={value => setLens(value as typeof lens)}
+            options={grouped ? LENSES : LENSES.filter(option => option.value !== 'group')}
+            ariaLabel="Split the mix"
+            align="right"
+            className="w-34"
+          />
+          <Button variant="secondary" size="sm" onClick={configure} className="shrink-0 @max-lg:size-11 @max-lg:p-0">
+            <Settings2 className="size-4" aria-hidden="true" /> <span className="@max-lg:sr-only">Configure</span>
+          </Button>
+        </div>
       </div>
+      {!grouped && (
+        <p className="px-5 pt-1 text-caption text-muted-foreground sm:px-6">
+          {groupingEnabled(allocation.plan) ? 'Add a group to compare your mix with a target.' : 'Investment grouping is off.'}
+        </p>
+      )}
 
-      <div className="mt-2 @4xl:grid @4xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] @4xl:gap-2">
-        <ul aria-label="Plan baskets" className="divide-y divide-border/50">
-          {allocation.sleeves.map((sleeve, index) => (
-            <SleeveCard
-              key={sleeve.sleeve}
-              sleeve={sleeve}
-              displayPercentage={shown ? shown[index].toFixed(1) : undefined}
-              constituents={constituentsBySleeve.get(sleeve.sleeve) ?? []}
-              masked={masked}
-              manualOnlyUnpriced={hasOnlyManualUnpricedHoldings(constituentsBySleeve.get(sleeve.sleeve) ?? [], instruments)}
-              money={money}
-              color={investmentGroupColor(index)}
-            />
-          ))}
-          {unassigned.length > 0 && (
-            <SleeveCard
-              sleeve={{ label: UNASSIGNED_SLEEVE_LABEL, status: 'Incomplete', value: unassignedValue }}
-              constituents={unassigned}
-              masked={masked}
-              money={money}
-              color={UNSORTED_COLOR}
-              manualOnlyUnpriced={hasOnlyManualUnpricedHoldings(unassigned, instruments)}
-            />
-          )}
-        </ul>
+      {lens === 'group'
+        ? <GroupMix allocation={allocation} holdings={holdings} instruments={instruments} hasCash={cashBalances.some(balance => balance.amount !== 0)} {...rowProps} />
+        : <HoldingMix lens={lens} holdings={holdings} cashBalances={cashBalances} {...rowProps} />}
 
-        {/* Narrow screens drop the mix card: each basket row above already shows actual against target. */}
-        {showTargets && <div className={cn('space-y-3 px-5 pb-5 pt-2 sm:px-6 @4xl:pl-0 @4xl:pt-3.5', !showGuidance && 'hidden @4xl:block')}>
-          <div className="hidden rounded-control inset-group p-4 @4xl:block">
-            <h3 className="flex items-center gap-1 text-label font-medium text-foreground">
-              What you hold vs your target
-              <InfoHint
-                label="what you hold versus your target"
-                align="left"
-                text="Top bar: current mix. Bottom bar: target mix."
-              />
-            </h3>
-            <div className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2.5 text-caption text-muted-foreground">
-              <span>Actual</span>
-              {actualKnown
-                ? <SegmentedMeter
-                    size="md"
-                    segments={allocation.sleeves.map((sleeve, index) => ({ value: sleeve.currentPercentage ?? 0, color: investmentGroupColor(index), label: sleeve.label }))}
-                    label={`Current mix: ${allocation.sleeves.map((sleeve, index) => `${sleeve.label} ${displayShare(index) === 'unknown' ? 'unknown' : `${displayShare(index)}%`}`).join(', ')}`}
-                  />
-                : <span>{mixUnavailable}</span>}
-              <span>Target</span>
-              <SegmentedMeter
-                size="md"
-                segments={allocation.sleeves.flatMap((sleeve, index) => sleeve.targetPercentage == null ? [] : [{ value: sleeve.targetPercentage, color: investmentGroupColor(index), label: sleeve.label }])}
-                label={`Target mix: ${allocation.sleeves.map(sleeve => `${sleeve.label} ${sleeve.targetPercentage}%`).join(', ')}`}
-              />
-            </div>
-            <p className="mt-3 text-caption text-muted-foreground">
-              {allocation.freshness.asOf
-                ? `Required market data checked ${new Date(allocation.freshness.asOf).toLocaleString()}.`
-                : 'Market-data freshness is not available yet.'}
-              {allocation.freshness.isStale ? ' A quiet refresh is due.' : ''}
-            </p>
-          </div>
-
-          {showGuidance && <div className="rounded-control inset-group p-4">
-            <h3 className="flex items-center gap-1 text-label font-medium text-foreground">
-              {classificationIncomplete ? 'What to do next' : 'Why guidance is unavailable'}
-              <InfoHint
-                label="what to do next"
-                align="left"
-                text={classificationIncomplete
-                  ? 'Complete setup so every holding joins the plan.'
-                  : 'Missing exchange-rate data prevents a trustworthy cash-aware plan.'}
-              />
-            </h3>
-            <ul className="mt-2 space-y-1.5">
-              {steps.map(reason => (
-                <li key={reason} className="flex items-start gap-2 text-caption text-muted-foreground">
-                  <Circle className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-                  <span className="min-w-0">{reason}</span>
-                </li>
-              ))}
-            </ul>
-            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-              {(hiddenSteps > 0 || showAllSteps) && allocation.incompleteReasons.length > CHECKLIST_PREVIEW ? (
-                <Button variant="tertiary" size="sm" className="-ml-3.5 text-muted-foreground" aria-expanded={showAllSteps} onClick={() => setShowAllSteps(value => !value)}>
-                  {showAllSteps ? 'Show fewer' : `Show ${hiddenSteps} more`}
-                </Button>
-              ) : <span />}
-              {classificationIncomplete && (
-                <Button variant="secondary" size="sm" onClick={configure}>
-                  Finish classification <ArrowRight className="size-4" aria-hidden="true" />
-                </Button>
-              )}
-            </div>
-          </div>}
-        </div>}
-      </div>
-
+      {grouped && allocation.incompleteReasons.length > 0 && <InvestmentSetupChecklist allocation={allocation} onConfigure={configure} />}
       {showTargets && <InvestmentMovementPlanner allocation={allocation} holdings={holdings} instruments={instruments} fxRates={fxRates} masked={masked} money={money} />}
     </section>
+  )
+}
+
+interface MixListProps {
+  holdings: InvestmentPortfolio['holdings']
+  masked: boolean
+  money: (value?: number) => string
+  onSelectHolding?: (holding: SleeveConstituent) => void
+}
+
+const NOTE = 'px-5 pb-4 pt-1 text-caption text-muted-foreground sm:px-6'
+
+function GroupMix({ allocation, holdings, instruments, hasCash, ...rowProps }: MixListProps & {
+  allocation: InvestmentAllocationOverview
+  instruments: InvestmentPortfolio['instruments']
+  hasCash: boolean
+}) {
+  const { sleeves, plan } = allocation
+  // Grouped once here, not per row: every row needs a different slice of the same pass.
+  const constituents = useMemo(
+    () => breakdownBySleeve(holdings, buildSleeveIndex(instruments, getInvestmentGroups(plan))),
+    [holdings, instruments, plan],
+  )
+  const unassigned = constituents.get(UNASSIGNED_SLEEVE_KEY) ?? []
+  const unassignedValue = unassigned.every(holding => holding.valueApp != null)
+    ? unassigned.reduce((sum, holding) => sum + holding.valueApp!, 0)
+    : undefined
+  const missingPrice = (inside: InvestmentPortfolio['holdings']) =>
+    hasOnlyManualUnpricedHoldings(inside, instruments) ? 'No live price (manual)' : 'Waiting on prices'
+
+  // Without a current mix, say what is actually missing: money, sorting, or prices.
+  let mixUnavailable: string | null = null
+  if (sleeves.every(sleeve => sleeve.currentPercentage === undefined)) {
+    const valuesKnown = holdings.every(holding => holding.valueApp != null) && sleeves.every(sleeve => sleeve.value != null)
+    if (!valuesKnown) mixUnavailable = missingPrice(holdings)
+    else if (holdings.length === 0) mixUnavailable = 'Nothing invested yet'
+    else if (unassigned.length > 0) mixUnavailable = 'Sort every holding into a group to see your mix'
+    else mixUnavailable = 'No positive value to show in the mix'
+  }
+  const rounded = unassigned.length === 0 && sleeves.every(sleeve => sleeve.currentPercentage !== undefined)
+    ? roundSharesToTenth(sleeves.map(sleeve => sleeve.currentPercentage!))
+    : null
+
+  return (
+    <>
+      <ul aria-label="Your mix by group" className="mt-2 divide-y divide-border/50">
+        {sleeves.map((sleeve, index) => {
+          const inside = constituents.get(sleeve.sleeve) ?? []
+          const target = sleeve.targetPercentage ?? undefined
+          const held = sleeve.currentPercentage === undefined ? undefined : (rounded?.[index] ?? sleeve.currentPercentage).toFixed(1)
+          return (
+            <MixRow
+              key={sleeve.sleeve}
+              label={sleeve.label}
+              color={investmentGroupColor(index)}
+              holdings={inside}
+              figure={<>
+                {held === undefined ? <span className="font-normal text-muted-foreground">—</span> : `${held}%`}
+                {target !== undefined && <span className="ml-1 text-caption font-normal text-muted-foreground">of {target}%</span>}
+              </>}
+              meter={{
+                percent: sleeve.currentPercentage ?? 0,
+                target,
+                label: `${sleeve.label}: ${held === undefined ? 'current share unknown' : `${held}% held`}${target === undefined ? '' : `, aim ${target}%`}`,
+              }}
+              // A group with nothing in it is a known zero; only an unknown value waits on prices.
+              detail={<>
+                {held !== undefined || sleeve.value != null ? rowProps.money(sleeve.value) : missingPrice(inside)}
+                {sleeve.driftPercentagePoints !== undefined && ` · ${driftText(sleeve.driftPercentagePoints)}`}
+              </>}
+              // The plan's own status is in the header; a row speaks up only when it is the one adrift.
+              badge={(sleeve.status === 'Watch' || sleeve.status === 'Alert') &&
+                <Badge tone={STATUS_TONES[sleeve.status]}>{allocationStatusLabel(sleeve.status)}</Badge>}
+              {...rowProps}
+            />
+          )
+        })}
+        {unassigned.length > 0 && (
+          <MixRow
+            label={UNASSIGNED_SLEEVE_LABEL}
+            color={UNSORTED_COLOR}
+            holdings={unassigned}
+            detail={unassignedValue === undefined ? missingPrice(unassigned) : rowProps.money(unassignedValue)}
+            {...rowProps}
+          />
+        )}
+      </ul>
+      {(mixUnavailable || hasCash) && <p className={NOTE}>{mixUnavailable ?? 'Shares are of what is invested. Cash is left out.'}</p>}
+    </>
+  )
+}
+
+function HoldingMix({ lens, holdings, cashBalances, ...rowProps }: MixListProps & {
+  lens: MixLens
+  cashBalances: InvestmentPortfolio['cashBalances']
+}) {
+  const { slices, leftOut, overdrawnCash } = useMemo(() => buildInvestmentMix({ holdings, cashBalances }, lens), [holdings, cashBalances, lens])
+  const { masked, money } = rowProps
+  if (slices.length === 0) {
+    return (
+      <p className="mx-5 my-4 rounded-control inset-group px-4 py-6 text-center text-label text-muted-foreground sm:mx-6">
+        {masked ? 'Balances hidden' : overdrawnCash < 0 ? `Overdrawn cash ${money(-overdrawnCash)}` : 'Add prices to see what you hold.'}
+      </p>
+    )
+  }
+  return (
+    <>
+      <ul aria-label={`Your mix ${LENSES.find(option => option.value === lens)!.label.toLowerCase()}`} className="mt-2 divide-y divide-border/50">
+        {slices.map(slice => (
+          <MixRow
+            key={`${lens}-${slice.key}`}
+            label={slice.label}
+            color="var(--chart-line)"
+            holdings={slice.holdings}
+            // A bar's length gives the amounts away, so a hidden mix draws none.
+            figure={masked ? '••••' : `${slice.share.toFixed(1)}%`}
+            meter={masked ? undefined : { percent: slice.share, label: `${slice.label}: ${slice.share.toFixed(1)}%` }}
+            detail={money(slice.value)}
+            {...rowProps}
+          />
+        ))}
+      </ul>
+      {leftOut > 0 && (
+        <p className={NOTE}>
+          {leftOut === 1 ? 'One holding or cash balance is' : `${leftOut} holdings or cash balances are`} left out until a price or today’s exchange rate arrives, so these shares are of what is known so far.
+        </p>
+      )}
+      {!masked && overdrawnCash < 0 && <p className={NOTE}>Overdrawn cash of {money(-overdrawnCash)} is not in these shares.</p>}
+    </>
   )
 }

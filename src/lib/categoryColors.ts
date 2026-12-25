@@ -44,7 +44,7 @@ const categoryChartColorMap: Record<string, string> = {
   Entertainment: 'var(--color-orange-500)',
   Rewards: 'var(--color-pink-500)',
   // Sky, not purple: purple-500 resolves to the same hex as Investment's violet, which made
-  // the two indistinguishable in the outflow doughnut. Sky is unused by other spend categories.
+  // the two indistinguishable in one chart. Sky is unused by other spend categories.
   Transport: 'var(--color-sky-500)',
   Adjustment: 'var(--color-amber-500)',
   Discarded: CATEGORY_CHART_FALLBACK,
@@ -57,7 +57,7 @@ const categoryChartColorMap: Record<string, string> = {
 // Each category name is hashed to a stable slot, so a category keeps its color across renders
 // and chart ranges. Validated (light + dark) with the dataviz palette checker: all pass the
 // lightness band, chroma floor, and CVD separation; sub-3:1 contrast is relieved by the chart's
-// always-present legend labels and the 2px card-stroke gaps between slices.
+// always-present labels.
 // Each slot is a theme token (`--chart-custom-N` in index.css) rather than a literal,
 // so the ramp is re-tuned per theme — the light-mode values are too dark to separate
 // from the dark theme's near-black surface. The hue order is identical across themes,

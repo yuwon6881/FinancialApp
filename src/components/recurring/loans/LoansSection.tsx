@@ -8,6 +8,7 @@ import { LoanCard } from './LoanCard'
 import { LoanFormSheet } from './LoanFormSheet'
 import { LoanRepaymentSheet } from '../LoanRepaymentSheet'
 import { useLoansView } from './view/useLoansView'
+import { useIsExpanded } from '../../../lib/breakpoints'
 import { RecurringFilterBar } from '../RecurringFilterBar'
 import { InfoHint } from '../../ui/InfoHint'
 import type { LoanLoadStatus } from '../../../app/financialData/useLoanData'
@@ -97,6 +98,7 @@ export function LoansSection({
   }, [hideSensitive, isAddFormOpen, onCloseAddForm])
 
   const view = useLoansView(loans, payments, activeSyncIds, hideSensitive)
+  const isExpanded = useIsExpanded()
   const highlightedIndex = highlightedLoanId
     ? view.filteredAndSortedLoans.findIndex(loan => loan.id === highlightedLoanId)
     : -1
@@ -115,11 +117,31 @@ export function LoansSection({
     void onLoad().catch(() => undefined)
   }, [onLoad])
 
+  // One loan has nothing to filter or sort, and two controls above a single card is most of what
+  // makes this screen feel busy.
+  const filterBar = loans.length > 1 && (
+    <RecurringFilterBar
+      selectedCategories={view.selectedCategories}
+      sortOrder={view.sortOrder}
+      onToggleCategoryFilter={view.toggleCategory}
+      onClearFilters={view.clearCategories}
+      onSortChange={view.setSortOrder}
+      filterAriaLabel="Filter loans by linked bill category"
+      sortAriaLabel="Sort loans"
+      sortOptions={[
+        { value: 'amount-desc', label: 'Owed, high to low' },
+        { value: 'amount-asc', label: 'Owed, low to high' },
+        { value: 'name-asc', label: 'Name, A to Z' },
+        { value: 'payoff-date', label: 'Expected payoff' },
+      ].filter(option => !hideSensitive || !option.value.startsWith('amount-'))}
+    />
+  )
+
   return (
     <section className="space-y-4" aria-label="Loans list">
       {/* Adding a loan is the summary card's New Loan button, matching where New Subscription sits
           on the bills tab. Only the empty state repeats the action, where there is nothing else to do. */}
-      <div>
+      <div className="flex items-center justify-between gap-3">
         <h3 className="flex items-center gap-1 px-1 text-label font-medium text-muted-foreground">
           Tracked loans
           <InfoHint
@@ -127,27 +149,10 @@ export function LoansSection({
             text="Follow repayments, interest splits, and estimated payoff dates."
           />
         </h3>
+        {!isExpanded && filterBar}
       </div>
 
-      {/* One loan has nothing to filter or sort, and two controls above a single card is most of
-          what makes this screen feel busy. */}
-      {loans.length > 1 && (
-        <RecurringFilterBar
-          selectedCategories={view.selectedCategories}
-          sortOrder={view.sortOrder}
-          onToggleCategoryFilter={view.toggleCategory}
-          onClearFilters={view.clearCategories}
-          onSortChange={view.setSortOrder}
-          filterAriaLabel="Filter loans by linked bill category"
-          sortAriaLabel="Sort loans"
-          sortOptions={[
-            { value: 'amount-desc', label: 'Owed, high to low' },
-            { value: 'amount-asc', label: 'Owed, low to high' },
-            { value: 'name-asc', label: 'Name, A to Z' },
-            { value: 'payoff-date', label: 'Expected payoff' },
-          ].filter(option => !hideSensitive || !option.value.startsWith('amount-'))}
-        />
-      )}
+      {isExpanded && filterBar}
 
       {(loadStatus === 'idle' || loadStatus === 'loading') && loans.length === 0 ? (
         <LoanCardsSkeleton />

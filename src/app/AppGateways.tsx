@@ -1,27 +1,22 @@
 import React, { lazy, Suspense } from 'react'
-import { Loader2 } from 'lucide-react'
-import { Skeleton } from '../components/ui/Skeleton'
-import { AppLogo } from '../components/ui/AppLogo'
 import { ToastHost } from '../components/ui/ToastHost'
 import { AppProvider } from '../contexts/AppProvider'
 import type { AppContextValue } from '../contexts/AppContext'
 import { LaunchReady } from './LaunchReady'
-import { ViewFallback, CycleSkeletonFallback } from './AppShellComponents'
-import { getGoalsSkeletonTab, getPageSkeletonVariant } from './pageSkeletonUtils'
+import { AppLoadingScreen } from './AppLoadingScreen'
+import { ViewFallback } from './AppShellComponents'
 import type { useAppSession } from './useAppSession'
 import type { useAppPreferences } from './useAppPreferences'
 import type { useAppDialogs } from './useAppDialogs'
 import type { useFinancialData } from './useFinancialData'
 import type { useCycleNavigation } from './useCycleNavigation'
 import { hasCompleteAccountCoverage } from '../lib/ledgerAccountCoverage'
-import { PageContainer } from '../components/ui/PageContainer'
 // Only a first-run user with an uncovered bucket ever sees it, so it stays off the startup path.
 const AccountCoverageGateway = lazy(() => import('./AccountCoverageGateway').then(m => ({ default: m.AccountCoverageGateway })))
 
 const LoginView = lazy(() => import('../components/LoginView').then(m => ({ default: m.LoginView })))
 const LockScreen = lazy(() => import('../components/LockScreen').then(m => ({ default: m.LockScreen })))
 const PwaLaunchGate = lazy(() => import('./PwaLaunchGate').then(m => ({ default: m.PwaLaunchGate })))
-const CycleSkeleton = lazy(() => import('../components/ui/CycleSkeleton').then(m => ({ default: m.CycleSkeleton })))
 
 export interface AppGatewaysProps {
   session: ReturnType<typeof useAppSession>
@@ -98,31 +93,7 @@ export const AppGateways: React.FC<AppGatewaysProps> = ({
   if (financial.loading && !financial.optimisticDashboardData) {
     return (
       <LaunchReady>
-        <div
-          data-testid="app-loading-skeleton"
-          className="app-shell min-h-screen min-h-dvh text-foreground"
-          aria-busy="true"
-          aria-label="Loading your financial data securely"
-        >
-          <PageContainer className="safe-screen-inset space-y-6 [--safe-screen-block:1.5rem] sm:[--safe-screen-inline:1.5rem] lg:[--safe-screen-inline:2rem]">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <AppLogo className="size-12 rounded-2xl" animated />
-                <div>
-                  <Skeleton className="h-4 w-32" />
-                  <Skeleton className="mt-2 h-2 w-20" />
-                </div>
-              </div>
-              <div role="status" aria-live="polite" aria-atomic="true" className="flex items-center gap-2 text-xs font-semibold text-accent-ink">
-                <Loader2 className="animate-spin size-5" aria-hidden="true" />
-                <span className="hidden sm:inline">Loading your financial data securely…</span>
-              </div>
-            </div>
-            <Suspense fallback={<CycleSkeletonFallback />}>
-              <CycleSkeleton variant={getPageSkeletonVariant(prefs.activeTab)} goalsTab={getGoalsSkeletonTab()} fullPage />
-            </Suspense>
-          </PageContainer>
-        </div>
+        <AppLoadingScreen tab={prefs.activeTab} draftCount={financial.draftTransactions.length} month={nav.selectedMonth} year={nav.selectedYear} />
       </LaunchReady>
     )
   }

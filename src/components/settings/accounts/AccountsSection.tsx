@@ -1,17 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
+import { Plus } from 'lucide-react'
 import type { LedgerAccount, RecurringPayment, SavingsGoal, SavingsGoalFundingBucket, Transaction, TransactionCategory } from '../../../types'
 import type { LedgerAccountInput } from '../../../app/financialData/accountActions'
 import type { LedgerAccountReconcileInput } from '../../../lib/api/accounts'
-import { formatCurrencyVal } from '../../../lib/utils'
 import { bucketEarmarked, getBucketAvailability, getCommittedBreakdown } from '../../../lib/freeRewards'
 import { roundMoney } from '../../../lib/money'
 import { useAppUi } from '../../../contexts/AppContext'
-import { CustomConfirmModal } from '../../ui/CustomConfirmModal'
+import { Button } from '../../ui/Button'
 import { Input } from '../../ui/Input'
-import { SensitiveAmount } from '../../ui/SensitiveAmount'
 import { buildSingleAccountCorrection } from '../../../lib/accountBalanceCorrection'
-import { describeCardBalance, isCreditCardKind } from '../../../lib/creditCards'
 import { AccountFormSheet, type AccountFormSaveInput } from './AccountFormSheet'
+import { BalanceCorrectionConfirm, type PendingBalanceCorrection } from './BalanceCorrectionConfirm'
 import { BucketAccountGroup } from './BucketAccountGroup'
 import { BucketAccountSetupSheet } from './BucketAccountSetupSheet'
 import { ClearCardBalanceSheet } from './ClearCardBalanceSheet'
@@ -50,28 +49,6 @@ interface AccountsSectionProps {
   categories?: TransactionCategory[]
   /** Queues a card payment and, when the bank took some off, its rebate. */
   onSettleCard?: (transactions: Array<Omit<Transaction, 'id'>>) => void
-}
-
-interface PendingBalanceCorrection {
-  correction: LedgerAccountReconcileInput
-  account: LedgerAccount
-  targetBalance: number
-  bucketTotal: number
-}
-
-function SignedAmount({ value, currency, hideSensitive }: { value: number; currency: string; hideSensitive: boolean }) {
-  if (Math.abs(value) < 0.005) return <span className="text-muted-foreground">No change</span>
-  return (
-    <span className={value > 0 ? 'text-accent-ink font-semibold' : 'text-destructive font-semibold'}>
-      {value > 0 ? '+' : '−'}
-      <SensitiveAmount
-        value={Math.abs(value)}
-        isMasked={hideSensitive}
-        formatFn={amount => formatCurrencyVal(amount, currency)}
-        className="font-semibold"
-      />
-    </span>
-  )
 }
 
 export function AccountsSection({
@@ -124,8 +101,17 @@ export function AccountsSection({
           ? 'settings-panel-accounts'
           : `account-row-${highlightedAccountId}`)
     : null
+  const [openAccountIds, setOpenAccountIds] = useState<ReadonlySet<string>>(new Set())
+  const toggleAccount = (id: string) => setOpenAccountIds(current => {
+    const next = new Set(current)
+    if (!next.delete(id)) next.add(id)
+    return next
+  })
+  // A link to an account (search, a card that needs paying) arrives with that account opened.
   useEffect(() => {
-    if (highlightedAccountId) setSearchQuery('')
+    if (!highlightedAccountId) return
+    setSearchQuery('')
+    setOpenAccountIds(current => new Set(current).add(highlightedAccountId))
   }, [highlightedAccountId])
   useHighlightedElement(highlightTargetId, onClearHighlightedAccount)
 
@@ -322,10 +308,6 @@ export function AccountsSection({
     ? bucketGroups.find(g => g.bucket === editingAccount.bucket)
     : bucketGroups.find(g => g.bucket === formDefaultBucket)
 
-  const correctionNewTotal = pendingBalanceCorrection
-    ? roundMoney(pendingBalanceCorrection.bucketTotal + pendingBalanceCorrection.targetBalance - pendingBalanceCorrection.account.remaining)
-    : 0
-
   return (
     <>
       {/* Wealth › Accounts has no tab row, so this is a named region rather than a tab panel. */}
@@ -349,23 +331,25 @@ export function AccountsSection({
           />
         )}
 
-        {/* Search filter input */}
         {rows.length > 0 && (
-          <div className="max-w-sm">
+          <div className="flex items-center justify-between gap-3">
             <Input
-              className="rounded-full px-4"
+              className="min-w-0 max-w-sm flex-1 rounded-full px-4"
               type="search"
               value={searchQuery}
               onChange={event => setSearchQuery(event.target.value)}
-              placeholder="Filter accounts by name or type…"
+              placeholder="Filter accounts"
               aria-label="Filter accounts"
               autoComplete="off"
             />
+            <Button variant="secondary" onClick={() => openAdd()} disabled={disabled || hideSensitive} className="shrink-0">
+              <Plus className="size-4" aria-hidden="true" />
+              Add account
+            </Button>
           </div>
         )}
 
-        {/* 4 BucketAccountGroup cards */}
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
           {bucketGroups.map(group => (
             <BucketAccountGroup
               highlightedAccountId={highlightedAccountId}
@@ -380,6 +364,8 @@ export function AccountsSection({
               isDeleting={isDeleting}
               isSyncing={isSyncing}
               billRosters={billRosters}
+              openAccountIds={openAccountIds}
+              onToggleAccount={toggleAccount}
               onAdd={openAdd}
               onEdit={openEdit}
               onDelete={onRequestDeleteAccount}
@@ -387,7 +373,6 @@ export function AccountsSection({
               onNavigateToRecurring={onNavigateToRecurring}
               onClearCard={onSettleCard ? openClearCard : undefined}
               searchQuery={searchQuery}
-              investmentValue={group.bucket === 'Growth' ? investmentValue : null}
               availability={splitsCommitted(group.bucket) ? availabilityFor(group.bucket) : undefined}
             />
           ))}
@@ -444,61 +429,12 @@ export function AccountsSection({
         />
       )}
 
-      {/* Single-account balance correction confirmation modal */}
-      <CustomConfirmModal
-        isOpen={Boolean(pendingBalanceCorrection) && !hideSensitive}
-        title="Confirm balance correction"
-        confirmText="Apply balance correction"
-        cancelText="Go back"
-        variant="primary"
-        message={pendingBalanceCorrection && (
-          <div className="space-y-3">
-            <p>
-              {isCreditCardKind(pendingBalanceCorrection.correction.targets.find(target => target.id === pendingBalanceCorrection.account.id)?.kind)
-                ? <>The card balance on <span className="font-semibold text-foreground">{pendingBalanceCorrection.account.name}</span> will be corrected from <span className="font-semibold text-foreground">{describeCardBalance(pendingBalanceCorrection.account.remaining, value => formatCurrencyVal(value, currency))}</span> to <span className="font-semibold text-foreground">{describeCardBalance(pendingBalanceCorrection.targetBalance, value => formatCurrencyVal(value, currency))}</span>.</>
-                : <>The balance for <span className="font-semibold text-foreground">{pendingBalanceCorrection.account.name}</span> will be corrected from <span className="font-semibold text-foreground">{formatCurrencyVal(pendingBalanceCorrection.account.remaining, currency)}</span> to <span className="font-semibold text-foreground">{formatCurrencyVal(pendingBalanceCorrection.targetBalance, currency)}</span>.</>}
-            </p>
-            <div className="space-y-1.5 rounded-control inset-group p-3 text-label">
-              <div className="flex items-center justify-between gap-3">
-                <span>Current {pendingBalanceCorrection.account.bucket} total</span>
-                <span className="font-semibold text-foreground">{formatCurrencyVal(pendingBalanceCorrection.bucketTotal, currency)}</span>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <span>New {pendingBalanceCorrection.account.bucket} total</span>
-                <span className="font-semibold text-foreground">
-                  {formatCurrencyVal(correctionNewTotal, currency)}
-                </span>
-              </div>
-              {pendingBalanceCorrection.correction.expectedCommitted !== undefined && (
-                <>
-                  <div className="flex items-center justify-between gap-3">
-                    <span>Committed (fixed)</span>
-                    <span className="font-semibold text-foreground">{formatCurrencyVal(pendingBalanceCorrection.correction.expectedCommitted, currency)}</span>
-                  </div>
-                  <div className="flex items-center justify-between gap-3">
-                    <span>New free to spend</span>
-                    <span className="font-semibold text-foreground">
-                      {formatCurrencyVal(roundMoney(pendingBalanceCorrection.bucketTotal + pendingBalanceCorrection.targetBalance
-                        - pendingBalanceCorrection.account.remaining - pendingBalanceCorrection.correction.expectedCommitted), currency)}
-                    </span>
-                  </div>
-                </>
-              )}
-              <div className="flex items-center justify-between gap-3 border-t border-foreground/10 pt-1.5">
-                <span>Adjustment</span>
-                <SignedAmount
-                  value={pendingBalanceCorrection.targetBalance - pendingBalanceCorrection.account.remaining}
-                  currency={currency}
-                  hideSensitive={hideSensitive}
-                />
-              </div>
-            </div>
-          </div>
-        )}
+      <BalanceCorrectionConfirm
+        pending={hideSensitive ? null : pendingBalanceCorrection}
+        currency={currency}
+        isApplying={isApplyingCorrection}
         onCancel={() => setPendingBalanceCorrection(null)}
         onConfirm={() => { void handleConfirmBalanceCorrection() }}
-        isConfirming={isApplyingCorrection}
-        confirmingText="Applying..."
       />
     </>
   )

@@ -281,7 +281,9 @@ export const SwipeableRow: React.FC<SwipeableRowProps> = ({
           aria-controls={actionsId}
           aria-expanded={open}
           disabled={disabled}
-          className="sr-only focus-visible:not-sr-only focus-visible:absolute focus-visible:bottom-2 focus-visible:right-2 focus-visible:z-20"
+          // `absolute` is stated because Button's own `relative` outranks the one inside `sr-only`,
+          // which left the hidden button in the flow at its 44px floor, above every row's content.
+          className="sr-only absolute focus-visible:not-sr-only focus-visible:absolute focus-visible:bottom-2 focus-visible:right-2 focus-visible:z-20"
           onClick={() => open ? close() : openActions(true)}
         >
           Row actions

@@ -1,9 +1,7 @@
-import type { ReactNode } from 'react'
 import type { InvestmentPortfolio } from '../../types'
 import { cashByCurrency, type CurrencyCash } from '../../lib/investmentCash'
 import { cn, formatCurrencyVal } from '../../lib/utils'
 import { AmountText } from '../ui/AmountText'
-import { InfoHint } from '../ui/InfoHint'
 import { TickerTile } from './HoldingsList'
 
 const currencyNames = new Intl.DisplayNames(undefined, { type: 'currency' })
@@ -16,11 +14,9 @@ const currencyName = (code: string) => {
 const negativeTone = 'text-red-600 dark:text-red-400'
 
 /** Money at the brokers that is not invested yet: the total, then what each currency holds. */
-export function AvailableCash({ portfolio, masked, action, className }: {
+export function AvailableCash({ portfolio, masked }: {
   portfolio: InvestmentPortfolio
   masked: boolean
-  action?: ReactNode
-  className?: string
 }) {
   const home = portfolio.appCurrency.toUpperCase()
   const rows = cashByCurrency(portfolio.cashBalances)
@@ -32,14 +28,12 @@ export function AvailableCash({ portfolio, masked, action, className }: {
   const repeatsTotal = rows.length === 1 && rows[0].currency === home && rows[0].accounts.length === 1
 
   return (
-    <section aria-labelledby="available-cash-title" className={cn('min-w-0 rounded-control inset-group p-4', className)}>
+    <section aria-labelledby="available-cash-title" className="min-w-0 rounded-control inset-group p-4">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5">
-        <div className="flex items-center gap-1">
-          <h3 id="available-cash-title" className="text-label text-muted-foreground">Available cash</h3>
-          <InfoHint label="available cash" text="Money in your broker accounts that is not invested yet. Other currencies are converted at today’s exchange rate." />
-        </div>
+        <h3 id="available-cash-title" className="text-label font-medium text-foreground">Available cash</h3>
         {share !== undefined && <p className="text-caption text-muted-foreground">{share < 1 ? 'Under 1' : share}% of portfolio</p>}
       </div>
+      <p className="mt-0.5 text-caption text-muted-foreground">Money at your broker that is not invested yet.</p>
       <div data-testid="available-cash-total" className="mt-1">
         {cashValue === undefined
           ? <p className="text-body text-muted-foreground">{rows.length > 0 ? 'Total waiting on today’s exchange rate' : 'Not available yet'}</p>
@@ -50,7 +44,6 @@ export function AvailableCash({ portfolio, masked, action, className }: {
           {rows.map(row => <CurrencyRow key={row.currency} row={row} home={home} masked={masked} showAccounts={portfolio.accounts.length > 1} />)}
         </ul>
       )}
-      {action && <div className={cn(rows.length > 0 && !repeatsTotal ? 'border-t border-foreground/10 pt-3' : 'mt-3')}>{action}</div>}
     </section>
   )
 }

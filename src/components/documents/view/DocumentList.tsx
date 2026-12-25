@@ -1,5 +1,5 @@
 import { Checkbox } from '../../ui/Checkbox'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Download, Trash2 } from 'lucide-react'
 import type { TaxReliefCategoryDefinition, VaultDocument } from '../../../types'
 import { useAppPrefs, useAppUi } from '../../../contexts/AppContext'
@@ -49,6 +49,10 @@ interface DocumentListProps {
   sortOrder?: DocumentSort
   onClearFilters?: () => void
   onUpload?: () => void
+  /** The filter and sort, which share the row above the documents with Select. */
+  filters?: ReactNode
+  /** What is filtering now, directly beneath that row. */
+  activeFilters?: ReactNode
 }
 
 interface MonthGroup {
@@ -103,6 +107,8 @@ export function DocumentList({
   sortOrder = 'uploaded-desc',
   onClearFilters,
   onUpload,
+  filters,
+  activeFilters,
 }: DocumentListProps) {
   const { showToast } = useAppUi()
   const { hideSensitive } = useAppPrefs()
@@ -138,9 +144,9 @@ export function DocumentList({
     ? groupByMonth(documents)
     : [{ key: 'all', label: '', documents }]
   const emptyState = <EmptyState isFiltered={isFiltered} onClearFilters={onClearFilters} onUpload={onUpload} />
-  // Nothing to select on an empty page, so the toolbar would only be a count of zero and a dead
-  // Select button above the empty state.
-  const showToolbar = documents.length > 0 || isLoading || selectedIds.size > 0
+  // Nothing to select on an empty page, so without filters to hold the row would only be a count of
+  // zero and a dead Select button above the empty state.
+  const showToolbar = Boolean(filters) || documents.length > 0 || isLoading || selectedIds.size > 0
 
   const renderRow = (document: VaultDocument) => (
     <DocumentCard
@@ -181,6 +187,7 @@ export function DocumentList({
         onToggleSelectAll={onToggleSelectAll}
         onLeaveSelection={leaveSelectionMode}
         disabled={hideSensitive}
+        idle={filters}
         itemLabel="documents"
         actions={hasSelection && <>
           <Button
@@ -212,6 +219,7 @@ export function DocumentList({
           </Button>
         </>}
       />}
+      {activeFilters}
       {/* Below the toolbar, never inside it: that row is a fixed one-row grid, and a second line in
           it changes the list's position the moment a box is ticked. The buttons above are disabled
           at this point, and a disabled button with no stated reason reads as broken. */}

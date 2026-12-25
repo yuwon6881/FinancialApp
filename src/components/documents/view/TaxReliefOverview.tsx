@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
-import { CheckCircle2, ChevronRight, Filter, Pencil } from 'lucide-react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { ChevronDown, Pencil, Sparkles } from 'lucide-react'
 import type { TaxReliefCategoryDefinition, TaxReliefCategorySummary, TaxYearReliefSummary } from '../../../types'
 import { Button } from '../../ui/Button'
-import { Badge } from '../../ui/Badge'
+import { CollapsibleBody } from '../../ui/CollapsibleBody'
 import { useAppPrefs, useAppUi } from '../../../contexts/AppContext'
 import { getErrorMessage } from '../../../lib/errors'
 import { cn, formatCurrencyVal, SENSITIVE_AMOUNT_MASK } from '../../../lib/utils'
@@ -13,6 +13,7 @@ import { mapServerErrorToField, type ServerFieldRule } from '../../../lib/formEr
 import { focusFirstInvalidField } from '../../ui/formValidation'
 import { useSyncStatus } from '../../../lib/useOptimisticList'
 import { TaxReliefLimitsSheet } from './TaxReliefLimitsSheet'
+import { TaxReliefRows } from './TaxReliefRows'
 import { Meter } from '../../ui/Meter'
 import { Skeleton } from '../../ui/Skeleton'
 import { panelClass } from '../../ui/panelStyles'
@@ -43,6 +44,12 @@ interface TaxReliefOverviewProps {
   taxYear?: number
   currency: string
   isLoading: boolean
+  /** Whether the reliefs behind the line are showing. The page keeps this, so it outlives a change of year. */
+  isOpen: boolean
+  onToggle: () => void
+  /** Amounts read by AI in this tax year that still need a look. */
+  reviewCount?: number
+  onReview?: () => void
   /** The relief categories the document list is currently narrowed to, marked on their rows. */
   selectedReliefCategories?: string[]
   /** Narrows the document list to one category and brings it into view (the row's "n docs" link). */
@@ -77,12 +84,20 @@ function zeroSummary(category: TaxReliefCategoryDefinition): TaxReliefCategorySu
   }
 }
 
+/**
+ * Tax relief as one line above the documents: what is claimed out of the year's limits. It opens in
+ * place to every relief, its limit and its documents.
+ */
 export function TaxReliefOverview({
   currentYear = Number(financialDate().slice(0, 4)),
   summary,
   categories,
   taxYear,
   isLoading,
+  isOpen,
+  onToggle,
+  reviewCount = 0,
+  onReview,
   selectedReliefCategories = [],
   onShowReliefDocuments,
   onAddCategory,
@@ -107,6 +122,8 @@ export function TaxReliefOverview({
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [deleteError, setDeleteError] = useState<{ id: string; message: string } | null>(null)
   const sheetBodyRef = useRef<HTMLDivElement>(null)
+  const summaryId = useId()
+  const detailsId = useId()
 
   useEffect(() => {
     if (!hideSensitive) return
@@ -254,139 +271,107 @@ export function TaxReliefOverview({
     }
   }
 
-  return (
-    <section className={cn(panelClass, '@container p-4 sm:p-5')} aria-labelledby="tax-relief-overview">
-      <div className="flex items-center justify-between gap-3">
-        <h3 id="tax-relief-overview" className="min-w-0 text-subsection text-foreground">
-          {selectedYear ? `${selectedYear} tax relief` : 'Tax relief'}
-        </h3>
-        {selectedYear !== undefined && (
-          <Button
-            variant="secondary"
-            size="sm"
-            type="button"
-            disabled={hideSensitive}
-            onClick={() => setEditorOpen(true)}
-            className="-my-1 shrink-0"
-          >
-            <Pencil className="size-3.5" aria-hidden="true" />
-            Manage limits
-          </Button>
-        )}
-      </div>
-      <p className="mt-0.5 text-caption text-muted-foreground">
-        {summary
-          ? <>
-              <span className="font-medium text-foreground tabular-nums">{money(totalClaimed)}</span> claimed
-              {totalLimit > 0 && <> of <span className="tabular-nums">{money(totalLimit)}</span></>}
-              {' '}across {categories.length} relief{categories.length === 1 ? '' : 's'}
-              {summary.pendingReviewAmount > 0 && <> · <span className="whitespace-nowrap text-amber-700 dark:text-amber-300">{money(summary.pendingReviewAmount)} to review</span></>}
-            </>
-          : 'Set your own categories and limits for the selected tax year.'}
-      </p>
+  // A refresh keeps the figures already on screen; only a year with nothing to show yet is drawn unfilled.
+  const isUnfilled = isLoading && !summary
+  const title = selectedYear ? `${selectedYear} tax relief` : 'Tax relief'
+  const manageLimits = selectedYear !== undefined && (
+    <Button variant="secondary" size="sm" type="button" disabled={hideSensitive || (isLoading && categories.length === 0)} onClick={() => setEditorOpen(true)} className="shrink-0">
+      <Pencil className="size-3.5" aria-hidden="true" />
+      Manage limits
+    </Button>
+  )
 
-      <div className="mt-3" aria-busy={isLoading}>
-        {isLoading ? (
-          // The tracker's own rows, unfilled: a shaded block here was a surface the loaded list
-          // never has.
-          <div role="status">
-            <span className="sr-only">Loading tax relief tracker…</span>
-            <ul aria-hidden="true" className="divide-y divide-border/60">
-              {[0, 1, 2].map(index => (
-                <li key={index} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 py-2.5 @2xl:grid-cols-[minmax(8rem,12rem)_minmax(0,1fr)_6.5rem] @2xl:gap-x-5">
-                  <Skeleton className="h-4 w-32 max-w-full" />
-                  <Skeleton className="h-4 w-20 justify-self-end @2xl:order-3" />
-                  <div className="col-span-2 space-y-1.5 @2xl:order-2 @2xl:col-span-1">
-                    <Skeleton className="h-1.5 w-full rounded-full" />
-                    <Skeleton className="h-3 w-28" />
-                  </div>
-                </li>
-              ))}
-            </ul>
+  return (
+    <section className={cn(panelClass, '@container overflow-clip p-0')} aria-labelledby="tax-relief-overview">
+      {!isUnfilled && trackerCategories.length === 0 ? (
+        // Nothing to open yet, so the line carries the one step that starts it.
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
+          <div className="min-w-0 flex-[1_1_12rem]">
+            <h2 id="tax-relief-overview" className="text-body font-semibold text-foreground">{title}</h2>
+            <p className="mt-0.5 text-caption text-muted-foreground">Add the reliefs you claim and their limits.</p>
           </div>
-        ) : trackerCategories.length === 0 ? (
-          <p className="rounded-control inset-group px-3.5 py-3 text-label text-muted-foreground">
-            No categories yet. Use Manage limits to add the reliefs you claim.
-          </p>
-        ) : (
-          /* One row per category: what is claimed against the limit, as a bar and as figures. The
-             row itself is not a control any more -- it used to be the documents filter, which
-             nothing on screen said. Its one action is the explicit "n docs" link at the end. */
-          <ul aria-label="Tax relief categories" className="divide-y divide-border/60">
-            {orderedTrackerCategories.map(category => {
-              const progress = category.limit > 0 ? Math.min(100, category.confirmedAmount / category.limit * 100) : 0
-              const full = category.limit > 0 && progress >= 100
-              const filtered = selectedReliefCategories.includes(category.id)
-              const count = category.documentCount ?? 0
-              return (
-                <li
-                  key={category.id}
-                  data-filtered={filtered || undefined}
-                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 py-2.5 @2xl:grid-cols-[minmax(8rem,12rem)_minmax(0,1fr)_auto_6.5rem] @2xl:gap-x-5"
-                  data-testid={`relief-row-${category.id}`}
-                >
-                  {/* Name and claimed figure share the first line on a phone; from @2xl they are
-                      columns either side of the bar. */}
-                  <div className="flex min-w-0 items-baseline justify-between gap-3 @2xl:contents">
-                    <span className="flex min-w-0 items-center gap-1.5">
-                      <span className="truncate text-body font-medium text-foreground" title={category.name}>{category.name}</span>
-                      {full && !hideSensitive && <CheckCircle2 className="size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" aria-label="Relief limit reached" />}
-                      {filtered && (
-                        <Badge tone="accent" className="shrink-0">
-                          <Filter className="size-3" aria-hidden="true" />
-                          Filtering
-                        </Badge>
-                      )}
-                    </span>
-                    <span className="shrink-0 text-right text-label tabular-nums @2xl:order-3">
-                      <span className="font-semibold text-foreground">{money(category.confirmedAmount)}</span>
-                      <span className="hidden text-muted-foreground @2xl:inline"> of {money(category.limit)}</span>
-                    </span>
-                  </div>
-                  <div className="col-start-1 mt-1.5 min-w-0 @2xl:col-start-auto @2xl:order-2 @2xl:mt-0">
+          <div className="ml-auto">{manageLimits}</div>
+        </div>
+      ) : (
+        <>
+          <div className="relative px-4 py-3 transition-colors has-[>button:hover]:bg-surface-2/60 sm:px-5">
+            <Button
+              variant="tertiary"
+              type="button"
+              onClick={onToggle}
+              aria-expanded={isOpen}
+              aria-controls={detailsId}
+              aria-label={`Details for ${title}`}
+              aria-describedby={summaryId}
+              className="absolute inset-0 z-0 size-full min-h-0 rounded-none p-0 hover:bg-transparent focus-visible:-outline-offset-2"
+            />
+            <div id={summaryId} className="pointer-events-none relative flex min-h-11 items-center gap-3 lg:min-h-9">
+              <div className="min-w-0 flex-1 @2xl:flex @2xl:items-center @2xl:gap-5">
+                <h2 id="tax-relief-overview" className="text-body font-semibold text-foreground @2xl:shrink-0">{title}</h2>
+                {isUnfilled ? <Skeleton className="mt-1.5 h-3.5 w-52 max-w-full @2xl:order-3 @2xl:mt-0" /> : (
+                  <p className="mt-0.5 text-label text-muted-foreground tabular-nums @2xl:order-3 @2xl:mt-0 @2xl:shrink-0">
+                    {summary && totalLimit > 0
+                      ? <><span className="font-semibold text-foreground">{money(totalClaimed)}</span> of {money(totalLimit)} claimed</>
+                      : `${categories.length} relief${categories.length === 1 ? '' : 's'} set up`}
+                  </p>
+                )}
+                {isUnfilled
+                  ? <Skeleton className="mt-2 h-1.5 w-full rounded-full @2xl:mt-0 @2xl:w-auto @2xl:flex-1" />
+                  : summary && totalLimit > 0 && (
                     <Meter
                       size="sm"
-                      percent={progress}
-                      tone={full && !hideSensitive ? 'bg-emerald-500' : 'bg-primary'}
+                      className="mt-2 @2xl:mt-0 @2xl:w-auto @2xl:flex-1"
+                      percent={Math.min(100, totalClaimed / totalLimit * 100)}
+                      tone="bg-primary"
                       valueHidden={hideSensitive}
-                      label={hideSensitive ? `${category.name} confirmed amount hidden` : `${category.name} confirmed amount`}
+                      label={hideSensitive ? 'Tax relief claimed, hidden' : 'Tax relief claimed'}
                     />
-                    <p className="mt-1 flex flex-wrap gap-x-2 text-caption text-muted-foreground">
-                      <span className={full && !hideSensitive ? 'font-medium text-emerald-600 dark:text-emerald-400' : undefined}>
-                        {hideSensitive ? `${money(Math.max(0, category.limit - category.confirmedAmount))} left` : full ? 'Limit reached' : `${money(Math.max(0, category.limit - category.confirmedAmount))} left`}
-                        <span className="@2xl:hidden"> of {money(category.limit)}</span>
-                      </span>
-                      {category.pendingReviewAmount > 0 && <span className="font-medium text-amber-700 dark:text-amber-300">+{money(category.pendingReviewAmount)} review</span>}
-                      {Boolean(category.otherCurrencyDocumentCount && category.otherCurrencyDocumentCount > 0) && (
-                        <span>{category.otherCurrencyDocumentCount} not in {currency}</span>
-                      )}
-                    </p>
-                  </div>
-                  {/* A fixed-width slot, with the link and the "No docs" note both starting at the
-                      same inset, so the column reads as one straight edge whichever a row has. */}
-                  <div className="col-start-2 row-span-2 row-start-1 flex w-23 @2xl:order-4 @2xl:w-26 @2xl:col-start-auto @2xl:row-span-1 @2xl:row-start-auto">
-                    {count > 0 ? (
-                      <Button
-                        variant="tertiary"
-                        size="sm"
-                        type="button"
-                        onClick={() => onShowReliefDocuments(category.id)}
-                        aria-label={`Show ${count} ${count === 1 ? 'doc' : 'docs'} in ${category.name}`}
-                        className="w-full justify-between gap-0.5 px-2.5 text-accent-ink hover:text-accent-ink"
-                      >
-                        <span className="tabular-nums">{count} {count === 1 ? 'doc' : 'docs'}</span>
-                        <ChevronRight className="size-4" aria-hidden="true" />
-                      </Button>
-                    ) : (
-                      <span className="inline-flex w-full items-center px-2.5 text-label text-muted-foreground">No docs</span>
-                    )}
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
-        )}
-      </div>
+                  )}
+              </div>
+              <ChevronDown aria-hidden="true" className={cn('size-4 shrink-0 text-muted-foreground transition-transform duration-(--duration-enter) ease-fluid', isOpen && 'rotate-180')} />
+            </div>
+          </div>
+
+          <CollapsibleBody id={detailsId} open={isOpen} lazy>
+            <div className="border-t border-border/60 px-4 py-3 sm:px-5" aria-busy={isLoading}>
+              <div className="flex items-center justify-between gap-3">
+                <p className="min-w-0 text-caption text-muted-foreground">
+                  {isUnfilled ? 'Loading reliefs…' : <>{categories.length} relief{categories.length === 1 ? '' : 's'}
+                  {summary && summary.pendingReviewAmount > 0 && <> · <span className="whitespace-nowrap text-amber-700 dark:text-amber-300">{money(summary.pendingReviewAmount)} to review</span></>}</>}
+                </p>
+                {manageLimits}
+              </div>
+              {categories.some(category => category.isInherited) && (
+                <p className="mt-1 text-caption text-muted-foreground">These limits are carried forward from an earlier year. Check them for {selectedYear}.</p>
+              )}
+              <TaxReliefRows
+                categories={orderedTrackerCategories}
+                isLoading={isUnfilled}
+                currency={currency}
+                hideSensitive={hideSensitive}
+                money={money}
+                selectedIds={selectedReliefCategories}
+                onShowDocuments={onShowReliefDocuments}
+              />
+              <p className="mt-2 text-caption text-muted-foreground">Tracking aid only; tax rules may also apply.</p>
+            </div>
+          </CollapsibleBody>
+        </>
+      )}
+
+      {/* Amounts read by AI belong to the relief they would add to, so they wait here. */}
+      {reviewCount > 0 && !hideSensitive && (
+        <div className="flex items-center gap-3 border-t border-border/60 px-4 py-2.5 sm:px-5">
+          <Sparkles className="size-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+          <div className="min-w-0 flex-1">
+            <h3 className="text-label font-medium text-foreground">{reviewCount} amount{reviewCount === 1 ? '' : 's'} to check</h3>
+            <p className="text-caption text-muted-foreground">
+              Read by AI from your {selectedYear} receipts<span className="hidden sm:inline">. {reviewCount === 1 ? 'It counts' : 'They count'} towards your relief once you confirm.</span>
+            </p>
+          </div>
+          <Button variant="secondary" size="sm" type="button" className="shrink-0" onClick={onReview}>Review</Button>
+        </div>
+      )}
 
       {selectedYear !== undefined && editorOpen && (
         <TaxReliefLimitsSheet
@@ -435,10 +420,6 @@ export function TaxReliefOverview({
           sheetBodyRef={sheetBodyRef}
         />
       )}
-
-      <p className="mt-3 text-caption leading-relaxed text-muted-foreground">
-        Tracking aid only; tax rules may also apply.
-      </p>
     </section>
   )
 }

@@ -46,7 +46,7 @@ test('line chart readouts stay outside the plot while the pointer scrubs', async
   })
 
   await page.goto('/investments', { waitUntil: 'domcontentloaded' })
-  const portfolio = page.getByRole('region', { name: 'Portfolio value' })
+  const portfolio = page.getByRole('region', { name: 'Value over time' })
   const portfolioReadout = portfolio.locator('[data-chart-point-readout]')
   await checkScrubbing(page, portfolio.getByRole('img'), portfolioReadout)
   await expect(portfolioReadout).toContainText('Nov 20, 2026')
@@ -57,7 +57,7 @@ test('line chart readouts stay outside the plot while the pointer scrubs', async
   await page.keyboard.press('Escape')
   await expect(forecast).toHaveCount(0)
 
-  await page.goto('/reports', { waitUntil: 'domcontentloaded' })
+  await page.goto('/insights?section=trends', { waitUntil: 'domcontentloaded' })
   const trend = page.getByRole('region', { name: 'Growth ledger balance' })
   await checkScrubbing(page, trend.getByRole('img'), trend.locator('[data-chart-point-readout]'))
 })

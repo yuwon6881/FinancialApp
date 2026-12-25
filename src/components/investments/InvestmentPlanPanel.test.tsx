@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { InvestmentAllocationOverview, InvestmentPortfolio } from '../../types'
 import { InvestmentPlanPanel } from './InvestmentPlanPanel'
@@ -39,9 +39,13 @@ const usdFx: NonNullable<InvestmentPortfolio['planFxRates']> = [
 
 describe('InvestmentPlanPanel guidance', () => {
   it('omits the guidance section when every sleeve is within its configured drift', () => {
-    render(<InvestmentPlanPanel allocation={allocation} holdings={[]} instruments={[]} reference={{ currency: 'USD', rate: 0.25 }} masked={false} onNavigate={vi.fn()} />)
+    render(<InvestmentPlanPanel allocation={allocation} holdings={[]} instruments={[]} masked={false} onNavigate={vi.fn()} />)
 
-    expect(screen.getByText('What you hold vs your target')).toBeTruthy()
+    expect(screen.getByRole('heading', { name: /Your mix/ })).toBeTruthy()
+    // One bar per group, with the target on the same bar rather than on a second chart.
+    expect(screen.getAllByRole('img').map(bar => bar.getAttribute('aria-label'))).toEqual([
+      'US Equity: 66.0% held, aim 66%', 'International ex-US: 10.0% held, aim 10%', 'Bonds: 24.0% held, aim 24%',
+    ])
     expect(screen.queryByText('What to do next')).toBeNull()
   })
 
@@ -67,7 +71,7 @@ describe('InvestmentPlanPanel guidance', () => {
         ],
       },
     }
-    render(<InvestmentPlanPanel allocation={watch} holdings={[]} instruments={[]} reference={{ currency: 'USD', rate: 0.25 }} masked={false} onNavigate={vi.fn()} />)
+    render(<InvestmentPlanPanel allocation={watch} holdings={[]} instruments={[]} masked={false} onNavigate={vi.fn()} />)
 
     expect(screen.queryByText('What to do next')).toBeNull()
     expect(screen.getByRole('button', { name: /Plan money in or out/ })).toBeTruthy()
@@ -181,18 +185,63 @@ describe('InvestmentPlanPanel sleeve holdings', () => {
   ]
 
   it('shows assigned and unassigned funds without inventing missing values', () => {
-    render(<InvestmentPlanPanel allocation={allocation} holdings={holdings} instruments={instruments} masked={false} onNavigate={vi.fn()} />)
+    const onSelectHolding = vi.fn()
+    render(<InvestmentPlanPanel allocation={allocation} holdings={holdings} instruments={instruments} masked={false} onNavigate={vi.fn()} onSelectHolding={onSelectHolding} />)
 
-    expect(screen.getByText('VOO · Vanguard S&P 500 ETF')).toBeTruthy()
-    expect(screen.getByText('Not sorted yet')).toBeTruthy()
-    expect(screen.getByText('OTHER · Unclassified ETF')).toBeTruthy()
-    expect(screen.getByText('Share unavailable')).toBeTruthy()
-    expect(screen.getByText('Gain unavailable')).toBeTruthy()
-    const disclosures = screen.getAllByText(/See the 1 fund in this basket/)
-    expect(disclosures.length).toBe(2)
-    // Each basket is a row of one list, with its funds one tap away rather than always open.
-    disclosures.forEach(disclosure => expect(disclosure.closest('details')?.open).toBe(false))
-    expect(screen.getByRole('list', { name: 'Plan baskets' }).children).toHaveLength(4)
+    // Each group is a row of one list, with its funds one tap away rather than always open.
+    expect(screen.getByRole('list', { name: 'Your mix by group' }).children).toHaveLength(4)
+    expect(screen.queryByText('VOO · Vanguard S&P 500 ETF')).toBeNull()
+    // A group with nothing in it has nothing to open.
+    expect(screen.queryByRole('button', { name: /^Bonds:/ })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'US Equity: 1 fund' }))
+    const inside = screen.getByRole('list', { name: 'Inside US Equity' })
+    expect(inside.textContent).toContain('100.0% of this')
+    fireEvent.click(within(inside).getByRole('button', { name: /VOO/ }))
+    expect(onSelectHolding).toHaveBeenCalledWith(expect.objectContaining({ accountId: 'a1', instrumentId: 'voo' }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Not sorted yet: 1 fund' }))
+    const unsorted = screen.getByRole('list', { name: 'Inside Not sorted yet' }).textContent
+    expect(unsorted).toContain('share unavailable')
+    expect(unsorted).toContain('Gain unavailable')
+  })
+
+  describe('split another way', () => {
+    const valued: InvestmentPortfolio['holdings'] = [holdings[0], { ...holdings[1], type: 'MutualFund', valueApp: 300 }]
+    const cashBalances: InvestmentPortfolio['cashBalances'] = [{ accountId: 'a1', accountName: 'Broker', currency: 'USD', amount: 200, amountApp: 200 }]
+    const choose = (option: string) => {
+      fireEvent.click(screen.getByRole('combobox', { name: 'Split the mix' }))
+      fireEvent.click(screen.getByRole('option', { name: option }))
+    }
+    const rows = (name: string) => [...screen.getByRole('list', { name }).children].map(row => row.textContent)
+
+    it('ranks the same money by kind, cash included, in place of the groups', () => {
+      render(<InvestmentPlanPanel allocation={allocation} holdings={valued} cashBalances={cashBalances} instruments={instruments} masked={false} onNavigate={vi.fn()} />)
+      expect(screen.getByText('Shares are of what is invested. Cash is left out.')).toBeTruthy()
+      choose('By kind')
+      expect(rows('Your mix by kind')).toEqual([
+        expect.stringMatching(/^ETF50\.0%RM\s?500\.00$/), expect.stringMatching(/^Mutual fund30\.0%RM\s?300\.00$/), expect.stringMatching(/^Cash20\.0%RM\s?200\.00$/),
+      ])
+      // One mix at a time.
+      expect(screen.queryByRole('list', { name: 'Your mix by group' })).toBeNull()
+    })
+
+    it('draws no bar and no share while amounts are hidden', () => {
+      render(<InvestmentPlanPanel allocation={allocation} holdings={valued} cashBalances={cashBalances} instruments={instruments} masked onNavigate={vi.fn()} />)
+      choose('By account')
+      expect(rows('Your mix by account')).toEqual(['Broker••••••••'])
+      expect(screen.queryByRole('img')).toBeNull()
+    })
+
+    it('starts by fund, and still offers setup, when grouping is off', () => {
+      const plan = { groups: [], groupingEnabled: false, targetsEnabled: false, watchDrift: 3, alertDrift: 5 }
+      const onNavigate = vi.fn()
+      render(<InvestmentPlanPanel allocation={{ ...allocation, plan, sleeves: [] }} holdings={valued} instruments={instruments} masked={false} onNavigate={onNavigate} />)
+      expect(screen.getByText('Investment grouping is off.')).toBeTruthy()
+      expect(rows('Your mix by fund')).toHaveLength(2)
+      fireEvent.click(screen.getByRole('button', { name: 'Configure' }))
+      expect(onNavigate).toHaveBeenCalledWith('settings', { search: { section: 'investment-plan' } })
+    })
   })
 })
 
@@ -217,7 +266,7 @@ describe('InvestmentPlanPanel share rounding', () => {
       />,
     )
 
-    const basketList = screen.getByRole('list', { name: 'Plan baskets' })
+    const basketList = screen.getByRole('list', { name: 'Your mix by group' })
     const rows = basketList.querySelectorAll('li')
     const shares = Array.from(rows).map(row => {
       const match = row.textContent?.match(/(\d+\.\d+)%\s*of\s*\d+%/)
@@ -267,7 +316,7 @@ describe('InvestmentPlanPanel share rounding', () => {
       />,
     )
 
-    const basketList = screen.getByRole('list', { name: 'Plan baskets' })
+    const basketList = screen.getByRole('list', { name: 'Your mix by group' })
     const rows = basketList.querySelectorAll('li')
     const plainShares = Array.from(rows).slice(0, 3).map(row => {
       const match = row.textContent?.match(/(\d+\.\d+)%\s*of\s*\d+%/)

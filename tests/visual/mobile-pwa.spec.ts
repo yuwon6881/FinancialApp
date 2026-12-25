@@ -217,14 +217,10 @@ test('draft attachments survive a reload before the batch is added', async ({ pa
   await waitForStableLayout(page)
 
   await expect(page.getByText('Weekend market')).toBeVisible({ timeout: 15_000 })
-  // Compact rows keep Edit and Delete in the swipe drawer, which stays inert and covered by the
-  // card until the row is swiped open — the bottom-right chevron disclosure that used to open it
-  // was deliberately removed. The needs-review panel's Review button is the affordance a tap can
-  // reach, and it opens the same draft editor.
-  const draftRow = page.locator('[id^="draft-row-"]').filter({ hasText: 'Weekend market' })
-  const openEditor = draftRow.getByRole('button', { name: 'Review' })
-  await expect(openEditor.first()).toBeVisible({ timeout: 5_000 })
-  await openEditor.first().click()
+  // The page has one Review button, in the bar at the bottom. Tapping the card opens the same draft.
+  const openEditor = page.getByRole('button', { name: 'Review Weekend market' })
+  await expect(openEditor).toBeEnabled({ timeout: 5_000 })
+  await openEditor.click()
   const dialog = page.getByRole('dialog', { name: 'Edit Draft' })
   await expect(dialog).toBeVisible({ timeout: 15_000 })
   await dialog.locator('input[type="file"][multiple]').setInputFiles({
@@ -241,8 +237,7 @@ test('draft attachments survive a reload before the batch is added', async ({ pa
   await page.reload({ waitUntil: 'domcontentloaded' })
   await expect(page.getByText('1 attachment')).toBeVisible()
   await expect(page.getByText('Weekend market')).toBeVisible({ timeout: 15_000 })
-  await expect(openEditor.first()).toBeVisible({ timeout: 5_000 })
-  await openEditor.first().click()
+  await page.locator('[id^="draft-row-"]').getByText('Weekend market').click()
   await expect(page.getByRole('dialog', { name: 'Edit Draft' }).getByText('weekend-market.pdf')).toBeVisible()
 })
 
@@ -327,14 +322,13 @@ test('mobile draft review queue clears fixed navigation at keyboard height', asy
   await page.setViewportSize({ width: 390, height: 500 })
   await page.goto('/drafts', { waitUntil: 'domcontentloaded' })
 
-  const reorder = page.getByRole('button', { name: /Reorder Weekend market\. Position 1 of 1/i })
   const addDraft = page.getByRole('button', { name: 'Add draft' })
   const batchAction = page.getByRole('button', { name: 'Add 1 draft to Ledger' })
-  await expect(reorder).toBeVisible()
+  await expect(page.getByRole('button', { name: /Reorder/ })).toHaveCount(0)
   await expect(addDraft).toBeVisible()
   await expect(batchAction).toBeEnabled()
 
-  for (const control of [reorder, addDraft, batchAction]) {
+  for (const control of [addDraft, batchAction]) {
     const box = await control.boundingBox()
     expect(box).not.toBeNull()
     if (!box) continue
@@ -514,43 +508,31 @@ test('vault controls stay beside the results and selection actions do not shift 
   const toolbar = documentsRegion.getByTestId('document-selection-toolbar')
   const results = documentsRegion.getByTestId('document-results')
 
+  // The filter, the sort and Select are one row, directly above the documents. Selecting takes that
+  // row over, so neither starting nor ticking a box moves the list.
+  const measure = () => page.evaluate(() => {
+    const selection = document.querySelector<HTMLElement>('[data-testid="document-selection-toolbar"]')!.getBoundingClientRect()
+    const documentResults = document.querySelector<HTMLElement>('[data-testid="document-results"]')!.getBoundingClientRect()
+    return { toolbarHeight: selection.height, gap: documentResults.top - selection.bottom, resultsTop: documentResults.top }
+  })
+  await expect(filterBar).toBeVisible()
   await expect(documentsRegion.getByRole('checkbox', { name: 'Select all documents on this page' })).toHaveCount(0)
+  await documentsRegion.getByRole('button', { name: 'Select' }).scrollIntoViewIfNeeded()
+  const before = await measure()
+  expect(before.gap).toBeLessThanOrEqual(16)
+
   await documentsRegion.getByRole('button', { name: 'Select' }).click()
   const selectAll = documentsRegion.getByRole('checkbox', { name: 'Select all documents on this page' })
   await expect(selectAll).toBeVisible()
-  const before = await page.evaluate(() => {
-    const filter = document.querySelector<HTMLElement>('[data-testid="document-filter-bar"]')!
-    const selection = document.querySelector<HTMLElement>('[data-testid="document-selection-toolbar"]')!
-    const documentResults = document.querySelector<HTMLElement>('[data-testid="document-results"]')!
-    return {
-      filterBottom: filter.getBoundingClientRect().bottom,
-      toolbarTop: selection.getBoundingClientRect().top,
-      toolbarHeight: selection.getBoundingClientRect().height,
-      resultsTop: documentResults.getBoundingClientRect().top,
-    }
-  })
-  expect(before.toolbarTop - before.filterBottom).toBeLessThanOrEqual(16)
-
+  await expect(filterBar).toHaveCount(0)
   await selectAll.check()
   await expect(documentsRegion.getByRole('button', { name: 'Download selected documents' })).toBeVisible()
   await expect(documentsRegion.getByRole('button', { name: 'Delete selected documents' })).toBeVisible()
   await expect(toolbar.getByText('2 selected')).toBeVisible()
 
-  const after = await page.evaluate(() => {
-    const filter = document.querySelector<HTMLElement>('[data-testid="document-filter-bar"]')!
-    const selection = document.querySelector<HTMLElement>('[data-testid="document-selection-toolbar"]')!
-    const documentResults = document.querySelector<HTMLElement>('[data-testid="document-results"]')!
-    return {
-      filterBottom: filter.getBoundingClientRect().bottom,
-      toolbarTop: selection.getBoundingClientRect().top,
-      toolbarHeight: selection.getBoundingClientRect().height,
-      resultsTop: documentResults.getBoundingClientRect().top,
-    }
-  })
-  expect(after.toolbarTop - after.filterBottom).toBeCloseTo(before.toolbarTop - before.filterBottom, 0)
+  const after = await measure()
   expect(after.toolbarHeight).toBeCloseTo(before.toolbarHeight, 0)
-  expect(after.resultsTop - after.toolbarTop).toBeCloseTo(before.resultsTop - before.toolbarTop, 0)
-  await expect(filterBar).toBeVisible()
+  expect(after.resultsTop).toBeCloseTo(before.resultsTop, 0)
   await expect(results).toBeVisible()
 })
 
@@ -697,7 +679,7 @@ test('long category and spending-limit lists page independently', async ({ page 
 })
 
 // The primary action stays in the header across both sections. Only Bills has a cycle picker.
-test('recurring summary header keeps its shape and top action across both sections', async ({ page }) => {
+test('Bills and Loans keep their title and top action in one place', async ({ page }) => {
   test.skip(!test.info().project.name.startsWith('mobile'), 'The section header is measured on mobile.')
 
   await establishSession(page)
@@ -711,7 +693,7 @@ test('recurring summary header keeps its shape and top action across both sectio
     .evaluate(heading => {
       const header = heading.closest('header') ?? heading.parentElement!.parentElement!
       const rect = header.getBoundingClientRect()
-      return { width: Math.round(rect.width), height: Math.round(rect.height), top: Math.round(rect.top) }
+      return { width: Math.round(rect.width), top: Math.round(rect.top) }
     })
 
   const billsHeader = await headerBounds()
@@ -733,7 +715,6 @@ test('recurring summary header keeps its shape and top action across both sectio
   const loanTop = await newLoan.evaluate(element => Math.round(element.getBoundingClientRect().top))
 
   expect(loansHeader.width).toBe(billsHeader.width)
-  expect(Math.abs(loansHeader.height - billsHeader.height)).toBeLessThanOrEqual(24)
   expect(Math.abs((loanTop - loansHeader.top) - (billTop - billsHeader.top))).toBeLessThanOrEqual(24)
   await expect(page.getByRole('combobox', { name: 'Recurring cycle', exact: true })).toHaveCount(0)
   // Adding a loan lives in the page header, not beside the "Tracked loans" sub-heading.

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { ChevronDown, ChevronRight, TrendingUp, Wallet } from 'lucide-react'
+import { ChevronDown, ChevronRight, Wallet } from 'lucide-react'
 import type { AppTab, CategorySummary, SavingsGoal } from '../../types'
 import type { NavigateToLedgerOptions } from '../dashboard/types'
 import { getCategoryChartColor } from '../../lib/categoryColors'
@@ -8,7 +8,7 @@ import { cn, SENSITIVE_AMOUNT_MASK } from '../../lib/utils'
 import { AmountText } from '../ui/AmountText'
 import { Button } from '../ui/Button'
 import { CategoryIcon } from '../ui/CategoryIcon'
-import { IconButton } from '../ui/IconButton'
+import { CollapsibleBody } from '../ui/CollapsibleBody'
 import { SectionHeader } from '../ui/SectionHeader'
 import { SegmentedMeter } from '../ui/SegmentedMeter'
 import { panelClass } from '../ui/panelStyles'
@@ -43,6 +43,8 @@ const PENDING_COLOR = 'var(--color-amber-500)'
 const POSITIVE_AMOUNT = 'text-emerald-600 dark:text-emerald-400'
 const NEGATIVE_BALANCE = 'text-red-600 dark:text-red-400'
 const PENDING_AMOUNT = 'text-amber-700 dark:text-amber-300'
+const MEASURE_CAPTION = 'mt-1.5 flex items-baseline justify-between gap-2 text-caption'
+const DETAIL_LIST = 'space-y-2 rounded-control inset-group p-3'
 const pct = (value: number) => `${(value * 100).toFixed(1)}%`
 
 interface PlanMeter {
@@ -58,8 +60,7 @@ interface PlanMeter {
 /**
  * The four buckets as one object: each bucket's rolling balance is the figure, its plan measure is
  * the bar, and the ledger behind the balance -- income added, carried over, the net change and
- * whatever is still pending -- is quiet detail. Phones list the buckets and open a row for its
- * detail; from a medium container the detail is always shown, two or four columns across.
+ * whatever is still pending -- is detail that a row opens in place, at every width.
  */
 export function BucketsSection({
   categories,
@@ -107,7 +108,7 @@ export function BucketsSection({
       return { label: 'Plan achieved', current: growthMetric.currentPct, projected: growthMetric.pending > 0 ? growthMetric.safePct : undefined, fill: growthMetric.safePct, atRisk: growthMetric.pending > 0 ? growthMetric.atRiskPct : 0 }
     }
     if (bucket.name === 'Stability' && stabilityMetric.hasTarget) {
-      return { label: 'Fund cap reached', current: stabilityMetric.currentPct, projected: stabilityMetric.pending > 0 ? stabilityMetric.projectedPct : undefined, fill: stabilityMetric.projectedPct, atRisk: stabilityMetric.pending > 0 ? stabilityMetric.atRiskPct : 0 }
+      return { label: 'Progress to target', current: stabilityMetric.currentPct, projected: stabilityMetric.pending > 0 ? stabilityMetric.projectedPct : undefined, fill: stabilityMetric.projectedPct, atRisk: stabilityMetric.pending > 0 ? stabilityMetric.atRiskPct : 0 }
     }
     return null
   }
@@ -119,7 +120,7 @@ export function BucketsSection({
         title="Buckets"
         description="Rolling balances: this cycle's income plus what carried over."
       />
-      <ul className={cn(panelClass, 'grid gap-px overflow-hidden bg-border/60 p-0 @xl:grid-cols-2 @4xl:grid-cols-4')}>
+      <ul className={cn(panelClass, 'divide-y divide-border/60 overflow-hidden')}>
         {categories.map(bucket => {
           const key = bucket.name.toLowerCase()
           const pending = pendingDeductionsByCategory[bucket.name] ?? 0
@@ -142,174 +143,167 @@ export function BucketsSection({
           const moves = bucket.netChange - income + (bucket.spent ?? 0)
 
           return (
-            <li key={bucket.name} data-testid={`bucket-${key}`} className="flex min-w-0 flex-col bg-card">
-              <div className="relative px-4 py-3.5 transition-colors has-[>button:hover]:bg-surface-2/60 @xl:px-5 @xl:pb-4 @xl:pt-5">
+            <li key={bucket.name} data-testid={`bucket-${key}`} className="min-w-0">
+              <div className="relative px-4 py-3.5 transition-colors has-[>button:hover]:bg-surface-2/60 sm:px-5">
                 <Button
                   variant="tertiary"
                   onClick={() => toggle(bucket.name)}
                   aria-expanded={open}
                   aria-controls={detailsId}
                   aria-label={`${bucket.name} details`}
-                  className="absolute inset-0 z-0 size-full min-h-0 rounded-none p-0 hover:bg-transparent focus-visible:-outline-offset-2 @xl:hidden"
+                  className="absolute inset-0 z-0 size-full min-h-0 rounded-none p-0 hover:bg-transparent focus-visible:-outline-offset-2"
                 />
-                <div className="pointer-events-none relative">
-                  <div className="flex flex-wrap items-center gap-x-3">
-                    <CategoryIcon category={bucket.name} size="sm" />
-                    <div className="min-w-0 flex-1">
-                      <h3 className="truncate text-body font-medium text-foreground">{bucket.name}</h3>
-                      <p className="truncate text-caption text-muted-foreground tabular-nums">{(bucket.allocation * 100).toFixed(0)}% of income</p>
-                    </div>
-                    <div className="shrink-0 text-right @xl:order-last @xl:mt-3 @xl:basis-full @xl:text-left">
-                      <span className="sr-only">Remaining balance </span>
-                      <AmountText
-                        value={bucket.remaining}
-                        currency={currency}
-                        isMasked={amountsMasked}
-                        className={cn('text-subsection @xl:text-title text-foreground', balanceTone(bucket.remaining))}
-                      />
-                    </div>
-                    <ChevronDown
-                      aria-hidden="true"
-                      className={cn('size-4 shrink-0 text-muted-foreground transition-transform duration-200 @xl:hidden', open && 'rotate-180')}
+                <div className="pointer-events-none relative grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-3 @2xl:grid-cols-[auto_8rem_minmax(0,1fr)_minmax(9rem,auto)_auto]">
+                  <CategoryIcon category={bucket.name} size="sm" />
+                  <div className="min-w-0">
+                    <h3 className="truncate text-body font-medium text-foreground">{bucket.name}</h3>
+                    <p className="truncate text-caption text-muted-foreground tabular-nums">{(bucket.allocation * 100).toFixed(0)}% of income</p>
+                  </div>
+                  <div className="text-right @2xl:col-start-4">
+                    <span className="sr-only">Remaining balance </span>
+                    <AmountText
+                      value={bucket.remaining}
+                      currency={currency}
+                      isMasked={amountsMasked}
+                      className={cn('text-subsection text-foreground', balanceTone(bucket.remaining))}
                     />
                   </div>
-
-                  {plan ? (
-                    <div className="mt-3">
-                      <SegmentedMeter
-                        size="sm"
-                        total={1}
-                        label={`${bucket.name} ${plan.label.toLowerCase()}: ${pct(plan.current)}${plan.projected !== undefined ? `, ${pct(plan.projected)} after pending bills` : ''}`}
-                        segments={[
-                          { label: plan.label, value: plan.fill, color },
-                          { label: 'Pending', value: plan.atRisk, color: PENDING_COLOR },
-                        ]}
-                      />
-                      <p className="mt-1.5 flex items-baseline justify-between gap-2 text-caption">
-                        <span className="text-muted-foreground">{plan.label}</span>
-                        <span className="tabular-nums text-foreground">
-                          {pct(plan.current)}
-                          {plan.projected !== undefined && <span className="ml-1 text-amber-700 dark:text-amber-300">→ {pct(plan.projected)}</span>}
-                        </span>
-                      </p>
-                    </div>
-                  ) : freeShare !== null ? (
-                    <div className="mt-3">
-                      <SegmentedMeter
-                        size="sm"
-                        total={1}
-                        label={`${bucket.name}: ${Math.round(freeShare * 100)}% of the balance is free to spend`}
-                        segments={[{ label: 'Free to spend', value: freeShare, color }]}
-                      />
-                      <p className="mt-1.5 flex items-baseline justify-between gap-2 text-caption">
-                        <span className="text-muted-foreground">Share free to spend</span>
-                        <span className="tabular-nums text-foreground">{Math.round(freeShare * 100)}%</span>
-                      </p>
-                    </div>
-                  ) : bucket.name === 'Essentials' && bucket.remaining < 0 ? (
-                    <p className="mt-3 text-caption text-red-600 dark:text-red-400">Below zero, so nothing is left to spend this cycle.</p>
-                  ) : bucket.name === 'Stability' ? (
-                    <p className="mt-3 text-caption text-muted-foreground">No Stability limit is set.</p>
-                  ) : null}
-                </div>
-              </div>
-
-              <div id={detailsId} className={cn('min-w-0 flex-1 flex-col px-4 pb-4 @xl:flex @xl:px-5 @xl:pb-5', open ? 'flex' : 'hidden')}>
-                <dl className="space-y-2 rounded-control inset-group p-3 @xl:rounded-none @xl:shadow-none @xl:border-t @xl:border-border/60 @xl:bg-transparent @xl:px-0 @xl:pb-0 @xl:pt-3">
-                  {/* A sum the reader can check: carried over + income - spent + moves = balance now. */}
-                  <DetailRow label="Carried over" value={amount(bucket.budget)} className={balanceTone(bucket.budget)} />
-                  <DetailRow label="Income added" value={signed(income)} className={!amountsMasked && income >= 0.005 ? POSITIVE_AMOUNT : undefined} />
-                  {bucket.spent !== undefined && <DetailRow label="Spent" value={signed(-bucket.spent)} />}
-                  {Math.abs(moves) >= 0.005 && <DetailRow label="Moves and adjustments" value={signed(moves)} className="text-muted-foreground" />}
-                  <DetailRow
-                    label="Balance now"
-                    value={amount(bucket.remaining)}
-                    className={cn('font-semibold', balanceTone(bucket.remaining))}
+                  <ChevronDown
+                    aria-hidden="true"
+                    className={cn('size-4 text-muted-foreground transition-transform duration-(--duration-enter) ease-fluid', open && 'rotate-180')}
                   />
-                  {rewards ? (
-                    <>
-                      <DetailRow label="Reserved for bills and goals" value={amount(rewards.committed)} />
-                      <DetailRow label="Free to spend" value={amount(rewards.freeToSpend)} className={cn('font-semibold', !amountsMasked && rewards.freeToSpend > 0 && POSITIVE_AMOUNT)} />
-                    </>
-                  ) : pending > 0 && (
-                    <>
-                      <DetailRow label="Pending" value={signed(-pending)} className={!amountsMasked ? PENDING_AMOUNT : undefined} />
-                      <DetailRow
-                        label="Projected"
-                        value={amount(projected)}
-                        className={cn('font-semibold', balanceTone(projected))}
-                      />
-                    </>
-                  )}
-                  {held > 0 && (
-                    <>
-                      <DetailRow label="Held for commitments" value={signed(-held)} />
-                      <DetailRow
-                        label="Free after bills and commitments"
-                        value={amount(freeAfterHeld)}
-                        className={cn('font-semibold', !amountsMasked && freeAfterHeld > 0 && POSITIVE_AMOUNT)}
-                      />
-                    </>
-                  )}
-                  {bucket.name === 'Growth' && (
-                    <DetailRow
-                      label={`Plan target · ${(bucket.allocation * 100).toFixed(0)}% of income`}
-                      value={formatSensitive(growthMetric.target)}
-                    />
-                  )}
-                  {bucket.name === 'Stability' && (
-                    <DetailRow label="Fund target" value={stabilityMetric.hasTarget ? formatSensitive(targetStabilityFund) : 'No limit set'} />
-                  )}
-                </dl>
-
-                <div className="mt-3 flex flex-nowrap items-center gap-1.5 @xl:mt-auto @xl:pt-4">
-                  {accountCount > 0 && (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => setAccountsBucketName(bucket.name)}
-                      title={`View ${accountCount} ${accountCount === 1 ? 'account' : 'accounts'} in ${bucket.name}`}
-                      aria-label={`View account breakdown for ${bucket.name}`}
-                      className="shrink-0"
-                    >
-                      <Wallet className="size-3.5" aria-hidden="true" />
-                      {/* In the four-card row the cards get too narrow for three actions on one line below
-                          72rem, so the word folds away (the button's accessible name keeps it) and every
-                          footer stays one identical line instead of Growth's wrapping or clipping. */}
-                      <span>
-                        {accountCount}
-                        <span className="@4xl:@max-6xl:sr-only"> {accountCount === 1 ? 'account' : 'accounts'}</span>
-                      </span>
-                    </Button>
-                  )}
-                  {onNavigateToLedger && (
-                    <Button
-                      variant="tertiary"
-                      size="sm"
-                      onClick={() => onNavigateToLedger({
-                        category: bucket.name,
-                        showAllCycles: bucket.name === 'Growth' || bucket.name === 'Stability',
-                      })}
-                      aria-label={`View ${bucket.name} activity in Ledger`}
-                      className="shrink-0 px-2.5"
-                    >
-                      Activity
-                      <ChevronRight className="size-3.5" aria-hidden="true" />
-                    </Button>
-                  )}
-                  {bucket.name === 'Growth' && onNavigate && (
-                    <IconButton
-                      variant="tertiary"
-                      label="View Growth Investments"
-                      tooltip="Investments"
-                      onClick={() => onNavigate('investments')}
-                      className="shrink-0"
-                    >
-                      <TrendingUp className="size-3.5" aria-hidden="true" />
-                    </IconButton>
-                  )}
+                  {/* Under the name on a phone; between the name and the balance once a row has room. */}
+                  <div className="col-span-full min-w-0 empty:hidden @2xl:col-span-1 @2xl:col-start-3 @2xl:row-start-1 @2xl:pl-3">
+                    {plan ? (
+                      <>
+                        <SegmentedMeter
+                          size="sm"
+                          total={1}
+                          label={`${bucket.name} ${plan.label.toLowerCase()}: ${pct(plan.current)}${plan.projected !== undefined ? `, ${pct(plan.projected)} after pending bills` : ''}`}
+                          segments={[
+                            { label: plan.label, value: plan.fill, color },
+                            { label: 'Pending', value: plan.atRisk, color: PENDING_COLOR },
+                          ]}
+                        />
+                        <p className={MEASURE_CAPTION}>
+                          <span className="text-muted-foreground">{plan.label}</span>
+                          <span className="tabular-nums text-foreground">
+                            {pct(plan.current)}
+                            {plan.projected !== undefined && <span className="ml-1 text-amber-700 dark:text-amber-300">→ {pct(plan.projected)}</span>}
+                          </span>
+                        </p>
+                      </>
+                    ) : freeShare !== null ? (
+                      <>
+                        <SegmentedMeter
+                          size="sm"
+                          total={1}
+                          label={`${bucket.name}: ${Math.round(freeShare * 100)}% of the balance is free to spend`}
+                          segments={[{ label: 'Free to spend', value: freeShare, color }]}
+                        />
+                        <p className={MEASURE_CAPTION}>
+                          <span className="text-muted-foreground">Share free to spend</span>
+                          <span className="tabular-nums text-foreground">{Math.round(freeShare * 100)}%</span>
+                        </p>
+                      </>
+                    ) : bucket.name === 'Essentials' && bucket.remaining < 0 ? (
+                      <p className="text-caption text-red-600 dark:text-red-400">Below zero, so nothing is left to spend this cycle.</p>
+                    ) : bucket.name === 'Stability' ? (
+                      <p className="text-caption text-muted-foreground">No Stability limit is set.</p>
+                    ) : null}
+                  </div>
                 </div>
               </div>
+
+              <CollapsibleBody id={detailsId} open={open}>
+                <div className="grid min-w-0 gap-3 px-4 pb-4 sm:px-5 @2xl:grid-cols-2">
+                  {/* A sum the reader can check: carried over + income - spent + moves = balance now. */}
+                  <dl className={DETAIL_LIST}>
+                    <DetailRow label="Carried over" value={amount(bucket.budget)} className={balanceTone(bucket.budget)} />
+                    <DetailRow label="Income added" value={signed(income)} className={!amountsMasked && income >= 0.005 ? POSITIVE_AMOUNT : undefined} />
+                    {bucket.spent !== undefined && <DetailRow label="Spent" value={signed(-bucket.spent)} />}
+                    {Math.abs(moves) >= 0.005 && <DetailRow label="Moves and adjustments" value={signed(moves)} className="text-muted-foreground" />}
+                    <DetailRow
+                      label="Balance now"
+                      value={amount(bucket.remaining)}
+                      className={cn('font-semibold', balanceTone(bucket.remaining))}
+                    />
+                  </dl>
+
+                  {(rewards || pending > 0 || held > 0 || bucket.name === 'Growth' || bucket.name === 'Stability') && (
+                    <dl className={DETAIL_LIST}>
+                      {rewards ? (
+                        <>
+                          <DetailRow label="Reserved for bills and goals" value={amount(rewards.committed)} />
+                          <DetailRow label="Free to spend" value={amount(rewards.freeToSpend)} className={cn('font-semibold', !amountsMasked && rewards.freeToSpend > 0 && POSITIVE_AMOUNT)} />
+                        </>
+                      ) : pending > 0 && (
+                        <>
+                          <DetailRow label="Pending" value={signed(-pending)} className={!amountsMasked ? PENDING_AMOUNT : undefined} />
+                          <DetailRow
+                            label="Projected"
+                            value={amount(projected)}
+                            className={cn('font-semibold', balanceTone(projected))}
+                          />
+                        </>
+                      )}
+                      {held > 0 && (
+                        <>
+                          <DetailRow label="Held for commitments" value={signed(-held)} />
+                          <DetailRow
+                            label="Free after bills and commitments"
+                            value={amount(freeAfterHeld)}
+                            className={cn('font-semibold', !amountsMasked && freeAfterHeld > 0 && POSITIVE_AMOUNT)}
+                          />
+                        </>
+                      )}
+                      {bucket.name === 'Growth' && (
+                        <DetailRow
+                          label={`Plan target · ${(bucket.allocation * 100).toFixed(0)}% of income`}
+                          value={formatSensitive(growthMetric.target)}
+                        />
+                      )}
+                      {bucket.name === 'Stability' && (
+                        <DetailRow label="Fund target" value={stabilityMetric.hasTarget ? formatSensitive(targetStabilityFund) : 'No limit set'} />
+                      )}
+                    </dl>
+                  )}
+
+                  <div className="col-span-full flex flex-wrap items-center justify-end gap-1.5">
+                    {bucket.name === 'Growth' && onNavigate && (
+                      <Button variant="tertiary" size="sm" onClick={() => onNavigate('investments')} aria-label="View Growth Investments">
+                        Investments
+                        <ChevronRight className="size-3.5" aria-hidden="true" />
+                      </Button>
+                    )}
+                    {onNavigateToLedger && (
+                      <Button
+                        variant="tertiary"
+                        size="sm"
+                        onClick={() => onNavigateToLedger({
+                          category: bucket.name,
+                          showAllCycles: bucket.name === 'Growth' || bucket.name === 'Stability',
+                        })}
+                        aria-label={`View ${bucket.name} activity in Ledger`}
+                      >
+                        Activity
+                        <ChevronRight className="size-3.5" aria-hidden="true" />
+                      </Button>
+                    )}
+                    {accountCount > 0 && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setAccountsBucketName(bucket.name)}
+                        aria-label={`View account breakdown for ${bucket.name}`}
+                      >
+                        <Wallet className="size-3.5" aria-hidden="true" />
+                        {accountCount} {accountCount === 1 ? 'account' : 'accounts'}
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </CollapsibleBody>
             </li>
           )
         })}

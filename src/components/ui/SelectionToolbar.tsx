@@ -11,6 +11,8 @@ export interface SelectionToolbarProps {
   onStartSelection: () => void
   onToggleSelectAll: () => void
   onLeaveSelection: () => void
+  /** What the row holds until selection starts, in place of the count: the list's own filters. */
+  idle?: ReactNode
   actions?: ReactNode
   disabled?: boolean
   selectionLimit?: number
@@ -34,6 +36,7 @@ export function SelectionToolbar({
   onStartSelection,
   onToggleSelectAll,
   onLeaveSelection,
+  idle,
   actions,
   disabled = false,
   selectionLimit = 100,
@@ -52,9 +55,10 @@ export function SelectionToolbar({
   const atLimit = selectedCount >= selectionLimit
   const exceedsLimit = selectedCount > selectionLimit
   const hasSelection = selectedCount > 0
+  const showsIdle = Boolean(idle) && !isSelecting
 
   return (
-    <div data-testid={testId} className={`mb-3 grid min-h-12 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-full py-1 pr-1 transition-colors ${isSelecting ? 'bg-surface-2 pl-3' : 'pl-1'} ${hasSelection ? 'bg-primary/8' : ''}`}>
+    <div data-testid={testId} className={`mb-3 grid min-h-12 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-full py-1 pr-1 transition-colors ${isSelecting ? 'bg-surface-2 pl-3' : showsIdle ? 'pr-0' : 'pl-1'} ${hasSelection ? 'bg-primary/8' : ''}`}>
       <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
         {isSelecting && (
           <>
@@ -71,13 +75,13 @@ export function SelectionToolbar({
             <span className="hidden h-5 w-px shrink-0 bg-border sm:block" aria-hidden="true" />
           </>
         )}
-        <p className={`truncate text-label ${exceedsLimit ? 'text-destructive' : hasSelection ? 'font-medium text-accent-ink' : 'text-muted-foreground'}`} aria-live="polite">
+        {showsIdle ? idle : <p className={`truncate text-label ${exceedsLimit ? 'text-destructive' : hasSelection ? 'font-medium text-accent-ink' : 'text-muted-foreground'}`} aria-live="polite">
           {hasSelection ? `${selectedCount} ${selectedLabel}${atLimit ? ` · max ${selectionLimit}` : ''}` : `${itemCount} on this page`}
-        </p>
+        </p>}
       </div>
 
       <div data-testid={actionsTestId ?? `${testId}-actions`} className="flex shrink-0 items-center justify-end gap-1.5">
-        {!isSelecting ? (
+        {!isSelecting ? !(showsIdle && itemCount === 0) && (
           <Button variant="tertiary" size="sm" type="button" disabled={disabled || itemCount === 0} onClick={onStartSelection}>
             Select
           </Button>

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AppContextValue } from '../../contexts/AppContext'
 import { AppProvider } from '../../contexts/AppProvider'
@@ -44,33 +44,83 @@ const context: AppContextValue = {
   queueMutation: vi.fn(),
 }
 
-describe('InvestmentPlanSection sliders', () => {
+const editTargets = () => fireEvent.click(screen.getByRole('button', { name: 'Edit targets' }))
+const slider = (name: string) => screen.getByRole<HTMLInputElement>('slider', { name })
+
+describe('InvestmentPlanSection', () => {
   beforeEach(() => {
     vi.mocked(api.readCachedInvestmentAllocation).mockReturnValue(allocation)
     vi.mocked(api.fetchInvestmentAllocation).mockResolvedValue(allocation)
   })
 
-  it('keeps the first sleeve lock and uses a distinct slider color per sleeve', async () => {
-    render(
-      <AppProvider value={context}>
-        <InvestmentPlanSection />
-      </AppProvider>,
-    )
+  it('reads as plain numbers until Edit, and keeps Save and Cancel back until something changes', async () => {
+    render(<AppProvider value={context}><InvestmentPlanSection initialOverview={allocation} /></AppProvider>)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Locked' }))
-    await waitFor(() => expect(api.fetchInvestmentAllocation).toHaveBeenCalled())
-    const usLock = screen.getByRole('button', { name: 'Lock US Equity target' })
-    fireEvent.click(usLock)
+    expect(within(screen.getByRole('list', { name: 'Target mix' })).getAllByRole('listitem').map(row => row.textContent))
+      .toEqual(['US Equity66%', 'International ex-US10%', 'Bonds24%'])
+    expect(screen.getByText('Less than 3 points away')).toBeTruthy()
+    expect(screen.queryByRole('slider')).toBeNull()
+    expect(screen.queryByRole('switch', { name: /^Keep/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /lock/i })).toBeNull()
 
-    expect(screen.getByRole('button', { name: 'Unlock US Equity target' })).toBeTruthy()
-    const internationalLock = screen.getByRole('button', { name: 'Lock International ex-US target' }) as HTMLButtonElement
-    expect(internationalLock.disabled).toBe(true)
-    fireEvent.click(internationalLock)
-    expect(screen.getByRole('button', { name: 'Unlock US Equity target' })).toBeTruthy()
+    editTargets()
+    expect(slider('US Equity target').disabled).toBe(false)
+    expect(new Set(['US Equity', 'International ex-US', 'Bonds'].map(name => slider(`${name} target`).style.getPropertyValue('--range-color'))).size).toBe(3)
+    expect(screen.queryByRole('button', { name: 'Save plan' })).toBeNull()
 
-    const fill = (name: string) => (screen.getByRole('slider', { name }) as HTMLInputElement).style.getPropertyValue('--range-color')
-    expect(new Set([fill('US Equity target'), fill('International ex-US target'), fill('Bonds target')]).size).toBe(3)
-    expect(fill('International ex-US target')).toBe('var(--color-amber-500)')
+    fireEvent.change(slider('US Equity target'), { target: { value: '70' } })
+    expect(screen.getByRole('button', { name: 'Save plan' })).toBeTruthy()
+    // Back where it began is no change, and the slider stays in hand.
+    fireEvent.change(slider('US Equity target'), { target: { value: '66' } })
+    expect(slider('US Equity target').value).toBe('66')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(screen.queryByRole('slider')).toBeNull()
+  })
+
+  it('shares a change across the others and holds the group marked Keep', () => {
+    const queueMutation = vi.fn(() => true)
+    render(<AppProvider value={{ ...context, queueMutation }}><InvestmentPlanSection initialOverview={allocation} /></AppProvider>)
+    editTargets()
+    fireEvent.click(screen.getByRole('switch', { name: 'Keep US Equity at 66%' }))
+    // Two groups have to stay free, or nothing could move.
+    expect(screen.getByRole<HTMLButtonElement>('switch', { name: 'Keep Bonds at 24%' }).disabled).toBe(true)
+    expect(slider('US Equity target').disabled).toBe(true)
+    fireEvent.change(slider('Bonds target'), { target: { value: '20' } })
+    expect(slider('International ex-US target').value).toBe('14')
+    expect(slider('US Equity target').value).toBe('66')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save plan' }))
+    expect(queueMutation).toHaveBeenCalledWith('investmentPlan', 'update', 'three-fund', expect.objectContaining({
+      groups: [expect.objectContaining({ targetPercentage: 66 }), expect.objectContaining({ targetPercentage: 14 }), expect.objectContaining({ targetPercentage: 20 })],
+    }))
+    // Saving puts the sliders away and leaves the new numbers.
+    expect(screen.queryByRole('slider')).toBeNull()
+    expect(screen.getByRole('list', { name: 'Target mix' }).textContent).toContain('International ex-US14%')
+  })
+
+  it('shows and saves a plan kept in hundredths without rounding it', () => {
+    const queueMutation = vi.fn(() => true)
+    const thirds = { ...allocation, plan: {
+      groupingEnabled: true, targetsEnabled: true, watchDrift: 2.5, alertDrift: 7.25,
+      groups: [
+        { key: 'a', label: 'Shares', targetPercentage: 33.34, forecastClass: null },
+        { key: 'b', label: 'Bonds', targetPercentage: 33.33, forecastClass: null },
+        { key: 'c', label: 'Cash', targetPercentage: 33.33, forecastClass: null },
+      ],
+    } }
+    render(<AppProvider value={{ ...context, queueMutation }}><InvestmentPlanSection initialOverview={thirds} /></AppProvider>)
+    expect(screen.getByRole('list', { name: 'Target mix' }).textContent).toBe('Shares33.34%Bonds33.33%Cash33.33%')
+    expect(screen.getByText('From 7.25 points')).toBeTruthy()
+
+    editTargets()
+    expect(screen.queryByRole('button', { name: 'Save plan' })).toBeNull()
+    // Changing one drift boundary sends the untouched figures back exactly as they were saved.
+    fireEvent.change(slider('Drifting from, in percentage points'), { target: { value: '4' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save plan' }))
+    expect(queueMutation).toHaveBeenCalledWith('investmentPlan', 'update', 'three-fund', expect.objectContaining({
+      groups: thirds.plan.groups, watchDrift: 4, alertDrift: 7.25,
+    }))
   })
 
   it('lets a keyboard user reorder classifications with the grip arrow keys', async () => {
@@ -131,7 +181,7 @@ describe('InvestmentPlanSection sliders', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Group name' }), { target: { value: 'Property' } })
     fireEvent.click(screen.getByRole('button', { name: 'Add group' }))
     expect(screen.queryByRole('slider')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Save investment plan' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save plan' }))
     expect(queueMutation).toHaveBeenCalledWith('investmentPlan', 'update', 'three-fund', expect.objectContaining({
       groups: [expect.objectContaining({ label: 'Property', targetPercentage: 0 })],
       groupingEnabled: true,
@@ -158,23 +208,24 @@ describe('InvestmentPlanSection sliders', () => {
     expect(sliders[0].disabled).toBe(false)
   })
 
-  it('matches the current mix and discards every unsaved change at once', () => {
+  it('matches the current mix and cancels every unsaved change at once', () => {
     const held = { ...allocation, sleeves: [
       { sleeve: 'USEquity', label: 'US Equity', targetPercentage: 66, value: 700, status: 'OnTrack' as const },
       { sleeve: 'InternationalExUS', label: 'International ex-US', targetPercentage: 10, value: 100, status: 'OnTrack' as const },
       { sleeve: 'Bonds', label: 'Bonds', targetPercentage: 24, value: 200, status: 'OnTrack' as const },
     ] }
     render(<AppProvider value={context}><InvestmentPlanSection initialOverview={held} /></AppProvider>)
-    fireEvent.click(screen.getByRole('button', { name: 'Locked' }))
+    editTargets()
     fireEvent.click(screen.getByRole('button', { name: 'Match current mix' }))
-    const us = screen.getByRole<HTMLInputElement>('slider', { name: 'US Equity target' })
-    expect(us.value).toBe('70')
+    expect(slider('US Equity target').value).toBe('70')
     fireEvent.click(screen.getByRole('switch', { name: 'Group investments' }))
     expect(screen.queryByRole('slider', { name: 'US Equity target' })).toBeNull()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(screen.getByRole('switch', { name: 'Group investments' }).getAttribute('aria-checked')).toBe('true')
-    expect(screen.getByRole<HTMLInputElement>('slider', { name: 'US Equity target' }).value).toBe('66')
+    // Cancel puts the sliders away with the draft.
+    expect(screen.queryByRole('slider')).toBeNull()
+    expect(screen.getByRole('list', { name: 'Target mix' }).textContent).toContain('US Equity66%')
   })
 
   it('lets an assigned group be removed and undo puts its investments back', () => {
@@ -186,7 +237,7 @@ describe('InvestmentPlanSection sliders', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove Bonds group' }))
     expect(screen.getByText(/Saving moves BND to “Not sorted yet”/)).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Save investment plan' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save plan' }))
     expect(queueMutation).toHaveBeenCalledWith('investmentPlan', 'update', 'three-fund', expect.objectContaining({
       groups: [expect.objectContaining({ key: 'USEquity' }), expect.objectContaining({ key: 'InternationalExUS' })],
       undoSnapshot: expect.objectContaining({ restoreAssignments: [{ instrumentId: 'bnd', sleeve: 'Bonds' }] }),
@@ -208,51 +259,23 @@ describe('InvestmentPlanSection sliders', () => {
     expect(screen.queryByText(/Saving moves BND to “Not sorted yet”/)).toBeNull()
   })
 
-  it('locks both drift sliders by default and unlocks individually', async () => {
-    render(
-      <AppProvider value={context}>
-        <InvestmentPlanSection />
-      </AppProvider>,
-    )
+  it('sets both drift boundaries on one scale and never lets them cross', () => {
+    render(<AppProvider value={context}><InvestmentPlanSection initialOverview={allocation} /></AppProvider>)
+    editTargets()
+    const drifting = slider('Drifting from, in percentage points')
+    const offTarget = slider('Off target from, in percentage points')
+    expect([drifting.min, drifting.max]).toEqual([offTarget.min, offTarget.max])
+    expect(offTarget.getAttribute('aria-valuetext')).toBe('5 percentage points')
 
-    await waitFor(() => expect(api.fetchInvestmentAllocation).toHaveBeenCalled())
-
-    const watchSlider = screen.getByRole('slider', { name: 'Watch threshold, in percentage points' }) as HTMLInputElement
-    const alertSlider = screen.getByRole('slider', { name: 'Off-target alert, in percentage points' }) as HTMLInputElement
-
-    expect(watchSlider.disabled).toBe(true)
-    expect(alertSlider.disabled).toBe(true)
-    fireEvent.change(alertSlider, { target: { value: '7' } })
-    expect(alertSlider.value).toBe('5')
-
-    const unlockWatchBtn = screen.getByRole('button', { name: 'Unlock watch drift threshold' })
-    const unlockAlertBtn = screen.getByRole('button', { name: 'Unlock alert drift threshold' })
-
-    expect(unlockWatchBtn).toBeTruthy()
-    expect(unlockAlertBtn).toBeTruthy()
-
-    fireEvent.click(unlockWatchBtn)
-    expect(watchSlider.disabled).toBe(false)
-    expect(alertSlider.disabled).toBe(true)
-    expect(screen.getByRole('button', { name: 'Lock watch drift threshold' })).toBeTruthy()
-
-    fireEvent.change(watchSlider, { target: { value: '4' } })
-    expect(watchSlider.value).toBe('4')
-
-    fireEvent.click(screen.getByRole('button', { name: 'Lock watch drift threshold' }))
-    expect(watchSlider.disabled).toBe(true)
-
-    fireEvent.click(unlockAlertBtn)
-    expect(alertSlider.disabled).toBe(false)
-    expect(watchSlider.disabled).toBe(true)
-    fireEvent.change(alertSlider, { target: { value: '7' } })
-    expect(alertSlider.value).toBe('7')
-
-    fireEvent.click(screen.getByRole('button', { name: 'Lock alert drift threshold' }))
-    expect(alertSlider.disabled).toBe(true)
+    fireEvent.change(drifting, { target: { value: '20' } })
+    expect([drifting.value, offTarget.value]).toEqual(['4', '5'])
+    fireEvent.change(offTarget, { target: { value: '12' } })
+    fireEvent.change(offTarget, { target: { value: '1' } })
+    expect([drifting.value, offTarget.value]).toEqual(['4', '5'])
+    expect(screen.getByText('Less than 4 points away')).toBeTruthy()
   })
 
-  it('hides Discard and Save buttons when there are no unsaved changes', async () => {
+  it('hides Cancel and Save when there are no unsaved changes', async () => {
     vi.mocked(api.fetchInvestmentAllocation).mockResolvedValueOnce(allocation)
     render(
       <AppProvider value={context}>
@@ -260,7 +283,7 @@ describe('InvestmentPlanSection sliders', () => {
       </AppProvider>,
     )
     await waitFor(() => expect(api.fetchInvestmentAllocation).toHaveBeenCalled())
-    expect(screen.queryByRole('button', { name: 'Save investment plan' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Discard changes' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Save plan' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull()
   })
 })

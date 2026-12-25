@@ -136,6 +136,20 @@ amount field, which is already larger.
 | `SPRING.smooth` | 300 / 32 | Content |
 | `SPRING.sheet` | 400 / 40, no bounce | Sheets and drawers |
 
+Three movements are shared, so they feel the same on every page:
+
+- **Changing cycle.** The page slides in 32px from the side the new cycle lies on, over
+  `--duration-enter`, whichever control changed it. A touch swipe on the cycle picker moves one cycle
+  (`useCycleSwipe`): the picker leans at most 16px with the finger, and less when there is no cycle
+  that way. Swipes that start within 24px of the screen edge are left to the system's back gesture.
+- **Opening in place.** Rows and panels open with `CollapsibleBody`; a plain `<details>` is for short
+  reference notes. The body grows from under its header over `--duration-enter` and the header does
+  not move. `lazy` is for long lists of rows
+  that hold no input; without it a closed body keeps what was typed.
+- **First load.** The start-up screen (`AppLoadingScreen`) stands the section tabs, the cycle picker
+  and the page's skeleton where the app will put them. `src/app/pageBar.ts` decides which bars a page
+  has, for both, so a new bar is added there and never in one place only.
+
 Balances tick to new values (`AmountText animate`), the brand mark lights its four segments in turn
 while loading, and skeletons breathe rather than shimmer. Everything runs inside
 `MotionConfig reducedMotion="user"` and the global reduced-motion CSS, using `m.*` under

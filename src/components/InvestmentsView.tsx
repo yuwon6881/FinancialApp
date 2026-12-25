@@ -1,9 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import {
-  CloudOff,
-  Info,
-  Wallet,
-} from 'lucide-react'
+import { CloudOff, Info } from 'lucide-react'
 import { PriceFreshness } from './investments/PriceFreshness'
 import type {
   AppTab,
@@ -23,8 +19,6 @@ import { applyOpsToList } from '../lib/outbox'
 import type { PendingInvestmentActivity, PendingInvestmentCashFlow } from '../lib/investmentValidation'
 import { InvestmentPlanPanel } from './investments/InvestmentPlanPanel'
 import { ValueChart } from './investments/InvestmentCharts'
-import { AllocationChart } from './investments/AllocationChart'
-import { liveAllocationFilter, type AllocationFilter } from '../lib/investmentHoldingFilter'
 import { hasActiveGroups } from '../lib/investmentGroups'
 import { projectPortfolioAllocation } from '../lib/investmentAllocationProjection'
 import { HoldingsTable, PagedActivityTable } from './investments/InvestmentTables'
@@ -96,7 +90,6 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
   const [editingCashFlow, setEditingCashFlow] = useState<InvestmentCashFlow | null>(null)
   const [formKey, setFormKey] = useState(0)
   const busy = false
-  const [allocationFilter, setAllocationFilter] = useState<AllocationFilter>(null)
   const [view, setView] = useState<InvestmentView>('portfolio')
   const { areaRef: viewAreaRef, stickyRef: viewTabsRef, style: viewAreaStyle, change: changeView } = usePanelSwitchHold<InvestmentView>(setView)
   const [detailHoldingKey, setDetailHoldingKey] = useState<{ accountId: string; instrumentId: string } | null>(null)
@@ -106,6 +99,8 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
       holding.accountId === detailHoldingKey.accountId
       && holding.instrumentId === detailHoldingKey.instrumentId) ?? null
     : null, [detailHoldingKey, portfolio])
+  const openHolding = (holding: { accountId: string; instrumentId: string }) =>
+    setDetailHoldingKey({ accountId: holding.accountId, instrumentId: holding.instrumentId })
 
   const setupPortfolio = useMemo(() => portfolio ? {
     ...portfolio,
@@ -308,17 +303,14 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
           <SummaryCards
             portfolio={portfolio}
             masked={passiveMask}
-            cashAction={
-              <Button variant="secondary" size="sm" className="w-full" disabled={hideSensitive || (setupPortfolio ?? portfolio).accounts.length === 0} onClick={() => openPanel('cash')}>
-                <Wallet className="size-4" aria-hidden="true" /> Manage cash
-              </Button>
-            }
+            chart={<ValueChart portfolio={portfolio} masked={passiveMask} range={range} isFetching={loading} onRangeChange={setRange} />}
             actions={<ActionToolbar
               portfolio={setupPortfolio ?? portfolio}
               isOffline={isOffline}
               refreshing={refreshing}
               mutationsDisabled={hideSensitive}
               onAddActivity={() => openPanel('activity')}
+              onManageCash={() => openPanel('cash')}
               onAddAccount={() => openPanel('account')}
               onAddInvestment={() => openPanel('instrument')}
               onUpdatePrices={() => void updatePrices()}
@@ -332,17 +324,17 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
               <InvestmentPlanPanel
                 allocation={portfolio.allocation}
                 holdings={portfolio.holdings}
+                cashBalances={portfolio.cashBalances}
                 instruments={portfolio.instruments}
                 fxRates={portfolio.planFxRates}
                 masked={passiveMask}
                 onNavigate={onNavigate}
+                onSelectHolding={openHolding}
               />
               <HoldingsTable
                 portfolio={portfolio}
                 masked={passiveMask}
-                filter={liveAllocationFilter(allocationFilter, portfolio.allocation.plan)}
-                onClearFilter={() => setAllocationFilter(null)}
-                onSelectHolding={holding => setDetailHoldingKey({ accountId: holding.accountId, instrumentId: holding.instrumentId })}
+                onSelectHolding={openHolding}
               />
               <HoldingDetailSheet
                 holding={detailHolding}
@@ -352,10 +344,6 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
                 refreshToken={activityRevision}
                 onClose={() => setDetailHoldingKey(null)}
               />
-              <div className="grid grid-cols-1 gap-6 @5xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-                <ValueChart portfolio={portfolio} masked={passiveMask} range={range} isFetching={loading} onRangeChange={setRange} />
-                <AllocationChart portfolio={portfolio} masked={passiveMask} selected={liveAllocationFilter(allocationFilter, portfolio.allocation.plan)} onSelect={setAllocationFilter} />
-              </div>
               {/* Each fund's gain already sits in What you hold, so the tools close the view. */}
               <section aria-label="Portfolio tools" className={cn(panelClass, 'divide-y divide-border/60 overflow-hidden')}>
                 <InvestmentForecastPanel

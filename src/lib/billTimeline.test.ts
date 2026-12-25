@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ActiveRecurringPayment, RecurringPayment, Transaction } from '../types'
-import { buildBillTimelineModel, parseBillTimelineDate } from './billTimeline'
+import { buildBillTimelineModel, getBillTimelineAmount, parseBillTimelineDate } from './billTimeline'
 
 const pendingPayment: ActiveRecurringPayment = {
   id: 'occurrence-1',
@@ -72,66 +72,39 @@ describe('buildBillTimelineModel', () => {
     expect(result.processedPayments[0]).toMatchObject({ status: 'Paid', paidDate: '2026-08-15' })
   })
 
-  it('synthesizes only the annual bill matching the future cycle month', () => {
-    const annual: RecurringPayment = {
-      id: 'annual-1',
-      name: 'Insurance',
-      amount: 600,
-      category: 'Insurance',
-      ledgerCategory: 'Essentials',
-      accountId: 'acct-essentials',
-      frequency: 'Annually',
-      nextDueDate: '2026-09-30',
-      dueDate: 31,
-      startDate: '2026-09-01',
-      active: true,
-      paymentMode: 'Manual',
-    }
-
-    const result = buildBillTimelineModel({ ...baseOptions, allPayments: [annual], cycleOffset: 1 })
-
-    expect(result.processedPayments).toHaveLength(1)
-    expect(result.processedPayments[0]).toMatchObject({ name: 'Insurance', dueDate: '2026-09-30', status: 'Pending' })
-  })
-
-  it('synthesizes an annual day-31 occurrence across the year boundary', () => {
-    const annual: RecurringPayment = {
-      id: 'annual-year-boundary',
-      name: 'Annual cover',
-      amount: 600,
-      category: 'Insurance',
-      ledgerCategory: 'Essentials',
-      accountId: 'acct-essentials',
-      frequency: 'Annually',
-      nextDueDate: '2026-01-31',
-      dueDate: 31,
-      startDate: '2026-01-01',
-      active: true,
-      paymentMode: 'Manual',
-    }
+  it('counts a bill due this cycle before the server has recorded it, and only once', () => {
+    const schedule = (id: string, nextDueDate: string | null, active = true) => ({
+      id, name: id, amount: 45, frequency: 'Monthly', category: 'Bills', ledgerCategory: 'Essentials', accountId: 'acct',
+      nextDueDate, dueDate: 10, startDate: '2026-01-10', active, paymentMode: 'Manual',
+    }) as RecurringPayment
+    const inCycle = pendingPayment.dueDate
+    const moved = { ...pendingPayment, id: 'occurrence-moved', recurringPaymentId: 'moved' }
 
     const result = buildBillTimelineModel({
       ...baseOptions,
-      selectedMonth: 'Dec',
-      allPayments: [annual],
-      cycleOffset: 1,
+      activeRecurringPayments: [pendingPayment, moved],
+      allPayments: [
+        schedule(pendingPayment.recurringPaymentId, inCycle),
+        schedule('moved', '2026-08-28'),
+        schedule('just-added', inCycle),
+        schedule('paused', inCycle, false),
+        schedule('next-year', '2031-01-10'),
+        schedule('no-date', null),
+      ],
     })
 
-    expect(result.processedPayments).toHaveLength(1)
-    expect(result.processedPayments[0]).toMatchObject({
-      name: 'Annual cover',
-      dueDate: '2027-01-31',
-      dueDay: 31,
-      status: 'Pending',
-    })
+    expect(result.processedPayments.map(bill => [bill.recurringPaymentId, bill.dueDate, bill.status])).toEqual([
+      [pendingPayment.recurringPaymentId, inCycle, 'Pending'],
+      ['moved', inCycle, 'Pending'],
+      ['just-added', inCycle, 'Pending'],
+    ])
   })
 
-  it('groups bills sharing a due date and totals absolute amounts', () => {
+  it('groups bills sharing a due date', () => {
     const second = { ...pendingPayment, id: 'occurrence-2', recurringPaymentId: 'bill-2', amount: 80 }
 
     const result = buildBillTimelineModel({ ...baseOptions, activeRecurringPayments: [pendingPayment, second] })
 
-    expect(result.cycleTotal).toBe(200)
     expect(result.timelineNodes).toHaveLength(1)
     expect(result.timelineNodes[0].bills).toHaveLength(2)
   })
@@ -148,15 +121,15 @@ describe('buildBillTimelineModel', () => {
 
     const result = buildBillTimelineModel({ ...baseOptions, activeRecurringPayments: [partial] })
 
-    expect(result.cycleTotal).toBe(120)
+    expect(getBillTimelineAmount(result.processedPayments[0])).toBe(120)
   })
 
-  it('does not turn an unknown recurring amount into a zero cycle total', () => {
+  it('does not turn an unknown recurring amount into zero', () => {
     const unknown = { ...pendingPayment, amount: null, scheduledAmount: null }
 
     const result = buildBillTimelineModel({ ...baseOptions, activeRecurringPayments: [unknown] })
 
-    expect(result.cycleTotal).toBeNull()
+    expect(getBillTimelineAmount(result.processedPayments[0])).toBeNull()
   })
 
   it('reconstructs historical paid and discarded rows from their occurrence cycle', () => {

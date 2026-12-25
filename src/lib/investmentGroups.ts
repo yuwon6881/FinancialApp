@@ -21,12 +21,19 @@ export function groupTargetStep(groups: readonly InvestmentGroup[]): number {
   return groups.every(group => Number.isInteger(group.targetPercentage)) ? 1 : 0.01
 }
 
+const NONE_KEPT: ReadonlySet<string> = new Set()
+
+/** Another group may be held only while two are still free to trade share with each other. */
+export const canKeepGroup = (groups: readonly InvestmentGroup[], kept: ReadonlySet<string>) =>
+  groups.filter(group => !kept.has(group.key)).length > 2
+
+/** The most a free group can take: what the kept groups leave, less one step for each other group. */
 export function groupTargetLimit(
-  groups: readonly InvestmentGroup[], lockedKey: string | null, step = groupTargetStep(groups),
+  groups: readonly InvestmentGroup[], kept: ReadonlySet<string>, step = groupTargetStep(groups),
 ): number {
-  const locked = groups.find(group => group.key === lockedKey)
-  const adjustable = groups.length - Number(Boolean(locked))
-  return Math.round((100 - (locked?.targetPercentage ?? 0) - (adjustable - 1) * step) * 100) / 100
+  const held = groups.filter(group => kept.has(group.key))
+  const adjustable = groups.length - held.length
+  return Math.round((100 - held.reduce((sum, group) => sum + group.targetPercentage, 0) - (adjustable - 1) * step) * 100) / 100
 }
 
 /** Distribute whole slider steps by weight, giving rounding leftovers to the largest remainders. */
@@ -55,14 +62,14 @@ function splitTargets(groups: readonly InvestmentGroup[], budget: number, scale:
 }
 
 export function changeGroupTarget(
-  groups: readonly InvestmentGroup[], key: string, requested: number, lockedKey: string | null = null,
+  groups: readonly InvestmentGroup[], key: string, requested: number, kept: ReadonlySet<string> = NONE_KEPT,
   step = groupTargetStep(groups),
 ): InvestmentGroup[] {
-  if (key === lockedKey || !groups.some(group => group.key === key)) return [...groups]
+  if (kept.has(key) || !groups.some(group => group.key === key)) return [...groups]
   const scale = Math.round(1 / step)
-  const lockedUnits = Math.round((groups.find(group => group.key === lockedKey)?.targetPercentage ?? 0) * scale)
-  const others = groups.filter(group => group.key !== key && group.key !== lockedKey)
-  const available = 100 * scale - lockedUnits
+  const keptUnits = groups.reduce((sum, group) => sum + (kept.has(group.key) ? Math.round(group.targetPercentage * scale) : 0), 0)
+  const others = groups.filter(group => group.key !== key && !kept.has(group.key))
+  const available = 100 * scale - keptUnits
   const units = others.length === 0 ? available : Math.max(1, Math.min(available - others.length, Math.round(requested * scale)))
   const updated = new Map(splitTargets(others, available - units, scale).map(group => [group.key, group]))
   return groups.map(group => group.key === key ? { ...group, targetPercentage: units / scale } : updated.get(group.key) ?? group)

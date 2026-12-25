@@ -92,6 +92,7 @@ const expectHeroTotal = (text: string) =>
   waitFor(() => expect(heroTotal()).toBe(text), { timeout: 4000 })
 
 const availableCash = () => screen.getByTestId('available-cash-total').textContent
+const openBreakdown = async () => fireEvent.click(await screen.findByRole('button', { name: 'Cost, cash and earnings' }))
 
 const renderView = (props: Partial<ComponentProps<typeof InvestmentsView>> = {}) => render(
   <AppProvider value={context}>
@@ -164,6 +165,7 @@ describe('InvestmentsView provider call boundaries', () => {
 
     renderView()
     await expectHeroTotal('$100.00')
+    await openBreakdown()
     expect(availableCash()).toBe('$25.00')
 
     let reconciliation: Promise<void> | undefined
@@ -524,6 +526,7 @@ describe('InvestmentsView money-sent-to-broker card', () => {
       netDeposits: 2943.5,
     }))
     renderView()
+    await openBreakdown()
 
     expect(await screen.findByText('Waiting to be sent')).toBeTruthy()
     expect(screen.getByText('$155.29')).toBeTruthy()
@@ -540,6 +543,7 @@ describe('InvestmentsView money-sent-to-broker card', () => {
       netDeposits: 1250,
     }))
     renderView()
+    await openBreakdown()
 
     expect(await screen.findByText('More sent than set aside')).toBeTruthy()
     expect(screen.getByText('$250.00')).toBeTruthy()
@@ -552,6 +556,7 @@ describe('InvestmentsView money-sent-to-broker card', () => {
       netDeposits: -250,
     }))
     renderView()
+    await openBreakdown()
 
     expect(await screen.findByText('Waiting to be sent')).toBeTruthy()
     expect(screen.getByText('$1,250.00')).toBeTruthy()
@@ -592,8 +597,9 @@ describe('InvestmentsView money-sent-to-broker card', () => {
     const summary = await screen.findByRole('region', { name: 'Investment summary' })
     expect(within(summary).getByText('Latest move')).toBeTruthy()
     // Each figure once: the move lives in the headline, not again in the breakdown.
-    expect(screen.queryByText('Latest value move')).toBeNull()
+    await openBreakdown()
     expect(screen.getByText('Earned so far')).toBeTruthy()
+    expect(within(screen.getByRole('dialog', { name: 'Portfolio breakdown' })).queryByText('Latest move')).toBeNull()
     expect(screen.queryByText('Total today')).toBeNull()
     expect(screen.queryByText('Change today')).toBeNull()
   })
@@ -616,6 +622,7 @@ describe('InvestmentsView money-sent-to-broker card', () => {
     })
     vi.mocked(api.fetchInvestmentPortfolio).mockResolvedValue(portfolio)
     renderView()
+    await openBreakdown()
 
     const list = await screen.findByRole('list', { name: 'Each currency' })
     expect(list.textContent).toContain('1 SGD = 0.74 USD today')
@@ -636,9 +643,11 @@ describe('InvestmentsView money-sent-to-broker card', () => {
       ],
     } as InvestmentPortfolio)
     renderView()
+    fireEvent.click(await screen.findByRole('combobox', { name: 'Split the mix' }))
+    fireEvent.click(screen.getByRole('option', { name: 'By fund' }))
 
     expect(await screen.findByText(/One holding or cash balance is left out until a price or today’s exchange rate arrives/)).toBeTruthy()
-    expect(screen.getByText('Known so far')).toBeTruthy()
+    expect(screen.getByText(/these shares are of what is known so far/)).toBeTruthy()
   })
 
   it('leaves out the currency list when everything is in the app currency', async () => {
@@ -651,6 +660,7 @@ describe('InvestmentsView money-sent-to-broker card', () => {
       }],
     }))
     renderView()
+    await openBreakdown()
 
     expect(await screen.findByText('Earned so far')).toBeTruthy()
     expect(screen.queryByRole('list', { name: 'Each currency' })).toBeNull()

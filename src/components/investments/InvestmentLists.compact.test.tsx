@@ -56,30 +56,20 @@ describe('investment lists on a phone', () => {
       ...portfolio,
       holdings: [{ ...portfolio.holdings[0], unrealisedPercent: undefined }],
     }
-    render(<HoldingsTable portfolio={unknownReturn} masked={false} filter={null} onSelectHolding={vi.fn()} />)
+    render(<HoldingsTable portfolio={unknownReturn} masked={false} onSelectHolding={vi.fn()} />)
 
     expect(screen.queryByText(/0.0%/)).toBeNull()
   })
 
   it('names a missing price, not a missing exchange rate, when that is why an account total is unknown', () => {
-    render(<HoldingsTable portfolio={portfolio} masked={false} filter={null} onSelectHolding={vi.fn()} />)
+    render(<HoldingsTable portfolio={portfolio} masked={false} onSelectHolding={vi.fn()} />)
 
     expect(screen.queryByText('Exchange rate missing')).toBeNull()
   })
 
-  it('drops cash that the active filter excludes', () => {
-    const withCash: InvestmentPortfolio = {
-      ...portfolio,
-      cashBalances: [{ accountId: 'a1', accountName: 'Broker', currency: 'USD', amount: 25, amountApp: 25 }],
-    }
-    render(<HoldingsTable portfolio={withCash} masked={false} filter={{ mode: 'instrument', key: 'VOO' }} onSelectHolding={vi.fn()} />)
-
-    expect(screen.queryByText(/Cash/)).toBeNull()
-  })
-
   it('lists holdings as rows that open the fund, without a table or a single-page pager', () => {
     const onSelect = vi.fn()
-    render(<HoldingsTable portfolio={portfolio} masked={false} filter={null} onSelectHolding={onSelect} />)
+    render(<HoldingsTable portfolio={portfolio} masked={false} onSelectHolding={onSelect} />)
 
     expect(screen.queryByRole('table')).toBeNull()
     expect(screen.queryByText(/Rows per page/)).toBeNull()
@@ -161,30 +151,47 @@ describe('investment lists on a phone', () => {
 describe('investments hero', () => {
   afterEach(() => setWidth(originalWidth))
 
-  it('opens the breakdown in a sheet below the expanded tier', async () => {
-    setWidth(820)
+  it('shows three figures: the value, the total gain and the latest move', () => {
+    const summary = { ...portfolio.summary, netDeposits: 175, dailyChange: 3 }
+    const { container } = render(<SummaryCards portfolio={{ ...portfolio, summary }} masked={false} />)
+    expect(screen.getByTestId('investment-total').textContent).toBe('$150.00')
+    expect([...container.querySelectorAll('dl > div')].map(row => row.textContent)).toEqual(['Total gain-$25.00', 'Latest move+$3.00'])
+  })
+
+  it('says a gain is not available, never zero, while a side of it is unknown', () => {
+    const { container } = render(<SummaryCards portfolio={portfolio} masked={false} />)
+    expect(container.querySelector('dl')?.textContent).toBe('Total gain—Not available yetLatest move—Not available yet')
+  })
+
+  it.each([390, 820, 1280])('opens the breakdown in a sheet at %i px', async width => {
+    setWidth(width)
     render(<SummaryCards portfolio={portfolio} masked={false} />)
     expect(screen.queryByText('Money in')).toBeNull()
-    const trigger = screen.getByRole('button', { name: 'Show breakdown' })
+    const trigger = screen.getByRole('button', { name: 'Cost, cash and earnings' })
     expect(trigger.getAttribute('aria-haspopup')).toBe('dialog')
     fireEvent.click(trigger)
     const dialog = await screen.findByRole('dialog', { name: 'Portfolio breakdown' })
     expect(within(dialog).getByText('Money in')).toBeTruthy()
     expect(within(dialog).getByText('Earned so far')).toBeTruthy()
+    expect(within(dialog).getByText('Available cash')).toBeTruthy()
+    expect(within(dialog).getByText('Cost of holdings').nextElementSibling?.textContent).toBe('$130.00')
+    // One sentence per group explains it; no help button on any row.
+    expect(within(dialog).queryByRole('button', { name: /^What is/ })).toBeNull()
     await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true))
     expect(screen.queryByRole('tooltip')).toBeNull()
   })
 
-  it('leaves the breakdown open inline at the expanded tier', () => {
-    setWidth(1280)
-    render(<SummaryCards portfolio={portfolio} masked={false} />)
-    expect(screen.queryByRole('button', { name: 'Show breakdown' })).toBeNull()
-    expect(screen.getByText('Money in')).toBeTruthy()
-  })
-
-  it('masks the hero figure and the facts in sensitive mode', () => {
-    const { container } = render(<SummaryCards portfolio={portfolio} masked />)
-    expect(screen.getByTestId('investment-total').textContent).not.toContain('150')
-    expect(container.querySelector('dl')?.textContent).not.toContain('130')
+  it('masks every figure, on the card and in the breakdown, in sensitive mode', async () => {
+    const summary = {
+      ...portfolio.summary, netDeposits: 175, dailyChange: 333, growthContributions: 444, realisedProfitLoss: 555,
+      unrealisedProfitLoss: 666, unrealisedPercent: 77.7, netDividends: 888, annualReturn: 0.999,
+      currencies: [{ currency: 'SGD', rateToAppCurrency: 0.74, cashValue: 0, marketValue: 501, totalValue: 502, netDeposits: 503, costBasis: 504, unrealisedProfitLoss: 505, unrealisedPercent: 50.6, realisedProfitLoss: 0, netDividends: 0 }],
+    }
+    const { container } = render(<SummaryCards portfolio={{ ...portfolio, summary }} masked />)
+    expect(container.textContent).not.toMatch(/\d/)
+    fireEvent.click(screen.getByRole('button', { name: 'Cost, cash and earnings' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Portfolio breakdown' })
+    // Today's public exchange rate is not a private figure.
+    expect(dialog.textContent?.replace('1 SGD = 0.74 USD', '')).not.toMatch(/\d/)
   })
 })

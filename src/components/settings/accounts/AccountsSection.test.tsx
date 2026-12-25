@@ -2,6 +2,13 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { describe, expect, it, vi } from 'vitest'
 import { AccountsSection } from './AccountsSection'
 
+/** An account's actions are inside its line. */
+const openAccount = (name: string) => fireEvent.click(screen.getByRole('button', { name: `Details for ${name}` }))
+const openUpdateBalances = (bucket: string) => {
+  fireEvent.click(screen.getByRole('button', { name: `More actions for ${bucket} accounts` }))
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Update balances' }))
+}
+
 describe('AccountsSection', () => {
   it.each(['Edit Visa', 'Update balances'])('removes %s money fields when sensitive mode turns on', action => {
     const props = {
@@ -13,7 +20,11 @@ describe('AccountsSection', () => {
       onAddAccount: vi.fn(), onUpdateAccount: vi.fn(), onRequestDeleteAccount: vi.fn(), onReconcileAccounts: vi.fn(),
     }
     const { rerender } = render(<AccountsSection {...props} />)
-    fireEvent.click(screen.getByRole('button', { name: action }))
+    if (action === 'Update balances') openUpdateBalances('Essentials')
+    else {
+      openAccount('Visa')
+      fireEvent.click(screen.getByRole('button', { name: action }))
+    }
     expect(screen.getByRole('dialog')).toBeTruthy()
     rerender(<AccountsSection {...props} hideSensitive />)
     expect(screen.queryByRole('dialog')).toBeNull()
@@ -31,6 +42,7 @@ describe('AccountsSection', () => {
       onReconcileAccounts: vi.fn(), onSettleCard: vi.fn(),
     }
     const { rerender } = render(<AccountsSection {...props} />)
+    openAccount('Visa')
     fireEvent.click(screen.getByRole('button', { name: 'Pay Visa' }))
     expect(screen.getByRole('dialog', { name: 'Pay card' })).toBeTruthy()
     rerender(<AccountsSection {...props} hideSensitive />)
@@ -60,6 +72,7 @@ describe('AccountsSection', () => {
       onReconcileAccounts={onReconcileAccounts}
     />)
 
+    openAccount('Rewards bank')
     fireEvent.click(screen.getByRole('button', { name: 'Edit Rewards bank' }))
     const editor = screen.getByRole('dialog', { name: 'Edit Rewards account' })
     const free = within(editor).getByRole('textbox', { name: /^Free to spend/ }) as HTMLInputElement
@@ -105,6 +118,7 @@ describe('AccountsSection', () => {
       onReconcileAccounts={onReconcileAccounts}
     />)
 
+    openAccount('Brokerage cash')
     fireEvent.click(screen.getByRole('button', { name: 'Edit Brokerage cash' }))
     const editor = screen.getByRole('dialog', { name: 'Edit Growth account' })
     const free = within(editor).getByRole('textbox', { name: /^Free to spend/ }) as HTMLInputElement
@@ -144,7 +158,7 @@ describe('AccountsSection', () => {
       onReconcileAccounts={onReconcileAccounts}
     />)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Update balances' }))
+    openUpdateBalances('Growth')
     const sheet = screen.getByRole('dialog')
     fireEvent.change(within(sheet).getByLabelText(/Current balance for Brokerage cash/), { target: { value: '740.00' } })
     fireEvent.click(within(sheet).getByRole('button', { name: 'Review changes' }))
@@ -168,13 +182,14 @@ describe('AccountsSection', () => {
       onReconcileAccounts={vi.fn()}
     />)
 
+    openAccount('Bank')
     fireEvent.click(screen.getByRole('button', { name: 'Edit Bank' }))
     const editor = screen.getByRole('dialog', { name: 'Edit account' })
     expect(within(editor).getByRole('textbox', { name: /^Balance today/ })).toBeTruthy()
     expect(within(editor).queryByRole('textbox', { name: /^Free to spend/ })).toBeNull()
   })
 
-  it('clears a local account filter when search navigates to a hidden account', () => {
+  it('clears a local account filter and opens the account when a link leads to it', () => {
     const accounts = [
       { id: 'acc-maybank', name: 'Maybank', bucket: 'Essentials', kind: 'Bank', remaining: 100, isArchived: false },
       { id: 'acc-cash', name: 'Travel cash', bucket: 'Rewards', kind: 'Cash', remaining: 20, isArchived: false },
@@ -196,5 +211,13 @@ describe('AccountsSection', () => {
     rerender(<AccountsSection {...props} highlightedAccountId="acc-maybank" />)
     expect(screen.getByText('Maybank')).toBeTruthy()
     expect(screen.getByRole<HTMLInputElement>('searchbox', { name: 'Filter accounts' }).value).toBe('')
+    expect(screen.getByRole('button', { name: 'Edit Maybank' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Edit Travel cash' })).toBeNull()
+
+    // It stays open once the highlight fades, and closes again by hand.
+    rerender(<AccountsSection {...props} highlightedAccountId={null} />)
+    expect(screen.getByRole('button', { name: 'Edit Maybank' })).toBeTruthy()
+    openAccount('Maybank')
+    expect(screen.getByRole('button', { name: 'Edit Maybank' }).closest('[inert]')).toBeTruthy()
   })
 })

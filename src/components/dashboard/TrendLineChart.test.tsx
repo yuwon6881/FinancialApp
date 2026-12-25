@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { AppPrefsContext } from '../../contexts/AppContext'
 import { TrendLineChart } from './TrendLineChart'
@@ -28,7 +28,7 @@ describe('TrendLineChart sensitive accessibility', () => {
 
     expect(screen.getByText('Growth balance trend values are hidden.')).toBeTruthy()
     expect(container.querySelector('svg')?.closest('[aria-hidden="true"]')).toBeTruthy()
-    expect(container.querySelector('table')).toBeNull()
+    expect(container.querySelector('table')?.textContent).not.toMatch(/\$|[+−]|250/)
     expect(container.textContent).not.toContain('$1,000')
     expect(container.textContent).not.toContain('$1,250')
   })
@@ -46,6 +46,25 @@ describe('TrendLineChart ranges', () => {
     </AppPrefsContext.Provider>,
   )
 
+  it('lists every point under the chart with what it changed by', () => {
+    renderChart({
+      setting: { selectedYear: 2026 },
+      trendPoints: [
+        { month: 'Jan', cycleKey: '2026-01', balance: 1_000 },
+        { month: 'Feb', cycleKey: '2026-02', balance: 1_250 },
+        { month: 'Mar', cycleKey: '2026-03', balance: 1_200 },
+      ],
+      last3TrendPoints: [],
+      last6TrendPoints: [],
+    })
+    const table = within(screen.getByRole('region', { name: 'Month by month' }))
+    expect(table.getAllByRole('row').slice(1).map(row => [...row.children].map(cell => cell.textContent))).toEqual([
+      ['Mar 2026', '$1,200.00', '−$50.00'],
+      ['Feb 2026', '$1,250.00', '+$250.00'],
+      ['Jan 2026', '$1,000.00', '—'],
+    ])
+  })
+
   it('offers an all-time range drawn from the year-end series', () => {
     renderChart({
       setting: { selectedYear: 2026 },
@@ -61,6 +80,7 @@ describe('TrendLineChart ranges', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'All time' }))
     expect(screen.getByText('Since Dec 2016, one point per year-end')).toBeTruthy()
+    expect(screen.getByRole('region', { name: 'Year by year' })).toBeTruthy()
     expect(screen.getByRole('img').getAttribute('aria-label')).toContain('over all time, from Dec 2016 at USD 100 to Jan 2026 at USD 1000')
   })
 

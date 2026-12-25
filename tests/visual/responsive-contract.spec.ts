@@ -257,6 +257,77 @@ test('compact ledger swipe actions form one contiguous trailing group', async ({
   expect(geometry.actions.slice(1).every((action, index) => Math.abs(action.left - geometry.actions[index].right) <= 1)).toBe(true)
 })
 
+test('compact ledger rows carry no empty space above their content', async ({ page }) => {
+  test.skip(test.info().project.name.endsWith('-dark'), 'Geometry is theme-independent.')
+  const width = test.info().project.use.viewport?.width ?? 0
+  test.skip(width >= 640, 'The keyboard-only row trigger only renders on compact screens.')
+
+  await page.goto('/ledger', { waitUntil: 'domcontentloaded' })
+  const row = page.locator('[id^="tx-row-mobile-"]').first()
+  await expect(row).toBeVisible()
+  await waitForStableLayout(page)
+
+  // The keyboard-only "Row actions" trigger is a shared Button, whose own positioning and 44px
+  // floor once kept it in the flow while hidden and pushed every row down by its height.
+  const gaps = () => row.evaluate(element => {
+    const bounds = element.getBoundingClientRect()
+    const content = element.querySelector('[data-swipe-content]')!.getBoundingClientRect()
+    return { above: Math.round(content.top - bounds.top), below: Math.round(bounds.bottom - content.bottom) }
+  })
+  expect(await gaps()).toEqual({ above: 0, below: 0 })
+
+  // Focused from the keyboard it appears over the row, inside its edges, without moving it.
+  const trigger = row.getByRole('button', { name: /^Actions for / })
+  await page.keyboard.press('Tab')
+  await trigger.focus()
+  await expect(trigger).toBeInViewport({ ratio: 1 })
+  expect(await gaps()).toEqual({ above: 0, below: 0 })
+  const [rowBox, triggerBox] = [await row.boundingBox(), await trigger.boundingBox()]
+  expect(triggerBox!.width).toBeGreaterThan(44)
+  expect(triggerBox!.y).toBeGreaterThanOrEqual(rowBox!.y)
+  expect(triggerBox!.y + triggerBox!.height).toBeLessThanOrEqual(rowBox!.y + rowBox!.height)
+  expect(triggerBox!.x + triggerBox!.width).toBeLessThanOrEqual(rowBox!.x + rowBox!.width)
+})
+
+test('a reward row keeps its funding strip the same distance from both edges', async ({ page }) => {
+  test.skip(test.info().project.name.endsWith('-dark'), 'Geometry is theme-independent.')
+  const width = test.info().project.use.viewport?.width ?? 0
+  test.skip(width >= 640, 'The strip only spans the row on compact screens.')
+
+  await mockApi(page, { wishlist: [{
+    id: 1, name: 'Headphones', price: 1_250, priority: 'High', isPurchased: false,
+  }] })
+  await page.goto('/plan/rewards', { waitUntil: 'domcontentloaded' })
+  const strip = page.locator('[data-goal-strip]').first()
+  await expect(strip).toBeVisible()
+  await waitForStableLayout(page)
+
+  const inset = await strip.evaluate(element => {
+    const row = element.closest('li')!.getBoundingClientRect()
+    const bounds = element.getBoundingClientRect()
+    return { left: Math.round(bounds.left - row.left), right: Math.round(row.right - bounds.right) }
+  })
+  expect(inset.left).toBeGreaterThan(0)
+  expect(inset.right).toBe(inset.left)
+})
+
+test('loan totals keep their label and breakdown icon inside their own tile', async ({ page }) => {
+  test.skip(test.info().project.name.endsWith('-dark'), 'Geometry is theme-independent.')
+
+  await page.goto('/plan/loans', { waitUntil: 'domcontentloaded' })
+  const tiles = page.locator('[data-stat-tile]')
+  await expect(tiles.first()).toBeVisible()
+  await waitForStableLayout(page)
+
+  const clipped = await tiles.evaluateAll(elements => elements.flatMap(tile => {
+    const edge = tile.getBoundingClientRect().right
+    return [...tile.querySelectorAll('span, svg')]
+      .filter(part => !part.classList.contains('sr-only') && part.getBoundingClientRect().right > edge + 0.5)
+      .map(part => part.textContent || 'icon')
+  }))
+  expect(clipped).toEqual([])
+})
+
 test('compact compound controls keep their buttons inside their own boundaries', async ({ page }) => {
   test.skip(test.info().project.name.endsWith('-dark'), 'Geometry is theme-independent.')
   test.skip((test.info().project.use.viewport?.width ?? 0) >= 640, 'Compound-control containment is compact-only.')
@@ -414,21 +485,21 @@ test('dense report charts and limit cards keep every value inside its own contro
       ],
     },
   })
-  await page.goto('/reports', { waitUntil: 'domcontentloaded' })
+  await page.goto('/reports?section=spending', { waitUntil: 'domcontentloaded' })
   await waitForStableLayout(page)
 
   const outflowPanel = page.getByRole('heading', { name: 'Outflow Categories' })
     .locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " app-panel ")]')
-  const legendButtons = outflowPanel.locator('button[aria-label*="%"]')
-  await expect(legendButtons.first()).toBeVisible()
-  const legendOverflow = await legendButtons.evaluateAll(buttons => buttons.flatMap(button => {
+  const categoryRows = outflowPanel.locator('button[aria-label*="%"]')
+  await expect(categoryRows).toHaveCount(5)
+  const rowOverflow = await categoryRows.evaluateAll(buttons => buttons.flatMap(button => {
     const bounds = button.getBoundingClientRect()
     const children = Array.from(button.children).map(child => child.getBoundingClientRect())
     return children.some(child => child.left < bounds.left - 1 || child.right > bounds.right + 1)
       ? [button.getAttribute('aria-label')]
       : []
   }))
-  expect(legendOverflow).toEqual([])
+  expect(rowOverflow).toEqual([])
 
   const limitCards = page.locator('#report-section-category-limits button[id^="report-category-limit-"]')
   await expect(limitCards.first()).toBeVisible()
@@ -878,7 +949,7 @@ test('bill calendar stays anchored while changing months and jumping to another 
 })
 
 test('yearly bills show only payments through the billing end date', async ({ page }) => {
-  test.skip(!['mobile-dark', 'desktop-dark'].includes(test.info().project.name), 'The breakdown opens as a phone sheet or desktop popover.')
+  test.skip(!['mobile-dark', 'desktop-dark'].includes(test.info().project.name), 'One phone and one desktop.')
   await page.clock.setFixedTime(new Date('2026-11-22T10:00:00+08:00'))
   await mockApi(page, {
     recurringPayments: [{
@@ -890,11 +961,11 @@ test('yearly bills show only payments through the billing end date', async ({ pa
   })
   await page.goto('/recurring', { waitUntil: 'domcontentloaded' })
 
-  const yearly = page.getByRole('button', { name: /yearly total.*breakdown/i })
-  await expect(yearly).toContainText('171.12')
-  await yearly.click()
-  const breakdown = page.getByRole('dialog', { name: 'Yearly Bills Distribution' })
+  await page.getByRole('button', { name: 'Averages' }).click()
+  const breakdown = page.getByRole('dialog', { name: 'Bill averages' })
   await expect(breakdown).toBeVisible()
+  // The tile, the breakdown's total and its only bill all quote the same year.
+  await expect(breakdown.getByText('171.12')).toHaveCount(3)
   await expect(breakdown.getByText('next 12 months')).toBeVisible()
   await expect(breakdown.getByText('2 payments')).toBeVisible()
   await expect(breakdown.getByText('100.0%', { exact: true })).toBeVisible()
@@ -1023,76 +1094,10 @@ test('the header action cluster stays pinned to the trailing edge', async ({ pag
   expect(gap!, 'header actions are not pinned to the trailing edge').toBeLessThanOrEqual(4)
 })
 
-// The legend is a scrolling box (max-h-40). Highlighting a row the user cannot see is no feedback
-// at all, so hovering an arc brings its row into the legend's own view. jsdom reports every box as
-// zero-sized, so this behaviour can only be proven with real layout.
-test('hovering an outflow arc scrolls its legend row into the legend view', async ({ page }) => {
-  test.skip(test.info().project.name.endsWith('-dark'), 'Hover scroll geometry is theme-independent.')
-  await mockApi(page, {
-    dashboard: {
-      monthlyCategoryBreakdown: [
-        { category: 'Household', amount: 1_400 },
-        { category: 'Groceries', amount: 900 },
-        { category: 'Transport', amount: 620 },
-        { category: 'Loan', amount: 480 },
-        { category: 'Health', amount: 300 },
-        { category: 'Insurance', amount: 260 },
-        { category: 'Utilities', amount: 210 },
-        { category: 'Haircut', amount: 160 },
-        { category: 'Hobbies', amount: 120 },
-        { category: 'Entertainment', amount: 90 },
-        { category: 'Subscriptions', amount: 60 },
-        { category: 'Stationery', amount: 40 },
-      ],
-    },
-  })
-  await page.goto('/reports', { waitUntil: 'domcontentloaded' })
-  await waitForStableLayout(page)
-
-  const outflowPanel = page.getByRole('heading', { name: 'Outflow Categories' })
-    .locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " app-panel ")]')
-  const legendButtons = outflowPanel.locator('button[aria-label*="%"]')
-  await expect(legendButtons.first()).toBeVisible()
-
-  const lastRow = legendButtons.last()
-  const arcs = outflowPanel.locator('svg path[tabindex="0"]')
-  await expect(arcs).toHaveCount(await legendButtons.count())
-
-  // Read the row's position relative to its own scroll box rather than the viewport: the panel
-  // itself may sit anywhere on the page, and only the legend's clipping is under test.
-  const containment = () => lastRow.evaluate(row => {
-    const box = row.parentElement!
-    const rowRect = row.getBoundingClientRect()
-    const boxRect = box.getBoundingClientRect()
-    return {
-      scrollTop: box.scrollTop,
-      scrolls: box.scrollHeight > box.clientHeight + 1,
-      visible: rowRect.top >= boxRect.top - 1 && rowRect.bottom <= boxRect.bottom + 1,
-    }
-  })
-
-  const before = await containment()
-  expect(before.scrolls, 'the seeded categories overflow the legend box').toBe(true)
-  expect(before.scrollTop).toBe(0)
-  expect(before.visible, 'the last row starts out of view').toBe(false)
-
-  // dispatchEvent rather than hover(): the smallest slice is a sliver whose bounding-box centre is
-  // not on the path, so a real pointer move would land on a neighbour. It must be `mouseover` —
-  // React synthesises onMouseEnter from delegated mouseover/mouseout at the root, so a native
-  // non-bubbling `mouseenter` reaches no React handler at all.
-  await arcs.last().dispatchEvent('mouseover')
-  await expect.poll(async () => (await containment()).visible).toBe(true)
-  expect((await containment()).scrollTop).toBeGreaterThan(0)
-
-  // The highlight is what the scroll exists to show, so the row must actually be marked active.
-  await expect(lastRow).toHaveClass(/bg-muted\/60/)
-})
-
-// The allocation legend used to be `overflow-hidden`, so in "Individual fund" mode every holding
-// past the panel height was unreachable and the shared arc-hover reveal had nowhere to scroll. It is
-// now a bounded scroll box, which only real layout can confirm.
-test('hovering an allocation arc scrolls its legend row into the legend view', async ({ page }) => {
-  test.skip(test.info().project.name.endsWith('-dark'), 'Hover scroll geometry is theme-independent.')
+// The mix once listed its holdings in a box that hid everything past its own height. Every holding
+// now has a row on the page, which only real layout can confirm.
+test('every holding in the mix is on the page, inside its card and openable', async ({ page }) => {
+  test.skip(test.info().project.name.endsWith('-dark'), 'Geometry is theme-independent.')
   const holding = (symbol: string, value: number) => ({
     accountId: 'acct-1',
     accountName: 'Broker',
@@ -1122,36 +1127,26 @@ test('hovering an allocation arc scrolls its legend row into the legend view', a
   await page.goto('/investments', { waitUntil: 'domcontentloaded' })
   await waitForStableLayout(page)
 
-  const panel = page.getByRole('heading', { name: 'Where your money sits' })
-    .locator('xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " app-panel ")]')
-
-  // The default "basket" grouping folds unclassified holdings into a single slice. Individual-fund
-  // mode is the case this change exists for: one legend row per holding, more than the box can show.
-  await panel.getByRole('combobox', { name: 'Group by' }).click()
-  await page.getByRole('option', { name: 'Individual fund' }).click()
-
-  const legendButtons = panel.locator('button[aria-label*="%"]')
-  await expect.poll(() => legendButtons.count()).toBeGreaterThan(6)
-
-  const lastRow = legendButtons.last()
-  const containment = () => lastRow.evaluate(row => {
-    const box = row.parentElement!
-    const rowRect = row.getBoundingClientRect()
-    const boxRect = box.getBoundingClientRect()
-    return {
-      scrollTop: box.scrollTop,
-      scrolls: box.scrollHeight > box.clientHeight + 1,
-      visible: rowRect.top >= boxRect.top - 1 && rowRect.bottom <= boxRect.bottom + 1,
-    }
+  const mix = page.getByRole('region', { name: /^Your mix/ })
+  await mix.getByRole('combobox', { name: 'Split the mix' }).click()
+  await page.getByRole('option', { name: 'By fund' }).click()
+  const list = mix.getByRole('list', { name: 'Your mix by fund' })
+  const rows = list.getByRole('button', { name: /: 1 fund$/ })
+  await expect(rows).toHaveCount(holdings.length)
+  const clipped = await list.evaluate(element => {
+    const card = element.closest('section')!.getBoundingClientRect()
+    return element.scrollHeight > element.clientHeight + 1
+      || Array.from(element.children).some(row => {
+        const bounds = row.getBoundingClientRect()
+        return bounds.top < card.top - 1 || bounds.bottom > card.bottom + 1 || bounds.left < card.left - 1 || bounds.right > card.right + 1
+      })
   })
+  expect(clipped, 'a row is cut off by the list or the card').toBe(false)
 
-  const before = await containment()
-  expect(before.scrolls, 'the legend is a bounded scroll box, not a clipped one').toBe(true)
-  expect(before.visible, 'the last holding starts out of view').toBe(false)
-
-  await panel.locator('svg path[tabindex="0"]').last().dispatchEvent('mouseover')
-  await expect.poll(async () => (await containment()).visible).toBe(true)
-  expect((await containment()).scrollTop).toBeGreaterThan(0)
+  // The smallest holding comes last; the floating tab bar must not cover it either.
+  await rows.last().scrollIntoViewIfNeeded()
+  await rows.last().click()
+  await expect(mix.getByRole('list', { name: 'Inside LLL · LLL Fund' }).getByRole('button')).toHaveCount(1)
 })
 
 const BASE_SNAPSHOT_PROJECTS = new Set([

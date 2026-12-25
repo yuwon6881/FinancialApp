@@ -4,12 +4,6 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { ReportsView } from './ReportsView'
 
-const { subscriptionsTimelineCard } = vi.hoisted(() => ({
-  subscriptionsTimelineCard: vi.fn(({ activeRecurring }: { activeRecurring: Array<{ name: string; status: string }> }) => (
-    <div>Selected-cycle subscriptions: {activeRecurring.map(item => `${item.name} ${item.status}`).join(', ')}</div>
-  )),
-}))
-
 vi.mock('./dashboard/useDashboardView', () => ({
   useDashboardView: () => ({
     months: ['Jun', 'Jul'],
@@ -45,9 +39,8 @@ vi.mock('./reports/BucketsSection', () => ({
     </div>
   ),
 }))
-vi.mock('./dashboard/SubscriptionsTimelineCard', () => ({ SubscriptionsTimelineCard: subscriptionsTimelineCard }))
 vi.mock('./dashboard/TrendLineChart', () => ({ TrendLineChart: () => <div>Trend report</div> }))
-vi.mock('./dashboard/DoughnutChart', () => ({ DoughnutChart: () => <div>Category report</div> }))
+vi.mock('./reports/OutflowCategories', () => ({ OutflowCategories: () => <div>Category report</div> }))
 vi.mock('./dashboard/CycleCalendar', () => ({
   CycleCalendar: ({
     onSelectDate,
@@ -66,26 +59,20 @@ vi.mock('./dashboard/CycleCalendar', () => ({
 }))
 
 describe('ReportsView', () => {
-  it('contains the analytical sections removed from Today', () => {
-    render(
-      <ReportsView
-        dashboardData={null}
-        transactions={[]}
-        hideBalanceAmounts={false}
-      />,
-    )
+  it.each([
+    ['overview', ['Net this cycle', 'Buckets report', 'Bills']],
+    ['spending', ['Where it went', 'Category report', 'Category limits', 'Activity calendar']],
+    ['trends', ['Trend report']],
+  ] as const)('shows the %s section and nothing from the other two', (section, own) => {
+    const everything = ['Net this cycle', 'Buckets report', 'Bills', 'Where it went', 'Category report', 'Category limits', 'Activity calendar', 'Trend report']
+    render(<ReportsView section={section} dashboardData={null} transactions={[]} hideBalanceAmounts={false} />)
 
     expect(screen.getByRole('heading', { name: 'Insights' })).toBeTruthy()
-    expect(screen.getByText('Buckets report')).toBeTruthy()
-    expect(screen.getByRole('heading', { name: 'Net this cycle' })).toBeTruthy()
-    expect(screen.getByRole('heading', { name: 'Where it went' })).toBeTruthy()
-    expect(screen.getByText(/Selected-cycle subscriptions/)).toBeTruthy()
-    expect(screen.getByText('Trend report')).toBeTruthy()
-    expect(screen.getByText('Category report')).toBeTruthy()
-    expect(screen.getByText('Activity calendar')).toBeTruthy()
+    expect(everything.filter(text => screen.queryByText(text))).toEqual(everything.filter(text => (own as readonly string[]).includes(text)))
   })
 
-  it('reconstructs paid and discarded subscriptions when a historical dashboard has no active rows', () => {
+  it('counts a past cycle’s bills from its transactions, in one line that opens Bills', () => {
+    const onNavigate = vi.fn()
     render(
       <ReportsView
         dashboardData={null}
@@ -102,17 +89,20 @@ describe('ReportsView', () => {
           },
         ]}
         hideBalanceAmounts={false}
+        onNavigate={onNavigate}
       />,
     )
 
-    expect(screen.getByText(/Internet Paid/)).toBeTruthy()
-    expect(screen.getByText(/Gym Discarded/)).toBeTruthy()
+    // The skipped gym bill is not one of the cycle's bills.
+    fireEvent.click(screen.getByRole('button', { name: /^Bills 0 of 1 paid.*Some payment statuses are unknown/ }))
+    expect(onNavigate).toHaveBeenCalledWith('recurring')
   })
 
   it('links a calendar date back to the addressable ledger', () => {
     const onNavigateToLedger = vi.fn()
     render(
       <ReportsView
+        section="spending"
         dashboardData={null}
         transactions={[]}
         hideBalanceAmounts={false}
@@ -230,6 +220,7 @@ describe('ReportsView', () => {
     const onNavigateToLedger = vi.fn()
     render(
       <ReportsView
+        section="spending"
         dashboardData={null}
         transactions={[]}
         hideBalanceAmounts={false}

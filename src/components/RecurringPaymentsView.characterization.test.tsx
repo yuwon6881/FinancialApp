@@ -150,9 +150,20 @@ describe('RecurringPaymentsView characterization', () => {
   describe('header stats', () => {
     it('normalizes annual amounts into the monthly total and skips paused subscriptions', () => {
       render(<RecurringPaymentsView {...makeProps()} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Averages' }))
+      const averages = screen.getByRole('dialog')
       // 15.99 (Netflix) + 240/12 (Insurance, annual) + 2.99 (Cloud Storage); Gym is paused.
-      expect(screen.getByText('$38.98')).toBeTruthy()
-      expect(screen.getByText('3 / 4')).toBeTruthy()
+      expect(within(averages).getByText('$38.98')).toBeTruthy()
+      expect(within(averages).getByText('3 / 4')).toBeTruthy()
+      // The tile and the breakdown under it quote one yearly figure.
+      expect(within(averages).getAllByText('$467.76')).toHaveLength(2)
+    })
+
+    it('offers no filter until there are two bills to choose between', () => {
+      const { rerender } = render(<RecurringPaymentsView {...makeProps({ payments: payments.slice(0, 1) })} />)
+      expect(screen.queryByRole('group', { name: /Filter recurring/ })).toBeNull()
+      rerender(<RecurringPaymentsView {...makeProps({ payments: payments.slice(0, 2) })} />)
+      expect(screen.getByRole('group', { name: /Filter recurring/ })).toBeTruthy()
     })
 
     it('renders the skeleton instead of content while switching cycles', () => {
@@ -414,9 +425,14 @@ describe('RecurringPaymentsView characterization', () => {
     })
 
     it('shows the filter-mismatch empty state when no payment matches', () => {
-      render(<RecurringPaymentsView {...makeProps({ payments: [payments[0]] })} />)
+      const { rerender } = render(<RecurringPaymentsView {...makeProps({ payments: payments.slice(0, 2) })} />)
       fireEvent.click(screen.getByRole('button', { name: 'Stability' }))
-      expect(screen.getByText('No subscriptions match your filter criteria.')).toBeTruthy()
+      expect(screen.getByText('No bills match this filter.')).toBeTruthy()
+
+      // Down to one bill, the filter that is hiding it can still be turned off.
+      rerender(<RecurringPaymentsView {...makeProps({ payments: [payments[0]] })} />)
+      fireEvent.click(screen.getByRole('button', { name: 'All' }))
+      expect(screen.getByRole('button', { name: 'Show details for Netflix' })).toBeTruthy()
     })
 
     // The list is grouped by what needs doing first (all three live bills here are past their next
@@ -487,8 +503,8 @@ describe('RecurringPaymentsView characterization', () => {
       render(<RecurringPaymentsView {...makeProps({ activeRecurringPayments: [occurrence], hideSensitive: true, currency: 'MYR' })} />)
 
       const strip = screen.getByRole('region', { name: 'Bills this cycle' })
-      expect(within(strip).getByText(/^1 bill ·/)).toBeTruthy()
-      // The cycle total is a figure, so it is masked with the rest.
+      expect(within(strip).getByText('0 of 1 paid')).toBeTruthy()
+      // What is left to pay is a figure, so it is masked with the rest.
       expect(within(strip).getByRole('img', { name: 'Sensitive amount hidden' })).toBeTruthy()
 
       const day = within(strip).getByRole('button', { name: /^Aug 5: Cloud Storage/ })

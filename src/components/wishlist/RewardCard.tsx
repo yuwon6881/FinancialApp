@@ -113,7 +113,9 @@ export const RewardCard: React.FC<RewardCardProps> = ({
         </div>
 
         <GoalRowStrip
-          className="col-span-3 row-start-2 @2xl:col-span-1 @2xl:col-start-3 @2xl:row-start-1"
+          // The row's right padding is short so the menu's glyph lines up with the edge. The strip has
+          // a visible edge of its own, so it takes the difference back while it spans the row.
+          className="col-span-3 row-start-2 mr-2 @2xl:col-span-1 @2xl:col-start-3 @2xl:row-start-1 @2xl:mr-0"
           summary={hideSensitive ? (
             <p className="text-muted-foreground">Unhide to check funding</p>
           ) : cutsIntoCommitments ? (

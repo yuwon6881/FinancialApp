@@ -60,11 +60,9 @@ test('foreign holdings read in their own currency, converted only at today’s r
   await expect(page.getByText('From currency')).toHaveCount(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   const hero = page.getByRole('region', { name: 'Investment summary' })
-  const cash = hero.getByRole('region', { name: 'Available cash' })
-  await expect(cash.getByTestId('available-cash-total')).toHaveText(/RM\s?90\.00/)
-  await expect(cash.getByRole('listitem')).toContainText([/US Dollar\s*\$\s?20\.00\s*≈ RM\s?90\.00/])
-  await expect(cash.getByRole('button', { name: 'Manage cash' })).toBeVisible()
-  await expect(hero.getByText(/\+RM\s?90\.00 · \+10\.0%/)).toBeVisible()
+  // Worth 1,080 after sending 990, and up 9 since the last price.
+  await expect(hero.locator('dl')).toHaveText(/Total gain\s*\+RM\s?90\.00\s*Latest move\s*\+RM\s?9\.00/)
+  await expect(hero.getByRole('button', { name: 'Manage cash' })).toBeVisible()
   // The "?" keeps its full target without stretching the label's line or drifting away from it.
   const spacing = await hero.getByRole('button', { name: 'What is portfolio value?' }).evaluate(button => {
     const label = button.parentElement!.querySelector('h2')!.getBoundingClientRect()
@@ -79,36 +77,29 @@ test('foreign holdings read in their own currency, converted only at today’s r
   await hero.evaluate(element => element.scrollIntoView({ block: 'center', behavior: 'instant' }))
   await expect(hero).toHaveScreenshot('investment-summary.png')
 
-  await hero.getByRole('button', { name: 'What is on-paper gain or loss?' }).click()
-  await expect(page.getByRole('tooltip')).toContainText('the same rate converts both the value and cost')
-  await page.keyboard.press('Escape')
-
-  // Below the expanded tier the breakdown opens as a sheet; at it the breakdown sits open in the hero.
-  const breakdown = hero.getByRole('button', { name: 'Show breakdown' })
-  const breakdownSheet = page.getByRole('dialog', { name: 'Portfolio breakdown' })
-  const opensSheet = await breakdown.isVisible()
-  if (opensSheet) await breakdown.click()
-  const breakdownScope = opensSheet ? breakdownSheet : hero
-  const currencies = breakdownScope.getByRole('list', { name: 'Each currency' })
+  await hero.getByRole('button', { name: 'Cost, cash and earnings' }).click()
+  const breakdown = page.getByRole('dialog', { name: 'Portfolio breakdown' })
+  const cash = breakdown.getByRole('region', { name: 'Available cash' })
+  await expect(cash.getByTestId('available-cash-total')).toHaveText(/RM\s?90\.00/)
+  await expect(cash.getByRole('listitem')).toContainText([/US Dollar\s*\$\s?20\.00\s*≈ RM\s?90\.00/])
+  await expect(breakdown.getByText(/\+RM\s?90\.00 · \+10\.0%/)).toBeVisible()
+  const currencies = breakdown.getByRole('list', { name: 'Each currency' })
   await expect(currencies).toContainText('1 USD = 4.5 MYR today')
   await expect(currencies).toContainText(/\$\s?240\.00/)
   await expect(currencies).toContainText('+10.0% on paper')
-  await breakdownScope.getByRole('button', { name: 'What is Yearly return?' }).click()
-  await expect(page.getByRole('tooltip')).toContainText('the same current exchange rates for every date')
+  await expect(breakdown.getByRole('region', { name: 'Other currencies' })).toContainText('never counted as a gain or loss')
   await page.keyboard.press('Escape')
-  if (opensSheet) {
-    if (await breakdownSheet.isVisible()) await page.keyboard.press('Escape')
-    await expect(breakdownSheet).toBeHidden()
-  }
+  await expect(breakdown).toBeHidden()
 
-  const allocation = page.getByRole('region', { name: 'Where your money sits' })
-  await allocation.getByRole('button', { name: /^Cash:/ }).and(allocation.locator('[aria-pressed]')).click()
-  await expect(allocation.getByRole('heading', { name: 'Inside Cash' })).toBeVisible()
-  await expect(page.getByRole('region', { name: 'What you hold' })).toContainText('Showing only Cash')
-  await allocation.getByRole('button', { name: 'Show everything' }).click()
+  // The one mix chart counts cash too; a fund inside it opens its own details.
+  const mix = page.getByRole('region', { name: /^Your mix/ })
+  await mix.getByRole('combobox', { name: 'Split the mix' }).click()
+  await page.getByRole('option', { name: 'By currency' }).click()
+  await expect(mix.getByRole('list', { name: 'Your mix by currency' }).locator('> li')).toHaveText([/USD\s*100\.0%\s*RM\s?1,080\.00/])
 
   const holdingHistoryRequest = page.waitForRequest(request => request.url().includes('/instruments/voo/history'))
-  await page.getByRole('button', { name: /VOO/ }).first().click()
+  await mix.getByRole('button', { name: 'USD: 1 fund' }).click()
+  await mix.getByRole('list', { name: 'Inside USD' }).getByRole('button', { name: /VOO/ }).click()
   expect(new URL((await holdingHistoryRequest).url()).searchParams.get('accountId')).toBe('broker')
   const sheet = page.getByRole('dialog', { name: 'Details for VOO' })
   await expect(sheet).toBeVisible()

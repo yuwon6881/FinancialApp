@@ -42,7 +42,7 @@ const holding = (instrumentId: string, symbol: string, valueApp?: number): Inves
 
 // Currency formatting separates the symbol with a no-break space.
 const ZERO = /RM\s0\.00/
-const basketRow =(label: string) => within(screen.getByRole('list', { name: 'Plan baskets' }))
+const basketRow =(label: string) => within(screen.getByRole('list', { name: 'Your mix by group' }))
   .getAllByRole('listitem').find(item => item.textContent?.startsWith(label))!
 
 describe('InvestmentPlanPanel with a known empty basket', () => {

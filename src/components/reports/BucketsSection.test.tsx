@@ -191,15 +191,19 @@ describe('BucketsSection', () => {
     expect(essentials.getByText('RM 272.35')).toBeTruthy()
   })
 
-  it('opens a phone row’s detail from its summary', () => {
+  it('opens a row’s detail in place, at every width', () => {
     renderBuckets()
     const toggle = screen.getByRole('button', { name: 'Essentials details' })
     const details = document.getElementById(toggle.getAttribute('aria-controls')!)!
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
-    expect(details.className).toContain('hidden')
+    expect(details.hasAttribute('inert')).toBe(true)
     fireEvent.click(toggle)
     expect(toggle.getAttribute('aria-expanded')).toBe('true')
-    expect(details.className).not.toContain('hidden')
+    expect(details.hasAttribute('inert')).toBe(false)
+    // One layout for every width: no container query may open the detail or hide the toggle.
+    fireEvent.click(toggle)
+    expect(details.className).not.toMatch(/@\w+:(grid|flex|block)(?!-)/)
+    expect(toggle.className).not.toMatch(/@\w+:hidden/)
   })
 
   it('links each bucket to its ledger and Growth to its investments', () => {
@@ -214,33 +218,12 @@ describe('BucketsSection', () => {
     expect(onNavigate).toHaveBeenCalledWith('investments')
   })
 
-  it('keeps all four bucket footers on a single line with an icon-only Growth Investments action', () => {
-    const onNavigateToLedger = vi.fn()
-    const onNavigate = vi.fn()
-    renderBuckets({
-      categories: [...mockCategories, stabilityCategory, rewardsCategory],
-      onNavigateToLedger,
-      onNavigate,
-    })
+  it('describes a part-filled Stability fund as progress, not as a limit already reached', () => {
+    renderBuckets({ categories: [stabilityCategory] })
 
-    const growth = within(screen.getByTestId('bucket-growth'))
-    const investmentsButton = growth.getByRole('button', { name: 'View Growth Investments' })
-    expect(investmentsButton).toBeTruthy()
-    expect(within(investmentsButton).queryByText(/Investments/)).toBeNull()
-    expect(investmentsButton.textContent?.trim()).toBe('')
-
-    fireEvent.click(investmentsButton)
-    expect(onNavigate).toHaveBeenCalledWith('investments')
-
-    for (const key of ['essentials', 'growth', 'stability', 'rewards']) {
-      const card = screen.getByTestId(`bucket-${key}`)
-      const details = card.querySelector(`#bucket-details-${key}`)
-      expect(details).toBeTruthy()
-      const footer = details?.querySelector(':scope > div:last-child')
-      expect(footer).toBeTruthy()
-      expect(footer?.className).toContain('flex-nowrap')
-      expect(footer?.className).not.toContain('flex-wrap')
-    }
+    const stability = within(screen.getByTestId('bucket-stability'))
+    expect(stability.getByText('Progress to target')).toBeTruthy()
+    expect(stability.queryByText(/reached/)).toBeNull()
   })
 
   it('masks the rolling balances while amounts are hidden', () => {

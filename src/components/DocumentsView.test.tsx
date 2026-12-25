@@ -191,6 +191,26 @@ describe('DocumentsView', () => {
     expect(screen.queryByRole('button', { name: 'Save categories' })).toBeNull()
   })
 
+  it('puts the filter, the sort and Select in one row, which selecting takes over', async () => {
+    render(<DocumentsView />)
+    await waitFor(() => expect(screen.getAllByText('tax.pdf').length).toBeGreaterThan(0), { timeout: 5000 })
+
+    const row = screen.getByTestId('document-selection-toolbar')
+    expect(within(row).getByRole('button', { name: 'Filter documents by relief' })).toBeTruthy()
+    expect(within(row).getByRole('combobox', { name: 'Sort vault documents' })).toBeTruthy()
+    fireEvent.click(within(row).getByRole('button', { name: 'Select' }))
+    expect(within(row).getByRole('checkbox', { name: 'Select all documents on this page' })).toBeTruthy()
+    expect(within(row).queryByRole('combobox', { name: 'Sort vault documents' })).toBeNull()
+  })
+
+  it('keeps the filters in reach when the documents fail to load', async () => {
+    api.listDocuments.mockRejectedValue(new Error('Vault service is unavailable.'))
+    render(<DocumentsView />)
+
+    await screen.findByRole('alert', {}, { timeout: 5000 })
+    expect(screen.getAllByRole('button', { name: 'Filter documents by relief' })).toHaveLength(1)
+  })
+
   it('refreshes the tax insights after a single delete, so the tracker cannot go stale', async () => {
     render(<DocumentsView />)
     await waitFor(() => expect(screen.getAllByText('tax.pdf').length).toBeGreaterThan(0), { timeout: 5000 })
@@ -218,7 +238,8 @@ describe('DocumentsView', () => {
     render(<DocumentsView />)
     await waitFor(() => expect(screen.getAllByText('tax.pdf').length).toBeGreaterThan(0), { timeout: 5000 })
 
-    // The tracker's link narrows the list to its category.
+    // The relief line opens to every relief; a relief's link narrows the list to it.
+    fireEvent.click(screen.getByRole('button', { name: 'Details for 2026 tax relief' }))
     fireEvent.click(screen.getByRole('button', { name: 'Show 1 doc in Lifestyle' }))
     await waitFor(() => expect(api.listDocuments).toHaveBeenLastCalledWith(2026, undefined, 0, 10, ['lifestyle'], 'uploaded-desc'))
 

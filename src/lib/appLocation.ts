@@ -126,6 +126,26 @@ export const isRewardsLocation = (pathname: string, search: string) => {
   return params.get('section') === 'rewards' || (params.has('reward') && !params.has('commitment'))
 }
 
+export type InsightsSection = 'overview' | 'spending' | 'trends'
+
+/** The section each part of Insights that a link can point at lives in; the rest are on Overview. */
+const INSIGHTS_SECTION_BY_FOCUS: Record<string, InsightsSection> = {
+  spending: 'spending',
+  'category-limits': 'spending',
+  calendar: 'spending',
+  growth: 'trends',
+}
+
+/** Which Insights section an address shows. A link to one part of the page wins over a named section. */
+export const insightsSectionOf = (search: string): InsightsSection => {
+  const params = new URLSearchParams(search)
+  if (params.has('focusCategory')) return 'spending'
+  const focus = params.get('focus')
+  if (focus) return INSIGHTS_SECTION_BY_FOCUS[focus] ?? 'overview'
+  const section = params.get('section')
+  return section === 'spending' || section === 'trends' ? section : 'overview'
+}
+
 const LEDGER_PARAM_KEYS = [
   'filters',
   'q',
@@ -368,6 +388,14 @@ export const updateAppSearch = (
   const params = new URLSearchParams(window.location.search)
   applySearchUpdates(params, updates)
   writeUrl(window.location.pathname, params, options.replace !== false)
+}
+
+/** Ends a link's highlight but stays on the section it opened, so Back and reload return there. */
+export const clearInsightsFocus = () => {
+  const { search } = window.location
+  if (!search.includes('focus')) return
+  const section = insightsSectionOf(search)
+  updateAppSearch({ focus: null, focusCategory: null, section: section === 'overview' ? null : section })
 }
 
 function parseLedgerSearchMode(mode: string | null): TransactionSearchMode {

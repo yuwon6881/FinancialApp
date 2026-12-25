@@ -4,9 +4,9 @@ import type { AppNavigationOptions } from '../../lib/appLocation'
 import type { NavigateToLedgerOptions } from '../dashboard/types'
 import { cn } from '../../lib/utils'
 import { CategoryLimitPerformance } from '../dashboard/CategoryLimitPerformance'
-import { DoughnutChart } from '../dashboard/DoughnutChart'
 import { SectionHeader } from '../ui/SectionHeader'
 import { panelClass } from '../ui/panelStyles'
+import { OutflowCategories } from './OutflowCategories'
 
 interface SpendingSectionProps {
   dashboardData: DashboardData | null
@@ -37,16 +37,15 @@ export function SpendingSection({
       <SectionHeader
         titleId="report-spending-heading"
         title="Where it went"
-        description="Outflow by category, and how each category is pacing against its limit."
       />
       <div
         className={cn(
           panelClass,
-          'grid min-w-0 gap-6 p-4 sm:p-5 @4xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @4xl:gap-0',
+          'grid min-w-0 gap-6 p-4 sm:p-5 @4xl:grid-cols-2 @4xl:gap-0',
         )}
       >
         <div className="min-w-0 @4xl:pr-6">
-          <DoughnutChart
+          <OutflowCategories
             dashboardData={dashboardData}
             selectedYear={selectedYear}
             onNavigateToLedger={onNavigateToLedger}

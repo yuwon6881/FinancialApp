@@ -3,15 +3,17 @@ import { financialCalendarDate } from './financialDate'
 import { hasBillingEnded } from './recurringPayments'
 
 /** Where a bill sits on the Bills list: what needs paying first comes first. */
-export type BillGroupId = 'overdue' | 'due-soon' | 'later' | 'paid' | 'paused'
+export type BillGroupId = 'overdue' | 'due-soon' | 'later' | 'paid' | 'upcoming' | 'paused'
 
-export const BILL_GROUP_ORDER: readonly BillGroupId[] = ['overdue', 'due-soon', 'paid', 'later', 'paused']
+/** Everything still to pay this cycle, then what is paid, then bills this cycle does not ask for. */
+export const BILL_GROUP_ORDER: readonly BillGroupId[] = ['overdue', 'due-soon', 'later', 'paid', 'upcoming', 'paused']
 
 export const BILL_GROUP_LABELS: Record<BillGroupId, string> = {
   overdue: 'Overdue',
   'due-soon': 'Due this week',
-  later: 'Later',
+  later: 'Later this cycle',
   paid: 'Paid this cycle',
+  upcoming: 'Not due this cycle',
   paused: 'Paused',
 }
 
@@ -69,11 +71,11 @@ export function getBillCycleState(
 
   const date = owed?.dueDate ?? payment.nextDueDate ?? null
   const daysAway = away(date)
-  const group: BillGroupId = daysAway == null
-    ? 'later'
-    : daysAway < 0
-      ? 'overdue'
-      : daysAway < DUE_SOON_DAYS ? 'due-soon' : 'later'
+  const group: BillGroupId = daysAway != null && daysAway < 0
+    ? 'overdue'
+    : daysAway != null && daysAway < DUE_SOON_DAYS
+      ? 'due-soon'
+      : owed ? 'later' : 'upcoming'
   return { group, occurrence: owed, date, daysAway, ended }
 }
 

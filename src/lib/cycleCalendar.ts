@@ -61,20 +61,10 @@ export interface CycleWeekSummary {
   elapsedDayCount: number
 }
 
-interface CycleCalendarStats {
-  totalInflow: number
-  totalOutflow: number
-  totalNet: number
-  averageDailySpend: number | null
-  maxExpenseDay: number
-  noSpendDaysCount: number
-}
-
 export interface CycleCalendarResult {
   startDayOfWeek: number
   days: CycleCalendarDay[]
   weeks: CycleWeekSummary[]
-  stats: CycleCalendarStats
 }
 
 export function buildCycleCalendar(options: {
@@ -208,25 +198,9 @@ export function buildCycleCalendar(options: {
     }
   })
 
-  const totalInflow = days.reduce((acc, d) => acc + d.inflow, 0)
-  const totalOutflow = days.reduce((acc, d) => acc + d.outflow, 0)
-  const totalNet = days.reduce((acc, d) => acc + (d.net ?? 0), 0)
-  const pastOrTodayDays = days.filter(d => !d.isFuture)
-  const noSpendDaysCount = pastOrTodayDays.filter(d => d.outflow === 0).length
-  const elapsedOutflow = pastOrTodayDays.reduce((sum, day) => sum + day.outflow, 0)
-  const averageDailySpend = elapsedOutflow > 0 ? elapsedOutflow / pastOrTodayDays.length : null
-
   return {
     startDayOfWeek,
     days,
     weeks,
-    stats: {
-      totalInflow,
-      totalOutflow,
-      totalNet,
-      averageDailySpend,
-      maxExpenseDay: busiestExpense,
-      noSpendDaysCount,
-    },
   }
 }

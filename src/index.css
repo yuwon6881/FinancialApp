@@ -379,7 +379,7 @@
     --app-glass-border: rgba(13, 16, 23, 0.08);
     /* Deep-link "jump to transaction" cue; follows the brand colour. */
     --app-highlight: #4f49e6;
-    /* Doughnut/pie slots for user-defined categories. Same hue order as before (red, green,
+    /* Chart slots for user-defined categories. Same hue order as before (red, green,
        magenta, teal, ochre, plum) -- categoryColors maps categories to slots by index, so
        reordering would silently recolour every existing chart. */
     --chart-custom-1: #c63c48;
@@ -724,6 +724,10 @@ html, body {
 .amount-sign {
     margin-right: 0.08em;
 }
+/* A counting figure always renders its sign slot; an empty one must not push the figure off its label. */
+.amount-sign:empty {
+    margin-right: 0;
+}
 
 /* RangeInput: a brand-filled track up to the value and a white thumb, in place of the browser's
    default grey line. `--range-fill` is set by the component from its value. */
@@ -756,6 +760,14 @@ html, body {
 }
 .range-input:active::-webkit-slider-thumb {
     transform: scale(1.12);
+}
+/* Two handles can share one scale, so the ring around the track is not enough to say which one the
+   arrow keys will move. */
+.range-input:focus-visible::-webkit-slider-thumb {
+    box-shadow: 0 0 0 3px var(--ring);
+}
+.range-input:focus-visible::-moz-range-thumb {
+    box-shadow: 0 0 0 3px var(--ring);
 }
 .range-input::-moz-range-thumb {
     width: 1.25rem;

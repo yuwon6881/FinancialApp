@@ -119,37 +119,32 @@ export function CycleReportHero({
             label="Average per day"
             value={insights.avgDailySpend == null ? 'Unavailable' : formatSensitive(insights.avgDailySpend)}
           />
-          <div className="group relative min-w-0 bg-card px-4 py-3.5 transition-colors has-[>button:hover]:bg-surface-2 @sm:px-5 sm:px-6">
-            {onSelectLargestExpense && (
-              // The cell stays the same <div> its neighbours are, so <dt>/<dd> remain legal children
-              // of the list; the action is a full-bleed overlay. Square corners: the panel clips it.
-              <Button
-                variant="tertiary"
-                onClick={onSelectLargestExpense}
-                aria-label={`View biggest expense: ${insights.largestExpenseDescription || 'transaction'} in Ledger`}
-                className="absolute inset-0 z-0 size-full min-h-0 rounded-none p-0 hover:bg-transparent focus-visible:-outline-offset-2 lg:min-h-0"
-              />
-            )}
-            <div className="pointer-events-none relative flex min-w-0 items-start gap-1">
-              <div className="min-w-0 flex-1">
-                <dt className="truncate text-caption text-muted-foreground">Biggest expense</dt>
-                {/* One line like its neighbours: the description rides beside the amount on the
-                    value's baseline and truncates first, so this cell never grows the strip. */}
-                <dd className="mt-0.5 flex min-w-0 items-baseline gap-1.5">
-                  <span className="min-w-0 truncate text-subsection text-foreground tabular-nums">
-                    {insights.largestExpenseAmount == null ? 'None' : formatSensitive(Math.abs(insights.largestExpenseAmount))}
-                  </span>
-                  {insights.largestExpenseDescription && (
-                    <span className="min-w-0 flex-1 truncate text-caption text-muted-foreground" title={insights.largestExpenseDescription}>
-                      {insights.largestExpenseDescription}
-                    </span>
-                  )}
-                </dd>
-              </div>
-              {onSelectLargestExpense && (
-                <ChevronRight className="-mr-1 size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+          <div className="group relative min-w-0 bg-card px-4 py-3.5 transition-colors has-[button:hover]:bg-surface-2 @sm:px-5 sm:px-6">
+            <dt className="truncate pr-4 text-caption text-muted-foreground">Biggest expense</dt>
+            {/* One line like its neighbours: the description rides beside the amount on the
+                value's baseline and truncates first, so this cell never grows the strip. */}
+            <dd className="mt-0.5 flex min-w-0 items-baseline gap-1.5">
+              <span className="min-w-0 truncate text-subsection text-foreground tabular-nums">
+                {insights.largestExpenseAmount == null ? 'None' : formatSensitive(Math.abs(insights.largestExpenseAmount))}
+              </span>
+              {insights.largestExpenseDescription && (
+                <span className="min-w-0 flex-1 truncate text-caption text-muted-foreground" title={insights.largestExpenseDescription}>
+                  {insights.largestExpenseDescription}
+                </span>
               )}
-            </div>
+              {onSelectLargestExpense && (
+                // A list cell may hold only its term and value, so the full-bleed action sits inside
+                // the value. Square corners: the panel clips it.
+                <Button
+                  variant="tertiary"
+                  onClick={onSelectLargestExpense}
+                  aria-label={`View biggest expense: ${insights.largestExpenseDescription || 'transaction'} in Ledger`}
+                  className="absolute inset-0 size-full min-h-0 items-start justify-end rounded-none px-3 py-3.5 text-muted-foreground hover:bg-transparent focus-visible:-outline-offset-2 lg:min-h-0"
+                >
+                  <ChevronRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                </Button>
+              )}
+            </dd>
           </div>
         </dl>
       )}

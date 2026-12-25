@@ -1,6 +1,5 @@
 import type { ActiveRecurringPayment, RecurringPayment, Transaction } from '../types'
 import { getCycleRangeDates } from './cycle'
-import { ordinalSuffix } from './cycleLabels'
 
 export const BILL_TIMELINE_MONTHS = [
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
@@ -17,10 +16,7 @@ export interface BillTimelineModel {
   startTime: number
   endTime: number
   durationMs: number
-  startLabel: string
-  endLabel: string
   processedPayments: ActiveRecurringPayment[]
-  cycleTotal: number | null
   timelineNodes: BillTimelineNode[]
 }
 
@@ -31,12 +27,12 @@ export function getBillTimelineAmount(payment: Pick<ActiveRecurringPayment, 'amo
 
 export interface BuildBillTimelineModelOptions {
   activeRecurringPayments: ActiveRecurringPayment[]
+  /** Every bill schedule, so one the server has not recorded yet still counts. */
   allPayments?: RecurringPayment[]
   transactions?: Transaction[]
   selectedMonth: string
   selectedYear: number
   cycleDay: number
-  cycleOffset?: number
   fallbackDate?: Date
 }
 
@@ -64,51 +60,30 @@ const toIsoDate = (raw: string | null | undefined): string => {
 const isDiscardedTransaction = (transaction: Transaction) =>
   String(transaction.ledgerCategory || '').toLowerCase() === 'discarded'
 
-function buildFuturePayments(
-  allPayments: RecurringPayment[] | undefined,
-  activeRecurringPayments: ActiveRecurringPayment[],
-  year: number,
-  monthIndex: number,
+/**
+ * Bills due in the cycle that the server has not recorded yet: one added or resumed offline has a
+ * due date, but its occurrence only exists once it syncs. It is owed all the same.
+ */
+function unrecordedBills(
+  payments: readonly RecurringPayment[],
+  recorded: readonly ActiveRecurringPayment[],
   startIso: string,
   endIso: string,
 ): ActiveRecurringPayment[] {
-  if (!allPayments?.length) {
-    return activeRecurringPayments.map(payment => {
-      const day = payment.dueDay || Number.parseInt(payment.dueDate.split('-')[2] || '', 10) || 1
-      const clampedDay = Math.min(day, new Date(year, monthIndex + 1, 0).getDate())
-      return {
-        id: `${payment.id}-upcoming-${year}-${monthIndex}`,
-        recurringPaymentId: payment.id,
-        name: payment.name,
-        amount: payment.amount,
-        category: payment.category,
-        ledgerCategory: payment.ledgerCategory,
-        dueDate: `${year}-${String(monthIndex + 1).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`,
-        dueDay: clampedDay,
-        isPaid: false,
-        isDiscarded: false,
-        status: 'Pending',
-      }
-    })
-  }
-
-  return allPayments.flatMap(payment => {
-    if (payment.active === false || payment.startDate > endIso || (payment.endDate && payment.endDate < startIso)) return []
-    if (payment.frequency === 'Annually') {
-      const startMonth = Number.parseInt(payment.startDate.split('-')[1] || '', 10)
-      if (startMonth && startMonth !== monthIndex + 1) return []
-    }
-
-    const clampedDay = Math.min(payment.dueDate, new Date(year, monthIndex + 1, 0).getDate())
+  return payments.flatMap(payment => {
+    const dueDate = toIsoDate(payment.nextDueDate)
+    if (!payment.active || !dueDate || dueDate < startIso || dueDate > endIso) return []
+    // Any record this cycle is that bill, even on another day: its due date may have just been moved.
+    if (recorded.some(bill => bill.recurringPaymentId === payment.id)) return []
     return [{
-      id: `${payment.id}-upcoming-${year}-${monthIndex}`,
+      id: `${payment.id}-unrecorded`,
       recurringPaymentId: payment.id,
       name: payment.name,
       amount: payment.amount,
       category: payment.category,
       ledgerCategory: payment.ledgerCategory,
-      dueDate: `${year}-${String(monthIndex + 1).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`,
-      dueDay: clampedDay,
+      dueDate,
+      dueDay: payment.dueDate,
       isPaid: false,
       isDiscarded: false,
       status: 'Pending',
@@ -119,7 +94,6 @@ function buildFuturePayments(
 function applyOccurrenceStatuses(
   rawList: ActiveRecurringPayment[],
   transactions: Transaction[],
-  cycleOffset: number,
   startIso: string,
   endIso: string,
 ): ActiveRecurringPayment[] {
@@ -135,8 +109,8 @@ function applyOccurrenceStatuses(
       return { ...payment, isPaid: false, isDiscarded: true, status: 'Discarded' as const }
     }
 
-    const hasAuthoritativeStatus = cycleOffset === 0 &&
-      (payment.status === 'Pending' || payment.status === 'PartiallyPaid' || payment.status === 'Paid' || payment.status === 'SettledByLoanPayoff')
+    const hasAuthoritativeStatus =
+      payment.status === 'Pending' || payment.status === 'PartiallyPaid' || payment.status === 'Paid' || payment.status === 'SettledByLoanPayoff'
     const isServerPaid = hasAuthoritativeStatus && (payment.status === 'Paid' || payment.status === 'SettledByLoanPayoff')
     const isPartiallyPaid = hasAuthoritativeStatus && payment.status === 'PartiallyPaid'
     if (isPartiallyPaid) {
@@ -220,30 +194,27 @@ function applyOccurrenceStatuses(
 
 export function buildBillTimelineModel({
   activeRecurringPayments,
-  allPayments,
+  allPayments = [],
   transactions = [],
   selectedMonth,
   selectedYear,
   cycleDay,
-  cycleOffset = 0,
   fallbackDate = new Date(),
 }: BuildBillTimelineModelOptions): BillTimelineModel {
   const selectedIndex = BILL_TIMELINE_MONTHS.indexOf(selectedMonth as typeof BILL_TIMELINE_MONTHS[number])
-  const baseMonthIndex = selectedIndex === -1 ? fallbackDate.getMonth() : selectedIndex
-  const baseYear = selectedYear > 0 ? selectedYear : fallbackDate.getFullYear()
-  const totalMonths = baseMonthIndex + cycleOffset
-  const monthIndex = (totalMonths % 12 + 12) % 12
-  const year = baseYear + Math.floor(totalMonths / 12)
+  const monthIndex = selectedIndex === -1 ? fallbackDate.getMonth() : selectedIndex
+  const year = selectedYear > 0 ? selectedYear : fallbackDate.getFullYear()
   const range = getCycleRangeDates(year, monthIndex + 1, cycleDay)
   const startTime = range.start.getTime()
   const endTime = range.end.getTime()
   const durationMs = endTime - startTime
   const startIso = formatIso(range.start)
   const endIso = formatIso(range.end)
-  const rawPayments = cycleOffset === 0
-    ? activeRecurringPayments
-    : buildFuturePayments(allPayments, activeRecurringPayments, year, monthIndex, startIso, endIso)
-  const processedPayments = applyOccurrenceStatuses(rawPayments, transactions, cycleOffset, startIso, endIso)
+  const rawPayments = [
+    ...activeRecurringPayments,
+    ...unrecordedBills(allPayments, activeRecurringPayments, startIso, endIso),
+  ]
+  const processedPayments = applyOccurrenceStatuses(rawPayments, transactions, startIso, endIso)
   const grouped = new Map<string, ActiveRecurringPayment[]>()
   for (const payment of processedPayments) {
     const group = grouped.get(payment.dueDate)
@@ -260,18 +231,11 @@ export function buildBillTimelineModel({
       return { dueDate, percent, bills }
     })
 
-  const displayAmounts = processedPayments.map(getBillTimelineAmount)
-
   return {
     startTime,
     endTime,
     durationMs,
-    startLabel: `${BILL_TIMELINE_MONTHS[range.start.getMonth()]} ${range.start.getDate()}${ordinalSuffix(range.start.getDate())}`,
-    endLabel: `${BILL_TIMELINE_MONTHS[range.end.getMonth()]} ${range.end.getDate()}${ordinalSuffix(range.end.getDate())}`,
     processedPayments,
-    cycleTotal: displayAmounts.some(amount => amount == null)
-      ? null
-      : displayAmounts.reduce<number>((total, amount) => total + (amount ?? 0), 0),
     timelineNodes,
   }
 }

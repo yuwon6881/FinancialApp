@@ -15,6 +15,10 @@ export interface ReliefFilterOption {
   count?: number
 }
 
+function selectedReliefOptions(options: ReliefFilterOption[], ids: string[]): ReliefFilterOption[] {
+  return ids.map(id => options.find(option => option.id === id)).filter((option): option is ReliefFilterOption => Boolean(option))
+}
+
 interface DocumentFilterBarProps {
   sortOrder: DocumentSort
   setSortOrder: (sort: DocumentSort) => void
@@ -23,17 +27,13 @@ interface DocumentFilterBarProps {
   /** The ids currently narrowing the list; several are OR'd. */
   selectedReliefIds?: string[]
   onToggleReliefCategory: (categoryId: string) => void
-  onClearReliefCategory: (categoryId: string) => void
   onClearAllReliefCategories: () => void
 }
 
 /**
- * Everything that narrows the document list, in one place above it: a
- * Relief filter that says what it does, and the sort. The active relief filters repeat beneath as
- * removable chips, so what is hiding documents is always on screen next to them.
- *
- * The relief filter used to be the tracker's bars -- tapping a category's bar toggled it -- which
- * nothing on screen announced once the tracker became a plain list.
+ * What narrows and orders the document list: a Relief filter that says what it does, and the sort.
+ * It shares one row with Select, directly above the documents; `ActiveReliefFilters` repeats what is
+ * filtering beneath that row, so what is hiding documents is always on screen next to them.
  */
 export function DocumentFilterBar({
   sortOrder,
@@ -41,16 +41,12 @@ export function DocumentFilterBar({
   reliefOptions = [],
   selectedReliefIds = [],
   onToggleReliefCategory,
-  onClearReliefCategory,
   onClearAllReliefCategories,
 }: DocumentFilterBarProps) {
   const isCompact = useIsCompact()
   const [isReliefOpen, setIsReliefOpen] = useState(false)
   const reliefButtonRef = useRef<HTMLButtonElement>(null)
-  const selectedOptions = selectedReliefIds
-    .map(id => reliefOptions.find(option => option.id === id))
-    .filter((option): option is ReliefFilterOption => Boolean(option))
-  const activeCount = selectedOptions.length
+  const activeCount = selectedReliefOptions(reliefOptions, selectedReliefIds).length
 
   const closeRelief = (restoreFocus: boolean) => {
     setIsReliefOpen(false)
@@ -94,82 +90,49 @@ export function DocumentFilterBar({
   )
 
   return (
-    <div data-testid="document-filter-bar" className="@container mb-3">
-      <div className="flex flex-col gap-2 @2xl:flex-row @2xl:items-center @2xl:justify-end">
-        <div className="flex min-w-0 items-center justify-end gap-2">
-          {reliefOptions.length > 0 && (
-            <Button
-              ref={reliefButtonRef}
-              variant="secondary"
-              size="sm"
-              type="button"
-              aria-haspopup="dialog"
-              aria-expanded={isReliefOpen}
-              aria-label={activeCount > 0
-                ? `Filter documents by relief, ${activeCount} selected`
-                : 'Filter documents by relief'}
-              onClick={() => setIsReliefOpen(open => !open)}
-              onKeyDown={event => {
-                if (event.key === 'Escape' && isReliefOpen) {
-                  event.preventDefault()
-                  closeRelief(true)
-                }
-              }}
-              className={cn(
-                'shrink-0 whitespace-nowrap gap-1.5 px-3.5',
-                activeCount > 0 && 'border-primary/40 bg-primary/8 text-accent-ink hover:bg-primary/12 dark:bg-primary/12',
-              )}
-            >
-              <ListFilter className="size-4 shrink-0" aria-hidden="true" />
-              Relief
-              {activeCount > 0 && (
-                <span className="grid min-w-5 place-items-center rounded-full bg-primary px-1.5 text-caption font-semibold text-primary-foreground tabular-nums">
-                  {activeCount}
-                </span>
-              )}
-              <ChevronDown className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform', isReliefOpen && 'rotate-180')} aria-hidden="true" />
-            </Button>
-          )}
-          <CustomSelect
-            value={sortOrder}
-            onChange={value => setSortOrder(value as DocumentSort)}
-            options={DOCUMENT_SORT_OPTIONS.map(option => ({ ...option, label: `Sort: ${option.label}` }))}
-            ariaLabel="Sort vault documents"
-            align="right"
-            className="min-w-0 flex-1 @md:w-48 @md:flex-none"
-          />
-        </div>
+    <div data-testid="document-filter-bar" className="@container min-w-0 flex-1">
+      <div className="flex min-w-0 items-center gap-2">
+        {reliefOptions.length > 0 && (
+          <Button
+            ref={reliefButtonRef}
+            variant="secondary"
+            size="sm"
+            type="button"
+            aria-haspopup="dialog"
+            aria-expanded={isReliefOpen}
+            aria-label={activeCount > 0
+              ? `Filter documents by relief, ${activeCount} selected`
+              : 'Filter documents by relief'}
+            onClick={() => setIsReliefOpen(open => !open)}
+            onKeyDown={event => {
+              if (event.key === 'Escape' && isReliefOpen) {
+                event.preventDefault()
+                closeRelief(true)
+              }
+            }}
+            className={cn(
+              'shrink-0 whitespace-nowrap gap-1.5 px-3.5',
+              activeCount > 0 && 'border-primary/40 bg-primary/8 text-accent-ink hover:bg-primary/12 dark:bg-primary/12',
+            )}
+          >
+            <ListFilter className="size-4 shrink-0" aria-hidden="true" />
+            <span className="hidden @3xs:inline">Relief</span>
+            {activeCount > 0 && (
+              <span className="grid min-w-5 place-items-center rounded-full bg-primary px-1.5 text-caption font-semibold text-primary-foreground tabular-nums">
+                {activeCount}
+              </span>
+            )}
+            <ChevronDown className={cn('size-3.5 shrink-0 text-muted-foreground transition-transform', isReliefOpen && 'rotate-180')} aria-hidden="true" />
+          </Button>
+        )}
+        <CustomSelect
+          value={sortOrder}
+          onChange={value => setSortOrder(value as DocumentSort)}
+          options={DOCUMENT_SORT_OPTIONS.map(option => isCompact ? option : ({ ...option, label: `Sort: ${option.label}` }))}
+          ariaLabel="Sort vault documents"
+          className="min-w-0 max-w-48 flex-1"
+        />
       </div>
-
-      {activeCount > 0 && (
-        <div className="mt-2 flex flex-wrap items-center gap-1.5" aria-label="Active relief filters" role="group">
-          {selectedOptions.map(option => (
-            <Button
-              key={option.id}
-              variant="tertiary"
-              size="sm"
-              type="button"
-              onClick={() => onClearReliefCategory(option.id)}
-              aria-label={`Clear ${option.name} relief filter`}
-              className="max-w-full gap-1 border border-primary/30 bg-primary/8 pl-3.5 pr-2.5 font-medium text-accent-ink hover:bg-primary/14 dark:bg-primary/12"
-            >
-              <span className="truncate">{option.name}</span>
-              <X className="size-3.5 shrink-0" aria-hidden="true" />
-            </Button>
-          ))}
-          {activeCount > 1 && (
-            <Button
-              variant="tertiary"
-              size="sm"
-              type="button"
-              onClick={onClearAllReliefCategories}
-              className="shrink-0 whitespace-nowrap text-muted-foreground hover:text-foreground"
-            >
-              Clear all
-            </Button>
-          )}
-        </div>
-      )}
 
       {/* A popover beside the button where there is room, a sheet on a phone -- the ledger's filter
           does the same. Each tick applies at once; there is nothing to confirm. */}
@@ -212,6 +175,48 @@ export function DocumentFilterBar({
         >
           {reliefList}
         </BottomSheet>
+      )}
+    </div>
+  )
+}
+
+interface ActiveReliefFiltersProps {
+  reliefOptions: ReliefFilterOption[]
+  selectedReliefIds: string[]
+  onClearReliefCategory: (categoryId: string) => void
+  onClearAllReliefCategories: () => void
+}
+
+/** The reliefs narrowing the list, each removable where it is named. */
+export function ActiveReliefFilters({ reliefOptions, selectedReliefIds, onClearReliefCategory, onClearAllReliefCategories }: ActiveReliefFiltersProps) {
+  const selected = selectedReliefOptions(reliefOptions, selectedReliefIds)
+  if (selected.length === 0) return null
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-1.5" aria-label="Active relief filters" role="group">
+      {selected.map(option => (
+        <Button
+          key={option.id}
+          variant="tertiary"
+          size="sm"
+          type="button"
+          onClick={() => onClearReliefCategory(option.id)}
+          aria-label={`Clear ${option.name} relief filter`}
+          className="max-w-full gap-1 border border-primary/30 bg-primary/8 pl-3.5 pr-2.5 font-medium text-accent-ink hover:bg-primary/14 dark:bg-primary/12"
+        >
+          <span className="truncate">{option.name}</span>
+          <X className="size-3.5 shrink-0" aria-hidden="true" />
+        </Button>
+      ))}
+      {selected.length > 1 && (
+        <Button
+          variant="tertiary"
+          size="sm"
+          type="button"
+          onClick={onClearAllReliefCategories}
+          className="shrink-0 whitespace-nowrap text-muted-foreground hover:text-foreground"
+        >
+          Clear all
+        </Button>
       )}
     </div>
   )

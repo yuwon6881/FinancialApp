@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addInvestmentGroup, changeGroupTarget, currentGroupMix, getInvestmentGroups, removeInvestmentGroup, weightedGroupTargets } from '../../lib/investmentGroups'
+import { addInvestmentGroup, canKeepGroup, changeGroupTarget, currentGroupMix, getInvestmentGroups, groupTargetLimit, removeInvestmentGroup, weightedGroupTargets } from '../../lib/investmentGroups'
 
 const groups = getInvestmentGroups({ usEquityTarget: 66, internationalExUsTarget: 10, bondsTarget: 24, watchDrift: 3, alertDrift: 5 })
 const weights = (values: typeof groups) => values.map(group => group.targetPercentage)
@@ -8,7 +8,25 @@ describe('portfolio group target redistribution', () => {
   it('keeps all the targets positive and the total at 100', () => {
     expect(weights(changeGroupTarget(groups, 'USEquity', 75))).toEqual([75, 7, 18])
     expect(weights(changeGroupTarget(groups, 'Bonds', 100))).toEqual([1, 1, 98])
-    expect(weights(changeGroupTarget(groups, 'USEquity', 75, 'InternationalExUS'))).toEqual([75, 10, 15])
+    expect(weights(changeGroupTarget(groups, 'USEquity', 75, new Set(['InternationalExUS'])))).toEqual([75, 10, 15])
+  })
+
+  it('holds every kept group and leaves two free to trade', () => {
+    const four = ['a', 'b', 'c', 'd'].map((key, index) => ({ key, label: key, targetPercentage: [40, 30, 20, 10][index], forecastClass: null }))
+    expect(canKeepGroup(four, new Set(['a']))).toBe(true)
+    const kept = new Set(['a', 'b'])
+    expect(canKeepGroup(four, kept)).toBe(false)
+    expect(groupTargetLimit(four, kept)).toBe(29)
+    expect(weights(changeGroupTarget(four, 'c', 25, kept))).toEqual([40, 30, 25, 5])
+    expect(weights(changeGroupTarget(four, 'c', 99, kept))).toEqual([40, 30, 29, 1])
+    expect(weights(changeGroupTarget(four, 'a', 99, kept))).toEqual([40, 30, 20, 10])
+  })
+
+  it('moves a mix saved in hundredths by hundredths', () => {
+    const thirds = groups.map((group, index) => ({ ...group, targetPercentage: [33.34, 33.33, 33.33][index] }))
+    expect(weights(changeGroupTarget(thirds, 'Bonds', 33.33))).toEqual([33.34, 33.33, 33.33])
+    const moved = weights(changeGroupTarget(thirds, 'Bonds', 20.5, new Set(['USEquity'])))
+    expect(moved).toEqual([33.34, 46.16, 20.5])
   })
 
   it('reallocates a removed group and leaves a sole group at 100%', () => {
