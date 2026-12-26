@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import type { TaxReliefSharedCap } from '../../src/types'
 import { establishSession, mockApi, vaultDocuments, waitForStableLayout } from './visualTestSupport'
 
@@ -84,27 +84,54 @@ test('the tax relief line opens in place and leads to a relief\'s documents', as
 })
 
 test('reliefs that share a cap stand under it, and the limits sheet sets the cap up', async ({ page }) => {
+  // The narrowest phone is the hardest fit, so the phone projects run this one at 320 pixels.
+  if (test.info().project.name.startsWith('mobile')) await page.setViewportSize({ width: 320, height: 844 })
   // Lifestyle is at its own 2,500 and Medical adds 700, which together pass the 3,000 they share.
   await openVault(page, [{ id: 'cap-1', name: 'Health and lifestyle', limit: 3_000, categoryIds: ['lifestyle', 'medical'] }])
+  const width = page.viewportSize()!.width
+  const fitsAcross = async (locator: Locator) => {
+    const box = (await locator.boundingBox())!
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(width)
+    return box
+  }
   const relief = page.getByRole('region', { name: '2026 tax relief' })
   await expect(relief.getByText(/RM\s?3,000\.00 of RM\s?5,500\.00 claimed/)).toBeVisible()
   await relief.getByRole('button', { name: 'Details for 2026 tax relief' }).click()
-  await expect(relief.getByRole('list', { name: 'Reliefs that share Health and lifestyle' }).getByRole('listitem')).toHaveCount(2)
-  await page.mouse.move(0, 0)
   await waitForStableLayout(page)
-  await expect(relief).toHaveScreenshot('vault-shared-cap.png')
+
+  // The cap leads, its two reliefs follow in order, and the one that shares nothing comes last.
+  const group = page.getByTestId('relief-cap-cap-1')
+  await expect(group.getByRole('listitem')).toHaveCount(2)
+  await expect(group.getByText(/Shared cap reached/)).toBeVisible()
+  const boxes = []
+  for (const row of [group.getByText('Health and lifestyle', { exact: true }), page.getByTestId('relief-row-lifestyle'), page.getByTestId('relief-row-medical'), page.getByTestId('relief-row-education')]) {
+    boxes.push(await fitsAcross(row))
+  }
+  boxes.slice(1).forEach((box, index) => expect(box.y).toBeGreaterThanOrEqual(boxes[index].y + boxes[index].height - 1))
+  // A relief's docs link lines up whether or not it shares a cap.
+  const links = await Promise.all(['Lifestyle', 'Medical and check-ups'].map(async name =>
+    (await group.getByRole('button', { name: new RegExp(`docs in ${name}$`) }).boundingBox())!))
+  const alone = (await page.getByTestId('relief-row-education').getByText('No docs').boundingBox())!
+  links.forEach(link => expect(Math.abs(link.x + link.width - alone.x - alone.width)).toBeLessThanOrEqual(1))
+  const main = await new AxeBuilder({ page }).include('main').withTags(['wcag2a', 'wcag2aa']).analyze()
+  expect(main.violations.map(violation => `${violation.id}: ${violation.nodes[0]?.target}`)).toEqual([])
 
   await relief.getByRole('button', { name: 'Manage limits' }).click()
   const sheet = page.getByRole('dialog')
   await sheet.getByRole('button', { name: 'Edit Health and lifestyle shared cap' }).click()
   await expect(sheet.getByRole('checkbox', { name: 'Lifestyle' })).toBeChecked()
   await expect(sheet.getByRole('checkbox', { name: 'Education' })).not.toBeChecked()
+  for (const name of ['Lifestyle', 'Medical and check-ups', 'Education']) {
+    const choice = sheet.locator('label').filter({ has: page.getByRole('checkbox', { name }) })
+    expect((await fitsAcross(choice)).height).toBeGreaterThanOrEqual(44)
+  }
   await sheet.getByRole('button', { name: 'Save', exact: true }).scrollIntoViewIfNeeded()
   await waitForStableLayout(page)
-  const { violations } = await new AxeBuilder({ page }).include('[role="dialog"]').withTags(['wcag2a', 'wcag2aa']).analyze()
-  expect(violations.map(violation => `${violation.id}: ${violation.nodes[0]?.target}`)).toEqual([])
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width)
-  await expect(page).toHaveScreenshot('vault-shared-cap-form.png')
+  await fitsAcross(sheet.getByRole('button', { name: 'Save', exact: true }))
+  const dialog = await new AxeBuilder({ page }).include('[role="dialog"]').withTags(['wcag2a', 'wcag2aa']).analyze()
+  expect(dialog.violations.map(violation => `${violation.id}: ${violation.nodes[0]?.target}`)).toEqual([])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
 })
 
 test('the Vault controls fit a 320 pixel phone', async ({ page }) => {
