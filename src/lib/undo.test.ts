@@ -23,6 +23,20 @@ describe('undo helpers', () => {
     })
   })
 
+  it('undoes adding, changing and removing a shared cap in the tax year it was done in', () => {
+    const enqueue = vi.fn()
+    const before = { id: 'cap-1', name: 'Medical', limit: 500, categoryIds: ['a', 'b'] }
+    const undo = (type: QueuedOp['type'], payload: QueuedOp['payload']) =>
+      buildUndoAction(new Map(), op('taxReliefSharedCap', type, 'cap-1', { taxYear: 2025, ...payload }), undefined, enqueue)?.onAction()
+
+    undo('add', { name: 'Medical' })
+    expect(enqueue).toHaveBeenLastCalledWith('taxReliefSharedCap', 'delete', 'cap-1', { taxYear: 2025, name: 'Medical' })
+    undo('update', { limit: 900, undoSnapshot: before })
+    expect(enqueue).toHaveBeenLastCalledWith('taxReliefSharedCap', 'update', 'cap-1', { ...before, taxYear: 2025 })
+    undo('delete', { undoSnapshot: before })
+    expect(enqueue).toHaveBeenLastCalledWith('taxReliefSharedCap', 'add', 'cap-1', { ...before, taxYear: 2025 })
+  })
+
   it('undoes both rows of a grouped card settlement together', () => {
     const enqueue = vi.fn()
     const transactions = [

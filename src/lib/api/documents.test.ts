@@ -11,6 +11,7 @@ import {
   getDocumentContent,
   getDocumentOverview,
   getTaxReliefCategories,
+  saveTaxReliefSharedCap,
   listDocuments,
   listDocumentsToReview,
   primeDocumentOverview,
@@ -204,6 +205,22 @@ describe('documents API', () => {
 
     expect(categories).toHaveLength(2)
     expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+
+  it('sends a shared cap with its own id, and nothing but the id to remove it', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ...okJson(undefined), status: 204 })
+    vi.stubGlobal('fetch', fetchMock)
+    const input = { name: 'Medical', limit: 500, categoryIds: ['a', 'b'] }
+
+    await saveTaxReliefSharedCap('POST', 2026, 'cap-1', input)
+    await saveTaxReliefSharedCap('PATCH', 2026, 'cap-1', input)
+    await saveTaxReliefSharedCap('DELETE', 2026, 'cap-1')
+
+    expect(fetchMock.mock.calls.map(([url, init]) => [String(url).replace(/^.*\/documents/, ''), init.method, init.body && JSON.parse(init.body)])).toEqual([
+      ['/relief-shared-caps/2026', 'POST', { id: 'cap-1', ...input }],
+      ['/relief-shared-caps/2026/cap-1', 'PATCH', { id: 'cap-1', ...input }],
+      ['/relief-shared-caps/2026/cap-1', 'DELETE', undefined],
+    ])
   })
 
   it('keeps relief-category reference data cached after an ordinary document mutation', async () => {

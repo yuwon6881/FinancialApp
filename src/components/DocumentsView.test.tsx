@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { VaultDocument } from '../types'
+import type { QueuedOp } from '../lib/outbox'
 import { EMPTY_RETENTION_REVIEW } from '../lib/documentRetention'
 
 /**
@@ -317,5 +318,35 @@ describe('DocumentsView', () => {
     await waitFor(() => expect(screen.getAllByText('tax.pdf').length).toBeGreaterThan(0), { timeout: 5000 })
     fireEvent.click(screen.getByRole('combobox', { name: 'Vault tax year' }))
     expect(await screen.findByRole('option', { name: '2027' })).toBeTruthy()
+  })
+
+  it('queues shared caps for the tax year on screen, and shows one before it has synced', async () => {
+    api.getDocumentOverview.mockResolvedValue({ ...documentOverview, currentTaxYear: 2026, sharedCaps: [] })
+    const queueMutation = vi.fn()
+    const view = (operations: QueuedOp[]) => (
+      <AppSyncContext.Provider value={{ queueMutation, operations } as never}><DocumentsView /></AppSyncContext.Provider>
+    )
+    const { rerender } = render(view([]))
+    fireEvent.click(await screen.findByRole('button', { name: 'Details for 2026 tax relief' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Manage limits' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add shared cap' }))
+    fireEvent.change(screen.getByRole('textbox', { name: /^Shared cap/ }), { target: { value: 'Both' } })
+    fireEvent.change(screen.getByLabelText(/^Limit \(MYR\)/), { target: { value: '9000' } })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Lifestyle' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Medical' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    const [entity, type, targetId, payload] = queueMutation.mock.calls[0]
+    expect([entity, type]).toEqual(['taxReliefSharedCap', 'add'])
+    expect(payload).toMatchObject({ name: 'Both', limit: 9000, categoryIds: ['lifestyle', 'medical'], taxYear: 2026 })
+
+    rerender(view([{ id: 'op-1', entity, type, targetId, payload, createdAt: 1, retryCount: 0 }]))
+    expect(await screen.findByText(/Up to RM\s?9,000\.00 together · Lifestyle, Medical/)).toBeTruthy()
+
+    // Deleting a relief remembers its cap, so Undo can put it back there.
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Medical' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(queueMutation).toHaveBeenLastCalledWith('taxReliefCategory', 'delete', 'medical', expect.objectContaining({
+      undoSnapshot: expect.objectContaining({ sharedCapId: targetId }),
+    })))
   })
 })

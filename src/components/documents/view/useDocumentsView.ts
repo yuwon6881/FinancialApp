@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
 import { useFinancialCatchUpListener } from '../../../lib/financialCatchUpEvents'
-import type { VaultDocument, DocumentVaultUsage, TaxYearReliefSummary, DocumentRetentionReview, TaxReliefCategoryDefinition } from '../../../types'
+import type { VaultDocument, DocumentVaultUsage, TaxYearReliefSummary, DocumentRetentionReview, TaxReliefCategoryDefinition, TaxReliefSharedCap } from '../../../types'
 import * as api from '../../../lib/api/documents'
 import { EMPTY_RETENTION_REVIEW } from '../../../lib/documentRetention'
 import type { DocumentSort } from '../../../lib/documentOrdering'
@@ -22,6 +22,7 @@ export function useDocumentsView(showToast?: (message: string, title?: string, t
   const [summary, setSummary] = useState<TaxYearReliefSummary | null>(null)
   const [retentionReview, setRetentionReview] = useState<DocumentRetentionReview>(EMPTY_RETENTION_REVIEW)
   const [reliefCategories, setReliefCategories] = useState<TaxReliefCategoryDefinition[]>([])
+  const [sharedCaps, setSharedCaps] = useState<TaxReliefSharedCap[] | undefined>(undefined)
   const [reliefCategoriesByTaxYear, setReliefCategoriesByTaxYear] = useState<Record<number, TaxReliefCategoryDefinition[]>>({})
   // The year `summary` and `reliefCategories` describe, which can differ from the list filter.
   const [reliefTaxYear, setReliefTaxYear] = useState<number | undefined>(undefined)
@@ -68,6 +69,7 @@ export function useDocumentsView(showToast?: (message: string, title?: string, t
     if (initialize || matchesRequestedYear || requestedTaxYear === undefined) {
       setSummary(overview.summary)
       setReliefCategories(overview.reliefCategories)
+      setSharedCaps(overview.sharedCaps)
       setReliefTaxYear(overview.selectedTaxYear ?? undefined)
       if (overview.selectedTaxYear !== null) {
         const selectedYear = overview.selectedTaxYear
@@ -337,6 +339,7 @@ export function useDocumentsView(showToast?: (message: string, title?: string, t
     summary,
     retentionReview,
     reliefCategories,
+    sharedCaps,
     reliefCategoriesByTaxYear,
     reliefTaxYear,
     isLoading,

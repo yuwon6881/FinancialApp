@@ -79,11 +79,11 @@ export function enqueue(
     isUndo
   }
 
-  // A relief category keeps its id from year to year, so the id alone names one row per tax year.
+  // A relief or shared cap keeps its id from year to year, so the id alone names one row per tax year.
   // Matched without the year, an edit to 2025's limit was merged into the one still waiting for
   // 2026, and whichever was typed second replaced the first.
   const sameTarget = (op: QueuedOp) => op.entity === entity && op.targetId === targetIdStr
-    && (entity !== 'taxReliefCategory' || op.payload?.taxYear === payload?.taxYear)
+    && (!entity.startsWith('taxRelief') || op.payload?.taxYear === payload?.taxYear)
   const queuedAdd = queue.find(op => sameTarget(op) && op.type === 'add')
   const queuedAddNotInFlight = queuedAdd !== undefined && !activeSyncOpIds?.has(queuedAdd.id)
   const queuedGoalRestore = entity === 'savingsGoal'

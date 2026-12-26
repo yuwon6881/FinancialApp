@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
+import type { TaxReliefSharedCap } from '../../src/types'
 import { establishSession, mockApi, vaultDocuments, waitForStableLayout } from './visualTestSupport'
 
 const reliefs = [
@@ -9,7 +10,7 @@ const reliefs = [
 ]
 const definitions = reliefs.map(({ id, name, limit }) => ({ id, name, limit, isInherited: false }))
 
-async function openVault(page: Page) {
+async function openVault(page: Page, sharedCaps: TaxReliefSharedCap[] = []) {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await establishSession(page)
   await mockApi(page, { documents: vaultDocuments, reliefCategories: definitions })
@@ -30,6 +31,7 @@ async function openVault(page: Page) {
         categories: isThisYear ? reliefs : [],
       },
       reliefCategories: definitions,
+      sharedCaps,
     } })
   })
   await page.goto('/vault', { waitUntil: 'domcontentloaded' })
@@ -79,6 +81,30 @@ test('the tax relief line opens in place and leads to a relief\'s documents', as
   await page.getByRole('combobox', { name: 'Vault tax year' }).click()
   await page.getByRole('option', { name: '2025' }).click()
   await expect(page.getByRole('region', { name: '2025 tax relief' }).getByRole('listitem')).toHaveCount(3)
+})
+
+test('reliefs that share a cap stand under it, and the limits sheet sets the cap up', async ({ page }) => {
+  // Lifestyle is at its own 2,500 and Medical adds 700, which together pass the 3,000 they share.
+  await openVault(page, [{ id: 'cap-1', name: 'Health and lifestyle', limit: 3_000, categoryIds: ['lifestyle', 'medical'] }])
+  const relief = page.getByRole('region', { name: '2026 tax relief' })
+  await expect(relief.getByText(/RM\s?3,000\.00 of RM\s?5,500\.00 claimed/)).toBeVisible()
+  await relief.getByRole('button', { name: 'Details for 2026 tax relief' }).click()
+  await expect(relief.getByRole('list', { name: 'Reliefs that share Health and lifestyle' }).getByRole('listitem')).toHaveCount(2)
+  await page.mouse.move(0, 0)
+  await waitForStableLayout(page)
+  await expect(relief).toHaveScreenshot('vault-shared-cap.png')
+
+  await relief.getByRole('button', { name: 'Manage limits' }).click()
+  const sheet = page.getByRole('dialog')
+  await sheet.getByRole('button', { name: 'Edit Health and lifestyle shared cap' }).click()
+  await expect(sheet.getByRole('checkbox', { name: 'Lifestyle' })).toBeChecked()
+  await expect(sheet.getByRole('checkbox', { name: 'Education' })).not.toBeChecked()
+  await sheet.getByRole('button', { name: 'Save', exact: true }).scrollIntoViewIfNeeded()
+  await waitForStableLayout(page)
+  const { violations } = await new AxeBuilder({ page }).include('[role="dialog"]').withTags(['wcag2a', 'wcag2aa']).analyze()
+  expect(violations.map(violation => `${violation.id}: ${violation.nodes[0]?.target}`)).toEqual([])
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width)
+  await expect(page).toHaveScreenshot('vault-shared-cap-form.png')
 })
 
 test('the Vault controls fit a 320 pixel phone', async ({ page }) => {

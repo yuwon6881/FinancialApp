@@ -3,6 +3,7 @@ import type {
   DocumentVaultUsage,
   DocumentVaultConstraints,
   TaxReliefCategoryDefinition,
+  TaxReliefSharedCap,
   TaxYearReliefSummary,
   DocumentRetentionReview,
 } from '../../types'
@@ -84,6 +85,8 @@ export interface DocumentOverview {
   selectedTaxYear: number | null
   summary: TaxYearReliefSummary | null
   reliefCategories: TaxReliefCategoryDefinition[]
+  /** Limits several reliefs share. Absent from servers that do not have them. */
+  sharedCaps?: TaxReliefSharedCap[]
 }
 
 /** Seeds overview GETs from an authoritative partial-bootstrap response. */
@@ -312,7 +315,7 @@ export interface TaxReliefCategoryInput {
 
 export async function addTaxReliefCategory(
   taxYear: number,
-  input: TaxReliefCategoryInput,
+  input: TaxReliefCategoryInput & { sharedCapId?: string },
 ): Promise<TaxReliefCategoryDefinition> {
   const result = await request<TaxReliefCategoryDefinition>(`/documents/relief-categories/${taxYear}`, {
     method: 'POST',
@@ -350,6 +353,21 @@ export async function deleteTaxReliefCategory(taxYear: number, categoryId: strin
       errorMessage: 'Failed to delete tax relief category',
     },
   )
+  invalidateDocumentReliefCategoryData()
+}
+
+/** Adds, changes or removes a limit that several reliefs share. The id is ours, so a resend is safe. */
+export async function saveTaxReliefSharedCap(
+  method: 'POST' | 'PATCH' | 'DELETE',
+  taxYear: number,
+  id: string,
+  input?: { name: string; limit: number; categoryIds: string[] },
+): Promise<void> {
+  await requestVoid(`/documents/relief-shared-caps/${taxYear}${method === 'POST' ? '' : `/${encodeURIComponent(id)}`}`, {
+    method,
+    ...(input && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, ...input }) }),
+    errorMessage: 'Failed to save the shared cap',
+  })
   invalidateDocumentReliefCategoryData()
 }
 

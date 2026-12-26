@@ -136,20 +136,10 @@ function mapInvestmentRefresh(data: WireInvestmentRefreshPayload): { allocation:
   }
 }
 
+// Passed on whole: naming each field here left out the ones the overview gained later, so a refresh
+// from another device took next year's limits away until the page was opened again.
 function mapDocumentRefresh(data: WireDocumentRefreshPayload): DocumentOverview {
-  return {
-    usage: { ...data.usage },
-    availableYears: [...data.availableYears],
-    retention: {
-      ...data.retention,
-      taxYears: [...data.retention.taxYears],
-    },
-    selectedTaxYear: data.selectedTaxYear,
-    summary: data.summary
-      ? { ...data.summary, categories: [...data.summary.categories] }
-      : null,
-    reliefCategories: [...data.reliefCategories],
-  }
+  return { ...data, summary: data.summary ?? null }
 }
 
 /**

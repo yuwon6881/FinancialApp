@@ -53,6 +53,8 @@ export const QUEUED_MUTATION_POLICIES: Record<string, MutationPolicy> = {
   'investmentPlan:update': queued('supported'), 'investmentAllocation:update': queued('supported'),
   'investmentAllocationOrder:update': queued('supported'),
   'taxReliefCategory:add': queued('supported'), 'taxReliefCategory:update': queued('supported'),
+  'taxReliefSharedCap:add': queued('supported'), 'taxReliefSharedCap:update': queued('supported'),
+  'taxReliefSharedCap:delete': queued('supported'),
   'taxReliefCategory:delete': queued('supported'), 'vaultDocument:update': queued('supported'),
 }
 

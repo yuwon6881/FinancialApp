@@ -1,7 +1,7 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { TaxReliefOverview } from './TaxReliefOverview'
-import type { TaxYearReliefSummary } from '../../../types'
+import type { TaxReliefSharedCap, TaxYearReliefSummary } from '../../../types'
 import { AppPrefsContext } from '../../../contexts/AppContext'
 
 const CURRENT_YEAR = new Date().getFullYear()
@@ -454,5 +454,118 @@ describe('TaxReliefOverview sensitive accessibility', () => {
   it('says when documents are filed under no relief the year has', () => {
     renderOverview({ summary: { ...summaryWithDocuments(1), unassignedDocumentCount: 2 } })
     expect(screen.getByText(/2 documents have no relief set up/)).toBeTruthy()
+  })
+})
+
+describe('shared caps', () => {
+  const reliefs = [
+    { id: 'serious', name: 'Serious illness', limit: 400 },
+    { id: 'dental', name: 'Dental', limit: 100 },
+    { id: 'sports', name: 'Sports', limit: 200 },
+  ]
+  const amounts: Record<string, number> = { serious: 380, dental: 60, sports: 50 }
+  const summary: TaxYearReliefSummary = {
+    taxYear: CURRENT_YEAR,
+    confirmedAmount: 490,
+    pendingReviewAmount: 0,
+    documentCount: 3,
+    categories: reliefs.map(relief => ({
+      ...relief, confirmedAmount: amounts[relief.id], pendingReviewAmount: 0, documentCount: 1, pendingReviewCount: 0,
+    })),
+  }
+  const medical: TaxReliefSharedCap = { id: 'cap-1', name: 'Medical', limit: 420, categoryIds: ['serious', 'dental'] }
+
+  const show = (sharedCaps: TaxReliefSharedCap[] | undefined, taxYear = CURRENT_YEAR) => {
+    const onSaveSharedCap = vi.fn(async () => undefined)
+    const onDeleteSharedCap = vi.fn(async () => undefined)
+    render(
+      <TaxReliefOverview
+        summary={{ ...summary, taxYear }}
+        categories={reliefs}
+        taxYear={taxYear}
+        currency="MYR"
+        isLoading={false}
+        isOpen
+        onToggle={vi.fn()}
+        onShowReliefDocuments={vi.fn()}
+        onAddCategory={vi.fn(async () => undefined)}
+        onUpdateCategory={vi.fn(async () => undefined)}
+        onDeleteCategory={vi.fn(async () => undefined)}
+        sharedCaps={sharedCaps}
+        onSaveSharedCap={onSaveSharedCap}
+        onDeleteSharedCap={onDeleteSharedCap}
+      />,
+    )
+    return { onSaveSharedCap, onDeleteSharedCap }
+  }
+
+  it('counts no more than the cap, and shows its reliefs under it with the room they really have', () => {
+    show([medical])
+
+    // 380 and 60 pass the 420 they share; Sports adds its 50. The limits come to 420 and 200.
+    expect(screen.getByText('RM470.00', { normalizer: text => text.replace(/\s/g, '') })).toBeTruthy()
+    expect(screen.getByText(/of RM\s?620\.00 claimed/)).toBeTruthy()
+    const group = screen.getByTestId('relief-cap-cap-1')
+    expect(within(group).getByText(/Shared cap reached/)).toBeTruthy()
+    const members = within(group).getByRole('list', { name: 'Reliefs that share Medical' })
+    expect(within(members).getAllByRole('listitem')).toHaveLength(2)
+    // Dental still has 40 of its own limit, but none of it can be claimed.
+    expect(within(screen.getByTestId('relief-row-dental')).getByText(/No room left in the shared cap/)).toBeTruthy()
+    expect(within(group).queryByText('Sports')).toBeNull()
+  })
+
+  it('adds a cap over the reliefs picked for it', () => {
+    const { onSaveSharedCap } = show([])
+    fireEvent.click(screen.getByRole('button', { name: 'Manage limits' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add shared cap' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    expect(screen.getByText('Give the shared cap a name.')).toBeTruthy()
+    expect(screen.getByText('Enter a limit greater than zero.')).toBeTruthy()
+    expect(screen.getByText('Choose at least two reliefs that share this limit.')).toBeTruthy()
+    expect(onSaveSharedCap).not.toHaveBeenCalled()
+
+    fireEvent.change(screen.getByRole('textbox', { name: /^Shared cap/ }), { target: { value: ' Medical ' } })
+    fireEvent.change(screen.getByLabelText(/^Limit \(MYR\)/), { target: { value: '420' } })
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Dental' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Serious illness' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    expect(onSaveSharedCap).toHaveBeenCalledWith(null, { name: 'Medical', limit: 420, categoryIds: ['serious', 'dental'] })
+  })
+
+  it('changes and removes a cap, and says which reliefs already belong to another', () => {
+    const { onSaveSharedCap, onDeleteSharedCap } = show([
+      { ...medical, categoryIds: ['serious'] },
+      { id: 'cap-2', name: 'Other', limit: 90, categoryIds: ['dental'] },
+    ])
+    fireEvent.click(screen.getByRole('button', { name: 'Manage limits' }))
+    expect(screen.getByText(/Up to RM\s?100\.00 · shares Other/)).toBeTruthy()
+    // Only Sports is left on its own, and one relief has nothing to share a cap with.
+    expect(screen.queryByRole('button', { name: 'Add shared cap' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Medical shared cap' }))
+    const taken = screen.getByRole('checkbox', { name: /Dental/ }) as HTMLInputElement
+    expect(taken.disabled).toBe(true)
+    expect(screen.getByText('In Other')).toBeTruthy()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Sports' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(onSaveSharedCap).toHaveBeenCalledWith('cap-1', { name: 'Medical', limit: 420, categoryIds: ['serious', 'sports'] })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Other shared cap' }))
+    expect(onDeleteSharedCap).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
+    expect(onDeleteSharedCap).toHaveBeenCalledWith('cap-2')
+  })
+
+  it('only shows the caps of a year too old to change', () => {
+    show([medical], CURRENT_YEAR - 9)
+    fireEvent.click(screen.getByRole('button', { name: 'View limits' }))
+    expect(screen.getByText(/Up to RM\s?420\.00 together · Serious illness, Dental/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /shared cap/ })).toBeNull()
+  })
+
+  it('offers no shared caps while the server has none to offer', () => {
+    show(undefined)
+    fireEvent.click(screen.getByRole('button', { name: 'Manage limits' }))
+    expect(screen.queryByText('Shared caps')).toBeNull()
   })
 })

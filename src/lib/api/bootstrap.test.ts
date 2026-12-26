@@ -218,8 +218,10 @@ describe('fetchBootstrapRefresh', () => {
         availableYears: [2026],
         retention: { taxYears: [], noticeWindowDays: 180, keepYears: 7 },
         selectedTaxYear: 2026,
-        summary: null,
         reliefCategories: [],
+        currentTaxYear: 2026,
+        maxConfigurableTaxYear: 2027,
+        sharedCaps: [{ id: 'cap-1', name: 'Medical', limit: 500, categoryIds: ['a'] }],
       },
     }))
     vi.stubGlobal('fetch', fetchMock)
@@ -229,6 +231,7 @@ describe('fetchBootstrapRefresh', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(result.investments?.allocation.status).toBe('OnTrack')
     expect(result.documents?.usage.quotaBytes).toBe(1000)
+    expect(result.documents).toMatchObject({ summary: null, maxConfigurableTaxYear: 2027, sharedCaps: [{ id: 'cap-1' }] })
     expect(result.dashboard).toBeUndefined()
     expect(result.investments?.allocation.freshness.staleInputs).toEqual([])
   })

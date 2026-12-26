@@ -219,6 +219,20 @@ describe('drainQueue — success path', () => {
     expect(h.emittedToasts).toHaveLength(0)
   })
 
+  it('gives a shared cap waiting behind a new relief that relief\'s server id', async () => {
+    const sent: unknown[] = []
+    const dispatch = vi.fn(async (o: QueuedOp): Promise<DispatchResult> => {
+      if (o.entity === 'taxReliefSharedCap') sent.push(o.payload?.categoryIds)
+      return o.entity === 'taxReliefCategory' ? ({ id: 'dental' } as unknown as DispatchResult) : undefined
+    })
+    const h = makeHarness({ resolveDispatch: () => dispatch }, [
+      op({ id: 'relief', entity: 'taxReliefCategory', type: 'add', targetId: 'relief-local', payload: { taxYear: 2026 } }),
+      op({ id: 'cap', entity: 'taxReliefSharedCap', type: 'add', targetId: 'cap-1', payload: { taxYear: 2026, categoryIds: ['medical', 'relief-local'] } }),
+    ])
+    await drainQueue(h.deps)
+    expect(sent).toEqual([['medical', 'dental']])
+  })
+
   it('remaps queued wishlist ops to the server id after an add', async () => {
     const dispatchedTargets: Array<{ id: string; targetId: string }> = []
     const dispatch = vi.fn(async (o: QueuedOp): Promise<DispatchResult> => {

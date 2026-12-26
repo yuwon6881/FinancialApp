@@ -14,6 +14,15 @@ async function dispatchBulkTransaction(op: QueuedOp): Promise<BulkTransactionMut
   return dispatch(op)
 }
 
+const saveSharedCap = async ({ type, targetId, payload }: QueuedOp, method: 'POST' | 'PATCH' | 'DELETE') => {
+  const documents = await import('./api/documents')
+  return documents.saveTaxReliefSharedCap(method, Number(payload?.taxYear), targetId, type === 'delete' ? undefined : {
+    name: String(payload?.name),
+    limit: Number(payload?.limit),
+    categoryIds: payload?.categoryIds as string[],
+  })
+}
+
 const HANDLERS: Record<string, (op: QueuedOp) => Promise<DispatchResult>> = {
   'transaction:bulkAdd': dispatchBulkTransaction,
   'transaction:bulkDelete': dispatchBulkTransaction,
@@ -204,7 +213,7 @@ const HANDLERS: Record<string, (op: QueuedOp) => Promise<DispatchResult>> = {
   ),
   'taxReliefCategory:add': async (op) => {
     const documents = await import('./api/documents')
-    return documents.addTaxReliefCategory(Number(op.payload?.taxYear), { name: String(op.payload?.name ?? ''), limit: Number(op.payload?.limit) })
+    return documents.addTaxReliefCategory(Number(op.payload?.taxYear), { name: String(op.payload?.name ?? ''), limit: Number(op.payload?.limit), sharedCapId: op.payload?.sharedCapId as string | undefined })
   },
   'taxReliefCategory:update': async (op) => {
     const documents = await import('./api/documents')
@@ -214,6 +223,9 @@ const HANDLERS: Record<string, (op: QueuedOp) => Promise<DispatchResult>> = {
     const documents = await import('./api/documents')
     return documents.deleteTaxReliefCategory(Number(op.payload?.taxYear), op.targetId)
   },
+  'taxReliefSharedCap:add': op => saveSharedCap(op, 'POST'),
+  'taxReliefSharedCap:update': op => saveSharedCap(op, 'PATCH'),
+  'taxReliefSharedCap:delete': op => saveSharedCap(op, 'DELETE'),
   'vaultDocument:update': async (op) => {
     const documents = await import('./api/documents')
     const payload = withoutUndoSnapshot(op.payload)

@@ -10,7 +10,7 @@ import { DocumentPagination } from './documents/view/DocumentPagination'
 import { DocumentsLoadError } from './documents/view/DocumentsLoadError'
 import { DocumentReviewSheet, type DocumentReviewRequest } from './documents/view/DocumentReviewSheet'
 import type { UpdateDocumentFn } from './documents/view/documentRowParts'
-import type { TaxReliefCategoryDefinition, VaultDocument } from '../types'
+import type { TaxReliefCategoryDefinition, TaxReliefSharedCap, VaultDocument } from '../types'
 import { useAppPrefs, useAppSync, useAppUi } from '../contexts/AppContext'
 import { TaxReliefOverview } from './documents/view/TaxReliefOverview'
 import { DocumentDeleteModals } from './documents/view/DocumentDeleteModals'
@@ -23,6 +23,7 @@ import { VaultBodySkeleton } from './ui/skeletons/WealthPageSkeletons'
 import { applyOpsToList, createFinalId } from '../lib/outbox'
 import { motionSafeScrollBehavior } from '../lib/motionPreference'
 import { useOptimisticList } from '../lib/useOptimisticList'
+import { sharedCapOf } from '../lib/taxReliefTotals'
 import { Badge } from './ui/Badge'
 import { SectionHeader } from './ui/SectionHeader'
 
@@ -33,6 +34,8 @@ const loadExpiredYearModal = () => import('./documents/ExpiredYearDeleteModal').
 const DocumentUploadSheet = lazy(loadUploadSheet)
 const DocumentMoveSheet = lazy(loadMoveSheet)
 const ExpiredYearDeleteModal = lazy(loadExpiredYearModal)
+
+const NO_SHARED_CAPS: TaxReliefSharedCap[] = []
 
 interface DocumentsViewProps {
   onNavigateToTransaction?: (transactionId: string) => Promise<void> | void
@@ -52,6 +55,7 @@ export function DocumentsView({ onNavigateToTransaction }: DocumentsViewProps) {
     summary,
     retentionReview,
     reliefCategories,
+    sharedCaps,
     reliefCategoriesByTaxYear,
     reliefTaxYear,
     isLoading,
@@ -153,12 +157,14 @@ export function DocumentsView({ onNavigateToTransaction }: DocumentsViewProps) {
   const [isReliefOpen, setIsReliefOpen] = useState(false)
 
   const selectedReliefYear = taxYear ?? currentTaxYear
+  // Reliefs and the caps they share: both belong to a tax year, and either one changes its totals.
   const allTaxReliefOperations = useMemo(() => operations.filter(operation =>
-    operation.entity === 'taxReliefCategory'), [operations])
+    operation.entity === 'taxReliefCategory' || operation.entity === 'taxReliefSharedCap'), [operations])
   const taxReliefOperations = useMemo(() => allTaxReliefOperations.filter(operation =>
     operation.payload?.taxYear === selectedReliefYear,
   ), [allTaxReliefOperations, selectedReliefYear])
   const optimisticReliefCategories = useOptimisticList(reliefCategories, taxReliefOperations, 'taxReliefCategory')
+  const optimisticSharedCaps = useOptimisticList(sharedCaps ?? NO_SHARED_CAPS, taxReliefOperations, 'taxReliefSharedCap')
   // The pickers offer what the tracker shows: a relief added or renamed a moment ago included, one
   // being deleted left out.
   const pickableReliefsByTaxYear = useMemo(() => Object.fromEntries(
@@ -434,9 +440,28 @@ export function DocumentsView({ onNavigateToTransaction }: DocumentsViewProps) {
             queueMutation?.('taxReliefCategory', 'delete', categoryId, {
               name: category?.name,
               taxYear: selectedReliefYear,
-              undoSnapshot: category,
+              // Undo adds the relief again, and that has to put it back under the cap it shared.
+              undoSnapshot: category && { ...category, sharedCapId: sharedCapOf(category, optimisticSharedCaps)?.id },
             })
             clearReliefCategory(categoryId)
+          }}
+          sharedCaps={sharedCaps && (reliefTaxYear === selectedReliefYear ? optimisticSharedCaps : NO_SHARED_CAPS)}
+          onSaveSharedCap={async (capId, input) => {
+            if (!guardSensitive()) return
+            queueMutation?.('taxReliefSharedCap', capId ? 'update' : 'add', capId ?? createFinalId('taxReliefSharedCap'), {
+              ...input,
+              taxYear: selectedReliefYear,
+              undoSnapshot: optimisticSharedCaps.find(cap => cap.id === capId),
+            })
+          }}
+          onDeleteSharedCap={async capId => {
+            if (!guardSensitive()) return
+            const cap = optimisticSharedCaps.find(item => item.id === capId)
+            queueMutation?.('taxReliefSharedCap', 'delete', capId, {
+              name: cap?.name,
+              taxYear: selectedReliefYear,
+              undoSnapshot: cap,
+            })
           }}
           activeSyncIds={activeSyncIds}
           deletingId={deletingId}

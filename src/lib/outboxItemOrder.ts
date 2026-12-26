@@ -49,4 +49,7 @@ export const OPTIMISTIC_LIST_ORDER_POLICIES: Partial<Record<EntityKind, Optimist
   taxReliefCategory: {
     addPlacement: 'append',
   },
+  taxReliefSharedCap: {
+    addPlacement: 'append',
+  },
 }

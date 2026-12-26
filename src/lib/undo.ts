@@ -1,5 +1,5 @@
 import type { ToastAction } from '../components/ui/ToastViewport'
-import type { InvestmentAccount, InvestmentActivity, InvestmentCashFlow, InvestmentInstrument, LedgerAccount, Loan, RecurringPayment, SavingsGoal, TaxReliefCategoryDefinition, Transaction, TransactionCategory, VaultDocument, WishlistItem } from '../types'
+import type { InvestmentAccount, InvestmentActivity, InvestmentCashFlow, InvestmentInstrument, LedgerAccount, Loan, RecurringPayment, SavingsGoal, TaxReliefCategoryDefinition, TaxReliefSharedCap, Transaction, TransactionCategory, VaultDocument, WishlistItem } from '../types'
 import { createFinalId, createLocalNumericId, type DispatchResult, type EntityKind, type OutboxPayload, type QueuedOp } from './outbox'
 
 /**
@@ -9,7 +9,7 @@ import { createFinalId, createLocalNumericId, type DispatchResult, type EntityKi
  * from `buildUndoAction`, and `tsc` never flagged either. The switch below is the real registry --
  * adding a member here buys documentation, not enforcement.
  */
-export type UndoSnapshot = (Transaction | RecurringPayment | TransactionCategory | WishlistItem | SavingsGoal | LedgerAccount | Loan | InvestmentAccount | InvestmentInstrument | InvestmentActivity | InvestmentCashFlow | TaxReliefCategoryDefinition | VaultDocument) & {
+export type UndoSnapshot = (Transaction | RecurringPayment | TransactionCategory | WishlistItem | SavingsGoal | LedgerAccount | Loan | InvestmentAccount | InvestmentInstrument | InvestmentActivity | InvestmentCashFlow | TaxReliefCategoryDefinition | TaxReliefSharedCap | VaultDocument) & {
   isPendingSync?: boolean
   isPendingDelete?: boolean
 }
@@ -219,6 +219,14 @@ export function buildUndoAction(
       delete payload.id
       return action('taxReliefCategory', 'add', createFinalId('taxReliefCategory'), payload)
     }
+    case 'taxReliefSharedCap:add':
+      return action('taxReliefSharedCap', 'delete', String(op.targetId), op.payload)
+    case 'taxReliefSharedCap:delete':
+    case 'taxReliefSharedCap:update':
+      return before ? action('taxReliefSharedCap', op.type === 'delete' ? 'add' : 'update', String(op.targetId), {
+        ...toPayload(before),
+        taxYear: op.payload?.taxYear,
+      }) : undefined
     case 'wishlistItem:delete': {
       if (!before) return undefined
       const payload = toPayload(before)

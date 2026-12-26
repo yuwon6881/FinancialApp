@@ -35,6 +35,7 @@ const ENTITY_LABELS: Record<string, string> = {
   loan: 'Loan',
   vaultDocument: 'Document',
   taxReliefCategory: 'Tax relief',
+  taxReliefSharedCap: 'Shared cap',
 }
 
 const TYPE_LABELS: Record<string, string> = {
@@ -231,9 +232,9 @@ function getCuratedFields(op: QueuedOp): StatField[] | null {
     return fields.length > 0 ? fields : null
   }
 
-  if (op.entity === 'taxReliefCategory') {
+  if (op.entity === 'taxReliefCategory' || op.entity === 'taxReliefSharedCap') {
     const fields: StatField[] = []
-    if (p.name) fields.push({ label: 'Relief', value: String(p.name) })
+    if (p.name) fields.push({ label: op.entity === 'taxReliefCategory' ? 'Relief' : 'Shared cap', value: String(p.name) })
     if (typeof p.limit === 'number') fields.push({ label: 'Limit', value: p.limit.toFixed(2) })
     if (p.taxYear != null) fields.push({ label: 'Tax year', value: String(p.taxYear) })
     return fields.length > 0 ? fields : null

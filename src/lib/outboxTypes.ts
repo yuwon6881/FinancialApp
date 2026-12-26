@@ -13,7 +13,7 @@ import type { InvestmentAccount, InvestmentActivity, InvestmentCashFlow, Investm
 export type EntityKind = 'transaction' | 'recurringPayment' | 'recurringOccurrence' | 'wishlistItem' | 'savingsGoal' | 'category' | 'settings' | 'loan'
   | 'investmentAccount' | 'investmentInstrument' | 'investmentActivity' | 'investmentCashFlow'
   | 'investmentPlan' | 'investmentAllocation'
-  | 'investmentAllocationOrder' | 'taxReliefCategory'
+  | 'investmentAllocationOrder' | 'taxReliefCategory' | 'taxReliefSharedCap'
   | 'ledgerAccount' | 'ledgerAccountReconcile'
   | 'vaultDocument'
 export type OpType = 'add' | 'update' | 'delete' | 'restore' | 'toggle' | 'purchase' | 'unpurchase'

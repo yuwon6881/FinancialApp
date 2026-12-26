@@ -39,6 +39,19 @@ export interface TaxReliefCategoryDefinition {
   isInherited?: boolean
   /** The earlier year an inherited limit comes from. Absent from servers that predate it. */
   inheritedFromYear?: number | null
+  /** Set only on a relief that is being put back: the shared cap it counted towards. */
+  sharedCapId?: string
+  isPendingSync?: boolean
+  isPendingDelete?: boolean
+  pendingSyncOperationId?: string
+}
+
+/** One limit that several reliefs of a tax year count towards together, on top of their own limits. */
+export interface TaxReliefSharedCap {
+  id: string
+  name: string
+  limit: number
+  categoryIds: string[]
   isPendingSync?: boolean
   isPendingDelete?: boolean
   pendingSyncOperationId?: string

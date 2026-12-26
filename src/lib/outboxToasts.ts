@@ -26,6 +26,7 @@ export const ENTITY_LABELS: Record<EntityKind, string> = {
   investmentAllocation: 'Investment classification',
   investmentAllocationOrder: 'Investment classification order',
   taxReliefCategory: 'Tax relief category',
+  taxReliefSharedCap: 'Shared cap',
   ledgerAccount: 'Account',
   ledgerAccountReconcile: 'Account reconciliation',
   vaultDocument: 'Vault document',
@@ -51,6 +52,7 @@ export const WELL_FORMED_ENTITY_KINDS: readonly EntityKind[] = [
   'investmentAllocation',
   'investmentAllocationOrder',
   'taxReliefCategory',
+  'taxReliefSharedCap',
   'vaultDocument',
 ]
 

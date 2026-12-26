@@ -33,6 +33,7 @@ vi.mock('./api/documents', () => ({
   addTaxReliefCategory: vi.fn(async () => ({ id: 'server-relief', name: 'Education', limit: 1000 })),
   updateTaxReliefCategory: vi.fn(async () => ({ id: 'education', name: 'Learning', limit: 1200 })),
   deleteTaxReliefCategory: vi.fn(async () => undefined),
+  saveTaxReliefSharedCap: vi.fn(async () => undefined),
 }))
 
 import { applyOpsToList, createLocalNumericId, enqueue, ENTITY_LABELS, getSyncSuccessToast, projectFinancialSetting, projectSettingPreference, WELL_FORMED_ENTITY_KINDS, type QueuedOp } from './outbox'
@@ -215,6 +216,28 @@ describe('DISPATCH idempotency wiring', () => {
     expect(documentsApi.addTaxReliefCategory).toHaveBeenCalledWith(2026, { name: 'Education', limit: 1000 })
     expect(documentsApi.updateTaxReliefCategory).toHaveBeenCalledWith(2026, 'education', { name: 'Learning', limit: 1200 })
     expect(documentsApi.deleteTaxReliefCategory).toHaveBeenCalledWith(2026, 'education')
+  })
+
+  it('puts a restored relief back under its shared cap', async () => {
+    await DISPATCH['taxReliefCategory:add'](makeOp({
+      entity: 'taxReliefCategory', type: 'add', targetId: 'local-relief',
+      payload: { taxYear: 2026, name: 'Education', limit: 1000, sharedCapId: 'cap-1' },
+    }))
+    expect(documentsApi.addTaxReliefCategory).toHaveBeenLastCalledWith(2026, { name: 'Education', limit: 1000, sharedCapId: 'cap-1' })
+  })
+
+  it('dispatches shared caps with their year, id and reliefs', async () => {
+    const payload = { taxYear: 2026, name: 'Medical', limit: 500, categoryIds: ['a', 'b'] }
+    const send = (type: 'add' | 'update' | 'delete') =>
+      DISPATCH[`taxReliefSharedCap:${type}`](makeOp({ entity: 'taxReliefSharedCap', type, targetId: 'cap-1', payload }))
+    await send('add')
+    await send('update')
+    await send('delete')
+
+    const input = { name: 'Medical', limit: 500, categoryIds: ['a', 'b'] }
+    expect(vi.mocked(documentsApi.saveTaxReliefSharedCap).mock.calls).toEqual([
+      ['POST', 2026, 'cap-1', input], ['PATCH', 2026, 'cap-1', input], ['DELETE', 2026, 'cap-1', undefined],
+    ])
   })
 })
 
@@ -778,9 +801,9 @@ describe('optimistic list ordering', () => {
     ])
   })
 
-  it('keeps edits to one relief in two tax years apart', () => {
+  it.each(['taxReliefCategory', 'taxReliefSharedCap'] as const)('keeps edits to one %s in two tax years apart', entity => {
     const edit = (queue: QueuedOp[], type: 'update' | 'delete', taxYear: number, limit?: number) =>
-      enqueue(queue, 'taxReliefCategory', type, 'medical', { name: 'Medical', taxYear, ...(limit ? { limit } : {}) })
+      enqueue(queue, entity, type, 'medical', { name: 'Medical', taxYear, ...(limit ? { limit } : {}) })
 
     const queue = edit(edit(edit([], 'update', 2025, 8000), 'update', 2026, 10_000), 'update', 2026, 11_000)
     expect(queue.map(op => [op.payload?.taxYear, op.payload?.limit])).toEqual([[2025, 8000], [2026, 11_000]])

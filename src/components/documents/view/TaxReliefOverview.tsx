@@ -1,43 +1,21 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { ChevronDown, Pencil, Sparkles } from 'lucide-react'
 import type { TaxReliefCategoryDefinition, TaxReliefCategorySummary, TaxYearReliefSummary } from '../../../types'
 import { Button } from '../../ui/Button'
 import { CollapsibleBody } from '../../ui/CollapsibleBody'
-import { useAppPrefs, useAppUi } from '../../../contexts/AppContext'
-import { getErrorMessage } from '../../../lib/errors'
+import { useAppPrefs } from '../../../contexts/AppContext'
 import { cn, formatCurrencyVal, SENSITIVE_AMOUNT_MASK } from '../../../lib/utils'
-import { MAX_MONEY_AMOUNT } from '../../../lib/moneyLimits'
 import { orderTaxReliefCategories } from '../../../lib/taxReliefOrdering'
+import { totalTaxRelief } from '../../../lib/taxReliefTotals'
 import { TAX_YEAR_LOOKBACK } from '../../../lib/documentUploadTypes'
 import { financialDate } from '../../../lib/financialDate'
-import { mapServerErrorToField, type ServerFieldRule } from '../../../lib/formErrors'
-import { focusFirstInvalidField } from '../../ui/formValidation'
-import { useSyncStatus } from '../../../lib/useOptimisticList'
-import { TaxReliefLimitsSheet } from './TaxReliefLimitsSheet'
+import { TaxReliefLimitsSheet, type TaxReliefEditing } from './TaxReliefLimitsSheet'
 import { TaxReliefRows } from './TaxReliefRows'
 import { Meter } from '../../ui/Meter'
 import { Skeleton } from '../../ui/Skeleton'
 import { panelClass } from '../../ui/panelStyles'
 
-type CategoryInput = { name: string; limit: number }
-type CategoryDraft = { name: string; limit: string }
-type CategoryValidationErrors = { name?: string; limit?: string; form?: string }
-
-const EMPTY_CATEGORY_DRAFT: CategoryDraft = { name: '', limit: '' }
-const MAX_CATEGORY_NAME_LENGTH = 120
-const MAX_CATEGORY_LIMIT = MAX_MONEY_AMOUNT
-
-const SAVE_ERROR_RULES: ServerFieldRule<'name' | 'limit'>[] = [
-  { field: 'name', match: ['already exists'], status: 409 },
-  { field: 'name', match: ['details are invalid'], status: 400, message: 'Check the category name and limit, then try again.' },
-]
-
-const DELETE_ERROR_RULES: ServerFieldRule<'category'>[] = [
-  { field: 'category', match: ['before deleting'], status: 409 },
-  { field: 'category', match: [], status: 404, message: 'This category has already been removed. Close and reopen to refresh the list.' },
-]
-
-interface TaxReliefOverviewProps {
+interface TaxReliefOverviewProps extends TaxReliefEditing {
   currentYear?: number
   /** The last year the server lets limits be set up for: next year, so its figures can be ready early. */
   maxConfigurableYear?: number
@@ -56,11 +34,6 @@ interface TaxReliefOverviewProps {
   selectedReliefCategories?: string[]
   /** Narrows the document list to one category and brings it into view (the row's "n docs" link). */
   onShowReliefDocuments: (categoryId: string) => void
-  onAddCategory: (input: CategoryInput) => Promise<unknown>
-  onUpdateCategory: (categoryId: string, input: CategoryInput) => Promise<unknown>
-  onDeleteCategory: (categoryId: string) => Promise<unknown>
-  activeSyncIds?: ReadonlyArray<string | number>
-  deletingId?: string | number | null
 }
 
 function blockedDeleteReason(summary: TaxReliefCategorySummary | undefined): string | null {
@@ -106,38 +79,21 @@ export function TaxReliefOverview({
   onAddCategory,
   onUpdateCategory,
   onDeleteCategory,
+  sharedCaps,
+  onSaveSharedCap,
+  onDeleteSharedCap,
   activeSyncIds = [],
   deletingId: activeDeletingId,
 }: TaxReliefOverviewProps) {
   const currency = 'MYR'
-  const { showToast } = useAppUi()
   const { hideSensitive } = useAppPrefs()
   const [editorOpen, setEditorOpen] = useState(false)
-  const [editingId, setEditingId] = useState<string | null>(null)
-  const [draft, setDraft] = useState<CategoryDraft>(EMPTY_CATEGORY_DRAFT)
-  const [newCategory, setNewCategory] = useState<CategoryDraft>(EMPTY_CATEGORY_DRAFT)
-  const [draftErrors, setDraftErrors] = useState<CategoryValidationErrors>({})
-  const [newCategoryErrors, setNewCategoryErrors] = useState<CategoryValidationErrors>({})
-  const [isAdding, setIsAdding] = useState(false)
-  const [isAddingBusy, setIsAddingBusy] = useState(false)
-  const [savingId, setSavingId] = useState<string | null>(null)
-  const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null)
-  const [deletingId, setDeletingId] = useState<string | null>(null)
-  const [deleteError, setDeleteError] = useState<{ id: string; message: string } | null>(null)
-  const sheetBodyRef = useRef<HTMLDivElement>(null)
   const summaryId = useId()
   const detailsId = useId()
 
   useEffect(() => {
     if (!hideSensitive) return
     setEditorOpen(false)
-    setEditingId(null)
-    setIsAdding(false)
-    setIsAddingBusy(false)
-    setConfirmingDeleteId(null)
-    setDraftErrors({})
-    setNewCategoryErrors({})
-    setDeleteError(null)
   }, [hideSensitive])
 
   const selectedYear = summary?.taxYear ?? taxYear
@@ -153,128 +109,9 @@ export function TaxReliefOverview({
     ...summaryByCategory.get(category.id),
     ...category,
   }))
-  const orderedTrackerCategories = orderTaxReliefCategories(trackerCategories)
-  const { isSyncing: isCategorySyncing, isDeleting: isCategoryDeleting } = useSyncStatus(
-    categories,
-    activeSyncIds,
-    activeDeletingId,
-  )
-  const deleteBlockedById = new Map(categories.map(category => [category.id, blockedDeleteReason(summaryByCategory.get(category.id))]))
+  const totals = totalTaxRelief(orderTaxReliefCategories(trackerCategories), sharedCaps ?? [])
   const money = (value: number) => hideSensitive ? SENSITIVE_AMOUNT_MASK : formatCurrencyVal(value, currency)
-  const totalLimit = categories.reduce((total, category) => total + category.limit, 0)
-  const totalClaimed = trackerCategories.reduce((total, category) =>
-    total + Math.min(category.confirmedAmount, category.limit), 0)
-
-  const beginEdit = (category: TaxReliefCategoryDefinition) => {
-    setEditingId(category.id)
-    setDraft({ name: category.name, limit: String(category.limit) })
-    setDraftErrors({})
-    setConfirmingDeleteId(null)
-    setDeleteError(null)
-  }
-
-  const validate = (input: CategoryDraft, editingCategoryId?: string): { value: CategoryInput | null; errors: CategoryValidationErrors } => {
-    const name = input.name.trim()
-    const errors: CategoryValidationErrors = {}
-    if (!name) errors.name = 'Category name is required.'
-    else if (name.length > MAX_CATEGORY_NAME_LENGTH) errors.name = `Category names must be ${MAX_CATEGORY_NAME_LENGTH} characters or fewer.`
-
-    const rawLimit = input.limit.trim()
-    const limit = Number(rawLimit)
-    if (!rawLimit || !Number.isFinite(limit) || limit <= 0) errors.limit = 'Enter a limit greater than zero.'
-    else if (limit > MAX_CATEGORY_LIMIT) errors.limit = 'That limit is larger than this tracker supports.'
-
-    if (!isEditableTaxYear) {
-      errors.form = notEditableMessage
-    }
-
-    const normalizedName = name.toLowerCase()
-    if (
-      name
-      && categories.some(category => category.id !== editingCategoryId && category.name.trim().toLowerCase() === normalizedName)
-    ) {
-      errors.name = 'A category with this name already exists.'
-    }
-
-    return Object.keys(errors).length > 0 ? { value: null, errors } : { value: { name, limit }, errors: {} }
-  }
-
-  const saveEdit = async (categoryId: string) => {
-    const validation = validate(draft, categoryId)
-    if (!validation.value) {
-      setDraftErrors(validation.errors)
-      focusFirstInvalidField(sheetBodyRef)
-      return
-    }
-    const input = validation.value
-    setDraftErrors({})
-    setSavingId(categoryId)
-    try {
-      await onUpdateCategory(categoryId, input)
-      setEditingId(null)
-    } catch (error) {
-      const mapped = mapServerErrorToField(error, SAVE_ERROR_RULES)
-      if (mapped) {
-        setDraftErrors({ [mapped.field]: mapped.message })
-        focusFirstInvalidField(sheetBodyRef)
-        return
-      }
-      showToast(getErrorMessage(error, 'The tax relief category could not be updated.'), 'Tax relief update failed', 'error')
-    } finally {
-      setSavingId(null)
-    }
-  }
-
-  const addCategory = async () => {
-    const validation = validate(newCategory)
-    if (!validation.value) {
-      setNewCategoryErrors(validation.errors)
-      focusFirstInvalidField(sheetBodyRef)
-      return
-    }
-    const input = validation.value
-    setNewCategoryErrors({})
-    setIsAddingBusy(true)
-    try {
-      await onAddCategory(input)
-      setNewCategory(EMPTY_CATEGORY_DRAFT)
-    } catch (error) {
-      const mapped = mapServerErrorToField(error, SAVE_ERROR_RULES)
-      if (mapped) {
-        setNewCategoryErrors({ [mapped.field]: mapped.message })
-        focusFirstInvalidField(sheetBodyRef)
-        return
-      }
-      showToast(getErrorMessage(error, 'The tax relief category could not be added.'), 'Tax relief add failed', 'error')
-    } finally {
-      setIsAddingBusy(false)
-    }
-  }
-
-  const deleteCategory = async (category: TaxReliefCategoryDefinition) => {
-    const blocked = deleteBlockedById.get(category.id) ?? null
-    if (blocked || !isEditableTaxYear) {
-      setDeleteError({ id: category.id, message: blocked ?? notEditableMessage })
-      return
-    }
-    setDeleteError(null)
-    setDeletingId(category.id)
-    try {
-      await onDeleteCategory(category.id)
-      setConfirmingDeleteId(null)
-      if (editingId === category.id) setEditingId(null)
-    } catch (error) {
-      const mapped = mapServerErrorToField(error, DELETE_ERROR_RULES)
-      if (mapped) {
-        setDeleteError({ id: category.id, message: mapped.message })
-        focusFirstInvalidField(sheetBodyRef)
-        return
-      }
-      showToast(getErrorMessage(error, 'The tax relief category could not be deleted.'), 'Tax relief delete failed', 'error')
-    } finally {
-      setDeletingId(null)
-    }
-  }
+  const { limit: totalLimit, claimed: totalClaimed } = totals
 
   // A refresh keeps the figures already on screen; only a year with nothing to show yet is drawn unfilled.
   const isUnfilled = isLoading && !summary
@@ -353,7 +190,8 @@ export function TaxReliefOverview({
                 <p className="mt-1 text-caption text-muted-foreground">These limits are carried forward from an earlier year. Check them for {selectedYear}.</p>
               )}
               <TaxReliefRows
-                categories={orderedTrackerCategories}
+                categories={totals.ungrouped}
+                groups={totals.groups}
                 isLoading={isUnfilled}
                 currency={currency}
                 hideSensitive={hideSensitive}
@@ -388,50 +226,22 @@ export function TaxReliefOverview({
 
       {selectedYear !== undefined && editorOpen && (
         <TaxReliefLimitsSheet
-          isOpen={editorOpen}
-          onClose={() => {
-            setEditorOpen(false)
-            setEditingId(null)
-            setIsAdding(false)
-            setConfirmingDeleteId(null)
-            setDraftErrors({})
-            setNewCategoryErrors({})
-            setDeleteError(null)
-            setDraft(EMPTY_CATEGORY_DRAFT)
-            setNewCategory(EMPTY_CATEGORY_DRAFT)
-          }}
+          onClose={() => setEditorOpen(false)}
           selectedYear={selectedYear}
           readOnlyReason={isEditableTaxYear ? null : notEditableMessage}
           categories={categories}
-          editingId={editingId}
-          setEditingId={setEditingId}
-          draft={draft}
-          setDraft={setDraft}
-          draftErrors={draftErrors}
-          setDraftErrors={setDraftErrors}
-          savingId={savingId}
-          onSaveEdit={saveEdit}
-          confirmingDeleteId={confirmingDeleteId}
-          setConfirmingDeleteId={setConfirmingDeleteId}
-          deletingId={deletingId}
-          deleteBlockedById={deleteBlockedById}
-          deleteError={deleteError}
-          setDeleteError={setDeleteError}
-          onDeleteCategory={deleteCategory}
-          onBeginEdit={beginEdit}
-          isAdding={isAdding}
-          setIsAdding={setIsAdding}
-          newCategory={newCategory}
-          setNewCategory={setNewCategory}
-          newCategoryErrors={newCategoryErrors}
-          setNewCategoryErrors={setNewCategoryErrors}
-          isAddingBusy={isAddingBusy}
-          onAddCategory={addCategory}
+          deleteBlockedById={new Map(categories.map(category => [category.id, blockedDeleteReason(summaryByCategory.get(category.id))]))}
+          totalLimit={totalLimit}
           currency={currency}
           money={money}
-          isCategorySyncing={isCategorySyncing}
-          isCategoryDeleting={isCategoryDeleting}
-          sheetBodyRef={sheetBodyRef}
+          onAddCategory={onAddCategory}
+          onUpdateCategory={onUpdateCategory}
+          onDeleteCategory={onDeleteCategory}
+          sharedCaps={sharedCaps}
+          onSaveSharedCap={onSaveSharedCap}
+          onDeleteSharedCap={onDeleteSharedCap}
+          activeSyncIds={activeSyncIds}
+          deletingId={activeDeletingId}
         />
       )}
     </section>
