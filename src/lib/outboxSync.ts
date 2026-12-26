@@ -292,7 +292,8 @@ export async function drainQueue(deps: DrainQueueDeps): Promise<void> {
               ) {
                 return { ...op, payload: { ...op.payload, reliefCategory: realIdStr } }
               }
-              if (nextOp.entity === 'taxReliefCategory' && Array.isArray(op.payload?.categoryIds)) {
+              // Only a shared cap names reliefs this way.
+              if (Array.isArray(op.payload?.categoryIds)) {
                 return { ...op, payload: { ...op.payload, categoryIds: op.payload.categoryIds.map(id => id === nextOp.targetId ? realIdStr : id) } }
               }
               return op

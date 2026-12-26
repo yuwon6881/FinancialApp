@@ -148,14 +148,6 @@ export function buildUndoAction(
           })
         : undefined
     }
-    case 'transaction:add':
-      return action('transaction', 'delete', String(op.targetId), op.payload)
-    case 'recurringPayment:add':
-      return action('recurringPayment', 'delete', String(op.targetId), op.payload)
-    case 'ledgerAccount:add':
-      return action('ledgerAccount', 'delete', String(op.targetId), op.payload)
-    case 'loan:add':
-      return action('loan', 'delete', String(op.targetId), op.payload)
     case 'ledgerAccountReconcile:add': {
       const undo = op.payload?.undoReconciliation
       return undo && typeof undo === 'object'
@@ -174,20 +166,10 @@ export function buildUndoAction(
         ? action('transaction', 'delete', String(transaction.id), { undoSnapshot: transaction })
         : undefined
     }
-    case 'category:add':
-      return action('category', 'delete', String(op.targetId), op.payload)
     case 'taxReliefCategory:add': {
       const id = result && 'id' in result && result.id != null ? String(result.id) : String(op.targetId)
       return action('taxReliefCategory', 'delete', id, op.payload)
     }
-    case 'investmentAccount:add':
-      return action('investmentAccount', 'delete', String(op.targetId), op.payload)
-    case 'investmentInstrument:add':
-      return action('investmentInstrument', 'delete', String(op.targetId), op.payload)
-    case 'investmentActivity:add':
-      return action('investmentActivity', 'delete', String(op.targetId), op.payload)
-    case 'investmentCashFlow:add':
-      return action('investmentCashFlow', 'delete', String(op.targetId), op.payload)
     case 'wishlistItem:add': {
       const id = result && 'id' in result && result.id != null ? String(result.id) : String(op.targetId)
       return action('wishlistItem', 'delete', id, op.payload)
@@ -198,17 +180,16 @@ export function buildUndoAction(
       const id = result && 'id' in result && result.id != null ? String(result.id) : String(op.targetId)
       return action('savingsGoal', 'delete', id, op.payload)
     }
-    case 'transaction:delete':
-      return before ? action('transaction', 'add', String(before.id), toPayload(before)) : undefined
-    case 'recurringPayment:delete':
-      return before ? action('recurringPayment', 'add', String(before.id), toPayload(before)) : undefined
-    case 'ledgerAccount:delete':
-      return before ? action('ledgerAccount', 'add', String(before.id), toPayload(before)) : undefined
-    // The loan API field-scopes both bodies to the authored terms, so the restore only has to be
+    // For a loan, the API field-scopes both bodies to the authored terms, so the restore only has to be
     // honest for the optimistic projection: `before.snapshot` is the correct pre-edit amortisation
     // state, and `isRecalculating` is stripped from every snapshot at enqueue.
+    case 'transaction:delete':
+    case 'recurringPayment:delete':
+    case 'ledgerAccount:delete':
     case 'loan:delete':
-      return before ? action('loan', 'add', String(before.id), toPayload(before)) : undefined
+    case 'investmentAccount:delete':
+    case 'investmentInstrument:delete':
+      return before ? action(op.entity, 'add', String(before.id), toPayload(before)) : undefined
     case 'category:delete':
       return !op.payload?.replacementCategoryId && before
         ? action('category', 'add', String(before.id), toPayload(before))
@@ -219,14 +200,6 @@ export function buildUndoAction(
       delete payload.id
       return action('taxReliefCategory', 'add', createFinalId('taxReliefCategory'), payload)
     }
-    case 'taxReliefSharedCap:add':
-      return action('taxReliefSharedCap', 'delete', String(op.targetId), op.payload)
-    case 'taxReliefSharedCap:delete':
-    case 'taxReliefSharedCap:update':
-      return before ? action('taxReliefSharedCap', op.type === 'delete' ? 'add' : 'update', String(op.targetId), {
-        ...toPayload(before),
-        taxYear: op.payload?.taxYear,
-      }) : undefined
     case 'wishlistItem:delete': {
       if (!before) return undefined
       const payload = toPayload(before)
@@ -240,10 +213,6 @@ export function buildUndoAction(
       const payload = toPayload(before)
       return action('savingsGoal', 'restore', String(createLocalNumericId()), payload)
     }
-    case 'investmentAccount:delete':
-      return before ? action('investmentAccount', 'add', String(before.id), toPayload(before)) : undefined
-    case 'investmentInstrument:delete':
-      return before ? action('investmentInstrument', 'add', String(before.id), toPayload(before)) : undefined
     case 'investmentActivity:delete':
       return result && typeof result === 'object' && 'transactions' in result
         ? action('investmentActivity', 'restore', String(op.targetId), result as unknown as OutboxPayload)
@@ -256,12 +225,6 @@ export function buildUndoAction(
         : persisted && typeof persisted === 'object'
           ? action('investmentCashFlow', 'restore', String(op.targetId), persisted as OutboxPayload)
         : undefined
-    case 'transaction:update':
-      return before ? action('transaction', 'update', String(op.targetId), toPayload(before)) : undefined
-    case 'recurringPayment:update':
-      return before ? action('recurringPayment', 'update', String(op.targetId), toPayload(before)) : undefined
-    case 'ledgerAccount:update':
-      return before ? action('ledgerAccount', 'update', String(op.targetId), toPayload(before)) : undefined
     // Advance repayment and full settlement are server-authoritative and already reversible: the
     // server records a repayment action and owns the endpoint that reverses exactly the ledger rows
     // and occurrences it wrote. The Undo here is that endpoint, keyed by the action id the server
@@ -279,8 +242,6 @@ export function buildUndoAction(
         name: op.payload?.name,
       })
     }
-    case 'loan:update':
-      return before ? action('loan', 'update', String(op.targetId), toPayload(before)) : undefined
     case 'recurringPayment:reminder':
       return before ? action('recurringPayment', 'reminder', String(op.targetId), {
         name: (before as any).name,
@@ -289,15 +250,24 @@ export function buildUndoAction(
         reminderLeadDays: (before as any).reminderLeadDays ?? 3,
         undoSnapshot: before,
       }) : undefined
-    case 'category:update':
-      return before ? action('category', 'update', String(op.targetId), toPayload(before)) : undefined
+    case 'taxReliefSharedCap:add':
+    case 'transaction:add':
+    case 'recurringPayment:add':
+    case 'ledgerAccount:add':
+    case 'loan:add':
+    case 'category:add':
+    case 'investmentAccount:add':
+    case 'investmentInstrument:add':
+    case 'investmentActivity:add':
+    case 'investmentCashFlow:add':
+      return action(op.entity, 'delete', String(op.targetId), op.payload)
+    case 'taxReliefSharedCap:delete':
+    case 'taxReliefSharedCap:update':
     case 'taxReliefCategory:update':
-      return before ? action('taxReliefCategory', 'update', String(op.targetId), {
+      return before ? action(op.entity, op.type === 'delete' ? 'add' : 'update', String(op.targetId), {
         ...toPayload(before),
         taxYear: op.payload?.taxYear,
       }) : undefined
-    case 'wishlistItem:update':
-      return before ? action('wishlistItem', 'update', String(op.targetId), toPayload(before)) : undefined
     case 'savingsGoal:update': {
       if (!before) return undefined
       // Lowering a target releases what no longer fits. Raising it again moves no money, so the
@@ -309,14 +279,17 @@ export function buildUndoAction(
         ...(released ? { earmarkedAmount: held, leavesReleasedMoneyFree: true } : {}),
       })
     }
+    case 'transaction:update':
+    case 'recurringPayment:update':
+    case 'ledgerAccount:update':
+    case 'loan:update':
+    case 'category:update':
+    case 'wishlistItem:update':
     case 'investmentAccount:update':
-      return before ? action('investmentAccount', 'update', String(op.targetId), toPayload(before)) : undefined
     case 'investmentInstrument:update':
-      return before ? action('investmentInstrument', 'update', String(op.targetId), toPayload(before)) : undefined
     case 'investmentActivity:update':
-      return before ? action('investmentActivity', 'update', String(op.targetId), toPayload(before)) : undefined
     case 'investmentCashFlow:update':
-      return before ? action('investmentCashFlow', 'update', String(op.targetId), toPayload(before)) : undefined
+      return before ? action(op.entity, 'update', String(op.targetId), toPayload(before)) : undefined
     case 'vaultDocument:update':
       return before ? action('vaultDocument', 'update', String(op.targetId), documentUndoPayload(before as VaultDocument, op.payload)) : undefined
     case 'investmentPlan:update':

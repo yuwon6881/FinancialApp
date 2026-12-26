@@ -5,7 +5,6 @@ export function createFinalId(entity: EntityKind): string {
     : entity === 'recurringPayment' ? 'rec'
     : entity === 'category' ? 'cat'
     : entity === 'taxReliefCategory' ? 'relief'
-    : entity === 'taxReliefSharedCap' ? 'cap'
     : entity === 'loan' ? 'loan'
     : entity === 'ledgerAccount' ? 'acct'
     : entity === 'ledgerAccountReconcile' ? 'reconcile'
