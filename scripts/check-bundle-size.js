@@ -13,7 +13,9 @@ const budgets = [
   // If-None-Match revalidation layer. The eager-critical-path budget below is the one that
   // reflects cold-launch cost; this per-chunk limit exists to catch unexpected growth.
   // 71.5: raised from 68.25 for stability recovery projection enhancements, draft transaction validation/document handling, and cycle navigation updates. Measured 70.99.
-  { name: 'index-*.js (main application)', pattern: /^index-.*\.js$/, limitKb: 71.5 },
+  // 73.0: raised from 71.5 (71.10 before, 71.66 after). The push hook tells "off" from "could not
+  // check", the cycle follows a changed start day, and Ctrl+K is claimed from text fields.
+  { name: 'index-*.js (main application)', pattern: /^index-.*\.js$/, limitKb: 73.0 },
   { name: 'vendor-react-*.js', pattern: /^vendor-react-.*\.js$/, limitKb: 58.0 },
   // No vendor-motion budget: framer-motion is no longer pinned to one chunk, because
   // that collapsed LazyMotion's split point (see vite.config.ts). Its cost is covered by
@@ -56,7 +58,10 @@ const budgets = [
   // removes that failure path without adding them to the eager application graph.
   // 41.5: raised from 38.0 (measured 39.89) for editable portfolio groups and drift settings in the
   // Investment Plan card, which must stay in this chunk for the reason above.
-  { name: 'SettingsView-*.js', pattern: /^SettingsView-.*\.js$/, limitKb: 41.5 }
+  // 44.0: raised from 41.5 (41.40 before, 42.26 after). Notifications names what the phone or the
+  // browser itself is blocking and offers the way out, and security actions say what they signed
+  // out. It is text and states on a page that loads on demand.
+  { name: 'SettingsView-*.js', pattern: /^SettingsView-.*\.js$/, limitKb: 44.0 }
 ]
 
 function getGzipSize(filePath) {
@@ -188,7 +193,12 @@ if (!fs.existsSync(distAssetsPath)) {
 // which has to run beside the other offline previews the eager data hook builds on every render, and
 // the navigation model learned Plan's grouped sections. Same 7 eager chunks -- nothing lazy moved onto
 // the startup path; restores the ~1.5 kB variance margin.
-const CRITICAL_PATH_LIMIT_KB = 236.5
+// 239.0: raised from 236.5 (236.21 measured at the previous commit, 237.40 after). A queued theme or
+// Sensitive mode change is now undone on its own instead of taking the whole settings row with it,
+// and a queued investment plan is reconciled with the holdings it changes. Both run in the outbox
+// projection the eager data hook builds on every render. Same 7 eager chunks -- nothing lazy moved
+// onto the startup path; restores the ~1.5 kB variance margin.
+const CRITICAL_PATH_LIMIT_KB = 239.0
 const PRECACHE_RAW_LIMIT_KB = 3 * 1024
 // The Capacitor build ships its files inside the app and has no service worker, so there is no
 // install to cap: only the startup and per-chunk limits apply to it.
