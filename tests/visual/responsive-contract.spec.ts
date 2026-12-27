@@ -786,7 +786,7 @@ test.describe('commitment funding in the financial calendar', () => {
   })
 })
 
-test('bill review centers text-only actions and defaults to full payment', async ({ page }) => {
+test('bill review defaults to full payment and takes a date and a part payment', async ({ page }) => {
   test.skip(
     !['mobile-light', 'desktop-light'].includes(test.info().project.name),
     'One compact and one desktop project cover this shared modal contract.',
@@ -811,30 +811,6 @@ test('bill review centers text-only actions and defaults to full payment', async
   const dialog = page.getByRole('dialog', { name: 'Bills to review' })
   await expect(dialog).toBeVisible()
 
-  for (const name of ['Discard', 'Confirm Paid']) {
-    const button = dialog.getByRole('button', { name })
-    const content = button.locator('[data-mutation-visible-content]')
-    await expect(content.locator('[data-mutation-visible-icon]')).toHaveCount(0)
-    const centers = await Promise.all([button.boundingBox(), content.boundingBox()])
-    expect(centers[0]).not.toBeNull()
-    expect(centers[1]).not.toBeNull()
-    expect(Math.abs((centers[0]!.x + centers[0]!.width / 2) - (centers[1]!.x + centers[1]!.width / 2))).toBeLessThanOrEqual(1)
-  }
-
-  // Discard is sized by its idle label and padding, not by the longer "Discarding…" busy label.
-  const discardFit = await dialog.getByRole('button', { name: 'Discard' }).evaluate(button => {
-    const content = button.querySelector<HTMLElement>('[data-mutation-visible-content]')!
-    const style = getComputedStyle(button)
-    const chrome = Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.paddingRight)
-      + Number.parseFloat(style.borderLeftWidth) + Number.parseFloat(style.borderRightWidth)
-    return button.getBoundingClientRect().width - (content.getBoundingClientRect().width + chrome)
-  })
-  const compact = (page.viewportSize()?.width ?? 0) < 640
-  // On a phone Discard shares a two-column row with Remove, so it fills its cell instead.
-  if (!compact) {
-    expect(discardFit, 'Discard should use its natural idle width rather than reserving the longer busy label').toBeLessThanOrEqual(2)
-  }
-
   const dateTrigger = dialog.getByRole('button', { name: /^Choose date/ })
   await dateTrigger.click()
   const calendar = page.getByRole('dialog', { name: 'Choose date' })
@@ -845,15 +821,17 @@ test('bill review centers text-only actions and defaults to full payment', async
 
   await expect(dialog.getByRole('status')).toHaveCount(0)
   // Outflow is ink and unsigned on the bill itself; the sheet's summary line repeats the total.
-  await expect(dialog.getByRole('article', { name: 'Gym' }).getByText(/172\.80/)).toBeVisible()
-  await dialog.getByRole('switch', { name: 'Pay partial amount for Gym' }).click()
+  await expect(dialog.getByRole('article', { name: 'Gym' }).getByText(/172\.80/).first()).toBeVisible()
+  await dialog.getByRole('switch', { name: 'Paid only part of Gym' }).click()
   const amount = dialog.getByLabel('Amount paid')
   await amount.fill('100')
-  await expect(dialog.getByRole('status')).toContainText('72.80 remains due')
+  await expect(dialog.getByRole('status')).toContainText('72.80 stays due')
   await amount.fill('0')
-  await expect(dialog.getByRole('button', { name: 'Confirm Paid' })).toBeDisabled()
-  await expect(dialog.getByRole('button', { name: 'Discard' })).toBeEnabled()
-  await expect(dialog.getByRole('button', { name: 'Remove' })).toBeEnabled()
+  await dialog.getByRole('button', { name: 'Confirm paid' }).click()
+  await expect(amount).toBeFocused()
+  await expect(dialog.getByRole('status')).toContainText('Enter the amount you paid')
+  await expect(dialog.getByRole('button', { name: 'Skip Gym' })).toBeEnabled()
+  await expect(dialog.getByRole('button', { name: 'Remove Gym' })).toBeEnabled()
 })
 
 test('investment plan Configure opens its settings tab', async ({ page }) => {

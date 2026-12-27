@@ -121,6 +121,15 @@ const SUCCESS_TOAST_OVERRIDES: Partial<Record<string, (op: QueuedOp) => ToastCop
     if (op.targetId === 'summarySeen' || op.targetId === 'selectedPeriod') return null
     return defaultSyncSuccessToast(op)
   },
+  'recurringOccurrence:settle': (op) => {
+    const skipped = op.payload?.status === 'Discarded'
+    return buildMutationSuccessToast({
+      entity: 'Bill',
+      action: skipped ? 'Skipped' : 'Paid',
+      recordName: op.payload?.name as string | undefined,
+      messageVerb: skipped ? 'skipped' : 'recorded as paid',
+    })
+  },
   'recurringPayment:reminder': (op) => buildMutationSuccessToast({
     entity: 'Recurring payment reminder',
     action: 'Updated',

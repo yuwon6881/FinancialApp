@@ -18,7 +18,7 @@ import { FailedSyncOverlays } from './FailedSyncOverlays'
 import { updateAppSearch } from '../lib/appLocation'
 import type { QuickAddAction } from '../components/nav/QuickAddSheet'
 
-const PendingSubscriptionsModal = lazy(() => import('../components/PendingSubscriptionsModal').then(module => ({ default: module.PendingSubscriptionsModal })))
+const BillReviewSheet = lazy(() => import('../components/bill-review/BillReviewSheet').then(module => ({ default: module.BillReviewSheet })))
 const PasswordPromptModal = lazy(() => import('../components/PasswordPromptModal').then(module => ({ default: module.PasswordPromptModal })))
 const CycleSummaryModal = lazy(() => import('../components/CycleSummaryModal').then(module => ({ default: module.CycleSummaryModal })))
 const CustomAlertModal = lazy(() => import('../components/ui/CustomAlertModal').then(module => ({ default: module.CustomAlertModal })))
@@ -145,7 +145,7 @@ export function AppOverlays({
 
   return (
     <>
-      <PendingSubscriptionsModal
+      <BillReviewSheet
         bills={financial.allRecurringPayments}
         accounts={financial.allAccounts}
         isOpen={dialogs.showLoginModal}
@@ -154,9 +154,17 @@ export function AppOverlays({
         hideSensitive={prefs.hideSensitive}
         onClose={() => dialogs.setShowLoginModal(false)}
         onRevealSensitive={() => session.setShowPasswordPrompt(true)}
-        onConfirmSubscription={financial.handleConfirmSubscription}
-        onDiscardSubscription={financial.handleDiscardSubscription}
-        onRemoveSubscription={(recurringPaymentId) => dialogs.setConfirmModalData({
+        onViewBills={() => {
+          dialogs.setShowLoginModal(false)
+          prefs.setActiveTab('recurring')
+        }}
+        onAddBill={() => {
+          dialogs.setShowLoginModal(false)
+          nav.handleQuickAction('subscription')
+        }}
+        onConfirm={financial.handleConfirmSubscription}
+        onSkip={financial.handleDiscardSubscription}
+        onRemove={(recurringPaymentId) => dialogs.setConfirmModalData({
           title: 'Remove Subscription',
           message: 'Delete this subscription? Future reminders stop; past ledger entries stay.',
           confirmText: 'Remove',

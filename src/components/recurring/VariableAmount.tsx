@@ -3,6 +3,7 @@ import { validPayment } from '../../lib/variableBills'
 import { formatCurrencyVal } from '../../lib/utils'
 import { SmartAmountInput } from '../ui/SmartAmountInput'
 import { FormField } from '../ui/FormField'
+import { formatBillDate } from './formatters'
 
 export function VariableAmount({ bill, date, paid, value, change, currency, id }: {
   bill: RecurringPayment
@@ -30,7 +31,7 @@ export function VariableAmount({ bill, date, paid, value, change, currency, id }
     </FormField>
     {validPayment(value) && <div aria-live="polite" className="space-y-1 text-muted-foreground tabular-nums">
       {paid > 0 && <p>Total including earlier payments {money(total)}</p>}
-      {previous && <p>Last bill ({previous[0]}) {money(previous[1])} · {compare(previous[1])}</p>}
+      {previous && <p>Last bill ({formatBillDate(previous[0])}) {money(previous[1])} · {compare(previous[1])}</p>}
       {history.length > 1 && <p>Average of last {history.length} bills {money(average)} · {compare(average)}</p>}
     </div>}
   </div>

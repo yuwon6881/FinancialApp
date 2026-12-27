@@ -76,7 +76,7 @@ export function getOccurrenceStatusLabel(status: string): string {
     case 'Paid':
       return 'Paid'
     case 'Discarded':
-      return 'Discarded'
+      return 'Skipped'
     default:
       return 'Pending'
   }
