@@ -260,7 +260,7 @@ describe('buildSearchResults', () => {
       wishlist: [reward({ name: 'Fund book' })],
     }, 'fund')
     expect(results.map(result => result.kind).sort()).toEqual(
-      ['account', 'bill', 'commitment', 'reward', 'transaction'],
+      ['account', 'bill', 'commitment', 'page', 'reward', 'transaction'],
     )
   })
 
@@ -286,8 +286,106 @@ describe('buildSearchResults', () => {
   })
 })
 
+describe('pages and settings', () => {
+  const titles = (query: string) => buildSearchResults({}, query).map(result => result.title)
+
+  it.each([
+    ['notif', 'Notifications'],
+    ['dark mode', 'Preferences'],
+    ['hide amounts', 'Preferences'],
+    ['2fa', 'Security & devices'],
+    ['password', 'Security & devices'],
+    ['spending limits', 'Categories and limits'],
+    ['currency', 'Budget split and rules'],
+    ['vault', 'Vault'],
+    ['loans', 'Loans'],
+    ['investment plan', 'Investment plan'],
+  ])('finds the page for "%s"', (query, title) => {
+    expect(titles(query)[0]).toBe(title)
+  })
+
+  it('opens each on the section that holds it', () => {
+    const [security] = buildSearchResults({}, 'password')
+    expect(security.target).toEqual({ to: 'page', tab: 'settings', search: { section: 'security' } })
+    expect(security.amount).toBeUndefined()
+  })
+
+  it('answers only to the start of a word, never the middle or a single letter', () => {
+    expect(titles('ault')).toEqual([])
+    expect(titles('v')).toEqual([])
+  })
+
+  it('leaves Review out while it is empty, as the navigation does', () => {
+    expect(titles('review')).toEqual([])
+    const draft = { id: 9, date: '2026-08-04', description: 'Unmatched', amount: -5 } as unknown as Transaction
+    expect(buildSearchResults({ draftTransactions: [draft] }, 'review').map(result => result.title)).toContain('Review')
+  })
+
+  it('comes after a record that matches as well', () => {
+    const groups = groupSearchResults(buildSearchResults({ accounts: [account({ name: 'Rewards card' })] }, 'rewards'))
+    expect(groups.map(group => group.kind)).toEqual(['account', 'page'])
+  })
+})
+
+describe('order', () => {
+  it('lists the latest of equal matches first, so the cap drops the oldest', () => {
+    const visits = ['2026-08-01', '2026-08-20', '2026-08-09'].map(date =>
+      transaction({ id: date, date, description: 'Coffee beans' }))
+    expect(buildSearchResults({ transactions: visits }, 'coffee').map(result => result.id)).toEqual(
+      ['transaction:2026-08-20', 'transaction:2026-08-09', 'transaction:2026-08-01'],
+    )
+  })
+
+  it('puts the group holding the best match first', () => {
+    const groups = groupSearchResults(buildSearchResults({
+      transactions: [transaction({ description: 'Transfer to Maybank' })],
+      accounts: [account({ name: 'Maybank' })],
+    }, 'maybank'))
+    expect(groups.map(group => group.kind)).toEqual(['account', 'transaction'])
+  })
+})
+
+describe('typing an amount or a date the way it is written', () => {
+  const rows = {
+    transactions: [
+      transaction({ id: 'christmas', date: '2026-12-25', description: 'Dinner', amount: -12.5 }),
+      transaction({ id: 'boxing', date: '2026-12-26', description: 'Lunch', amount: -1500 }),
+      transaction({ id: 'january', date: '2026-01-25', description: 'Books', amount: -40 }),
+    ],
+  }
+  const ids = (query: string) => buildSearchResults(rows, query).map(result => result.id.replace('transaction:', ''))
+
+  it.each([
+    ['rm12.50', ['christmas']],
+    ['RM 12.50', ['christmas']],
+    ['-RM12.50', ['christmas']],
+    ['$12.50', ['christmas']],
+    ['-12.50', ['christmas']],
+    ['rm1,500', ['boxing']],
+    ['dinner rm 12.50', ['christmas']],
+    ['2026-12-25', ['christmas']],
+    ['25/12/2026', ['christmas']],
+    ['25/12', ['christmas']],
+    ['25 dec', ['christmas']],
+    ['26th december', ['boxing']],
+    ['2026-12', ['boxing', 'christmas']],
+  ])('finds "%s"', (query, expected) => {
+    expect(ids(query)).toEqual(expected)
+  })
+
+  it('does not read a number on its own as a day of the month', () => {
+    expect(ids('26')).not.toEqual(['boxing'])
+    expect(buildSearchResults(rows, '25', { includeAmounts: false })).toEqual([])
+  })
+
+  it('leaves a name that only looks like a currency alone', () => {
+    const shop = { transactions: [transaction({ description: 'RM Tailors' })] }
+    expect(buildSearchResults(shop, 'rm tailors')).toHaveLength(1)
+  })
+})
+
 describe('groupSearchResults', () => {
-  it('groups in a fixed order and omits empty groups', () => {
+  it('groups in a fixed order when they match equally and omits empty groups', () => {
     const groups = groupSearchResults(buildSearchResults({
       wishlist: [reward({ name: 'Car mount' })],
       transactions: [transaction({ description: 'Car wash' })],

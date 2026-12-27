@@ -15,10 +15,11 @@ describe('openSearchResult', () => {
     [{ to: 'loan', loanId: 'loan-1' }, 'loan', ['loan-1']],
     [{ to: 'commitment', savingsGoalId: 'goal-1' }, 'commitment', ['goal-1']],
     [{ to: 'reward', wishlistItemId: 'reward-1' }, 'reward', ['reward-1']],
+    [{ to: 'page', tab: 'settings', search: { section: 'security' } }, 'page', ['settings', { section: 'security' }]],
   ] as const)('routes %s to its exact destination handler', (target, handler, args) => {
     const navigation: SearchResultNavigation = {
       transaction: vi.fn(), draft: vi.fn(), account: vi.fn(), bill: vi.fn(), loan: vi.fn(),
-      commitment: vi.fn(), reward: vi.fn(),
+      commitment: vi.fn(), reward: vi.fn(), page: vi.fn(),
     }
     openSearchResult(result(target), navigation)
     expect(navigation[handler]).toHaveBeenCalledWith(...args)

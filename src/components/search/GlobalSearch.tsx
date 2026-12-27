@@ -157,7 +157,7 @@ export function GlobalSearch({
             <p className="px-3 py-8 text-center text-caption text-muted-foreground">
               {isLoadingLoans
                 ? 'Loading loan records…'
-                : 'Start typing to find a transaction, draft, account, bill, loan, commitment, or reward.'}
+                : 'Start typing to find a transaction, draft, account, bill, loan, commitment, reward, page or setting.'}
             </p>
           ) : (
             <>

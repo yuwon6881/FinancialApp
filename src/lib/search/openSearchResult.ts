@@ -1,3 +1,4 @@
+import type { AppTab } from '../../types'
 import type { SearchResult } from './searchSources'
 
 export interface SearchResultNavigation {
@@ -8,6 +9,7 @@ export interface SearchResultNavigation {
   loan: (loanId: string) => void
   commitment: (savingsGoalId: string) => void
   reward: (wishlistItemId: string) => void
+  page: (tab: AppTab, search?: Record<string, string | null>) => void
 }
 
 export function openSearchResult(result: SearchResult, navigation: SearchResultNavigation) {
@@ -33,6 +35,9 @@ export function openSearchResult(result: SearchResult, navigation: SearchResultN
       break
     case 'reward':
       navigation.reward(target.wishlistItemId)
+      break
+    case 'page':
+      navigation.page(target.tab, target.search)
       break
   }
 }

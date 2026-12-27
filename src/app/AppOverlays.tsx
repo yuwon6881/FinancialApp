@@ -274,6 +274,7 @@ export function AppOverlays({
                 commitment: nav.handleNavigateToCommitment,
                 reward: nav.handleNavigateToReward,
                 draft: nav.handleNavigateToDraft,
+                page: (tab, search) => prefs.setActiveTab(tab, search ? { search } : undefined),
               })
             }}
             onSearchAllCycles={query => {

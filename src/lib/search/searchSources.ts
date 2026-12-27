@@ -7,6 +7,7 @@
  */
 
 import type {
+  AppTab,
   LedgerAccount,
   Loan,
   RecurringPayment,
@@ -17,8 +18,9 @@ import type {
 import { amountFields, dateFields, scoreSearchFields, tokenizeQuery, transactionSearchFields, type SearchField } from './searchMatch'
 import { formatOccurrenceDate } from '../formatOccurrenceDate'
 import { hasBillingEnded } from '../recurringPayments'
+import { SEARCH_PAGES, pageMatches } from './searchPages'
 
-export type SearchResultKind = 'transaction' | 'draft' | 'account' | 'bill' | 'loan' | 'commitment' | 'reward'
+export type SearchResultKind = 'transaction' | 'draft' | 'account' | 'bill' | 'loan' | 'commitment' | 'reward' | 'page'
 
 /**
  * Where a result goes. Every kind now lands on its own row rather than its page: commitments,
@@ -34,6 +36,7 @@ export type SearchTarget =
   | { to: 'loan'; loanId: string }
   | { to: 'commitment'; savingsGoalId: string }
   | { to: 'reward'; wishlistItemId: string }
+  | { to: 'page'; tab: AppTab; search?: Record<string, string | null> }
 
 export interface SearchResult {
   /** Unique across kinds, so the overlay can key rows without colliding ids from two stores. */
@@ -52,6 +55,8 @@ export interface SearchResult {
    */
   isPendingSync?: boolean
   target: SearchTarget
+  /** When it happened, for records that did. Equal matches read newest first. */
+  occurredOn?: string
   score: number
 }
 
@@ -96,9 +101,13 @@ const bucketOf = (ledgerCategory: string | null | undefined): string => {
 /**
  * Ranks but no longer caps. The cap belongs to grouping, which is the only place that can also
  * report what it dropped — slicing here is what made "20 matches" render as a silent "6 found".
+ *
+ * Ten visits to one shop match equally well, and only six are shown, so the latest come first.
  */
 const rank = (results: SearchResult[]): SearchResult[] =>
-  results.sort((left, right) => right.score - left.score || left.title.localeCompare(right.title))
+  results.sort((left, right) => right.score - left.score
+    || (right.occurredOn ?? '').localeCompare(left.occurredOn ?? '')
+    || left.title.localeCompare(right.title))
 
 const collect = <T,>(
   items: readonly T[] | undefined,
@@ -139,6 +148,7 @@ export const buildSearchResults = (
         amount: transaction.amount,
         meta: transaction.date ? formatOccurrenceDate(transaction.date.slice(0, 10)) : undefined,
         isPendingSync: transaction.isPendingSync,
+        occurredOn: transaction.date,
         target: { to: 'transaction' as const, transactionId: transaction.id, transactionDate: transaction.date },
       },
     }
@@ -165,6 +175,7 @@ export const buildSearchResults = (
         subtitle: draft.category ? `${draft.category} · Not added yet` : 'Not added yet',
         amount: draft.amount,
         meta: draft.date ? formatOccurrenceDate(draft.date.slice(0, 10)) : undefined,
+        occurredOn: draft.date,
         target: { to: 'draft' as const, draftId: String(draft.id) },
       },
     }
@@ -281,10 +292,29 @@ export const buildSearchResults = (
     }
   })
 
-  return [...transactions, ...drafts, ...accounts, ...bills, ...loans, ...commitments, ...rewards]
+  // Review is left out while it is empty, as the navigation leaves it out.
+  const reachablePages = SEARCH_PAGES.filter(page =>
+    pageMatches(page, tokens) && (page.id !== 'review' || Boolean(data.draftTransactions?.length)))
+  const pages = collect(reachablePages, tokens, page => ({
+    fields: [
+      ...field('title', page.title),
+      ...field('keyword', page.place),
+      ...page.keywords.map(value => ({ kind: 'keyword' as const, value })),
+    ],
+    result: {
+      id: `page:${page.id}`,
+      kind: 'page' as const,
+      title: page.title,
+      subtitle: page.place,
+      target: { to: 'page' as const, tab: page.tab, search: page.search },
+    },
+  // Search is for finding records first: a page wins only over records that match it less well.
+  })).map(result => ({ ...result, score: result.score / 2 }))
+
+  return [...transactions, ...drafts, ...accounts, ...bills, ...loans, ...commitments, ...rewards, ...pages]
 }
 
-/** Display order of the result groups, most-searched-for first. */
+/** Order of the result groups when they match equally well, most-searched-for first. */
 const SEARCH_GROUP_ORDER: readonly SearchResultKind[] = [
   'transaction',
   'draft',
@@ -293,6 +323,7 @@ const SEARCH_GROUP_ORDER: readonly SearchResultKind[] = [
   'loan',
   'commitment',
   'reward',
+  'page',
 ]
 
 /** Plain-language group headings. No jargon: "Bills", not "Recurring payment entities". */
@@ -304,6 +335,7 @@ const SEARCH_GROUP_LABELS: Record<SearchResultKind, string> = {
   loan: 'Loans',
   commitment: 'Commitments',
   reward: 'Rewards',
+  page: 'Pages and settings',
 }
 
 export interface SearchGroup {
@@ -321,6 +353,9 @@ export interface SearchGroup {
  * The cap lives here rather than in `rank` because this is the only place that still knows the
  * full count: capping earlier discarded it silently, so twenty matching transactions rendered as
  * six rows under the words "6 found" and nothing said the other fourteen existed.
+ *
+ * The group holding the best match comes first, so an account named exactly what was typed is not
+ * left under six purchases that only mention it.
  */
 export const groupSearchResults = (results: readonly SearchResult[]): SearchGroup[] =>
   SEARCH_GROUP_ORDER
@@ -334,6 +369,7 @@ export const groupSearchResults = (results: readonly SearchResult[]): SearchGrou
       }
     })
     .filter(group => group.results.length > 0)
+    .sort((left, right) => right.results[0].score - left.results[0].score)
 
 /**
  * The rows the overlay will actually render, in group order. Keyboard selection walks this, so

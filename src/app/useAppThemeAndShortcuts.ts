@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { DARK_BG, LIGHT_BG, syncStatusBarTheme } from '../lib/nativeUi'
+import { isSearchShortcut } from '../lib/search/searchShortcut'
 import { useVisualViewportVars } from '../lib/useVisualViewportVars'
 
 export interface UseAppThemeAndShortcutsOptions {
@@ -39,10 +40,14 @@ export function useAppThemeAndShortcuts(options: UseAppThemeAndShortcutsOptions)
       return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
     }
     const handleGlobalKeyDown = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'k') return
-      if (event.defaultPrevented || isTypingTarget(event.target)) return
-      if (showSearch) return
+      if (event.defaultPrevented || !isSearchShortcut(event)) return
+      // On a Mac, Ctrl+K in a text field deletes to the end of the line. ⌘K is the shortcut there.
+      if (!event.metaKey && isTypingTarget(event.target) && /Mac|iP(?:hone|ad|od)/.test(navigator.platform)) return
+      // Always claimed, open or not: left to the browser it jumps to the address bar.
       event.preventDefault()
+      // An open sheet keeps the keyboard. Search over it would trap focus twice, and opening a
+      // result would throw away whatever the sheet holds.
+      if (showSearch || document.querySelector('[aria-modal="true"]')) return
       setShowSearch(true)
     }
     window.addEventListener('keydown', handleGlobalKeyDown)

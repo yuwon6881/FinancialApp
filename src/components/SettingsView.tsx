@@ -39,9 +39,13 @@ import { cn } from '../lib/utils'
 
 const AccountsSection = React.lazy(() => import('./settings/accounts/AccountsSection').then(m => ({ default: m.AccountsSection })))
 
-/** The `section` value each tab is addressed by, matching what the navigation rail links to. */
+/**
+ * The `section` value each tab is addressed by, matching what the navigation rail links to.
+ * Preferences is not `model`: that is the old name of the budget rules, so refreshing Settings
+ * under it reopened Plan › Budget.
+ */
 const SECTION_BY_SETTINGS_TAB: Record<SettingsTabId, string> = {
-  'financial-model': 'model',
+  'financial-model': 'preferences',
   'investment-plan': 'investment-plan',
   'categories-preferences': 'categories',
   accounts: 'accounts',
@@ -229,7 +233,7 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => {
         setActiveTab(fitScope('accounts'))
       } else if (search.includes('security') || hash.includes('security') || search.includes('section=security')) {
         setActiveTab(fitScope('security'))
-      } else if (search.includes('section=model') || search.includes('section=rules') || search.includes('financial-model')) {
+      } else if (/section=(?:preferences|notifications|model|rules)\b/.test(search) || search.includes('financial-model')) {
         setActiveTab(fitScope('financial-model'))
       }
     }
@@ -240,6 +244,20 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => {
       window.removeEventListener('popstate', syncFromLocation)
     }
   }, [props.highlightedAccountId, fitScope])
+
+  // Search can name Notifications, which sits under App Preferences on a phone. Next frame, so it
+  // follows the jump to the top that every change of page makes.
+  React.useEffect(() => {
+    const showNotifications = () => {
+      if (scope !== 'settings' || !window.location.search.includes('section=notifications')) return
+      requestAnimationFrame(() => {
+        document.getElementById('settings-notifications-heading')?.scrollIntoView({ block: 'center' })
+      })
+    }
+    showNotifications()
+    window.addEventListener(APP_LOCATION_CHANGED_EVENT, showNotifications)
+    return () => window.removeEventListener(APP_LOCATION_CHANGED_EVENT, showNotifications)
+  }, [scope])
 
   return (
     <div className="w-full min-w-0 space-y-6">

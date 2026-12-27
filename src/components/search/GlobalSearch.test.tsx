@@ -1,7 +1,7 @@
 import { cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { GlobalSearch, type GlobalSearchProps } from './GlobalSearch'
-import type { LedgerAccount, Transaction } from '../../types'
+import type { LedgerAccount, Loan, Transaction } from '../../types'
 
 const transaction: Transaction = {
   id: 'tx-1',
@@ -181,6 +181,29 @@ describe('GlobalSearch', () => {
       if (onLineDescriptor) Object.defineProperty(window.navigator, 'onLine', onLineDescriptor)
       else Object.defineProperty(window.navigator, 'onLine', { value: true, configurable: true })
     }
+  })
+
+  it('closes on the shortcut that opened it, and tells the browser it was used', () => {
+    const props = setup()
+    const event = createEvent.keyDown(screen.getByRole('combobox'), { key: 'k', ctrlKey: true })
+    fireEvent(screen.getByRole('combobox'), event)
+    expect(props.onClose).toHaveBeenCalledTimes(1)
+    expect(event.defaultPrevented).toBe(true)
+  })
+
+  it('does not colour a debt or a balance as money received', () => {
+    const loan = {
+      id: 'loan-1', name: 'Coffee machine loan', recurringPaymentId: 'rp', recurringPaymentName: 'Bank',
+      openingPrincipal: 900, trackingStartDate: '2026-01-01', annualRatePercent: 0, termPeriods: 12,
+      interestMethod: 'ReducingBalance',
+      snapshot: { outstandingBalance: 700, scheduledPayment: 75, totalScheduledInterest: 0, totalInterestPaid: 0, payments: [], futureSchedule: [] },
+    } as unknown as Loan
+    const refund = { ...transaction, id: 'tx-2', description: 'Coffee refund', amount: 9 }
+    setup({ data: { loans: [loan], accounts: [account], transactions: [refund] } })
+    type('coffee')
+    expect(screen.getByText('RM700.00').className).not.toMatch(/text-emerald/)
+    expect(screen.getByText('RM80.00').className).not.toMatch(/text-emerald/)
+    expect(screen.getByText('RM9.00').className).toMatch(/text-emerald/)
   })
 
   it('returns focus to whatever opened it', () => {

@@ -26,6 +26,7 @@ export function dateFields(isoDate: string | null | undefined): SearchField[] {
   const [year, month] = isoDate.split('-')
   const monthName = MONTH_SEARCH_NAMES[Number(month) - 1]
   return [
+    { kind: 'date' as const, value: isoDate.slice(0, 10) },
     ...(monthName ? [{ kind: 'keyword' as const, value: monthName }] : []),
     ...(year && /^\d{4}$/.test(year) ? [{ kind: 'keyword' as const, value: year }] : []),
   ]
@@ -37,6 +38,8 @@ export const FIELD_WEIGHTS = {
   subtitle: 45,
   keyword: 30,
   amount: 20,
+  /** Below an amount: someone typing "25 dec" may mean RM25 in December first. */
+  date: 10,
 } as const
 
 type SearchFieldKind = keyof typeof FIELD_WEIGHTS
@@ -72,6 +75,28 @@ export const normalizeSearchText = (value: string): string =>
     .replace(/\s+/g, ' ')
     .trim()
 
+const AMOUNT_MARKER = /(^|\s)[+-]?(?:rm|myr|us\$|usd|s\$|sgd|eur|gbp|cny|[$€£¥])?\s?[+-]?(?=\d)/g
+
+const isMonthToken = (token: string): boolean =>
+  token.length >= 3 && MONTH_SEARCH_NAMES.some(name => name.toLowerCase().startsWith(token))
+
+/**
+ * Whether a token names this ISO date: "2026-12-25", "2026-12", or day first as dates are written
+ * here, "25/12" and "25/12/2026". A bare day counts only beside a month's name ("25 dec"). Alone,
+ * "25" is an amount, and matching the 25th of every month would bury it.
+ */
+const isDateToken = (isoDate: string, token: string, monthIsNamed: boolean): boolean => {
+  if (/^\d{4}-\d{2}(?:-\d{2})?$/.test(token)) return isoDate.startsWith(token)
+  const written = /^(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2}|\d{4}))?$/.exec(token)
+  const [year, month, day] = isoDate.split('-')
+  if (written) {
+    return Number(written[1]) === Number(day) && Number(written[2]) === Number(month)
+      && (!written[3] || year.endsWith(written[3]))
+  }
+  const dayOnly = monthIsNamed ? /^(\d{1,2})(?:st|nd|rd|th)?$/.exec(token) : null
+  return dayOnly !== null && Number(dayOnly[1]) === Number(day)
+}
+
 /**
  * Tokens are ANDed, because a two-word query is a narrowing intent: someone typing
  * "coffee jan" wants the rows matching both, not every row matching either. The month and year
@@ -79,7 +104,9 @@ export const normalizeSearchText = (value: string): string =>
  * decision; this module stays date-agnostic.
  */
 export const tokenizeQuery = (query: string): string[] => {
-  const normalized = normalizeSearchText(query)
+  // Amounts are stored as bare magnitudes, so the way one is written on a receipt or in the app's
+  // own rows ("RM 12.50", "-$9") is reduced to its figure. The server does the same.
+  const normalized = normalizeSearchText(query).replace(AMOUNT_MARKER, '$1')
   if (!normalized) return []
   return normalized.split(' ').map(token => /^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(token)
     ? token.replaceAll(',', '')
@@ -109,11 +136,14 @@ const strengthOf = (haystack: string, token: string): number | null => {
  */
 export const scoreSearchFields = (fields: readonly SearchField[], tokens: readonly string[]): number | null => {
   if (tokens.length === 0) return 0
+  const monthIsNamed = tokens.some(isMonthToken)
   let total = 0
   for (const token of tokens) {
     let best = 0
     for (const field of fields) {
-      const strength = strengthOf(normalizeSearchText(field.value), token)
+      const strength = field.kind === 'date'
+        ? (isDateToken(field.value, token, monthIsNamed) ? HIT_STRENGTH.exact : null)
+        : strengthOf(normalizeSearchText(field.value), token)
       if (strength === null) continue
       best = Math.max(best, strength * FIELD_WEIGHTS[field.kind])
     }

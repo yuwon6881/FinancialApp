@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { isSearchShortcut } from '../../lib/search/searchShortcut'
 import { buildSearchResults, groupSearchResults, visibleSearchResults, type SearchResult, type SearchSourceData } from '../../lib/search/searchSources'
 
 export interface UseGlobalSearchOptions {
@@ -76,12 +77,12 @@ export function useGlobalSearch({
    * Escape is bound to the document, not to the panel, because the panel's own handler only sees
    * a key pressed while focus is already inside it — and focus arrives a frame after mount, so an
    * Escape pressed the instant search opened did nothing at all. A modal has to close on Escape
-   * whatever has focus.
+   * whatever has focus. The shortcut that opened search closes it the same way.
    */
   useEffect(() => {
     if (!isOpen) return
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return
+      if (event.defaultPrevented || !(event.key === 'Escape' || isSearchShortcut(event))) return
       event.preventDefault()
       close()
     }

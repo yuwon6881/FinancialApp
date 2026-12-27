@@ -1,4 +1,4 @@
-import { ArrowRight, CreditCard, FileEdit, Landmark, Receipt, TrendingDown } from 'lucide-react'
+import { ArrowRight, Compass, CreditCard, FileEdit, Landmark, Receipt, TrendingDown } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { RowSyncStatus } from '../ui/RowSyncBadge'
 import { CommitmentIcon, RewardIcon } from '../semanticIcons'
@@ -19,6 +19,7 @@ function SearchResultIcon({ kind, className }: { kind: SearchResultKind; classNa
     case 'loan': return <TrendingDown className={className} />
     case 'commitment': return <CommitmentIcon className={className} />
     case 'reward': return <RewardIcon className={className} />
+    case 'page': return <Compass className={className} />
   }
 }
 
@@ -29,7 +30,7 @@ function SearchResultIcon({ kind, className }: { kind: SearchResultKind; classNa
  * borrowing an unrelated colour.
  */
 const tileClassFor = (result: SearchResult): string => {
-  if (result.kind === 'loan') return 'bg-muted/40 text-muted-foreground border-border/40'
+  if (result.kind === 'loan' || result.kind === 'page') return 'bg-muted/40 text-muted-foreground border-border/40'
   if (result.kind === 'reward') return getCategoryBadgeClass('Rewards')
   if (result.kind === 'commitment') return getCategoryBadgeClass('Essentials')
   return getCategoryBadgeClass(result.subtitle.split(' · ')[0])
@@ -44,6 +45,7 @@ const SEARCH_ENTITY_LABELS: Record<SearchResultKind, string> = {
   loan: 'loan',
   commitment: 'commitment',
   reward: 'reward',
+  page: 'page',
 }
 
 interface SearchResultRowProps {
@@ -62,7 +64,9 @@ export function SearchResultRow({ result, id, isActive, amountText, maskAmounts,
   // Lumen colours direction only for money coming in; spending reads as plain ink. Gated on the
   // mask, not just on the value: the amount text is replaced by the mask, but painting an inflow
   // green would still disclose the sign the mask withholds. Masked rows read neutral either way.
-  const isInflow = !maskAmounts && typeof result.amount === 'number' && result.amount > 0
+  // Only a record of money moving has a direction: a loan's debt or a bill's price is not income.
+  const isMovement = result.kind === 'transaction' || result.kind === 'draft'
+  const isInflow = !maskAmounts && isMovement && typeof result.amount === 'number' && result.amount > 0
 
   return (
     <Button
