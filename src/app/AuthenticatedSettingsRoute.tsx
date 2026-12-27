@@ -141,12 +141,14 @@ export const AuthenticatedSettingsRoute: React.FC<AuthenticatedSettingsRouteProp
           import('../lib/scanUploadStore')
             .then(({ countStoredScanUploads }) => countStoredScanUploads())
             .catch(() => null),
-        ]).then(([{ describeLocalDataWipe }, scanUploadCount]) => {
+          import('../lib/native/purchaseCapture'),
+        ]).then(([{ describeLocalDataWipe }, scanUploadCount, { supportsPurchaseCapture }]) => {
           const message = describeLocalDataWipe({
             unsyncedChangeCount,
             draftCount,
             scanUploadCount,
             hasPendingLocalChanges,
+            hasTransactionDetection: supportsPurchaseCapture(),
           })
           dialogs.setConfirmModalData({
             title: 'Clear local data?',

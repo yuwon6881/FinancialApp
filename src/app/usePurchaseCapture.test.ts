@@ -6,6 +6,7 @@ import type { PurchaseCapture } from '../lib/native/purchaseCapture'
 
 const mocks = vi.hoisted(() => ({
   activate: vi.fn(), state: vi.fn(), consumeTap: vi.fn(), update: vi.fn(), reconnect: vi.fn(),
+  configure: vi.fn(), requestNotifications: vi.fn(), openAccessSettings: vi.fn(),
   addListener: vi.fn(async () => ({ remove: vi.fn() })),
 }))
 vi.mock('../lib/native/purchaseCapture', () => ({ supportsPurchaseCapture: () => true, PurchaseCapturePlugin: mocks }))
@@ -36,6 +37,15 @@ describe('purchase capture routing', () => {
     await act(async () => { await result.current.reconnect() })
     expect(mocks.reconnect).not.toHaveBeenCalled()
     expect(result.current.error).toContain('could not reconnect')
+  })
+  it('asks about notifications when detection is turned on, not each time the apps change', async () => {
+    const { result } = renderHook(() => usePurchaseCapture({ owner: 'one', eligible: true, hidden: false, formOpen: true, currency: 'MYR', categories: [], reveal: vi.fn(), open: vi.fn(), enqueue: vi.fn() }))
+    await waitFor(() => expect(result.current.state).not.toBeNull())
+    await act(async () => { await result.current.enable([]) })
+    expect(mocks.requestNotifications).toHaveBeenCalledTimes(1)
+    await act(async () => { await result.current.configure(true, ['bank', 'wallet']) })
+    expect(mocks.configure).toHaveBeenLastCalledWith({ owner: 'one', enabled: true, packages: ['bank', 'wallet'] })
+    expect(mocks.requestNotifications).toHaveBeenCalledTimes(1)
   })
   it('keeps notification taps pending until unlocked', async () => {
     const open = vi.fn()

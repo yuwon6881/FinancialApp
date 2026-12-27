@@ -40,6 +40,8 @@ interface SetupProps {
   state: CaptureState | null
   status: CaptureStatus
   busy: boolean
+  /** What last went wrong. The page's own copy of it sits behind this sheet. */
+  error?: string | null
   onChooseApps: () => void
   onAccess: () => void
   onNotificationSettings: () => void
@@ -47,7 +49,7 @@ interface SetupProps {
   onReconnect?: () => void
 }
 
-export function DetectionSetupSheet({ isOpen, onClose, state, status, busy, onChooseApps, onAccess, onNotificationSettings, onBatterySettings, onReconnect }: SetupProps) {
+export function DetectionSetupSheet({ isOpen, onClose, state, status, busy, error, onChooseApps, onAccess, onNotificationSettings, onBatterySettings, onReconnect }: SetupProps) {
   const apps = state?.packages.length ?? 0
   return (
     <BottomSheet
@@ -56,6 +58,7 @@ export function DetectionSetupSheet({ isOpen, onClose, state, status, busy, onCh
       title="Transaction detection setup"
     >
       <div className="space-y-4">
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <section className="space-y-3 rounded-control inset-group p-3" aria-label="Live detection connection">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 space-y-1">

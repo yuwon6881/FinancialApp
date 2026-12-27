@@ -3,6 +3,8 @@ export interface LocalDataWipeCounts {
   draftCount: number
   scanUploadCount: number | null
   hasPendingLocalChanges: boolean
+  /** This installation can read transactions from notifications, which clearing also resets. */
+  hasTransactionDetection: boolean
 }
 
 export function describeLocalDataWipe(counts: LocalDataWipeCounts): string {
@@ -20,9 +22,12 @@ export function describeLocalDataWipe(counts: LocalDataWipeCounts): string {
         : null,
   ].filter((item): item is string => item !== null)
 
+  const detection = counts.hasTransactionDetection
+    ? ' Transaction detection is turned off, and detected transactions you have not reviewed are deleted.'
+    : ''
   if (atStake.length > 0 || counts.hasPendingLocalChanges) {
     const detail = atStake.length > 0 ? atStake.join(' and ') : 'Some local changes or files are saved only on this device'
-    return `${detail}. Clearing removes them permanently.`
+    return `${detail.charAt(0).toUpperCase()}${detail.slice(1)}. Clearing removes them permanently.${detection}`
   }
-  return 'This removes saved copies of your data from this device. Your account is unaffected.'
+  return `This removes saved copies of your data from this device. Your account is unaffected.${detection}`
 }

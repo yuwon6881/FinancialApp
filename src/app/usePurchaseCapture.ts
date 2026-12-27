@@ -165,8 +165,8 @@ export function usePurchaseCapture(options: PurchaseCaptureOptions) {
     },
     configure: (enabled: boolean, packages: string[]) => perform(async () => {
       if (!current.current.owner) throw new Error('Sign in first')
+      // Turning detection on asked about notifications already; choosing apps later doesn't ask again.
       await PurchaseCapturePlugin.configure({ owner: current.current.owner, enabled, packages })
-      if (enabled) await PurchaseCapturePlugin.requestNotifications()
     }),
     /** Turning detection on only visits Android settings when access is actually missing. */
     enable: (packages: string[]) => perform(async () => {

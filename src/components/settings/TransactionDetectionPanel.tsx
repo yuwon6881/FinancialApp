@@ -39,7 +39,8 @@ export function TransactionDetectionPanel({ detection, tab, hidden, formOpen }: 
   }
   const requestAccess = () => {
     // Consent comes first; once detection is on, access is only a trip to Android settings.
-    if (state?.enabled) void detection.accessSettings()
+    // The same trip reviews or withdraws access that was given earlier, on or off.
+    if (state?.enabled || state?.access) void detection.accessSettings()
     else setConsentOpen(true)
   }
   const errorRow = error && (
@@ -119,6 +120,7 @@ export function TransactionDetectionPanel({ detection, tab, hidden, formOpen }: 
         state={state}
         status={status}
         busy={busy}
+        error={error}
         onChooseApps={beginSelection}
         onAccess={requestAccess}
         onNotificationSettings={() => { void detection.notificationSettings() }}

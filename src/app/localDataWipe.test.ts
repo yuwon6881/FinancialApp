@@ -8,6 +8,7 @@ describe('local data wipe confirmation', () => {
       draftCount: 2,
       scanUploadCount: 3,
       hasPendingLocalChanges: true,
+      hasTransactionDetection: false,
     })).toBe('1 change has not synced yet and 2 drafts are saved only on this device and 3 saved scan images are waiting to upload. Clearing removes them permanently.')
   })
 
@@ -17,7 +18,8 @@ describe('local data wipe confirmation', () => {
       draftCount: 0,
       scanUploadCount: null,
       hasPendingLocalChanges: false,
-    })).toBe('the number of saved scan images could not be checked. Clearing removes them permanently.')
+      hasTransactionDetection: false,
+    })).toBe('The number of saved scan images could not be checked. Clearing removes them permanently.')
   })
 
   it('uses the ordinary cache-removal message when every durable queue is empty', () => {
@@ -26,6 +28,13 @@ describe('local data wipe confirmation', () => {
       draftCount: 0,
       scanUploadCount: 0,
       hasPendingLocalChanges: false,
+      hasTransactionDetection: false,
     })).toContain('Your account is unaffected.')
+  })
+
+  it('says detection is turned off and its queue deleted where the phone reads notifications', () => {
+    const counts = { unsyncedChangeCount: 0, draftCount: 0, scanUploadCount: 0, hasPendingLocalChanges: false }
+    expect(describeLocalDataWipe({ ...counts, hasTransactionDetection: true })).toContain('Transaction detection is turned off')
+    expect(describeLocalDataWipe({ ...counts, hasTransactionDetection: false })).not.toContain('detection')
   })
 })
