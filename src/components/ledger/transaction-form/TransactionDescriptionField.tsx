@@ -305,7 +305,7 @@ export const TransactionDescriptionField: React.FC<TransactionDescriptionFieldPr
         onDismiss={() => suggestions.setShowNoteSuggestions(false)}
         matchAnchorWidth
         side="bottom"
-        className="z-[190] overflow-y-auto overscroll-contain bg-card border border-primary/25 rounded-xl shadow-(--app-shadow-overlay) animate-in fade-in slide-in-from-top-2 duration-150"
+        className="z-[190] overflow-y-auto overscroll-contain bg-card border border-primary/25 rounded-overlay p-1.5 space-y-0.5 shadow-(--app-shadow-overlay) animate-in fade-in slide-in-from-top-2 duration-150"
       >
         {suggestions.isSuggestingNote ? (
           <div className="flex items-center gap-2 px-3.5 py-3 text-xs font-semibold text-muted-foreground">
@@ -329,7 +329,7 @@ export const TransactionDescriptionField: React.FC<TransactionDescriptionFieldPr
                 suggestions.setShowNoteSuggestions(false)
                 void onSuggestCategory()
               }}
-              className="w-full items-start justify-start text-left px-3.5 py-2.5 text-sm flex flex-col gap-0.5 cursor-pointer transition duration-100 hover:bg-primary/10 first:rounded-t-xl last:rounded-b-xl"
+              className="w-full items-start justify-start text-left px-3.5 py-2.5 text-sm flex flex-col gap-0.5 cursor-pointer transition duration-100 hover:bg-primary/10 rounded-[0.625rem]"
             >
               <span className="font-semibold text-foreground">{s.note}</span>
               <span className="text-xs text-muted-foreground">{s.reason}</span>
@@ -353,7 +353,7 @@ export const TransactionDescriptionField: React.FC<TransactionDescriptionFieldPr
         onDismiss={() => setShowSuggestions(false)}
         matchAnchorWidth
         side="bottom"
-        className="z-[210] overflow-y-auto overscroll-contain bg-card border border-border/80 rounded-xl shadow-(--app-shadow-overlay) animate-in fade-in slide-in-from-top-2 duration-150"
+        className="z-[210] overflow-y-auto overscroll-contain bg-card border border-border/80 rounded-overlay p-1.5 space-y-0.5 shadow-(--app-shadow-overlay) animate-in fade-in slide-in-from-top-2 duration-150"
       >
         {filteredSuggestions.map((s, idx) => {
           const query = state.description.toLowerCase().trim()
@@ -380,7 +380,7 @@ export const TransactionDescriptionField: React.FC<TransactionDescriptionFieldPr
                 onSelectSuggestion(s)
                 setShowSuggestions(false)
               }}
-              className={`w-full text-left px-3.5 py-2 text-sm flex items-center justify-between gap-2 cursor-pointer transition duration-100 first:rounded-t-xl last:rounded-b-xl ${
+              className={`w-full text-left px-3.5 py-2 text-sm flex items-center justify-between gap-2 cursor-pointer transition duration-100 rounded-[0.625rem] ${
                 idx === selectedSuggestionIndex
                   ? 'bg-primary/10 hover:bg-primary/10 text-foreground'
                   : 'hover:bg-muted/50 text-foreground'

@@ -33,3 +33,34 @@ test('switching type dismisses focused description autocomplete', async ({ page 
   await form.getByRole('radio', { name: /Outflow/ }).click()
   await expect(suggestion).toHaveCount(0)
 })
+
+test('suggestion rows are highlighted as one even shape inside their menu', async ({ page }) => {
+  await establishSession(page)
+  await mockApi(page, { autocomplete: ['Coffee house', 'Coffee beans', 'Coffee cart'].map(description => (
+    { description, category: 'Food', ledgerCategory: 'Essentials', txType: 'outflow' as const }
+  )) })
+  await page.route('**/api/categories/suggest-notes', route => route.fulfill({ json: { suggestions: [
+    { note: 'Weekend expense', reason: 'Clearer' }, { note: 'Weekend spending', reason: 'Shorter' },
+  ] } }))
+  await page.goto('/ledger', { waitUntil: 'domcontentloaded' })
+  await openTransactionForm(page)
+  const form = page.getByRole('dialog')
+  await form.getByLabel('Transaction description', { exact: false }).fill('Coffee')
+
+  const expectEvenRows = async (rows: ReturnType<typeof page.locator>, count: number) => {
+    await expect(rows).toHaveCount(count)
+    const shapes = await rows.evaluateAll(elements => elements.map(element => {
+      const { borderTopLeftRadius, borderTopRightRadius, borderBottomLeftRadius, borderBottomRightRadius } = getComputedStyle(element)
+      const menu = element.parentElement!.getBoundingClientRect()
+      const row = element.getBoundingClientRect()
+      return {
+        radii: [...new Set([borderTopLeftRadius, borderTopRightRadius, borderBottomLeftRadius, borderBottomRightRadius])],
+        inset: row.left - menu.left > 4 && menu.right - row.right > 4,
+      }
+    }))
+    expect(shapes).toEqual(Array.from({ length: count }, () => ({ radii: ['10px'], inset: true })))
+  }
+  await expectEvenRows(page.locator('[data-suggestion]'), 3)
+  await form.getByRole('button', { name: 'AI', exact: true }).click()
+  await expectEvenRows(page.getByRole('button', { name: /^Weekend/ }), 2)
+})
