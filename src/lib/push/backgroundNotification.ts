@@ -1,8 +1,7 @@
 import {
   buildNotificationTag,
+  buildPushNotificationData,
   isCategoryLimitNotificationData,
-  isPushNotificationData,
-  type CategoryLimitNotificationData,
   type PushNotificationData,
   type RecurringNotificationData,
 } from './notificationTag'
@@ -35,24 +34,8 @@ export interface BuiltNotification {
 // stable per-occurrence tag and a click target on it.
 export function buildBackgroundNotification(message: BackgroundMessageLike): BuiltNotification | null {
   const raw = message.data || {}
-  let notificationData: PushNotificationData
-  if (raw.kind === 'category-limit') {
-    notificationData = {
-      kind: 'category-limit',
-      cycleKey: raw.cycleKey,
-      ...(raw.categoryName ? { categoryName: raw.categoryName } : {}),
-    } satisfies CategoryLimitNotificationData
-  } else {
-    if (!raw.recurringPaymentId || !raw.occurrenceDate) return null
-    notificationData = {
-      kind: 'recurring-payment',
-      recurringPaymentId: raw.recurringPaymentId,
-      occurrenceDate: raw.occurrenceDate,
-      ...(raw.shortfall ? { shortfall: raw.shortfall } : {}),
-      ...(raw.accountName ? { accountName: raw.accountName } : {}),
-    }
-  }
-  if (!isPushNotificationData(notificationData)) return null
+  const notificationData = buildPushNotificationData(raw)
+  if (!notificationData) return null
 
   const title = raw.title || message.notification?.title
     || (isCategoryLimitNotificationData(notificationData) ? 'Category spending alert' : 'Payment reminder')
@@ -65,7 +48,8 @@ export function buildBackgroundNotification(message: BackgroundMessageLike): Bui
       tag: buildNotificationTag(notificationData),
       data: notificationData,
       icon: '/icon-192.png',
-      badge: '/icon-192.png',
+      // Android keeps only this image's transparency, so the coloured tile would be a white square.
+      badge: '/badge-96.png',
     },
   }
 }

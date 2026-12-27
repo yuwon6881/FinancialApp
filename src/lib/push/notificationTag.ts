@@ -56,3 +56,21 @@ export function isCategoryLimitNotificationData(value: unknown): value is Catego
 export function isPushNotificationData(value: unknown): value is PushNotificationData {
   return isRecurringNotificationData(value) || isCategoryLimitNotificationData(value)
 }
+
+/** Reads what a push is about from its string-only payload, or null when that can't be told. */
+export function buildPushNotificationData(raw: Record<string, string> | undefined): PushNotificationData | null {
+  const data = raw?.kind === 'category-limit'
+    ? {
+      kind: 'category-limit',
+      cycleKey: raw.cycleKey,
+      ...(raw.categoryName ? { categoryName: raw.categoryName } : {}),
+    }
+    : {
+      kind: 'recurring-payment',
+      recurringPaymentId: raw?.recurringPaymentId,
+      occurrenceDate: raw?.occurrenceDate,
+      ...(raw?.shortfall ? { shortfall: raw.shortfall } : {}),
+      ...(raw?.accountName ? { accountName: raw.accountName } : {}),
+    }
+  return isPushNotificationData(data) ? data : null
+}

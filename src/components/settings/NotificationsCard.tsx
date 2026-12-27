@@ -1,11 +1,15 @@
 import React from 'react'
+import { Capacitor } from '@capacitor/core'
 import { AlertCircle, BellRing, ChevronRight, Gauge } from 'lucide-react'
+import { canOpenSystemSettings, openNotificationSystemSettings } from '../../lib/native/devicePermissions'
 import {
   BILL_REMINDER_PUSH_DESCRIPTION,
   BILL_REMINDER_PUSH_TITLE,
   CATEGORY_LIMIT_PUSH_DESCRIPTION,
   CATEGORY_LIMIT_PUSH_TITLE,
+  isAndroidSettingsGuidance,
   otherDevicesHaveItOn,
+  PUSH_STATUS_UNAVAILABLE,
 } from '../../lib/push/messages'
 import type { PushChannel } from '../../types'
 import { Button } from '../ui/Button'
@@ -20,6 +24,9 @@ export interface NotificationsCardProps {
   /** Which of the two switches is mid-flight, or null. They must not share one busy flag. */
   pushBusyChannel: PushChannel | null
   pushGuidance?: string | null
+  /** This installation's own state could not be read, so neither switch has an answer to show. */
+  statusUnavailable?: boolean
+  onRetryStatus?: () => void
   /** This installation's own state, per kind. Never an account-wide flag. */
   billRemindersEnabled: boolean
   categoryAlertsEnabled: boolean
@@ -41,7 +48,9 @@ export interface NotificationsCardProps {
 
 export const NotificationsCard: React.FC<NotificationsCardProps> = (props) => {
   const anyBusy = props.pushBusyChannel !== null || props.pushLoading
-  const deviceUnavailable = !props.pushSupported
+  const deviceUnavailable = !props.pushSupported || props.statusUnavailable
+  const isPhoneApp = Capacitor.isNativePlatform()
+  const attention = props.statusUnavailable && props.pushSupported ? PUSH_STATUS_UNAVAILABLE : props.pushGuidance
 
   return (
     <SettingsCard headingId="settings-notifications-heading" title="Notifications">
@@ -55,7 +64,9 @@ export const NotificationsCard: React.FC<NotificationsCardProps> = (props) => {
           hint={
             <InfoHint
               label="How notifications are turned on"
-              text="Each installation is set up separately, even on the same account. Notifications appear only after they are enabled here and allowed by the browser or app."
+              text={isPhoneApp
+                ? 'Each phone and browser is set up separately, even on the same account. Your phone asks for permission the first time, and shows notifications whether or not the app is open.'
+                : 'Each browser and phone is set up separately, even on the same account. Your browser asks for permission the first time. On a computer, it has to be running to receive them.'}
             />
           }
           control={
@@ -115,13 +126,34 @@ export const NotificationsCard: React.FC<NotificationsCardProps> = (props) => {
 
         {/* amber-500 is aliased to --ledger-pending-500 in index.css, so this is the theme's own
             "needs attention" gold rather than a raw Tailwind palette colour. */}
-        {props.pushGuidance && (
+        {attention && (
           <div
             role="status"
-            className="flex items-start gap-2 rounded-xl border border-amber-500/20 bg-amber-500/10 p-2.5 text-amber-500"
+            className="rounded-xl border border-amber-500/20 bg-amber-500/10 p-2.5 text-amber-500"
           >
-            <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            <p className="flex-1 text-xs font-medium leading-snug sm:text-xs">{props.pushGuidance}</p>
+            <div className="flex items-start gap-2">
+              <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              <p className="flex-1 text-xs font-medium leading-snug sm:text-xs">{attention}</p>
+            </div>
+            {props.statusUnavailable ? props.onRetryStatus && (
+              <div className="mt-2 flex justify-end">
+                <Button variant="secondary" size="sm" type="button" onClick={props.onRetryStatus} disabled={props.pushLoading}>Try again</Button>
+              </div>
+            ) : canOpenSystemSettings() && isAndroidSettingsGuidance(attention) && (
+              <div className="mt-2 flex justify-end">
+                <Button variant="secondary" size="sm" type="button" onClick={() => { void openNotificationSystemSettings() }}>Open settings</Button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Android keeps sound, pop-ups and the lock screen per kind, outside the app. A browser has
+            no such page to open. */}
+        {canOpenSystemSettings() && !isAndroidSettingsGuidance(attention) && (props.billRemindersEnabled || props.categoryAlertsEnabled) && (
+          <div className="flex justify-end">
+            <Button variant="tertiary" size="sm" type="button" onClick={() => { void openNotificationSystemSettings() }} className="-mr-3 text-accent-ink">
+              Sound and pop-ups <ChevronRight className="size-3.5" aria-hidden="true" />
+            </Button>
           </div>
         )}
 

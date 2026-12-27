@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Capacitor } from '@capacitor/core'
 import type { PushChannel, PushStatus } from '../types'
+import type { ForegroundPushHandler } from './pushNotificationController'
 
 export type PushBusyAction = PushChannel | null
 
@@ -15,6 +16,8 @@ export interface UsePushNotificationsResult {
   otherDevicesCategoryAlerts: boolean
   enrolmentRevision: number
   guidance: string | null
+  /** This device's own choices could not be read, so the switches have nothing true to show. */
+  statusUnavailable: boolean
   setChannelEnabled: (channel: PushChannel, enabled: boolean) => Promise<boolean>
   refresh: () => Promise<PushStatus | null>
 }
@@ -37,13 +40,22 @@ function loadController() {
 
 export function usePushNotifications(
   active = true,
-  onForegroundNotification?: (message: string, title?: string) => void,
+  onForegroundNotification?: ForegroundPushHandler,
   account?: string | null,
   urgent = false,
 ): UsePushNotificationsResult {
   const [supported, setSupported] = useState(true)
   const [deviceId, setDeviceId] = useState<string | null>(null)
-  const [status, setStatus] = useState<PushStatus | null>(null)
+  const [status, setStatusState] = useState<PushStatus | null>(null)
+  const [statusUnavailable, setStatusUnavailable] = useState(false)
+  // Two switches flipped one after the other have to build on each other, and a render may not
+  // have happened in between.
+  const statusRef = useRef<PushStatus | null>(null)
+  const setStatus = useCallback((next: PushStatus | null) => {
+    statusRef.current = next
+    setStatusState(next)
+    setStatusUnavailable(false)
+  }, [])
   const [loading, setLoading] = useState(true)
   const [busyAction, setBusyAction] = useState<PushBusyAction>(null)
   const [guidance, setGuidance] = useState<string | null>(null)
@@ -55,6 +67,7 @@ export function usePushNotifications(
       setLoading(false)
       return null
     }
+    if (statusRef.current === null) setLoading(true)
     const controller = await loadController()
     const device = controller.getPushDevice()
     setSupported(device.supported)
@@ -70,11 +83,12 @@ export function usePushNotifications(
       return next
     } catch (error) {
       console.warn('Could not fetch push notification status.', error)
+      setStatusUnavailable(statusRef.current === null)
       return null
     } finally {
       setLoading(false)
     }
-  }, [active])
+  }, [active, setStatus])
 
   useEffect(() => {
     if (!active) {
@@ -100,6 +114,7 @@ export function usePushNotifications(
       .then(id => { if (!cancelled) setDeviceId(id) })
       .catch(error => {
         console.warn('Could not reconcile push notification status.', error)
+        if (!cancelled) setStatusUnavailable(statusRef.current === null)
       })
       .finally(() => { if (!cancelled) setLoading(false) })
     if (urgent) run()
@@ -117,14 +132,18 @@ export function usePushNotifications(
       if (timer) clearTimeout(timer)
       removeNativeResume?.()
     }
-  }, [active, account, markEnrolmentChanged, urgent])
+  }, [active, account, markEnrolmentChanged, setStatus, urgent])
 
+  const foregroundHandler = useRef(onForegroundNotification)
+  useEffect(() => { foregroundHandler.current = onForegroundNotification }, [onForegroundNotification])
+  const showsForeground = onForegroundNotification !== undefined
   useEffect(() => {
-    if (!active || !onForegroundNotification || !status?.deviceRegistered
+    if (!active || !showsForeground || !status?.deviceRegistered
       || (!Capacitor.isNativePlatform() && Notification.permission !== 'granted')) return
     let disposed = false
     let unsubscribe: (() => void) | undefined
-    void loadController().then(controller => controller.startForegroundPush(onForegroundNotification))
+    void loadController().then(controller => controller.startForegroundPush(
+      (message, title, target) => foregroundHandler.current?.(message, title, target)))
       .then(cleanup => {
         if (disposed) cleanup()
         else unsubscribe = cleanup
@@ -134,7 +153,7 @@ export function usePushNotifications(
       disposed = true
       unsubscribe?.()
     }
-  }, [active, onForegroundNotification, status?.deviceRegistered])
+  }, [active, showsForeground, status?.deviceRegistered])
 
   const setChannelEnabled = useCallback(async (channel: PushChannel, enabled: boolean) => {
     const controller = await loadController()
@@ -144,7 +163,7 @@ export function usePushNotifications(
       return false
     }
     if (!deviceId) setDeviceId(device.deviceId)
-    const previous = status ?? EMPTY_STATUS
+    const previous = statusRef.current ?? EMPTY_STATUS
     setBusyAction(channel)
     setGuidance(null)
     try {
@@ -163,7 +182,7 @@ export function usePushNotifications(
     } finally {
       setBusyAction(null)
     }
-  }, [account, deviceId, markEnrolmentChanged, status])
+  }, [account, deviceId, markEnrolmentChanged, setStatus])
 
   return {
     supported,
@@ -176,6 +195,7 @@ export function usePushNotifications(
     otherDevicesCategoryAlerts: !!status?.otherDevicesCategoryAlerts,
     enrolmentRevision,
     guidance,
+    statusUnavailable,
     setChannelEnabled,
     refresh,
   }

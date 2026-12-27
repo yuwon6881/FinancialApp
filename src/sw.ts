@@ -8,6 +8,7 @@ import { StaleWhileRevalidate } from 'workbox-strategies'
 import { ExpirationPlugin } from 'workbox-expiration'
 import { buildBackgroundNotification, buildPushNotificationUrl } from './lib/push/backgroundNotification'
 import { getFirebaseConfig } from './lib/push/firebaseConfig'
+import { openFromNotification, showUnclaimedPush } from './lib/push/foregroundHandoff'
 import { isPushNotificationData } from './lib/push/notificationTag'
 import { cacheWillUpdate } from './swCachePolicy'
 
@@ -107,6 +108,14 @@ if (firebaseConfig) {
     if (!built) return
     await self.registration.showNotification(built.title, built.options)
   })
+  self.addEventListener('push', event => {
+    event.waitUntil((async () => {
+      let message: Parameters<typeof showUnclaimedPush>[0]
+      try { message = event.data?.json() } catch { return }
+      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      await showUnclaimedPush(message, windows, (title, options) => self.registration.showNotification(title, options))
+    })())
+  })
 }
 
 self.addEventListener('notificationclick', event => {
@@ -116,14 +125,8 @@ self.addEventListener('notificationclick', event => {
 
   const targetUrl = new URL(buildPushNotificationUrl(data), self.location.origin).href
   event.waitUntil((async () => {
+    // Most recently used first.
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-    for (const client of windows) {
-      const windowClient = client as WindowClient
-      if (new URL(windowClient.url).origin === self.location.origin) {
-        await windowClient.navigate(targetUrl)
-        return windowClient.focus()
-      }
-    }
-    return self.clients.openWindow(targetUrl)
+    await openFromNotification(targetUrl, windows, url => self.clients.openWindow(url))
   })())
 })

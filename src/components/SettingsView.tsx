@@ -102,6 +102,8 @@ interface SettingsViewProps {
   /** Which push switch is mid-flight, so only that row shows a busy state. */
   pushBusyAction?: PushBusyAction
   pushGuidance?: string | null
+  pushStatusUnavailable?: boolean
+  onRetryPushStatus?: () => void
   /** This device's own opt-in, per kind. Never an account-wide flag — see NotificationsCard. */
   billRemindersEnabled?: boolean
   categoryAlertsEnabled?: boolean
@@ -274,6 +276,8 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => {
           pushLoading={props.pushLoading}
           pushBusyAction={props.pushBusyAction}
           pushGuidance={props.pushGuidance}
+          pushStatusUnavailable={props.pushStatusUnavailable}
+          onRetryPushStatus={props.onRetryPushStatus}
           billRemindersEnabled={props.billRemindersEnabled}
           categoryAlertsEnabled={props.categoryAlertsEnabled}
           otherDevicesBillReminders={props.otherDevicesBillReminders}

@@ -22,13 +22,14 @@ vi.mock('../lib/push/nativeMessaging', () => ({ checkNativePushPermission: async
 vi.mock('@capacitor/app', () => ({ App: { addListener: async () => ({ remove: async () => undefined }) } }))
 
 import PermissionSetupHost from './PermissionSetupHost'
+import { androidKindsBlockedGuidance } from '../lib/push/messages'
 
 function pushResult(setChannelEnabled = vi.fn(async () => true)): UsePushNotificationsResult {
   return {
     supported: true, loading: false, busy: false, busyAction: null,
     billRemindersEnabled: false, categoryAlertsEnabled: false,
     otherDevicesBillReminders: false, otherDevicesCategoryAlerts: false,
-    enrolmentRevision: 0, guidance: null, setChannelEnabled, refresh: async () => null,
+    enrolmentRevision: 0, guidance: null, statusUnavailable: false, setChannelEnabled, refresh: async () => null,
   }
 }
 
@@ -98,5 +99,21 @@ describe('PermissionSetupHost', () => {
     const row = await within(dialog).findByRole('listitem', { name: 'Notifications' })
     await waitFor(() => expect(row.textContent).toContain('Blocked'))
     expect(within(row).getByRole('button', { name: 'Open settings: Notifications' })).toBeTruthy()
+  })
+
+  it('does not call notifications allowed while Android silences a kind, or while it cannot tell', async () => {
+    native.notifications = 'granted'
+    const enrolled = { ...pushResult(), billRemindersEnabled: true, categoryAlertsEnabled: true }
+    const row = () => screen.getByRole('listitem', { name: 'Notifications' })
+
+    const { unmount } = renderHost({ requested: true, push: { ...enrolled, guidance: androidKindsBlockedGuidance(['categoryAlerts']) } })
+    await waitFor(() => expect(row().textContent).toContain('Blocked'))
+    unmount()
+
+    const refresh = vi.fn(async () => null)
+    renderHost({ requested: true, push: { ...pushResult(), statusUnavailable: true, refresh } })
+    await waitFor(() => expect(row().textContent).toContain('Unavailable'))
+    fireEvent.click(within(row()).getByRole('button', { name: 'Try again: Notifications' }))
+    expect(refresh).toHaveBeenCalledTimes(1)
   })
 })

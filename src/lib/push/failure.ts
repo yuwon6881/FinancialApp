@@ -1,13 +1,14 @@
 import { getErrorMessage, getErrorName } from '../errors'
 import {
-  PUSH_DENIED_GUIDANCE,
   PUSH_NOT_CONFIGURED_GUIDANCE,
   PUSH_OFFLINE_GUIDANCE,
   PUSH_SERVICE_BLOCKED_GUIDANCE,
   PUSH_STORAGE_BLOCKED_GUIDANCE,
   PUSH_UNSUPPORTED_GUIDANCE,
+  pushDeniedGuidance,
   pushUnknownFailureGuidance,
 } from './messages'
+import { getPushPlatform } from './support'
 
 /**
  * Why this device could not be enrolled for push. The whole point of naming these is that the
@@ -81,7 +82,7 @@ export function pushFailureGuidance(reason: PushFailureReason, detail?: string):
   switch (reason) {
     case 'unsupported': return PUSH_UNSUPPORTED_GUIDANCE
     case 'notConfigured': return PUSH_NOT_CONFIGURED_GUIDANCE
-    case 'permissionBlocked': return PUSH_DENIED_GUIDANCE
+    case 'permissionBlocked': return pushDeniedGuidance(getPushPlatform())
     case 'pushServiceBlocked': return PUSH_SERVICE_BLOCKED_GUIDANCE
     case 'storageBlocked': return PUSH_STORAGE_BLOCKED_GUIDANCE
     case 'offline': return PUSH_OFFLINE_GUIDANCE

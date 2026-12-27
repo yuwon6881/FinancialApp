@@ -8,24 +8,44 @@ const mocks = vi.hoisted(() => ({
   getToken: vi.fn(),
   refreshToken: vi.fn(),
   isConfigured: vi.fn(),
+  areNotificationsEnabled: vi.fn(),
+  listChannels: vi.fn(),
+  deleteChannel: vi.fn(),
+  checkPermissions: vi.fn(),
+  requestPermissions: vi.fn(),
 }))
 
 vi.mock('@capacitor/core', () => ({
   Capacitor: { getPlatform: () => mocks.platform },
-  registerPlugin: () => ({ isConfigured: mocks.isConfigured }),
+  registerPlugin: () => ({ isConfigured: mocks.isConfigured, areNotificationsEnabled: mocks.areNotificationsEnabled }),
 }))
 vi.mock('@capacitor/push-notifications', () => ({
   PushNotifications: {
     createChannel: mocks.createChannel,
     register: mocks.register,
     addListener: mocks.addListener,
+    listChannels: mocks.listChannels,
+    deleteChannel: mocks.deleteChannel,
+    checkPermissions: mocks.checkPermissions,
+    requestPermissions: mocks.requestPermissions,
   },
 }))
 vi.mock('@capacitor-community/fcm', () => ({
   FCM: { getToken: mocks.getToken, refreshToken: mocks.refreshToken },
 }))
 
-import { getNativeFcmToken, listenForNativePushActions, NATIVE_PUSH_CHANNEL_ID } from './nativeMessaging'
+import {
+  checkNativePushPermission,
+  getNativeFcmToken,
+  LEGACY_PUSH_CHANNEL_ID,
+  listenForNativePushActions,
+  NATIVE_PUSH_CHANNELS,
+  readBlockedNativeKinds,
+  requestNativePushPermission,
+} from './nativeMessaging'
+
+const BILLS = NATIVE_PUSH_CHANNELS.billReminders.id
+const SPENDING = NATIVE_PUSH_CHANNELS.categoryAlerts.id
 
 describe('native FCM adapter', () => {
   beforeEach(() => {
@@ -37,16 +57,22 @@ describe('native FCM adapter', () => {
     mocks.refreshToken.mockResolvedValue({ token: 'rotated-token' })
     mocks.isConfigured.mockResolvedValue({ configured: true })
     mocks.addListener.mockResolvedValue({ remove: vi.fn() })
+    mocks.areNotificationsEnabled.mockResolvedValue({ enabled: true })
+    mocks.listChannels.mockResolvedValue({ channels: [] })
+    mocks.checkPermissions.mockResolvedValue({ receive: 'granted' })
+    mocks.requestPermissions.mockResolvedValue({ receive: 'granted' })
   })
 
-  it('creates the stable Android channel and returns the FCM token', async () => {
+  it('creates one Android category per kind and returns the FCM token', async () => {
     await expect(getNativeFcmToken()).resolves.toBe('fcm-token')
 
-    expect(mocks.createChannel).toHaveBeenCalledWith(expect.objectContaining({
-      id: NATIVE_PUSH_CHANNEL_ID,
-      importance: 4,
-      visibility: 1,
-    }))
+    expect(mocks.createChannel.mock.calls.map(([channel]) => channel)).toEqual([
+      expect.objectContaining({ id: BILLS, name: 'Bill reminders', importance: 4, visibility: 1 }),
+      expect.objectContaining({ id: SPENDING, name: 'Spending alerts', importance: 4, visibility: 1 }),
+    ])
+    // A named sound is looked up among the app's own files, and there are none: the category would
+    // be created silent. Unnamed, Android plays the phone's notification sound.
+    for (const [channel] of mocks.createChannel.mock.calls) expect(channel).not.toHaveProperty('sound')
     expect(mocks.register).toHaveBeenCalledOnce()
     expect(mocks.getToken).toHaveBeenCalledOnce()
   })
@@ -77,5 +103,48 @@ describe('native FCM adapter', () => {
 
     expect(tap).toHaveBeenCalledWith({ kind: 'category-limit' })
     remove()
+  })
+
+  it('keeps how loud the shared category was, and never recreates what exists', async () => {
+    mocks.listChannels.mockResolvedValue({ channels: [
+      { id: LEGACY_PUSH_CHANNEL_ID, name: 'FinancialApp alerts', importance: 2 },
+      { id: BILLS, name: 'Bill reminders', importance: 4 },
+    ] })
+
+    await getNativeFcmToken()
+
+    expect(mocks.createChannel).toHaveBeenCalledTimes(1)
+    expect(mocks.createChannel).toHaveBeenCalledWith(expect.objectContaining({ id: SPENDING, importance: 2 }))
+  })
+
+  it('still registers on Android 7, which has no categories', async () => {
+    mocks.listChannels.mockRejectedValue(new Error('not available'))
+    mocks.createChannel.mockRejectedValue(new Error('not available'))
+
+    await expect(getNativeFcmToken()).resolves.toBe('fcm-token')
+    await expect(readBlockedNativeKinds()).resolves.toEqual([])
+  })
+
+  it('says which kinds are silenced in Android settings', async () => {
+    mocks.listChannels.mockResolvedValue({ channels: [
+      { id: BILLS, name: 'Bill reminders', importance: 4 },
+      { id: SPENDING, name: 'Spending alerts', importance: 0 },
+    ] })
+    await expect(readBlockedNativeKinds()).resolves.toEqual(['categoryAlerts'])
+
+    mocks.listChannels.mockResolvedValue({ channels: [{ id: LEGACY_PUSH_CHANNEL_ID, name: 'FinancialApp alerts', importance: 0 }] })
+    await expect(readBlockedNativeKinds()).resolves.toEqual(['billReminders', 'categoryAlerts'])
+
+    mocks.platform = 'ios'
+    await expect(readBlockedNativeKinds()).resolves.toEqual([])
+  })
+
+  it('reads the app switch where Android has no permission to report', async () => {
+    mocks.areNotificationsEnabled.mockResolvedValue({ enabled: false })
+    await expect(checkNativePushPermission()).resolves.toBe('denied')
+    await expect(requestNativePushPermission()).resolves.toBe('denied')
+
+    mocks.checkPermissions.mockResolvedValue({ receive: 'prompt' })
+    await expect(checkNativePushPermission()).resolves.toBe('prompt')
   })
 })

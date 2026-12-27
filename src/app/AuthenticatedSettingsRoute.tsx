@@ -1,4 +1,5 @@
 import React, { lazy } from 'react'
+import { Capacitor } from '@capacitor/core'
 import { clearLocalFinancialData } from '../lib/cache'
 import { buildMutationSuccessToast, buildUndoSuccessToast } from '../lib/mutationToast'
 import type { useAppPreferences } from './useAppPreferences'
@@ -50,6 +51,10 @@ export const AuthenticatedSettingsRoute: React.FC<AuthenticatedSettingsRouteProp
   draftCount,
   investmentAllocation,
 }) => {
+  // The switches belong to what the reader is holding: a phone app, or one browser among several.
+  const here = Capacitor.isNativePlatform()
+    ? { subject: 'This phone', on: 'on this phone' }
+    : { subject: 'This browser', on: 'in this browser' }
   return (
     <SettingsView 
       scope={scope}
@@ -82,6 +87,8 @@ export const AuthenticatedSettingsRoute: React.FC<AuthenticatedSettingsRouteProp
       pushLoading={push.loading}
       pushBusyAction={push.busyAction}
       pushGuidance={push.guidance}
+      pushStatusUnavailable={push.statusUnavailable}
+      onRetryPushStatus={() => { void push.refresh() }}
       billRemindersEnabled={push.billRemindersEnabled}
       categoryAlertsEnabled={push.categoryAlertsEnabled}
       otherDevicesBillReminders={push.otherDevicesBillReminders}
@@ -95,8 +102,8 @@ export const AuthenticatedSettingsRoute: React.FC<AuthenticatedSettingsRouteProp
             const isBills = channel === 'billReminders'
             dialogs.showToast(
               checked
-                ? `${isBills ? 'Bill reminders' : 'Spending alerts'} could not be turned on for this device. Check your browser notification permission and try again.`
-                : `${isBills ? 'Bill reminders' : 'Spending alerts'} could not be turned off. Please try again.`,
+                ? `${isBills ? 'Bill reminders' : 'Spending alerts'} could not be turned on ${here.on}. The reason is under the switches.`
+                : `${isBills ? 'Bill reminders' : 'Spending alerts'} could not be turned off ${here.on}. Please try again.`,
               'Notification setting not saved',
               'error',
             )
@@ -108,9 +115,9 @@ export const AuthenticatedSettingsRoute: React.FC<AuthenticatedSettingsRouteProp
             action: checked ? 'Turned on' : 'Turned off',
             message: checked
               ? isBills
-                ? 'This installation will now show a reminder before each bill is due.'
-                : 'This installation will now show when a category gets close to its planned amount.'
-              : 'This installation will no longer show these. Your other installations are unchanged.',
+                ? `${here.subject} will now show a reminder before each bill is due.`
+                : `${here.subject} will now show when a category gets close to its planned amount.`
+              : `${here.subject} will no longer show these. Your other devices are unchanged.`,
           })
           dialogs.showToast(copy.message, copy.title, copy.tone, {
             label: 'Undo',

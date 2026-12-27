@@ -1,12 +1,14 @@
+import type { Dispatch, SetStateAction } from 'react'
 import * as api from '../lib/api'
 import { getErrorMessage } from '../lib/errors'
 import * as push from '../lib/push'
+import { buildPushNotificationData, type PushNotificationData } from '../lib/push/notificationTag'
 import type { PushChannel, PushStatus } from '../types'
 
 export interface PushReconcileCallbacks {
   isCancelled: () => boolean
   setSupported: (supported: boolean) => void
-  setGuidance: (guidance: string | null) => void
+  setGuidance: Dispatch<SetStateAction<string | null>>
   setStatus: (status: PushStatus) => void
   enrolmentChanged: () => void
 }
@@ -68,6 +70,10 @@ export async function reconcilePush(
   const next = await fetchPushStatus(deviceId)
   if (callbacks.isCancelled()) return deviceId
   callbacks.setStatus(next)
+  const granted = await notificationPermission(platform) === 'granted'
+  if (callbacks.isCancelled()) return deviceId
+  // The person has been to Android settings and turned notifications back on.
+  if (granted) callbacks.setGuidance(current => push.isAndroidSettingsGuidance(current) ? null : current)
   const intent = push.readPushChannelIntent(account)
   if (next.deviceRegistered) {
     push.writePushChannelIntent(account, {
@@ -78,10 +84,10 @@ export async function reconcilePush(
     return deviceId
   }
 
-  if (await notificationPermission(platform) !== 'granted') {
+  if (!granted) {
     if (!next.deviceRegistered) {
       push.writePushChannelIntent(account, { billReminders: false, categoryAlerts: false })
-      if (!callbacks.isCancelled()) callbacks.setGuidance(push.PUSH_PERMISSION_REVOKED_GUIDANCE)
+      if (!callbacks.isCancelled()) callbacks.setGuidance(push.pushRevokedGuidance(platform))
       return deviceId
     }
     try {
@@ -93,7 +99,7 @@ export async function reconcilePush(
     } catch (error) {
       console.warn('Could not release this device after notification permission was revoked.', error)
     }
-    if (!callbacks.isCancelled()) callbacks.setGuidance(push.PUSH_PERMISSION_REVOKED_GUIDANCE)
+    if (!callbacks.isCancelled()) callbacks.setGuidance(push.pushRevokedGuidance(platform))
     return deviceId
   }
 
@@ -104,9 +110,17 @@ export async function reconcilePush(
       ? undefined
       : { billReminders: intent.billReminders, categoryAlerts: intent.categoryAlerts }
     await api.upsertPushSubscription(deviceId, token, channels, platform)
+    let current = next
     if (!next.deviceRegistered && !callbacks.isCancelled()) {
-      callbacks.setStatus(await fetchPushStatus(deviceId))
+      current = await fetchPushStatus(deviceId)
+      callbacks.setStatus(current)
       callbacks.enrolmentChanged()
+    }
+    if (platform === 'android') {
+      await push.retireLegacyNativeChannel()
+      const silenced = (await push.readBlockedNativeKinds()).filter(kind =>
+        kind === 'billReminders' ? current.billRemindersEnabled : current.categoryAlertsEnabled)
+      if (silenced.length > 0 && !callbacks.isCancelled()) callbacks.setGuidance(push.androidKindsBlockedGuidance(silenced))
     }
   } catch (error) {
     console.warn('Could not refresh this device push token.', error)
@@ -131,15 +145,22 @@ function isStandingPushBlock(error: unknown): boolean {
   return STANDING_PUSH_BLOCKS.has(push.classifyPushTokenError(error))
 }
 
-export function startForegroundPush(
-  onNotification: (message: string, title?: string) => void,
-): Promise<() => void> {
-  if (push.getPushPlatform() !== 'web') return push.listenForNativeForegroundPush(onNotification)
-  return push.onForegroundMessage(payload => {
+export type ForegroundPushHandler = (message: string, title: string, target: PushNotificationData | null) => void
+
+/**
+ * What a push does while the app is on screen. A browser shows nothing for the page being looked
+ * at, so the app says it itself. A phone puts it in the notification shade like any other, where
+ * it stays until dealt with, and a second copy inside the app would only repeat it.
+ */
+export async function startForegroundPush(onNotification: ForegroundPushHandler): Promise<() => void> {
+  if (push.getPushPlatform() !== 'web') return () => undefined
+  const unsubscribe = await push.onForegroundMessage(payload => {
     const title = payload.data?.title || payload.notification?.title || 'FinancialApp notification'
     const message = payload.data?.body || payload.notification?.body || 'Open the app to review this update.'
-    onNotification(message, title)
+    onNotification(message, title, buildPushNotificationData(payload.data))
   })
+  const release = push.claimForegroundPushes()
+  return () => { release(); unsubscribe() }
 }
 
 export async function setPushChannel(
@@ -173,8 +194,22 @@ export async function setPushChannel(
 
     const platform = push.getPushPlatform()
     if (platform === 'android') await push.assertNativePushConfigured()
-    if (await requestNotificationPermission(platform) !== 'granted') {
-      return { success: false, status: currentStatus, guidance: push.PUSH_DENIED_GUIDANCE, enrolmentChanged: false }
+    const permission = await requestNotificationPermission(platform)
+    if (permission !== 'granted') {
+      return {
+        success: false,
+        status: currentStatus,
+        guidance: push.pushDeniedGuidance(platform, permission !== 'denied'),
+        enrolmentChanged: false,
+      }
+    }
+    if ((await push.readBlockedNativeKinds()).includes(channel)) {
+      return {
+        success: false,
+        status: currentStatus,
+        guidance: push.androidKindsBlockedGuidance([channel]),
+        enrolmentChanged: false,
+      }
     }
     const token = await getRegistrationToken(platform, currentStatus.tokenRenewalRequired)
     // Null here means only one thing: this deployment ships no push configuration.

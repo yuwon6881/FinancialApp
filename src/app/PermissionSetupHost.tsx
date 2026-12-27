@@ -15,6 +15,7 @@ import {
   requestCameraPermission,
   type DevicePermission,
 } from '../lib/native/devicePermissions'
+import { isAndroidSettingsGuidance, PUSH_STATUS_UNAVAILABLE } from '../lib/push/messages'
 import type { PushChannel } from '../types'
 import type { UsePushNotificationsResult } from './usePushNotifications'
 
@@ -75,7 +76,9 @@ export default function PermissionSetupHost({ requested, onRequestClosed, ready,
   }, [open, readStates])
 
   const enrolled = push.billRemindersEnabled || push.categoryAlertsEnabled
-  const notificationsNeeded = push.supported && !push.loading && notifications !== null
+  // Allowed for the app, but one of its kinds is silenced in Android settings.
+  const kindSilenced = notifications === 'granted' && isAndroidSettingsGuidance(push.guidance)
+  const notificationsNeeded = push.supported && !push.loading && !push.statusUnavailable && !kindSilenced && notifications !== null
     && notifications !== 'blocked' && !(notifications === 'granted' && enrolled)
   const cameraNeeded = camera === 'prompt'
   const state = detection?.state ?? null
@@ -142,6 +145,18 @@ export default function PermissionSetupHost({ requested, onRequestClosed, ready,
               ? 'Notifications are off for FinancialApp. Turn them on in Android settings.'
               : 'Notifications are off for FinancialApp. Turn them on in the Settings app.',
             action: canOpenSystemSettings() ? { label: 'Open settings', onClick: () => { void openNotificationSystemSettings() }, disabled: busy } : undefined,
+          }
+          : push.statusUnavailable
+          ? {
+            status: 'unavailable' as const,
+            note: PUSH_STATUS_UNAVAILABLE,
+            action: { label: 'Try again', onClick: () => { void push.refresh() }, disabled: busy },
+          }
+          : kindSilenced
+          ? {
+            status: 'blocked' as const,
+            note: push.guidance ?? undefined,
+            action: { label: 'Open settings', onClick: () => { void openNotificationSystemSettings() }, disabled: busy },
           }
           : notificationsNeeded
             ? {

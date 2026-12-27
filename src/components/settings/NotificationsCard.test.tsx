@@ -1,7 +1,13 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NotificationsCard, type NotificationsCardProps } from './NotificationsCard'
-import { otherDevicesHaveItOn } from '../../lib/push/messages'
+import { otherDevicesHaveItOn, PUSH_DENIED_ANDROID_GUIDANCE, PUSH_DENIED_GUIDANCE } from '../../lib/push/messages'
+
+const system = vi.hoisted(() => ({ android: false, open: vi.fn(async () => undefined) }))
+vi.mock('../../lib/native/devicePermissions', () => ({
+  canOpenSystemSettings: () => system.android,
+  openNotificationSystemSettings: system.open,
+}))
 
 vi.mock('./PushDevicesList', () => ({
   PushDevicesList: () => <div data-testid="push-devices" />,
@@ -84,4 +90,34 @@ describe('NotificationsCard', () => {
     expect(alertsToggle().disabled).toBe(true)
   })
 
+  it('says when it could not read this device, and offers to try again', () => {
+    const onRetryStatus = vi.fn()
+    renderCard({ statusUnavailable: true, onRetryStatus })
+    expect(billsToggle().disabled).toBe(true)
+    expect(screen.getByRole('status').textContent).toContain('Could not check what this device receives')
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(onRetryStatus).toHaveBeenCalledTimes(1)
+  })
+
+  describe('in the Android app', () => {
+    beforeEach(() => { system.android = true })
+    afterEach(() => { system.android = false; system.open.mockClear() })
+
+    it('opens Android settings from advice that sends someone there', () => {
+      renderCard({ pushGuidance: PUSH_DENIED_ANDROID_GUIDANCE })
+      fireEvent.click(screen.getByRole('button', { name: 'Open settings' }))
+      expect(system.open).toHaveBeenCalledTimes(1)
+    })
+
+    it('offers sound and pop-ups per kind once something is on', () => {
+      renderCard({ billRemindersEnabled: true })
+      fireEvent.click(screen.getByRole('button', { name: 'Sound and pop-ups' }))
+      expect(system.open).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  it('never offers phone settings in a browser', () => {
+    renderCard({ billRemindersEnabled: true, pushGuidance: PUSH_DENIED_GUIDANCE })
+    expect(screen.queryByRole('button', { name: /settings|sound/i })).toBeNull()
+  })
 })

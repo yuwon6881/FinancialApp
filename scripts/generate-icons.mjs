@@ -2,7 +2,7 @@
 // browser tab and iOS need. Run after changing the mark: `node scripts/generate-icons.mjs`.
 import { writeFile } from 'node:fs/promises'
 import sharp from 'sharp'
-import { tileSvg } from './brand-mark.mjs'
+import { markSvg, tileSvg } from './brand-mark.mjs'
 
 // The mark spans 54% of the tile, the same optical size as the sibling apps' icons (Workout,
 // Nutrition, Calendar), so the four sit evenly side by side on a home screen. Launchers mask the
@@ -18,6 +18,9 @@ const jobs = [
   [square, 192, 'public/icon-192-maskable.png'],
   [square, 512, 'public/icon-512-maskable.png'],
   [square, 180, 'public/apple-touch-icon.png'],
+  // The status-bar mark of a web notification. Android draws only its transparency, so it is the
+  // ring alone, scaled to fill the box as the native app's own small icon does.
+  [markSvg({ scale: 1.6 }), 96, 'public/badge-96.png'],
 ]
 
 for (const [svg, size, out] of jobs) {

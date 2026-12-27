@@ -5,6 +5,7 @@ import * as api from '../lib/api'
 import { PushTokenError } from '../lib/push/failure'
 import {
   PUSH_DENIED_GUIDANCE,
+  PUSH_DISMISSED_GUIDANCE,
   PUSH_PERMISSION_REVOKED_GUIDANCE,
   PUSH_SERVICE_BLOCKED_GUIDANCE,
   PUSH_UNSUPPORTED_GUIDANCE,
@@ -78,7 +79,7 @@ describe('usePushNotifications', () => {
     })
     Object.defineProperty(navigator, 'serviceWorker', {
       configurable: true,
-      value: { ready: Promise.resolve({} as ServiceWorkerRegistration) },
+      value: { ready: Promise.resolve({} as ServiceWorkerRegistration), addEventListener: vi.fn(), removeEventListener: vi.fn() },
     })
   })
 
@@ -332,6 +333,66 @@ describe('usePushNotifications', () => {
     // The repair record is cleared too, or every later launch would try to re-enrol a browser
     // that has since blocked notifications.
     expect(localStorage.getItem('push_channel_intent:SOMEONE')).toBeNull()
+  })
+
+  it('asks again, rather than sending someone to browser settings, after the question was closed unanswered', async () => {
+    Object.defineProperty(global, 'Notification', {
+      configurable: true, writable: true,
+      value: { permission: 'default', requestPermission: vi.fn(async () => 'default') },
+    })
+    const { result } = renderHook(() => usePushNotifications(true, undefined, ACCOUNT))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    await act(async () => { await result.current.setChannelEnabled('billReminders', true) })
+    expect(result.current.guidance).toBe(PUSH_DISMISSED_GUIDANCE)
+  })
+
+  it('says it could not read this device instead of showing both switches off, and recovers', async () => {
+    const fetchStatus = vi.spyOn(api, 'fetchPushStatus').mockRejectedValue(new Error('offline'))
+    const { result } = renderHook(() => usePushNotifications(true, undefined, ACCOUNT))
+    await waitFor(() => expect(result.current.statusUnavailable).toBe(true))
+    expect(result.current.loading).toBe(false)
+
+    fetchStatus.mockResolvedValue(bothOn)
+    await act(async () => { await result.current.refresh() })
+    expect(result.current.statusUnavailable).toBe(false)
+    expect(result.current.billRemindersEnabled).toBe(true)
+
+    // Once known, a failed re-read keeps the last answer.
+    fetchStatus.mockRejectedValue(new Error('offline'))
+    await act(async () => { await result.current.refresh() })
+    expect(result.current.statusUnavailable).toBe(false)
+    expect(result.current.billRemindersEnabled).toBe(true)
+  })
+
+  it('keeps the first of two kinds on when the second, asked in the same breath, is refused', async () => {
+    const fetchStatus = vi.spyOn(api, 'fetchPushStatus').mockResolvedValue(status())
+    const { result } = renderHook(() => usePushNotifications(true, undefined, ACCOUNT))
+    await waitFor(() => expect(result.current.loading).toBe(false))
+    fetchStatus.mockResolvedValue(status({ enabled: true, deviceRegistered: true, billRemindersEnabled: true }))
+    vi.spyOn(api, 'upsertPushSubscription')
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('Device limit reached.'))
+
+    // As the App permissions sheet does: both from one render's copy of the function.
+    const { setChannelEnabled } = result.current
+    await act(async () => {
+      await setChannelEnabled('billReminders', true)
+      await setChannelEnabled('categoryAlerts', true)
+    })
+    expect(result.current.billRemindersEnabled).toBe(true)
+    expect(result.current.categoryAlertsEnabled).toBe(false)
+  })
+
+  it('tells the page what a foreground push is about, so it can offer to open it', async () => {
+    vi.spyOn(api, 'fetchPushStatus').mockResolvedValue(bothOn)
+    const onNotification = vi.fn()
+    renderHook(() => usePushNotifications(true, onNotification, ACCOUNT))
+    await waitFor(() => expect(onForegroundMessage).toHaveBeenCalledTimes(1))
+    const deliver = vi.mocked(onForegroundMessage).mock.calls[0][0]
+    deliver({ data: { kind: 'recurring-payment', title: 'Rent', body: 'Due today', recurringPaymentId: 'rent', occurrenceDate: '2026-12-27' } } as never)
+    expect(onNotification).toHaveBeenCalledWith('Due today', 'Rent', expect.objectContaining({ recurringPaymentId: 'rent' }))
+    deliver({ data: { title: 'News', body: 'Hello' } } as never)
+    expect(onNotification).toHaveBeenLastCalledWith('Hello', 'News', null)
   })
 
   it('surfaces the server reason when a channel change is refused, and rolls the switch back', async () => {

@@ -14,6 +14,7 @@ const EMPTY_PUSH: UsePushNotificationsResult = {
   otherDevicesCategoryAlerts: false,
   enrolmentRevision: 0,
   guidance: null,
+  statusUnavailable: false,
   setChannelEnabled: async () => false,
   refresh: async () => null,
 }

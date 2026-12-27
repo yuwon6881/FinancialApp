@@ -3,7 +3,7 @@ import { request, requestVoid } from './client'
 import type { getPushPlatform } from '../push/support'
 import { getFriendlyDeviceLabel } from '../deviceLabel'
 
-type PushPlatform = ReturnType<typeof getPushPlatform>
+export type PushPlatform = ReturnType<typeof getPushPlatform>
 
 export function fetchPushStatus(deviceId: string, signal?: AbortSignal): Promise<PushStatus> {
   return request<PushStatus>(`/push/status?deviceId=${encodeURIComponent(deviceId)}`, {
@@ -42,7 +42,12 @@ export function upsertPushSubscription(
   return requestVoid('/push/subscriptions', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ deviceId, fcmToken, platform, deviceLabel: getFriendlyDeviceLabel(), ...channels }),
+    body: JSON.stringify({
+      deviceId, fcmToken, platform, deviceLabel: getFriendlyDeviceLabel(), ...channels,
+      // This build has an Android notification category per kind. Older builds don't, and Android
+      // drops an unknown category into a quiet "Miscellaneous" one, so the server has to be told.
+      ...(platform === 'android' ? { kindChannels: true } : {}),
+    }),
     errorMessage: 'Failed to register this device for push notifications',
   })
 }

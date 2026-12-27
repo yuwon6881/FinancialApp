@@ -29,6 +29,8 @@ export interface FinancialModelTabProps {
   pushLoading?: boolean
   pushBusyAction?: PushBusyAction
   pushGuidance?: string | null
+  pushStatusUnavailable?: boolean
+  onRetryPushStatus?: () => void
   billRemindersEnabled?: boolean
   categoryAlertsEnabled?: boolean
   otherDevicesBillReminders?: boolean
@@ -67,6 +69,8 @@ export const FinancialModelTab: React.FC<FinancialModelTabProps> = ({
   pushLoading,
   pushBusyAction,
   pushGuidance,
+  pushStatusUnavailable,
+  onRetryPushStatus,
   billRemindersEnabled,
   categoryAlertsEnabled,
   otherDevicesBillReminders,
@@ -116,6 +120,8 @@ export const FinancialModelTab: React.FC<FinancialModelTabProps> = ({
             pushLoading={pushLoading || false}
             pushBusyChannel={pushBusyAction ?? null}
             pushGuidance={pushGuidance}
+            statusUnavailable={pushStatusUnavailable}
+            onRetryStatus={onRetryPushStatus}
             billRemindersEnabled={billRemindersEnabled || false}
             categoryAlertsEnabled={categoryAlertsEnabled || false}
             otherDevicesBillReminders={otherDevicesBillReminders || false}
