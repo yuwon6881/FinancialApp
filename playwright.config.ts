@@ -2,7 +2,11 @@ import { defineConfig, devices } from '@playwright/test'
 
 // Specs simulating Android Capacitor native bridges: only meaningful on a phone viewport.
 const ANDROID_NATIVE_SPECS = ['**/permission-setup.spec.ts', '**/purchase-capture.spec.ts']
-const DESKTOP_LIGHT_ONLY_SPECS = ['**/investment-activity-filters.spec.ts', '**/cross-device-refresh.spec.ts']
+const DESKTOP_LIGHT_ONLY_SPECS = [
+  '**/app-update.spec.ts',
+  '**/cross-device-refresh.spec.ts',
+  '**/investment-activity-filters.spec.ts',
+]
 // Behaviour that needs a real browser but does not vary with viewport or theme.
 const MOBILE_LIGHT_ONLY_SPECS = [
   '**/keyboard.spec.ts',

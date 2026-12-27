@@ -41,8 +41,8 @@ self.addEventListener('activate', event => {
         await assetCache.delete(request)
       }
     }
-    // The client asks for activation only after the user applies a ready update from a safe
-    // point. Notify that tab to reload; other open tabs keep their current document and worker.
+    // Activation takes over every open tab, not only the one that asked for it. Each tab decides
+    // when to reload onto this build, so none is replaced while someone is using it.
     const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
     for (const client of clients) {
       client.postMessage({ type: 'PWA_SW_ACTIVATED' })

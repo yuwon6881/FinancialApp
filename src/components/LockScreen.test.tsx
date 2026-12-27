@@ -176,6 +176,32 @@ describe('LockScreen device unlock availability', () => {
     unmount()
   })
 
+  it('holds the automatic launch prompt until a page reloaded in the background is on screen', async () => {
+    const tryDeviceUnlock = vi.fn().mockResolvedValue(undefined)
+    const onUnlocked = vi.fn()
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' })
+    try {
+      render(
+        <LockScreen
+          mode="pwa-launch"
+          isOpen
+          username="alice"
+          onTryDeviceUnlock={tryDeviceUnlock}
+          onUnlocked={onUnlocked}
+          onSignOut={vi.fn()}
+        />,
+      )
+      await Promise.resolve()
+      expect(tryDeviceUnlock).not.toHaveBeenCalled()
+    } finally {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' })
+    }
+    fireEvent(document, new Event('visibilitychange'))
+
+    await waitFor(() => expect(onUnlocked).toHaveBeenCalledOnce())
+    expect(tryDeviceUnlock).toHaveBeenCalledOnce()
+  })
+
   it('opens after local verification without contacting the server', async () => {
     const onUnlocked = vi.fn()
     const tryDeviceUnlock = vi.fn().mockResolvedValue(undefined)

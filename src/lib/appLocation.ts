@@ -319,9 +319,10 @@ const writeUrl = (pathname: string, params: URLSearchParams, replace: boolean) =
   const currentUrl = `${window.location.pathname}${window.location.search}`
   if (nextUrl === currentUrl) return
   const currentParams = new URLSearchParams(window.location.search)
+  // Start-up writes the cycle into an address that had none. That names the page already on screen,
+  // so whatever was opened in the meantime stays open.
   const contextWillChange = pathname !== window.location.pathname
-    || params.get('month') !== currentParams.get('month')
-    || params.get('year') !== currentParams.get('year')
+    || ['month', 'year'].some(key => currentParams.has(key) && params.get(key) !== currentParams.get(key))
 
   if (contextWillChange) {
     window.dispatchEvent(new Event(APP_CONTEXT_WILL_CHANGE_EVENT))

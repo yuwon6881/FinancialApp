@@ -291,6 +291,18 @@ describe('app URL state', () => {
     window.removeEventListener(APP_CONTEXT_WILL_CHANGE_EVENT, contextListener)
   })
 
+  it('does not close what is open when start-up first writes the cycle into the address', () => {
+    window.history.replaceState({}, '', '/dashboard')
+    const contextListener = vi.fn()
+    window.addEventListener(APP_CONTEXT_WILL_CHANGE_EVENT, contextListener)
+
+    updateAppSearch({ month: 'Jul', year: 2026 })
+
+    expect(window.location.search).toBe('?month=Jul&year=2026')
+    expect(contextListener).not.toHaveBeenCalled()
+    window.removeEventListener(APP_CONTEXT_WILL_CHANGE_EVENT, contextListener)
+  })
+
   it('preserves exclusion modes in the ledger URL', () => {
     window.history.replaceState({}, '', '/ledger?recurring=exclude&wishlist=only')
 

@@ -250,8 +250,16 @@ export function LockScreen({
   useEffect(() => {
     if (!isOpen || (mode !== 'pwa-launch' && mode !== 'native-app') || automaticLaunchAttemptRef.current) return
     if (mode === 'native-app' && (!nativeAuthenticationChecked || !fingerprintAvailable)) return
-    automaticLaunchAttemptRef.current = true
-    void handleFingerprintUnlock()
+    const attempt = () => {
+      // An app update reloads the page in the background, where a device prompt can only fail.
+      if (document.visibilityState === 'hidden') return
+      automaticLaunchAttemptRef.current = true
+      document.removeEventListener('visibilitychange', attempt)
+      void handleFingerprintUnlock()
+    }
+    document.addEventListener('visibilitychange', attempt)
+    attempt()
+    return () => document.removeEventListener('visibilitychange', attempt)
   }, [fingerprintAvailable, handleFingerprintUnlock, isOpen, mode, nativeAuthenticationChecked])
 
   const handleSignOut = useCallback(() => {

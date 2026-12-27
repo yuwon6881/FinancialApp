@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { Capacitor } from '@capacitor/core'
+import { trackPageEdits, whenPageIdle } from '../lib/pageIdle'
 
 const UPDATE_CHECK_MIN_INTERVAL_MS = 5 * 60 * 1000
 
@@ -15,14 +16,22 @@ export function OfflineSupportRuntime({ onReload = reloadPage }: { onReload?: ()
     if (isNative || !import.meta.env.PROD || !('serviceWorker' in navigator)) return
     let cancelled = false
     let awaitingActivation = false
-    let reloaded = false
+    let reloadRequested = false
+    let cancelActivation: () => void = () => undefined
     let activeRegistration: ServiceWorkerRegistration | undefined
     let lastUpdateCheckAt = Date.now()
 
+    // Activation can land long after it was asked for, and another tab can ask for it, so the
+    // reload picks its own moment. It outlives this effect: a page the new worker has taken over
+    // still has to be replaced after a sign-out.
+    const requestReload = () => {
+      if (reloadRequested) return
+      reloadRequested = true
+      whenPageIdle(onReload)
+    }
+
     const handleSwMessage = (event: MessageEvent) => {
-      if (event.data?.type !== 'PWA_SW_ACTIVATED' || !awaitingActivation || reloaded) return
-      reloaded = true
-      onReload()
+      if (event.data?.type === 'PWA_SW_ACTIVATED' && awaitingActivation) requestReload()
     }
 
     const handleVisibilityChange = () => {
@@ -33,6 +42,7 @@ export function OfflineSupportRuntime({ onReload = reloadPage }: { onReload?: ()
       void activeRegistration.update().catch(() => undefined)
     }
 
+    trackPageEdits()
     navigator.serviceWorker.addEventListener?.('message', handleSwMessage)
     document.addEventListener('visibilitychange', handleVisibilityChange)
 
@@ -46,12 +56,18 @@ export function OfflineSupportRuntime({ onReload = reloadPage }: { onReload?: ()
             activeRegistration = registration
             // A waiting worker stays parked across normal reloads unless asked to activate.
             // Promoting it on fresh startup/reload avoids stranding long-lived tabs on stale API contracts
-            // without interrupting active in-progress work or showing an update prompt.
-            if (registration.waiting && navigator.serviceWorker.controller) {
-              awaitingActivation = true
-              registration.waiting.postMessage({ type: 'SKIP_WAITING' })
+            // without interrupting active in-progress work or showing an update prompt. This also runs
+            // after a sign-in, when the page is already in use, so it waits for an idle moment.
+            const { waiting } = registration
+            if (waiting && navigator.serviceWorker.controller) {
+              cancelActivation = whenPageIdle(() => {
+                awaitingActivation = true
+                waiting.postMessage({ type: 'SKIP_WAITING' })
+              })
             }
           },
+          // Without this the plugin reloads every open tab itself the moment the worker takes over.
+          onNeedReload: requestReload,
           onRegisterError(error) {
             console.warn('Could not register the app service worker.', error)
           },
@@ -61,6 +77,7 @@ export function OfflineSupportRuntime({ onReload = reloadPage }: { onReload?: ()
 
     return () => {
       cancelled = true
+      cancelActivation()
       navigator.serviceWorker.removeEventListener?.('message', handleSwMessage)
       document.removeEventListener('visibilitychange', handleVisibilityChange)
     }
