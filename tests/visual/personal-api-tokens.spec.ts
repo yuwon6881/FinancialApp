@@ -28,7 +28,7 @@ test('personal API tokens can be created and revoked in Settings', async ({ page
   const panel = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Personal API tokens' }) });
   await expect(panel.getByRole('checkbox')).toHaveCount(0);
   await expect(panel.getByRole('link')).toHaveCount(0);
-  await page.getByRole('switch', { name: 'Allow adding investment activity' }).click();
+  await page.getByRole('switch', { name: 'Allow changing investment activity' }).click();
   const create = page.getByRole('button', { name: 'Create token' });
   // Wait for the panel to finish opening, then centre the button clear of the phone dock.
   await create.click({ trial: true });

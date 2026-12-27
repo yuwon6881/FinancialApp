@@ -15,14 +15,15 @@ async function freshAndroid(page: Page, { seen = false, notifications = 'prompt'
     let active = true
     const listeners = new Map<string, (event: { isActive: boolean }) => void>()
     let listenerId = 0
-    const simulation = window as unknown as { unlockDevice?: () => void; permissionRequests: string[] }
+    const simulation = window as unknown as { unlockDevice?: () => void; permissionRequests: string[]; notificationCategories: Record<string, unknown>[] }
     simulation.permissionRequests = []
+    simulation.notificationCategories = []
     const emit = (value: boolean) => { active = value; listeners.forEach(callback => callback({ isActive: value })) }
     const methods: Record<string, string[]> = {
       PurchaseCapture: ['activate', 'state', 'reconnect', 'configure', 'applications', 'consumeTap', 'update', 'openAccessSettings', 'requestNotifications', 'openNotificationSettings', 'openBatterySettings', 'wipe'],
-      PushNotifications: ['checkPermissions', 'requestPermissions', 'register', 'createChannel'],
+      PushNotifications: ['checkPermissions', 'requestPermissions', 'register', 'createChannel', 'listChannels', 'deleteChannel'],
       FCM: ['getToken', 'refreshToken'],
-      NativePushConfiguration: ['isConfigured'],
+      NativePushConfiguration: ['isConfigured', 'areNotificationsEnabled'],
       Camera: ['checkPermissions', 'requestPermissions'],
       SecureStorage: ['internalGetItem', 'internalSetItem', 'internalRemoveItem', 'getPrefixedKeys', 'setSynchronizeKeychain'],
       PrivacyScreen: ['setHidden'], App: ['getState'], SplashScreen: ['hide'], StatusBar: ['setStyle', 'setBackgroundColor'], Keyboard: ['setResizeMode'], BiometricAuthNative: ['checkBiometry', 'internalAuthenticate'],
@@ -42,7 +43,10 @@ async function freshAndroid(page: Page, { seen = false, notifications = 'prompt'
         if (plugin === 'App' && method === 'getState') return { isActive: active }
         if (plugin === 'BiometricAuthNative' && method === 'checkBiometry') return { isAvailable: true, deviceIsSecure: true, biometryType: 1, biometryTypes: [1] }
         if (plugin === 'BiometricAuthNative') return new Promise(resolve => { simulation.unlockDevice = () => resolve({}) })
-        if (plugin === 'NativePushConfiguration') return { configured: true }
+        if (plugin === 'NativePushConfiguration') return method === 'areNotificationsEnabled' ? { enabled: true } : { configured: true }
+        if (method === 'listChannels') return { channels: simulation.notificationCategories }
+        if (method === 'createChannel') simulation.notificationCategories.push(options)
+        if (method === 'deleteChannel') simulation.notificationCategories = simulation.notificationCategories.filter(category => category.id !== options.id)
         if (plugin === 'FCM') return { token: 'visual-fcm-token' }
         // Android needs no camera permission while the manifest does not declare CAMERA.
         if (plugin === 'Camera') return { camera: 'granted', photos: 'granted' }
@@ -118,6 +122,9 @@ test('a fresh installation is offered every permission in one sheet after sign-i
   await expect(rows.getByRole('listitem', { name: 'Notifications' })).toContainText('Allowed')
   expect(await page.evaluate(() => (window as unknown as { permissionRequests: string[] }).permissionRequests)).toContain('notifications')
   await expect(sheet.getByText('2 of 3 allowed')).toBeVisible()
+  // One notification category for each kind, which Android settings can silence on its own.
+  expect(await page.evaluate(() => (window as unknown as { notificationCategories: { name: string }[] }).notificationCategories.map(category => category.name)))
+    .toEqual(['Bill reminders', 'Spending alerts'])
 
   // Detection goes through its own consent first, then Android's access page, then source apps.
   await sheet.getByRole('button', { name: 'Set up: Transaction detection' }).click()
