@@ -2,12 +2,14 @@ import { useId, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { AlertBanner } from '../components/ui/AlertBanner'
 import { Button } from '../components/ui/Button'
+import { CollapsibleBody } from '../components/ui/CollapsibleBody'
 import type { SyncIssue } from '../lib/outboxSync'
 
 const frame = 'mx-3 mt-2 sm:mx-6 lg:mx-8 [&>div]:flex-1 [&>svg]:mt-3.5 lg:[&>svg]:mt-2.5'
 
 interface SyncPendingBannerProps {
-  issue: SyncIssue
+  /** Null when there is nothing to report; the banner then slides shut around its last message. */
+  issue: SyncIssue | null
   countdown: string | undefined
   offline: boolean
   syncing: boolean
@@ -17,9 +19,21 @@ interface SyncPendingBannerProps {
   onRetry: () => void
 }
 
-export function SyncPendingBanner({
+/** Always on the page, so the content below glides down and back up instead of jumping. */
+export function SyncPendingBanner({ issue, ...props }: SyncPendingBannerProps) {
+  const [lastIssue, setLastIssue] = useState(issue)
+  if (issue && issue !== lastIssue) setLastIssue(issue)
+
+  return (
+    <CollapsibleBody open={issue !== null} lazy>
+      {lastIssue && <SyncPendingMessage {...props} issue={issue ?? lastIssue} />}
+    </CollapsibleBody>
+  )
+}
+
+function SyncPendingMessage({
   issue, countdown, offline, syncing, editing, hasPendingChanges, pendingCount, onRetry,
-}: SyncPendingBannerProps) {
+}: SyncPendingBannerProps & { issue: SyncIssue }) {
   const [expanded, setExpanded] = useState(false)
   const detailsId = useId()
   const waitingForServer = Boolean(countdown && issue.waitForServer)

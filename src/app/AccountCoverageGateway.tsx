@@ -32,18 +32,16 @@ export function AccountCoverageGateway({ session, prefs, dialogs, financial, nav
   return (
     <LaunchReady>
       <ToastHost toasts={dialogs.toasts} onDismiss={dialogs.dismissToast} />
-      {syncIssue && (
-        <SyncPendingBanner
-          issue={syncIssue}
-          countdown={retryCountdown}
-          offline={financial.isOffline}
-          syncing={financial.isBackgroundSyncing}
-          editing={Boolean(financial.editingPendingId)}
-          hasPendingChanges={financial.pendingOps.length > 0}
-          pendingCount={financial.pendingOps.length}
-          onRetry={financial.retrySync}
-        />
-      )}
+      <SyncPendingBanner
+        issue={syncIssue}
+        countdown={retryCountdown}
+        offline={financial.isOffline}
+        syncing={financial.isBackgroundSyncing}
+        editing={Boolean(financial.editingPendingId)}
+        hasPendingChanges={financial.pendingOps.length > 0}
+        pendingCount={financial.pendingOps.length}
+        onRetry={financial.retrySync}
+      />
       <Suspense fallback={<ViewFallback />}>
         <AccountCoverageGate
           accounts={financial.allAccounts}

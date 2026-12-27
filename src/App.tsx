@@ -469,18 +469,16 @@ function App() {
           />
         </Suspense>}
 
-        {syncIssue && (
-          <SyncPendingBanner
-            issue={syncIssue}
-            countdown={retryCountdown}
-            offline={financial.isOffline}
-            syncing={financial.isBackgroundSyncing}
-            editing={Boolean(financial.editingPendingId)}
-            hasPendingChanges={financial.pendingOps.length > 0}
-            pendingCount={financial.pendingOps.length}
-            onRetry={financial.retrySync}
-          />
-        )}
+        <SyncPendingBanner
+          issue={syncIssue}
+          countdown={retryCountdown}
+          offline={financial.isOffline}
+          syncing={financial.isBackgroundSyncing}
+          editing={Boolean(financial.editingPendingId)}
+          hasPendingChanges={financial.pendingOps.length > 0}
+          pendingCount={financial.pendingOps.length}
+          onRetry={financial.retrySync}
+        />
         {financial.error && (
           <AppErrorBanner
             message={financial.error}

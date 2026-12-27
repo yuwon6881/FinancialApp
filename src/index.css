@@ -941,9 +941,14 @@ html, body {
     from { transform: translateX(-100%); }
     to { transform: translateX(290%); }
 }
+@keyframes nav-activity-in {
+    from { opacity: 0; }
+}
+/* No `position` here: a rule outside a layer beats the bar's own `fixed`, which would put it back in
+   the page and push everything beneath it down. The short wait keeps a quick save from flashing it. */
 .nav-activity-bar {
-    position: relative;
     overflow: hidden;
+    animation: nav-activity-in var(--duration-enter) 150ms ease-out backwards;
 }
 .nav-activity-bar::after {
     content: '';
