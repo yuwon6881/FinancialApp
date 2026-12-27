@@ -32,7 +32,8 @@ const holdingKindLabel = (type: Holding['type']) => type === 'MutualFund' ? 'Mut
 
 const holdingSlice = (holding: Holding, lens: MixLens): [key: string, label: string] => {
   switch (lens) {
-    case 'fund': return [holding.symbol, `${holding.symbol} · ${holding.name}`]
+    // By fund, not by ticker: one ticker can name different funds on two exchanges.
+    case 'fund': return [holding.instrumentId, `${holding.symbol} · ${holding.name}`]
     case 'kind': return [holding.type, holdingKindLabel(holding.type)]
     case 'account': return [holding.accountId, holding.accountName]
     case 'currency': return [holding.currency, holding.currency]

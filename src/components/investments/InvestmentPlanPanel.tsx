@@ -149,20 +149,27 @@ function GroupMix({ allocation, holdings, instruments, hasCash, ...rowProps }: M
     [holdings, instruments, plan],
   )
   const unassigned = constituents.get(UNASSIGNED_SLEEVE_KEY) ?? []
-  const unassignedValue = unassigned.every(holding => holding.valueApp != null)
-    ? unassigned.reduce((sum, holding) => sum + holding.valueApp!, 0)
+  const worth = (inside: InvestmentPortfolio['holdings']) => inside.every(holding => holding.valueApp != null)
+    ? inside.reduce((sum, holding) => sum + holding.valueApp!, 0)
     : undefined
+  const unassignedValue = worth(unassigned)
+  const invested = worth(holdings)
+  const shareOf = (value?: number | null) => value != null && invested ? value / invested * 100 : undefined
+  // One loose holding only stops the comparison with the targets. What each group holds is still known.
+  const shares = sleeves.map(sleeve => sleeve.currentPercentage ?? shareOf(sleeve.value))
+  const unassignedShare = shareOf(unassignedValue)
   const missingPrice = (inside: InvestmentPortfolio['holdings']) =>
     hasOnlyManualUnpricedHoldings(inside, instruments) ? 'No live price (manual)' : 'Waiting on prices'
 
   // Without a current mix, say what is actually missing: money, sorting, or prices.
   let mixUnavailable: string | null = null
-  if (sleeves.every(sleeve => sleeve.currentPercentage === undefined)) {
+  if (shares.every(share => share === undefined)) {
     const valuesKnown = holdings.every(holding => holding.valueApp != null) && sleeves.every(sleeve => sleeve.value != null)
     if (!valuesKnown) mixUnavailable = missingPrice(holdings)
     else if (holdings.length === 0) mixUnavailable = 'Nothing invested yet'
-    else if (unassigned.length > 0) mixUnavailable = 'Sort every holding into a group to see your mix'
     else mixUnavailable = 'No positive value to show in the mix'
+  } else if (unassigned.length > 0 && allocation.status === 'Incomplete') {
+    mixUnavailable = 'Sort every holding into a group to compare your mix with your targets.'
   }
   const rounded = unassigned.length === 0 && sleeves.every(sleeve => sleeve.currentPercentage !== undefined)
     ? roundSharesToTenth(sleeves.map(sleeve => sleeve.currentPercentage!))
@@ -174,7 +181,8 @@ function GroupMix({ allocation, holdings, instruments, hasCash, ...rowProps }: M
         {sleeves.map((sleeve, index) => {
           const inside = constituents.get(sleeve.sleeve) ?? []
           const target = sleeve.targetPercentage ?? undefined
-          const held = sleeve.currentPercentage === undefined ? undefined : (rounded?.[index] ?? sleeve.currentPercentage).toFixed(1)
+          const share = shares[index]
+          const held = share === undefined ? undefined : (rounded?.[index] ?? share).toFixed(1)
           return (
             <MixRow
               key={sleeve.sleeve}
@@ -186,7 +194,7 @@ function GroupMix({ allocation, holdings, instruments, hasCash, ...rowProps }: M
                 {target !== undefined && <span className="ml-1 text-caption font-normal text-muted-foreground">of {target}%</span>}
               </>}
               meter={{
-                percent: sleeve.currentPercentage ?? 0,
+                percent: share ?? 0,
                 target,
                 label: `${sleeve.label}: ${held === undefined ? 'current share unknown' : `${held}% held`}${target === undefined ? '' : `, aim ${target}%`}`,
               }}
@@ -207,6 +215,8 @@ function GroupMix({ allocation, holdings, instruments, hasCash, ...rowProps }: M
             label={UNASSIGNED_SLEEVE_LABEL}
             color={UNSORTED_COLOR}
             holdings={unassigned}
+            figure={unassignedShare !== undefined && `${unassignedShare.toFixed(1)}%`}
+            meter={unassignedShare === undefined ? undefined : { percent: unassignedShare, label: `${UNASSIGNED_SLEEVE_LABEL}: ${unassignedShare.toFixed(1)}% held` }}
             detail={unassignedValue === undefined ? missingPrice(unassigned) : rowProps.money(unassignedValue)}
             {...rowProps}
           />

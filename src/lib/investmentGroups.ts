@@ -1,4 +1,4 @@
-import type { InvestmentGroup, InvestmentPlan } from '../types'
+import type { InvestmentAllocationOverview, InvestmentGroup, InvestmentPlan } from '../types'
 
 export function getInvestmentGroups(plan: InvestmentPlan): InvestmentGroup[] {
   if (plan.groups) return plan.groups
@@ -130,13 +130,31 @@ export function currentGroupMix(
   return [...mix.values()].some(value => value > 0) ? mix : undefined
 }
 
+/** A group is known by its key, so a new name leaves its investments, share and history alone. */
+export const renameInvestmentGroup = (groups: readonly InvestmentGroup[], key: string, label: string): InvestmentGroup[] =>
+  groups.map(group => group.key === key ? { ...group, label: label.trim() } : group)
+
+/** What is held outside every group of the plan. Older saved copies do not say what is held. */
+export function unsortedHoldings({ plan, assignments, holdingValues }: Pick<InvestmentAllocationOverview, 'plan' | 'assignments' | 'holdingValues'>) {
+  const keys = new Set(getInvestmentGroups(plan).map(group => group.key))
+  const held = holdingValues && new Set(holdingValues.map(holding => holding.instrumentId))
+  return assignments.filter(item => (!held || held.has(item.instrumentId)) && !(item.sleeve && keys.has(item.sleeve)))
+}
+
 /** Names the investments a save would move to "Not sorted", so removing a group is never a surprise. */
 export function releasedByRemoval<T extends { sleeve?: string | null }>(groups: readonly InvestmentGroup[], assignments: readonly T[]): T[] {
   const kept = new Set(groups.map(group => group.key))
   return assignments.filter(assignment => assignment.sleeve && !kept.has(assignment.sleeve))
 }
 
-export const investmentGroupColor = (index: number) => [
+const GROUP_COLORS = [
   'var(--primary)', 'var(--color-amber-500)', 'var(--color-emerald-500)', 'var(--color-sky-500)',
   'var(--color-pink-500)', 'var(--color-orange-500)', 'var(--color-violet-500)',
-][index % 7]
+]
+
+/** Past the last colour they come round again in a deeper, then a paler, shade: no two groups match. */
+export const investmentGroupColor = (index: number) => {
+  const color = GROUP_COLORS[index % GROUP_COLORS.length]
+  const round = Math.floor(index / GROUP_COLORS.length)
+  return round === 0 ? color : `color-mix(in oklab, ${color} 55%, var(${round === 1 ? '--foreground' : '--card'}))`
+}

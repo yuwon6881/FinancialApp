@@ -20,6 +20,8 @@ export interface EtfSleevePlan {
   lines: EtfPlanLine[]
   choices: Instrument[]
   requiresChoice: boolean
+  /** Whether anything in the group is held, so a deposit can follow what is there. */
+  isHeld: boolean
 }
 
 export function buildEtfPlan(
@@ -48,9 +50,10 @@ export function buildEtfPlan(
     }
 
     let weighted = [...grouped.values()].filter(item => item.value > 0)
-    if (weighted.length === 0 && mode === 'deposit') {
-      const selected = choices.find(choice => choice.id === selections[sleeve])
-      const only = choices.length === 1 ? choices[0] : selected
+    const isHeld = weighted.length > 0
+    if (mode === 'deposit') {
+      // A picked fund takes the whole amount, held already or not; otherwise a deposit follows what is held.
+      const only = choices.find(choice => choice.id === selections[sleeve]) ?? (!isHeld && choices.length === 1 ? choices[0] : undefined)
       if (only) weighted = [{ instrument: only, value: 1 }]
     }
     const requiresChoice = mode === 'deposit' && weighted.length === 0 && choices.length > 1
@@ -77,6 +80,6 @@ export function buildEtfPlan(
         fx,
       }
     })
-    return { sleeve, lines, choices, requiresChoice }
+    return { sleeve, lines, choices, requiresChoice, isHeld }
   })
 }

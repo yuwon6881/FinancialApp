@@ -52,7 +52,7 @@ test('year-by-year history reads and opens from anywhere on a year row', async (
   await row.click({ position: { x: box!.width - 8, y: box!.height / 2 } })
   await expect(year.getByText('Gain or loss on sales')).toBeVisible()
   await expect(year.getByText('Started at')).toBeVisible()
-  await expect(panel.getByRole('heading', { name: 'By market, since the start' })).toBeVisible()
+  await expect(panel.getByRole('heading', { name: 'By group, since the start' })).toBeVisible()
   await expect(panel.getByText('US shares').last()).toBeVisible()
 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)

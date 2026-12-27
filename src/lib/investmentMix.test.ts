@@ -29,6 +29,17 @@ describe('buildInvestmentMix', () => {
     expect(slices[2].holdings).toEqual([])
   })
 
+  it('keeps two funds apart when they trade under one ticker on different exchanges', () => {
+    const { slices } = buildInvestmentMix({
+      holdings: [
+        holding('CSPX', 'a', 300, { instrumentId: 'london', name: 'S&P 500 London' }),
+        holding('CSPX', 'a', 100, { instrumentId: 'amsterdam', name: 'S&P 500 Amsterdam', currency: 'EUR' }),
+      ],
+      cashBalances: [],
+    }, 'fund')
+    expect(slices.map(slice => [slice.label, slice.value])).toEqual([['CSPX · S&P 500 London', 300], ['CSPX · S&P 500 Amsterdam', 100]])
+  })
+
   it('puts cash with its account or currency, and never shows a type code', () => {
     expect(buildInvestmentMix(portfolio, 'account').slices.map(slice => [slice.label, slice.value])).toEqual([['Broker b', 600], ['Broker a', 400]])
     expect(buildInvestmentMix(portfolio, 'currency').slices.map(slice => [slice.label, slice.value])).toEqual([['USD', 500], ['MYR', 500]])

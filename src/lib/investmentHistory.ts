@@ -1,4 +1,12 @@
-import type { InvestmentHistory, InvestmentHistoryYear } from '../types'
+import type { InvestmentGroup, InvestmentHistory, InvestmentHistoryYear } from '../types'
+import { UNASSIGNED_SLEEVE_KEY } from './investmentAllocation'
+
+/** The plan's own order, then groups since removed, then what was never sorted. */
+export function orderSegments<T extends { segment: string }>(segments: readonly T[], groups: readonly InvestmentGroup[] = []): T[] {
+  const positions = new Map(groups.map((group, index) => [group.key, index]))
+  const placeOf = ({ segment }: T) => segment === UNASSIGNED_SLEEVE_KEY ? groups.length + 1 : positions.get(segment) ?? groups.length
+  return [...segments].sort((left, right) => placeOf(left) - placeOf(right))
+}
 
 /** `+12.3%` / `−4.0%`: a return is read as a direction first, so the sign is always shown. */
 export function formatSignedPercent(value: number, digits = 1): string {

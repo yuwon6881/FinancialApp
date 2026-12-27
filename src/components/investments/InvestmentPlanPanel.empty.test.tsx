@@ -55,7 +55,7 @@ describe('InvestmentPlanPanel with a known empty basket', () => {
     expect(screen.getByText('Nothing invested yet')).toBeTruthy()
   })
 
-  it('asks for sorting, not prices, when every holding is priced but one is not in a group', () => {
+  it('still shows each group’s share while one priced holding is not sorted', () => {
     const incomplete: InvestmentAllocationOverview = {
       ...base,
       status: 'Incomplete',
@@ -69,9 +69,13 @@ describe('InvestmentPlanPanel with a known empty basket', () => {
     render(<InvestmentPlanPanel allocation={incomplete} holdings={[holding('vt', 'VT', 500), holding('loose', 'LOOSE', 200)]}
       instruments={instruments} masked={false} onNavigate={vi.fn()} />)
 
+    // 500 of the 700 held; how far that is from the target waits until the rest is sorted.
+    expect(basketRow('Shares').textContent).toMatch(/71\.4% ?of 70%/)
+    expect(basketRow('Shares').textContent).not.toMatch(/target/)
     expect(basketRow('Bonds').textContent).toMatch(ZERO)
+    expect(basketRow('Not sorted yet').textContent).toContain('28.6%')
     expect(screen.queryByText('Waiting on prices')).toBeNull()
-    expect(screen.getByText('Sort every holding into a group to see your mix')).toBeTruthy()
+    expect(screen.getByText('Sort every holding into a group to compare your mix with your targets.')).toBeTruthy()
   })
 
   it('shows that assigned zero-value holdings have no mix yet', () => {

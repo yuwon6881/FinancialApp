@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { InvestmentHistory, InvestmentHistoryYear } from '../types'
-import { formatSignedPercent, headlineReturn, monthLabel, shownDirection, yearBarScale, yearLabel } from './investmentHistory'
+import { formatSignedPercent, headlineReturn, monthLabel, orderSegments, shownDirection, yearBarScale, yearLabel } from './investmentHistory'
 
 const year = (overrides: Partial<InvestmentHistoryYear>): InvestmentHistoryYear => ({
   year: 2030,
@@ -62,4 +62,11 @@ describe('investment history formatting', () => {
     ])).toBe(1200)
     expect(yearBarScale([])).toBe(1)
   })
+})
+
+it('lists groups in the plan’s order, then removed ones, then what was never sorted', () => {
+  const segments = ['Unassigned', '9former', 'a1', 'b2'].map(segment => ({ segment }))
+  const groups = ['b2', 'a1'].map(key => ({ key, label: key, targetPercentage: 50, forecastClass: null }))
+  expect(orderSegments(segments, groups).map(item => item.segment)).toEqual(['b2', 'a1', '9former', 'Unassigned'])
+  expect(orderSegments(segments).map(item => item.segment)).toEqual(['9former', 'a1', 'b2', 'Unassigned'])
 })

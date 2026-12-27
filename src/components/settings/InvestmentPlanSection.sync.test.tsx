@@ -136,6 +136,49 @@ describe('InvestmentPlanSection sync outcomes', () => {
     })
   })
 
+  it('renames a group in place and keeps its key, share and investments', () => {
+    const queueMutation = vi.fn(() => true)
+    render(<AppProvider value={{ ...context, queueMutation }}><InvestmentPlanSection initialOverview={allocation} /></AppProvider>)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rename Bonds group' }))
+    const name = screen.getByRole<HTMLInputElement>('textbox', { name: 'Group name' })
+    expect(name.value).toBe('Bonds')
+    // Its own name is not a clash; another group's is.
+    expect(screen.queryByText('A group already uses this name.')).toBeNull()
+    fireEvent.change(name, { target: { value: ' shares ' } })
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Rename' }).disabled).toBe(true)
+    fireEvent.change(name, { target: { value: 'Safe money' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Rename' }))
+
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Rename Safe money group' }))
+    expect(screen.queryByText(/Saving moves/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Save plan' }))
+    expect(queueMutation).toHaveBeenCalledWith('investmentPlan', 'update', 'three-fund', expect.objectContaining({
+      groups: [allocation.plan.groups![0], { ...allocation.plan.groups![1], label: 'Safe money' }],
+      undoSnapshot: expect.objectContaining({ groups: allocation.plan.groups, restoreAssignments: [] }),
+    }))
+  })
+
+  it('takes further moves and a corrected group while earlier ones are still on their way', async () => {
+    const queueMutation = vi.fn(() => true)
+    const three = { ...allocation, assignments: [...allocation.assignments, { instrumentId: 'fund-c', symbol: 'CCC', name: 'Fund C', order: 2 }] }
+    const orderOp: QueuedOp = {
+      id: 'order', entity: 'investmentAllocationOrder', type: 'update', targetId: 'classification',
+      createdAt: 2, retryCount: 0, payload: { instrumentIds: ['fund-b', 'fund-a', 'fund-c'] },
+    }
+    render(<AppProvider value={{ ...context, queueMutation, operations: [classifyOp, orderOp] }}>
+      <InvestmentPlanSection initialOverview={three} />
+    </AppProvider>)
+
+    fireEvent.keyDown(screen.getByRole('button', { name: /Reorder AAA\. Position 2 of 3/ }), { key: 'ArrowDown' })
+    expect(queueMutation).toHaveBeenCalledWith('investmentAllocationOrder', 'update', 'classification',
+      expect.objectContaining({ instrumentIds: ['fund-b', 'fund-c', 'fund-a'] }))
+
+    fireEvent.click(screen.getByRole('combobox', { name: 'Classify AAA' }))
+    fireEvent.click(await screen.findByRole('option', { name: 'Shares' }))
+    expect(queueMutation).toHaveBeenCalledWith('investmentAllocation', 'update', 'fund-a', expect.objectContaining({ sleeve: SHARES }))
+  })
+
   it('puts the sliders away and the saved mix back after its edits are cancelled', () => {
     render(<AppProvider value={context}><InvestmentPlanSection initialOverview={allocation} /></AppProvider>)
 

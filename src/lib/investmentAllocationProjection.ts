@@ -46,8 +46,9 @@ export function projectQueuedAllocation(value: InvestmentAllocationOverview, ope
       assignments = assignments.map(item => item.instrumentId === operation.targetId ? { ...item, sleeve: sleeve ?? undefined } : item)
     } else if (operation.entity === 'investmentAllocationOrder' && Array.isArray(operation.payload.instrumentIds)) {
       const positions = new Map(operation.payload.instrumentIds.map((id: string, index: number) => [id, index]))
-      assignments = assignments.map(item => ({ ...item, order: positions.get(item.instrumentId) ?? item.order }))
-        .sort((left, right) => left.order - right.order)
+      const placeOf = (item: { instrumentId: string; order: number }) => positions.get(item.instrumentId) ?? positions.size + item.order
+      // Like the server, an investment the order does not name follows the ones it does.
+      assignments = [...assignments].sort((left, right) => placeOf(left) - placeOf(right)).map((item, order) => ({ ...item, order }))
     }
   }
   return plan === value.plan && assignments === value.assignments ? value : { ...value, plan, assignments, archivedAssignments }

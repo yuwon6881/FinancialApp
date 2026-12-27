@@ -1,8 +1,8 @@
 import { UNASSIGNED_SLEEVE_LABEL } from '../../lib/investmentAllocation'
 import { useState } from 'react'
-import { Info, Plus, Trash2 } from 'lucide-react'
+import { Info, Pencil, Plus, Trash2 } from 'lucide-react'
 import type { InvestmentAllocationOverview, InvestmentGroup } from '../../types'
-import { addInvestmentGroup, investmentGroupColor, MAX_INVESTMENT_GROUPS, releasedByRemoval, removeInvestmentGroup } from '../../lib/investmentGroups'
+import { addInvestmentGroup, investmentGroupColor, MAX_INVESTMENT_GROUPS, releasedByRemoval, removeInvestmentGroup, renameInvestmentGroup } from '../../lib/investmentGroups'
 import { cn } from '../../lib/utils'
 import { Button } from '../ui/Button'
 import { IconButton } from '../ui/IconButton'
@@ -21,23 +21,37 @@ export function InvestmentGroupsPanel({ enabled, onEnabledChange, groups, assign
   disabled: boolean
   onChange: (groups: InvestmentGroup[]) => void
 }) {
-  const [adding, setAdding] = useState(false)
-  const [name, setName] = useState('')
-  const label = name.trim()
-  const duplicateName = groups.some(group => group.label.toLowerCase() === label.toLowerCase())
+  // One name form at a time: with a key it renames that group, without one it adds a group.
+  const [form, setForm] = useState<{ key?: string; name: string } | null>(null)
+  // The renamed row's button takes the focus back when the form that replaced it closes.
+  const [renamedKey, setRenamedKey] = useState<string>()
+  const label = form?.name.trim() ?? ''
+  const duplicateName = groups.some(group => group.key !== form?.key && group.label.toLowerCase() === label.toLowerCase())
   const atCapacity = groups.length >= MAX_INVESTMENT_GROUPS
   const counts = new Map<string, number>()
   for (const assignment of assignments) {
     if (assignment.sleeve) counts.set(assignment.sleeve, (counts.get(assignment.sleeve) ?? 0) + 1)
   }
   const released = releasedByRemoval(groups, assignments)
-  const close = () => { setAdding(false); setName('') }
+  const close = () => { setRenamedKey(form?.key); setForm(null) }
+  const canSubmit = !disabled && label !== '' && !duplicateName && (form?.key !== undefined || !atCapacity)
 
-  const addGroup = () => {
-    if (disabled || !label || duplicateName || atCapacity) return
-    onChange(addInvestmentGroup(groups, label, targetsActive))
+  const submit = () => {
+    if (!canSubmit) return
+    onChange(form?.key !== undefined ? renameInvestmentGroup(groups, form.key, label) : addInvestmentGroup(groups, label, targetsActive))
     close()
   }
+  const nameForm = form && (
+    <form noValidate className="w-full space-y-2" onSubmit={event => { event.preventDefault(); submit() }}>
+      <Input aria-label="Group name" placeholder="Group name" value={form.name} maxLength={60} disabled={disabled} autoFocus
+        onChange={event => setForm({ ...form, name: event.target.value })} />
+      {duplicateName && <p role="status" className="text-caption text-destructive">A group already uses this name.</p>}
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <Button variant="tertiary" className="shrink-0 whitespace-nowrap" onClick={close}>Cancel</Button>
+        <Button type="submit" variant="secondary" className="shrink-0 whitespace-nowrap" disabled={!canSubmit}>{form.key === undefined ? 'Add group' : 'Rename'}</Button>
+      </div>
+    </form>
+  )
 
   return (
     <section aria-labelledby="investment-groups-title" className={cn(panelClass, 'w-full min-w-0 p-4 sm:p-6')}>
@@ -67,6 +81,7 @@ export function InvestmentGroupsPanel({ enabled, onEnabledChange, groups, assign
             <ul className="mt-3 divide-y divide-border/60">
               {groups.map((group, index) => {
                 const count = counts.get(group.key) ?? 0
+                if (form?.key === group.key) return <li key={group.key} className="py-2">{nameForm}</li>
                 return (
                   <li key={group.key} className="flex items-center gap-2 py-2">
                     <span className="flex min-w-0 flex-1 items-center gap-2">
@@ -78,6 +93,11 @@ export function InvestmentGroupsPanel({ enabled, onEnabledChange, groups, assign
                         </span>
                       </span>
                     </span>
+                    <IconButton label={`Rename ${group.label} group`} disabled={disabled} tooltip="Rename group"
+                      autoFocus={renamedKey === group.key} onClick={() => setForm({ key: group.key, name: group.label })}
+                      className="-mr-2 text-muted-foreground hover:text-foreground">
+                      <Pencil className="size-4" aria-hidden="true" />
+                    </IconButton>
                     <IconButton label={`Remove ${group.label} group`} disabled={disabled} tooltip="Remove group"
                       onClick={() => onChange(removeInvestmentGroup(groups, group.key, targetsActive))}
                       className="text-muted-foreground hover:text-destructive">
@@ -98,19 +118,9 @@ export function InvestmentGroupsPanel({ enabled, onEnabledChange, groups, assign
             </p>
           )}
 
-          {adding ? (
-            <form noValidate className="mt-3 space-y-2" onSubmit={event => { event.preventDefault(); addGroup() }}>
-              <Input aria-label="Group name" placeholder="Group name" value={name} maxLength={60} disabled={disabled} autoFocus
-                onChange={event => setName(event.target.value)} />
-              {duplicateName && <p role="status" className="text-caption text-destructive">A group already uses this name.</p>}
-              <div className="flex flex-wrap items-center justify-end gap-2">
-                <Button variant="tertiary" className="shrink-0 whitespace-nowrap" onClick={close}>Cancel</Button>
-                <Button type="submit" variant="secondary" className="shrink-0 whitespace-nowrap" disabled={disabled || !label || duplicateName || atCapacity}>Add group</Button>
-              </div>
-            </form>
-          ) : (
+          {form && form.key === undefined ? <div className="mt-3">{nameForm}</div> : (
             <div className="mt-3 flex justify-end">
-              <Button variant="secondary" onClick={() => setAdding(true)} disabled={disabled || atCapacity}>
+              <Button variant="secondary" onClick={() => setForm({ name: '' })} disabled={disabled || atCapacity}>
                 <Plus className="size-4" aria-hidden="true" /> Add group
               </Button>
             </div>

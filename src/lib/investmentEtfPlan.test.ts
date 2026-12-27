@@ -33,6 +33,22 @@ describe('buildEtfPlan', () => {
     expect(plan.lines).toEqual([])
   })
 
+  it('puts the whole deposit into the fund that was picked, held already or not', () => {
+    const [plan] = buildEtfPlan([{ sleeve: 'Bonds', amount: 100 }], 'deposit', 'MYR', [holding('bnd', 750)], instruments, [], { Bonds: 'bndx' })
+    expect(plan.lines.map(line => [line.symbol, line.amountApp])).toEqual([['BNDX', 100]])
+  })
+
+  it('goes back to what is held when the picked fund has left the group', () => {
+    const [plan] = buildEtfPlan([{ sleeve: 'Bonds', amount: 100 }], 'deposit', 'MYR', [holding('bnd', 750)],
+      [instruments[0], { ...instruments[1], allocationSleeve: 'Other' }], [], { Bonds: 'bndx' })
+    expect(plan.lines.map(line => line.symbol)).toEqual(['BND'])
+  })
+
+  it('never lets a deposit pick decide what a withdrawal sells', () => {
+    const [plan] = buildEtfPlan([{ sleeve: 'Bonds', amount: 100 }], 'withdrawal', 'MYR', [holding('bnd', 750)], instruments, [], { Bonds: 'bndx' })
+    expect(plan.lines.map(line => line.symbol)).toEqual(['BND'])
+  })
+
   it('does not invent a native amount when FX is missing', () => {
     const [plan] = buildEtfPlan([{ sleeve: 'Bonds', amount: 100 }], 'withdrawal', 'MYR', [holding('bnd', 100)], instruments, [])
     expect(plan.lines[0].amountNative).toBeUndefined()

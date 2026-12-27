@@ -1,7 +1,7 @@
 import { AlertTriangle, ChevronRight, PieChart } from 'lucide-react'
 import type { AppNavigationOptions } from '../../lib/appLocation'
 import type { AppTab, InvestmentAllocationOverview } from '../../types'
-import { hasActiveTargets } from '../../lib/investmentGroups'
+import { hasActiveTargets, unsortedHoldings } from '../../lib/investmentGroups'
 import { Button } from '../ui/Button'
 import { NoticeCard } from '../ui/NoticeCard'
 
@@ -17,11 +17,13 @@ export function InvestmentPlanExceptionCard({
   if (!allocation || !hasActiveTargets(allocation.plan) || (allocation.status !== 'Alert' && allocation.status !== 'Incomplete')) return null
 
   const incomplete = allocation.status === 'Incomplete'
+  // Only sorting is done in the plan's settings; a missing price is waited for, or typed in, on the portfolio.
+  const unsorted = incomplete && unsortedHoldings(allocation).length > 0
   const alertSleeve = allocation.sleeves
     .filter(value => value.status === 'Alert')
     .sort((a, b) => Math.abs(b.driftPercentagePoints ?? 0) - Math.abs(a.driftPercentagePoints ?? 0))[0]
   const open = () => {
-    if (incomplete) {
+    if (unsorted) {
       onNavigate('settings', { search: { section: 'investment-plan' } })
     } else {
       onNavigate('investments')
@@ -33,13 +35,13 @@ export function InvestmentPlanExceptionCard({
       tone="attention"
       icon={incomplete ? <PieChart /> : <AlertTriangle />}
       titleId="investment-plan-exception"
-      title={incomplete ? 'Investment plan needs setup' : 'Investment allocation needs attention'}
+      title={unsorted ? 'Investment plan needs setup' : incomplete ? 'Your investment mix is waiting on a price' : 'Investment allocation needs attention'}
       description={incomplete
-        ? allocation.incompleteReasons[0] ?? 'Classify every open investment to complete its valuation.'
+        ? allocation.incompleteReasons[0] ?? 'Sort every holding into a group to see how far each one has drifted.'
         : `${alertSleeve?.label ?? 'A portfolio group'} is ${Math.abs(alertSleeve?.driftPercentagePoints ?? 0).toFixed(1)} percentage points from target.`}
       actions={(
         <Button variant="secondary" size="sm" onClick={open}>
-          {incomplete ? 'Finish setup' : 'Review plan'}
+          {unsorted ? 'Finish setup' : incomplete ? 'View investments' : 'Review plan'}
           <ChevronRight className="size-3.5" aria-hidden="true" />
         </Button>
       )}

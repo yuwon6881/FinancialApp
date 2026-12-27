@@ -5,7 +5,7 @@ import { formatCurrencyVal } from '../../lib/utils'
 import { planDeposit, splitDepositFunding } from '../../lib/investmentDeposit'
 import { planWithdrawal } from '../../lib/investmentWithdrawal'
 import { buildEtfPlan } from '../../lib/investmentEtfPlan'
-import { investmentGroupColor } from '../../lib/investmentGroups'
+import { investmentGroupColor, unsortedHoldings } from '../../lib/investmentGroups'
 import { Button } from '../ui/Button'
 import { CustomSelect } from '../ui/CustomSelect'
 import { SmartAmountInput } from '../ui/SmartAmountInput'
@@ -33,6 +33,7 @@ export function InvestmentMovementPlanner({ allocation, holdings, instruments, f
   const valuesKnown = allocation.status !== 'Incomplete'
     && aimedSleeves.length > 0 && aimedSleeves.every(sleeve => sleeve.value !== undefined)
   const cashKnown = allocation.availableCash !== undefined
+  const needsSorting = allocation.status === 'Incomplete' && unsortedHoldings(allocation).length > 0
   const invested = allocation.investedValue ?? 0
   const canDeposit = valuesKnown && cashKnown && assignedInstruments.length > 0
   const canWithdraw = valuesKnown && cashKnown && (invested > 0 || (allocation.availableCash ?? 0) > 0)
@@ -99,7 +100,7 @@ export function InvestmentMovementPlanner({ allocation, holdings, instruments, f
           <span className="grid size-9 shrink-0 place-items-center rounded-full bg-surface-2 text-muted-foreground dark:bg-surface-3 dark:group-active:bg-surface-2"><WalletCards className="size-4" aria-hidden="true" /></span>
           <span className="min-w-0">
             <span className="block text-body font-medium text-foreground">Plan money in or out</span>
-            <span className="block truncate text-caption font-normal text-muted-foreground">Split a deposit or withdrawal across your baskets</span>
+            <span className="block truncate text-caption font-normal text-muted-foreground">Split a deposit or withdrawal across your groups</span>
           </span>
         </span>
         <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -109,7 +110,7 @@ export function InvestmentMovementPlanner({ allocation, holdings, instruments, f
         isOpen={open}
         onClose={() => setOpen(false)}
         title="Plan money in or out"
-        description="Split a deposit or withdrawal across your baskets."
+        description="Split a deposit or withdrawal across your groups."
         maxWidthClassName="max-w-2xl"
       >
       <div className="space-y-4">
@@ -135,7 +136,7 @@ export function InvestmentMovementPlanner({ allocation, holdings, instruments, f
           <div className="mt-1.5 flex items-center gap-2"><span className="shrink-0 text-caption font-semibold">{allocation.appCurrency}</span><SmartAmountInput value={amountText} onChange={event => setAmountText(event.target.value)} placeholder="0.00" aria-label={`${mode === 'deposit' ? 'Amount to invest' : 'Amount to withdraw'} in ${allocation.appCurrency}`} /></div>
         </label>
 
-        {!canPlan && <p className="rounded-control inset-group p-3 text-caption text-muted-foreground">{!valuesKnown || !cashKnown ? 'Update the missing market or cash exchange rate before using this planner.' : mode === 'deposit' ? 'Classify at least one investment into a plan basket first.' : 'There is nothing to withdraw yet.'}</p>}
+        {!canPlan && <p className="rounded-control inset-group p-3 text-caption text-muted-foreground">{needsSorting ? 'Sort every holding into a group first.' : !valuesKnown || !cashKnown ? 'Update the missing price or exchange rate first.' : mode === 'deposit' ? 'Sort at least one investment into a group first.' : 'There is nothing to withdraw yet.'}</p>}
 
         {plan && <>
           <div className="flex flex-wrap gap-2 text-caption">
@@ -153,7 +154,8 @@ export function InvestmentMovementPlanner({ allocation, holdings, instruments, f
                 <div className="flex items-center gap-2"><span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: investmentGroupColor(index) }} /><strong className="text-caption text-foreground">{sleeve.label}</strong></div>
                 <strong className="mt-2 block text-section tabular-nums text-foreground">{sleeve.amount > 0 ? money(sleeve.amount) : mode === 'deposit' ? 'Skip' : 'Leave alone'}</strong>
                 <p className="text-caption text-muted-foreground">Leaves {sleeve.projectedPercentage.toFixed(1)}%</p>
-                {etfPlan?.requiresChoice && <CustomSelect ariaLabel={`ETF for ${sleeve.label}`} value={selections[sleeve.sleeve] ?? ''} onChange={value => setSelections(previous => ({ ...previous, [sleeve.sleeve]: String(value) }))} options={[{ value: '', label: 'Choose an ETF' }, ...etfPlan.choices.map(choice => ({ value: choice.id, label: `${choice.symbol} · ${choice.currency}` }))]} className="mt-2 w-full" />}
+                {mode === 'deposit' && etfPlan && etfPlan.choices.length === 0 && etfPlan.lines.length === 0 && <p className="mt-2 text-caption text-muted-foreground">No investment in this group yet.</p>}
+                {mode === 'deposit' && etfPlan && etfPlan.choices.length > 1 && <CustomSelect ariaLabel={`Where ${sleeve.label} goes`} value={selections[sleeve.sleeve] ?? ''} onChange={value => setSelections(previous => ({ ...previous, [sleeve.sleeve]: String(value) }))} options={[{ value: '', label: etfPlan.isHeld ? 'Split by what you hold' : 'Choose an investment' }, ...etfPlan.choices.map(choice => ({ value: choice.id, label: `${choice.symbol} · ${choice.currency}` }))]} className="mt-2 w-full" />}
                 {etfPlan && etfPlan.lines.length > 0 && <ul className="mt-2 space-y-1.5 border-t border-foreground/10 pt-2">{etfPlan.lines.map(line => <li key={line.instrumentId} className="text-caption"><div className="flex items-center justify-between gap-2"><span className="min-w-0 truncate font-semibold text-foreground">{line.symbol}</span><span className="shrink-0 font-semibold text-foreground">{masked ? '••••' : money(line.amountApp)}</span></div>{line.currency !== allocation.appCurrency.toUpperCase() && <div className="mt-0.5 flex items-start justify-between gap-2 text-muted-foreground"><span className="truncate">{line.currency}{line.fx?.asOf ? ` · FX ${line.fx.asOf}` : ''}</span><span className="shrink-0">{masked ? '••••' : line.amountNative === undefined ? 'Exchange rate unavailable' : `≈ ${formatCurrencyVal(line.amountNative, line.currency)}`}</span></div>}</li>)}</ul>}
               </li>
             })}

@@ -86,6 +86,7 @@ describe('InvestmentPlanPanel guidance', () => {
       status: 'Incomplete',
       recommendations: [],
       incompleteReasons: ['Assign VTI to a basket.'],
+      assignments: [{ instrumentId: 'vti', symbol: 'VTI', name: 'VTI', order: 0 }],
     }
     render(<InvestmentPlanPanel allocation={watch} holdings={[]} instruments={[]} masked={false} onNavigate={vi.fn()} />)
 
@@ -170,7 +171,52 @@ describe('InvestmentPlanPanel contribution split', () => {
     render(<InvestmentPlanPanel allocation={allocation} holdings={[]} instruments={[]} masked={false} onNavigate={vi.fn()} />)
 
     fireEvent.click(screen.getByRole('button', { name: /Plan money in or out/ }))
-    expect(screen.getByText('Classify at least one investment into a plan basket first.')).toBeTruthy()
+    expect(screen.getByText('Sort at least one investment into a group first.')).toBeTruthy()
+  })
+
+  it('names sorting, not prices, as what the planner waits for', () => {
+    render(<InvestmentPlanPanel masked={false} onNavigate={vi.fn()} instruments={plannedInstruments} holdings={[]} allocation={{
+      ...allocation, status: 'Incomplete',
+      assignments: [{ instrumentId: 'loose', symbol: 'LOOSE', name: 'Loose', order: 0 }],
+      holdingValues: [{ instrumentId: 'loose', value: 5 }],
+    }} />)
+    fireEvent.click(screen.getByRole('button', { name: /Plan money in or out/ }))
+    expect(screen.getByText('Sort every holding into a group first.')).toBeTruthy()
+  })
+
+  it('says a price is missing, and offers no classification, once everything is sorted', () => {
+    render(<InvestmentPlanPanel masked={false} onNavigate={vi.fn()} instruments={plannedInstruments} holdings={[]} allocation={{
+      ...allocation, status: 'Incomplete', incompleteReasons: ['VTI does not have a current price.'],
+      assignments: [{ instrumentId: 'vti', symbol: 'VTI', name: 'VTI', sleeve: 'USEquity', order: 0 }],
+      holdingValues: [{ instrumentId: 'vti', value: null }],
+    }} />)
+    expect(screen.queryByRole('button', { name: /Finish classification/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /Plan money in or out/ }))
+    expect(screen.getByText('Update the missing price or exchange rate first.')).toBeTruthy()
+  })
+
+  it('lets a deposit go to a fund in the group that is not held yet', () => {
+    const second = { ...plannedInstruments[0], id: 'schb', symbol: 'SCHB', name: 'US broad market', allocationOrder: 1 }
+    const held: InvestmentPortfolio['holdings'] = [{
+      accountId: 'a1', accountName: 'Broker', instrumentId: 'vti', symbol: 'VTI', name: 'US total market', type: 'ETF', currency: 'USD',
+      units: 1, averageCostNative: 1, valueApp: 660, fxIncomplete: false,
+    }]
+    render(<InvestmentPlanPanel allocation={withPlan} holdings={held} instruments={[...plannedInstruments.slice(0, 2), second]}
+      fxRates={usdFx} masked={false} onNavigate={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: /Plan money in or out/ }))
+    fireEvent.change(screen.getByLabelText('Amount to invest in MYR'), { target: { value: '1000' } })
+
+    const pick = screen.getByRole('combobox', { name: 'Where US Equity goes' })
+    expect(pick.textContent).toContain('Split by what you hold')
+    fireEvent.click(pick)
+    fireEvent.click(screen.getByRole('option', { name: /SCHB/ }))
+    const card = screen.getByRole('combobox', { name: 'Where US Equity goes' }).closest('li')!
+    expect(within(card).queryByText('VTI')).toBeNull()
+    expect(within(card).getByText('SCHB')).toBeTruthy()
+
+    // One fund needs no picking, and a group with none says why it names none.
+    expect(screen.queryByRole('combobox', { name: 'Where International ex-US goes' })).toBeNull()
+    expect(screen.getByText('No investment in this group yet.')).toBeTruthy()
   })
 })
 

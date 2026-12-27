@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { InvestmentAllocationOverview } from '../../types'
 import { InvestmentPlanExceptionCard } from './InvestmentPlanExceptionCard'
@@ -38,7 +38,22 @@ describe('InvestmentPlanExceptionCard', () => {
   })
 
   it('appears when setup or valuation is incomplete', () => {
-    render(<InvestmentPlanExceptionCard allocation={overview('Incomplete')} onNavigate={vi.fn()} />)
+    render(<InvestmentPlanExceptionCard allocation={{
+      ...overview('Incomplete'), assignments: [{ instrumentId: 'vti', symbol: 'VTI', name: 'VTI', order: 0 }],
+    }} onNavigate={vi.fn()} />)
     expect(screen.getByText('Investment plan needs setup')).toBeTruthy()
+  })
+
+  it('leads to the portfolio, not to the plan settings, when only a price is missing', () => {
+    const onNavigate = vi.fn()
+    render(<InvestmentPlanExceptionCard onNavigate={onNavigate} allocation={{
+      ...overview('Incomplete'),
+      assignments: [{ instrumentId: 'vti', symbol: 'VTI', name: 'VTI', sleeve: 'USEquity', order: 0 }],
+      holdingValues: [{ instrumentId: 'vti', value: null }],
+      incompleteReasons: ['VTI does not have a current price.'],
+    }} />)
+    expect(screen.getByText('Your investment mix is waiting on a price')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'View investments' }))
+    expect(onNavigate).toHaveBeenCalledWith('investments')
   })
 })

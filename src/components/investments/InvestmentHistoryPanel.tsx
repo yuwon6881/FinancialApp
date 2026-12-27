@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { ChevronDown, Info } from 'lucide-react'
 import type { InvestmentGroup, InvestmentHistorySegment, InvestmentHistoryYear, InvestmentInstrument } from '../../types'
 import { buildSleeveIndex, sleeveLabelFor } from '../../lib/investmentAllocation'
-import { formatSignedPercent, headlineReturn, monthLabel, shownDirection, yearBarScale, yearLabel } from '../../lib/investmentHistory'
+import { formatSignedPercent, headlineReturn, monthLabel, orderSegments, shownDirection, yearBarScale, yearLabel } from '../../lib/investmentHistory'
 import { cn, formatCurrencyVal } from '../../lib/utils'
 import { Button } from '../ui/Button'
 import { Panel } from '../ui/Panel'
@@ -23,7 +23,7 @@ const tone = (value: number | undefined, digits: number) => {
 
 /**
  * The long view: what was put in and what the market added, every calendar year and since the
- * start, overall and per market. Built from settled month-ends only, so a figure here never
+ * start, overall and per group. Built from settled month-ends only, so a figure here never
  * moves once shown unless older activity is edited.
  */
 export function InvestmentHistoryPanel({ instruments, groups, showGroups = true, masked, refreshToken }: {
@@ -97,7 +97,7 @@ export function InvestmentHistoryPanel({ instruments, groups, showGroups = true,
           <ul className="mt-2 divide-y divide-border/60" aria-label="Each year">
             {shownYears.map(year => (
               <li key={year.year}>
-                <YearRow year={year} showGroups={showGroups} firstMonth={history.lifetime.firstMonth} scale={scale} masked={masked} money={money} signedMoney={signedMoney} percent={percent} marketName={marketName} />
+                <YearRow year={year} groups={groups} showGroups={showGroups} firstMonth={history.lifetime.firstMonth} scale={scale} masked={masked} money={money} signedMoney={signedMoney} percent={percent} marketName={marketName} />
               </li>
             ))}
           </ul>
@@ -112,8 +112,8 @@ export function InvestmentHistoryPanel({ instruments, groups, showGroups = true,
 
           {showGroups && history.lifetime.segments.length > 1 && (
             <div className="mt-5">
-              <h3 className="text-subsection text-foreground">By market, since the start</h3>
-              <SegmentList segments={history.lifetime.segments} money={money} signedMoney={signedMoney} percent={percent} marketName={marketName} />
+              <h3 className="text-subsection text-foreground">By group, since the start</h3>
+              <SegmentList segments={orderSegments(history.lifetime.segments, groups)} money={money} signedMoney={signedMoney} percent={percent} marketName={marketName} />
             </div>
           )}
 
@@ -147,8 +147,9 @@ type Formatters = {
 
 const absoluteFlow = (amount?: number) => amount === undefined ? undefined : Math.abs(amount)
 
-function YearRow({ year, showGroups, firstMonth, scale, masked, money, signedMoney, percent, marketName }: Formatters & {
+function YearRow({ year, groups, showGroups, firstMonth, scale, masked, money, signedMoney, percent, marketName }: Formatters & {
   year: InvestmentHistoryYear
+  groups?: InvestmentGroup[]
   showGroups: boolean
   firstMonth?: string
   scale: number
@@ -195,7 +196,7 @@ function YearRow({ year, showGroups, firstMonth, scale, masked, money, signedMon
           <Pair label="Gain or loss on sales"value={signedMoney(year.realisedProfitLoss)} />
         </dl>
         {showGroups && year.segments.length > 0 && (
-          <SegmentList segments={year.segments} money={money} signedMoney={signedMoney} percent={percent} marketName={marketName} />
+          <SegmentList segments={orderSegments(year.segments, groups)} money={money} signedMoney={signedMoney} percent={percent} marketName={marketName} />
         )}
         {year.missingReasons.length > 0 && (
           <ul className="space-y-1 text-caption text-muted-foreground" aria-label={`Why some ${year.year} figures are unknown`}>

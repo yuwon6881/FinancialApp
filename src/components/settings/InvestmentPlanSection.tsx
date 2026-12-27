@@ -251,7 +251,7 @@ export function InvestmentPlanSection({ initialOverview: providedOverview }: Inv
     if (before) queueAssignmentOrder(idsInOrder(orderedAssignments), before)
   }
   const moveAssignment = (instrumentId: string, direction: -1 | 1) => {
-    if (hideSensitive || orderSyncing || orderPending) return
+    if (hideSensitive) return
     const sourceIndex = orderedAssignments.findIndex(value => value.instrumentId === instrumentId)
     const targetIndex = sourceIndex + direction
     if (sourceIndex < 0 || targetIndex < 0 || targetIndex >= orderedAssignments.length) return
@@ -324,8 +324,8 @@ export function InvestmentPlanSection({ initialOverview: providedOverview }: Inv
             Investment classification <RowSyncStatus isSyncing={orderSyncing} isPending={orderPending} entityLabel="classification order" />
           </h3>
           <p className="mt-1 text-caption text-muted-foreground">{classificationGroups.length > 0
-            ? 'Choose a group for each holding. Drag to set the order money is planned in.'
-            : 'Drag to set the order money is planned in.'}</p>
+            ? 'Choose a group for each investment. Drag to set the order they are listed in.'
+            : 'Drag to set the order they are listed in.'}</p>
           {unsavedGroups && (
             <p className="mt-2 rounded-control inset-group p-3 text-caption text-muted-foreground">
               Save the investment plan to sort holdings into {groupingEnabled(savedPlan) ? 'new groups' : 'these groups'}.
@@ -351,7 +351,6 @@ export function InvestmentPlanSection({ initialOverview: providedOverview }: Inv
               position={index + 1}
               count={orderedAssignments.length}
               isSyncing={isActive(value.instrumentId)}
-              orderBusy={orderSyncing || orderPending}
               mutationsDisabled={hideSensitive}
               isPending={hasQueuedUpdate('investmentAllocation', value.instrumentId)}
             />

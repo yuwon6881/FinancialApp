@@ -16,7 +16,6 @@ interface InvestmentClassificationRowProps {
   count: number
   isSyncing: boolean
   isPending: boolean
-  orderBusy: boolean
   mutationsDisabled: boolean
 }
 
@@ -30,12 +29,12 @@ export function InvestmentClassificationRow({
   count,
   isSyncing,
   isPending,
-  orderBusy,
   mutationsDisabled,
 }: InvestmentClassificationRowProps) {
   const controls = useDragControls()
   const reduceMotion = useReducedMotion()
-  const isBusy = mutationsDisabled || isSyncing || isPending || orderBusy
+  // Nothing locks while an earlier change is on its way: the queue keeps the last one made, and a
+  // disabled handle would drop the keyboard focus after every step.
 
   return (
     <Reorder.Item
@@ -64,7 +63,7 @@ export function InvestmentClassificationRow({
             event.preventDefault()
             onMove(event.key === 'ArrowUp' ? -1 : 1)
           }}
-          disabled={isBusy}
+          disabled={mutationsDisabled}
           className="-ml-2 shrink-0 touch-none cursor-grab text-muted-foreground hover:text-foreground active:cursor-grabbing"
         >
           <GripVertical className="size-4" />
@@ -82,7 +81,7 @@ export function InvestmentClassificationRow({
           ariaLabel={`Classify ${value.symbol}`}
           value={value.sleeve ?? ''}
           onChange={next => classify(value.instrumentId, next || undefined)}
-          disabled={isBusy}
+          disabled={mutationsDisabled}
           options={[
             { value: '', label: UNASSIGNED_SLEEVE_LABEL },
             ...groups.map(group => ({ value: group.key, label: group.label })),

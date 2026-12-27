@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ArrowRight, Circle } from 'lucide-react'
 import type { InvestmentAllocationOverview } from '../../types'
+import { unsortedHoldings } from '../../lib/investmentGroups'
 import { Button } from '../ui/Button'
 
 /** A checklist longer than this hides the rest behind "Show more": nine lines of setup was a wall. */
@@ -14,7 +15,8 @@ export function InvestmentSetupChecklist({ allocation, onConfigure }: {
   const [showAll, setShowAll] = useState(false)
   const reasons = allocation.incompleteReasons
   const steps = showAll ? reasons : reasons.slice(0, CHECKLIST_PREVIEW)
-  const classificationIncomplete = allocation.status === 'Incomplete'
+  // A missing price also leaves the plan incomplete, and no amount of sorting brings one.
+  const classificationIncomplete = allocation.status === 'Incomplete' && unsortedHoldings(allocation).length > 0
 
   return (
     <div className="mx-5 mb-5 mt-2 rounded-control inset-group p-4 sm:mx-6">
