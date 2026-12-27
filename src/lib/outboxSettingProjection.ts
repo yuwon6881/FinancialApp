@@ -1,10 +1,27 @@
 import type { FinancialSetting } from '../types'
 import type { OutboxPayload, QueuedOp } from './outboxTypes'
 
+/**
+ * What each settings write may change, by its target. The payload is not trusted for this: a budget
+ * save's Undo once carried the whole setting, so undoing it also put back the cycle that was open
+ * then, and showed one cycle's figures under another's name.
+ */
+const SETTING_WRITES: Record<string, readonly string[]> = {
+  darkMode: ['darkMode'],
+  hideSensitive: ['hideSensitive'],
+  selectedPeriod: ['selectedMonth', 'selectedYear'],
+  settings: ['targetStabilityFund', 'essentialsAlloc', 'growthAlloc', 'stabilityAlloc', 'rewardsAlloc', 'cycleDay', 'currency', 'stabilityOverflowRedirect'],
+}
+
+export function settingWrites(targetId: string, payload: object = {}): Partial<FinancialSetting> {
+  const values = payload as Record<string, unknown>
+  if (targetId === 'summarySeen') return typeof values.cycleKey === 'string' ? { lastSummaryCycleSeen: values.cycleKey } : {}
+  return Object.fromEntries((SETTING_WRITES[targetId] ?? []).flatMap(key => values[key] === undefined ? [] : [[key, values[key]]]))
+}
+
 export function readSettingWriteValue(op: QueuedOp, key: keyof OutboxPayload): unknown {
   if (op.entity !== 'settings' || op.type !== 'update') return undefined
-  if ((key === 'darkMode' || key === 'hideSensitive') && op.targetId !== key) return undefined
-  return op.payload?.[key]
+  return settingWrites(op.targetId, op.payload)[key as keyof FinancialSetting]
 }
 
 export function canReviewFailedOpWhileMasked(op: QueuedOp): boolean {
@@ -66,16 +83,5 @@ export function projectFinancialSetting(
   return [...ops]
     .filter(op => op.entity === 'settings' && op.type === 'update' && op.payload)
     .sort((left, right) => left.createdAt - right.createdAt)
-    .reduce<FinancialSetting>((setting, op) => {
-      if (op.targetId === 'summarySeen') {
-        return typeof op.payload?.cycleKey === 'string'
-          ? { ...setting, lastSummaryCycleSeen: op.payload.cycleKey }
-          : setting
-      }
-
-      const payload = { ...op.payload }
-      if (op.targetId !== 'darkMode') delete payload.darkMode
-      if (op.targetId !== 'hideSensitive') delete payload.hideSensitive
-      return { ...setting, ...payload } as FinancialSetting
-    }, { ...serverSetting })
+    .reduce<FinancialSetting>((setting, op) => ({ ...setting, ...settingWrites(op.targetId, op.payload) }), { ...serverSetting })
 }

@@ -191,6 +191,11 @@ export function useFinancialData(options: Omit<UseFinancialDataOptions, 'usernam
     onAuthError: handleLogout,
     onLockError: markSessionLocked,
     onRequestSensitiveReveal,
+    onUndoPreference: payload => {
+      if (payload.darkMode !== undefined) setDarkMode(payload.darkMode as boolean | null)
+      if (payload.hideSensitive) resolveHideSensitive(true)
+      setDashboardData(current => current && { ...current, setting: { ...current.setting, ...payload } })
+    },
     refresh: outboxRefresh,
   })
 

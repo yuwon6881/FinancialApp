@@ -69,6 +69,7 @@ function renderFinancialData(guardSensitive: () => boolean = () => true, hideSen
   const setDarkMode = vi.fn()
   const showToast = vi.fn()
   const setConfirmModalData = vi.fn()
+  const resolveHideSensitive = vi.fn()
   const options = {
     token: 'token-1',
     username: 'test-user',
@@ -81,7 +82,7 @@ function renderFinancialData(guardSensitive: () => boolean = () => true, hideSen
     showToast,
     guardSensitive,
     setConfirmModalData,
-    resolveHideSensitive: vi.fn(),
+    resolveHideSensitive,
     markSensitivePreferenceUnavailable,
     setDarkMode,
     loadAllAbortRef: { current: null as AbortController | null },
@@ -95,7 +96,7 @@ function renderFinancialData(guardSensitive: () => boolean = () => true, hideSen
     { initialProps: { currentGuardSensitive: guardSensitive } },
   )
   mountedFinancialDataHooks.add(rendered.unmount)
-  return { ...rendered, setDarkMode, showToast, setConfirmModalData }
+  return { ...rendered, setDarkMode, showToast, setConfirmModalData, resolveHideSensitive }
 }
 
 function mockHappyApi(recurring: RecurringPayment[] = [payment]) {
@@ -517,6 +518,54 @@ describe('useFinancialData', () => {
     await waitFor(() => expect(result.current.dashboardData?.setting.darkMode).toBe(true))
     expect(setDarkMode).toHaveBeenLastCalledWith(true)
     expect(JSON.parse(localStorage.getItem('cached_dashboard_data') ?? '{}').setting.darkMode).toBe(true)
+  })
+
+  it('puts the previous theme back on screen when a theme change is undone', async () => {
+    mockHappyApi()
+    vi.spyOn(api, 'updateDarkMode').mockResolvedValue(undefined as any)
+    const { result, setDarkMode, showToast } = renderFinancialData()
+    await waitFor(() => expect(result.current.dashboardData).not.toBeNull())
+
+    act(() => result.current.handleUpdateDarkModePreference(true))
+    await waitFor(() => expect(showToast.mock.calls.some(call => call[3]?.label === 'Undo')).toBe(true))
+    setDarkMode.mockClear()
+    act(() => showToast.mock.calls.find(call => call[3]?.label === 'Undo')![3].onAction())
+
+    expect(setDarkMode).toHaveBeenLastCalledWith(false)
+    await waitFor(() => expect(api.updateDarkMode).toHaveBeenLastCalledWith(false))
+  })
+
+  it('hides amounts at once when revealing them is undone', async () => {
+    mockHappyApi()
+    vi.spyOn(api, 'updateHideSensitive').mockResolvedValue(undefined as any)
+    const { result, resolveHideSensitive, showToast } = renderFinancialData()
+    await waitFor(() => expect(result.current.dashboardData).not.toBeNull())
+    act(() => result.current.setDashboardData(current => current && ({ ...current, setting: { ...current.setting, hideSensitive: true } })))
+
+    act(() => result.current.handleUpdateHideSensitivePreference(false))
+    await waitFor(() => expect(showToast.mock.calls.some(call => call[3]?.label === 'Undo')).toBe(true))
+    resolveHideSensitive.mockClear()
+    act(() => showToast.mock.calls.find(call => call[3]?.label === 'Undo')![3].onAction())
+
+    expect(resolveHideSensitive).toHaveBeenLastCalledWith(true)
+    await waitFor(() => expect(api.updateHideSensitive).toHaveBeenLastCalledWith(true))
+  })
+
+  it('undoes a budget save without bringing back the cycle that was open then', async () => {
+    mockHappyApi()
+    vi.spyOn(api, 'updateSettings').mockResolvedValue(dashboard.setting as any)
+    const { result, showToast } = renderFinancialData()
+    await waitFor(() => expect(result.current.dashboardData).not.toBeNull())
+    const plan = { targetStabilityFund: 20000, essentialsAlloc: 0.4, growthAlloc: 0.3, stabilityAlloc: 0.2, rewardsAlloc: 0.1, cycleDay: 25, currency: 'MYR' }
+
+    act(() => result.current.handleUpdateSettings(plan))
+    await waitFor(() => expect(showToast.mock.calls.some(call => call[3]?.label === 'Undo')).toBe(true))
+    act(() => showToast.mock.calls.find(call => call[3]?.label === 'Undo')![3].onAction())
+
+    const undo = result.current.pendingOps.find(op => op.isUndo)
+    expect(undo?.payload).not.toHaveProperty('selectedMonth')
+    expect(undo?.payload).not.toHaveProperty('lastSummaryCycleSeen')
+    expect(undo?.payload).not.toHaveProperty('planHistory')
   })
 
   it('applies the same stale-bootstrap protection to the other financial settings', async () => {

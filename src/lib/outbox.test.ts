@@ -566,6 +566,16 @@ describe('projectFinancialSetting', () => {
     expect(projectSettingPreference('darkMode', false, [budget, resetTheme])).toBeNull()
   })
 
+  it('lets a budget save write budget rules only, whatever else an older undo carried', () => {
+    const undo = makeOp({
+      entity: 'settings', targetId: 'settings', type: 'update',
+      payload: { cycleDay: 28, selectedMonth: 'November', selectedYear: 2026, lastSummaryCycleSeen: '2026-11', planHistory: [], undoSnapshot: { cycleDay: 25 } },
+    })
+    const server = { cycleDay: 25, selectedMonth: 'December', selectedYear: 2026, lastSummaryCycleSeen: '2026-12' } as never
+    expect(projectFinancialSetting(server, [undo])).toEqual({ cycleDay: 28, selectedMonth: 'December', selectedYear: 2026, lastSummaryCycleSeen: '2026-12' })
+    expect(projectSettingPreference('selectedMonth', 'December', [undo])).toBe('December')
+  })
+
   it('projects all queued settings in order over a stale server snapshot', () => {
     const server = {
       targetStabilityFund: 1000,

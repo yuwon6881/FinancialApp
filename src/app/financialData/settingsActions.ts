@@ -1,5 +1,6 @@
 import type { DashboardData } from '../../types'
 import { CACHE_KEYS, setCachedJSON } from '../../lib/cache'
+import { settingWrites } from '../../lib/outboxSettingProjection'
 import type { UseOutboxResult } from '../../lib/useOutbox'
 
 interface SettingsActionDependencies {
@@ -43,7 +44,7 @@ export function createSettingsActions(deps: SettingsActionDependencies) {
     }
     mutateQueue(prev => enqueue(prev, 'settings', 'update', 'settings', {
       ...settings,
-      undoSnapshot: dashboardData?.setting,
+      undoSnapshot: dashboardData ? settingWrites('settings', dashboardData.setting) : undefined,
     }))
   }
 

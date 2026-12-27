@@ -27,6 +27,8 @@ interface UseOutboxOptions {
   onAuthError: () => void
   onLockError: () => void
   onRequestSensitiveReveal?: RequestSensitiveReveal
+  /** An Undo of a preference changes the screen at once: no refresh follows these writes. */
+  onUndoPreference?: (payload: OutboxPayload) => void
   shouldRefresh?: (successfulOps: ReadonlyArray<SuccessfulSyncOp>) => boolean
   refresh: (successfulOps: ReadonlyArray<SuccessfulSyncOp>, hints?: RefreshHintSummary) => Promise<void>
   onViewFailedOps?: (operation: QueuedOp) => void
@@ -185,6 +187,7 @@ export function useOutbox(options: UseOutboxOptions): UseOutboxResult {
   const createUndo = useCallback((op: QueuedOp, result: DispatchResult) => {
     return buildUndoAction(undoSnapshotsRef.current, op, result, (entity, type, targetId, payload) => {
       mutateQueue(previous => enqueue(previous, entity, type, targetId, payload, true))
+      if (payload && (targetId === 'darkMode' || targetId === 'hideSensitive')) optionsRef.current.onUndoPreference?.(payload)
     }, options.onRequestSensitiveReveal)
   }, [enqueue, mutateQueue, options.onRequestSensitiveReveal])
 

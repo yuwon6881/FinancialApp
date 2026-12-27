@@ -1,5 +1,5 @@
 import type { DashboardData, Transaction } from '../types'
-import { applyOpsToList, type QueuedOp } from './outbox'
+import { applyOpsToList, projectFinancialSetting, type QueuedOp } from './outbox'
 import { getCycleRangeDates, MONTH_NAMES } from './cycle'
 import type { IncomeAllocations } from './incomeSplitProjection'
 import { netBucketAmount } from './bucketAttribution'
@@ -68,11 +68,7 @@ export function computeOptimisticDashboard(
     allTimeTrendPoints: (dashboardData.allTimeTrendPoints ?? []).map(point => ({ ...point })),
   }
 
-  for (const operation of activeOps) {
-    if (operation.entity === 'settings' && operation.type === 'update' && operation.payload) {
-      data.setting = { ...data.setting, ...operation.payload }
-    }
-  }
+  data.setting = projectFinancialSetting(data.setting, activeOps)
 
   const settingsOperations = activeOps.filter(operation =>
     operation.entity === 'settings' && operation.type === 'update')

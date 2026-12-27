@@ -1,6 +1,6 @@
 import * as api from './api'
 import type { CategoryFlowType, FinancialSetting, InvestmentCashFlow, InvestmentAllocationSleeve, LedgerAccount, RecurringPayment, SavingsGoal, Transaction, TransactionCategory, WishlistItem } from '../types'
-import type { DispatchResult, OutboxPayload, QueuedOp } from './outbox'
+import { settingWrites, type DispatchResult, type OutboxPayload, type QueuedOp } from './outbox'
 import type { BulkTransactionMutationResult } from './api/transactionBulk'
 
 const withoutUndoSnapshot = (payload: OutboxPayload | undefined): OutboxPayload => {
@@ -172,9 +172,7 @@ const HANDLERS: Record<string, (op: QueuedOp) => Promise<DispatchResult>> = {
       typeof op.payload?.selectedMonth === 'string' ? op.payload.selectedMonth : '',
       typeof op.payload?.selectedYear === 'number' ? op.payload.selectedYear : 0,
     )
-    const budget = withoutUndoSnapshot(op.payload)
-    delete budget.darkMode
-    delete budget.hideSensitive
+    const budget: Record<string, unknown> = settingWrites('settings', op.payload)
     // The plan change takes effect when the user made it, so salaries queued behind it split by it.
     if (Number.isFinite(op.createdAt)) budget.effectiveAt = new Date(op.createdAt).toISOString()
     return api.updateSettings(budget as unknown as Pick<FinancialSetting, 'targetStabilityFund' | 'essentialsAlloc' | 'growthAlloc' | 'stabilityAlloc' | 'rewardsAlloc' | 'cycleDay'> & Partial<FinancialSetting> & { effectiveAt?: string })
