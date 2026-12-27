@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  getCurrencySymbol,
   SENSITIVE_AMOUNT_MASK,
   capitalizeWords,
   cn,
@@ -30,6 +31,16 @@ describe('utils', () => {
       expect(capitalizeWords('hdmi cable')).toBe('Hdmi Cable')
       expect(capitalizeWords('HDMI cable')).toBe('HDMI Cable')
       expect(capitalizeWords('bills')).toBe('Bills')
+    })
+  })
+
+  describe('getCurrencySymbol', () => {
+    it('uses the marker the amounts are written with, never "$" for another currency', () => {
+      expect(['MYR', 'USD', 'EUR', 'GBP', 'SGD', 'CNY'].map(getCurrencySymbol)).toEqual(['RM', '$', '€', '£', 'S$', '¥'])
+      expect(getCurrencySymbol('JPY')).toBe('¥')
+      expect(getCurrencySymbol('THB')).toBe('THB')
+      expect(getCurrencySymbol('AUD')).toBe('A$')
+      expect(getCurrencySymbol('INR')).toBe('₹')
     })
   })
 

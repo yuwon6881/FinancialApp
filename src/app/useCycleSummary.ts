@@ -103,6 +103,27 @@ export function useCycleSummary(options: UseCycleSummaryOptions) {
   const summaryMarker = dashboardData?.setting.lastSummaryCycleSeen ?? null
   const hasDashboard = dashboardData != null
 
+  // Changing the cycle start day can move today into a differently named cycle. The app was showing
+  // the current cycle, so it follows to the new one rather than staying on a name that has become a
+  // closed, or not yet started, cycle. A cycle picked on purpose stays put. Runs before the summary
+  // trigger so the two never advance twice for one change.
+  const lastCycleDayRef = useRef<number | null>(null)
+  useEffect(() => {
+    if (!token || !dashboardData) {
+      lastCycleDayRef.current = null
+      return
+    }
+    const previousDay = lastCycleDayRef.current
+    lastCycleDayRef.current = cycleDay
+    if (previousDay == null || previousDay === cycleDay) return
+    const before = getCurrentCycleYearAndMonth(previousDay)
+    if (cycleKeyOf(before.year, before.monthIndex) === currentKey) return
+    const { selectedMonth, selectedYear: year } = dashboardData.setting
+    if (selectedMonth !== MONTH_NAMES[before.monthIndex - 1] || year !== before.year) return
+    advancedKeyRef.current = currentKey
+    void onAdvanceCycleRef.current?.(MONTH_NAMES[currentCycle.monthIndex - 1], currentCycle.year)
+  }, [token, hasDashboard, cycleDay, currentKey])
+
   // Once-per-cycle auto trigger. Fires only when the persisted marker lags the current cycle,
   // i.e. a cycle boundary was crossed since the user last acknowledged a summary.
   useEffect(() => {

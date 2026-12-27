@@ -288,6 +288,7 @@ export function AuthenticatedTabContent({
           session={session}
           dialogs={dialogs}
           push={push}
+          todayDashboardData={todayDashboardData}
           bucketPending={isWishlistCycleStale || !todayDashboardData?.activeRecurringPayments ? undefined : pendingBucketDeductions}
           handleSetTheme={handleSetTheme}
           handleToggleHideSensitive={handleToggleHideSensitive}

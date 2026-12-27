@@ -171,4 +171,36 @@ describe('useCycleSummary', () => {
     await waitFor(() => expect(result.current.data?.cycleLabel).toBe(june.cycleLabel))
     expect(result.current.loadError).toBeNull()
   })
+
+  it('follows the current cycle when its start day changes, and leaves a cycle picked on purpose alone', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-08-10T04:00:00Z'))
+    const onAdvanceCycle = vi.fn()
+    const withSetting = (setting: Partial<DashboardData['setting']>) => {
+      const data = dashboard()
+      data.setting = { ...data.setting, lastSummaryCycleSeen: '2026-08', ...setting }
+      return data
+    }
+    const { rerender, unmount } = renderHook(
+      ({ data }) => useCycleSummary({
+        token: 'token', dashboardData: data, optimisticDashboardData: data,
+        selectedTransactions: [], onMarkSummarySeen: vi.fn(), onAdvanceCycle,
+      }),
+      { initialProps: { data: withSetting({ cycleDay: 1 }) } },
+    )
+    expect(onAdvanceCycle).not.toHaveBeenCalled()
+
+    // From the 25th, today (Aug 10) belongs to the cycle named July.
+    rerender({ data: withSetting({ cycleDay: 25 }) })
+    expect(onAdvanceCycle).toHaveBeenCalledTimes(1)
+    expect(onAdvanceCycle).toHaveBeenCalledWith('Jul', 2026)
+
+    // Reading March, then changing the day back, keeps March on screen.
+    onAdvanceCycle.mockClear()
+    rerender({ data: withSetting({ cycleDay: 25, selectedMonth: 'Mar' }) })
+    rerender({ data: withSetting({ cycleDay: 1, selectedMonth: 'Mar' }) })
+    expect(onAdvanceCycle).not.toHaveBeenCalled()
+    unmount()
+    vi.useRealTimers()
+  })
 })

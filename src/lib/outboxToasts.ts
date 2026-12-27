@@ -103,8 +103,8 @@ const SUCCESS_TOAST_OVERRIDES: Partial<Record<string, (op: QueuedOp) => ToastCop
       return buildMutationSuccessToast({
         entity: 'Settings',
         action: 'Updated',
-        recordName: 'Dark mode',
-        messageVerb: op.payload?.darkMode === null ? 'set to follow the system' : op.payload?.darkMode ? 'enabled' : 'disabled',
+        recordName: 'Theme',
+        messageVerb: op.payload?.darkMode === null ? 'set to follow the system' : `set to ${op.payload?.darkMode ? 'Night' : 'Day'}`,
         messageSuffix: 'Synced to the server.',
       })
     }
@@ -112,8 +112,8 @@ const SUCCESS_TOAST_OVERRIDES: Partial<Record<string, (op: QueuedOp) => ToastCop
       return buildMutationSuccessToast({
         entity: 'Settings',
         action: 'Updated',
-        recordName: 'Hide sensitive data',
-        messageVerb: op.payload?.hideSensitive ? 'enabled' : 'disabled',
+        recordName: 'Sensitive mode',
+        messageVerb: op.payload?.hideSensitive ? 'turned on' : 'turned off',
         messageSuffix: 'Synced to the server.',
       })
     }

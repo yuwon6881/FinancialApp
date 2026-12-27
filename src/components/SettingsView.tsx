@@ -53,6 +53,11 @@ interface SettingsViewProps {
   scope?: SettingsScope
   investmentAllocation?: InvestmentAllocationOverview | null
   dashboardData: DashboardData | null
+  /**
+   * The cycle today falls in, whichever cycle is being viewed. Supplies the figures Budget calls
+   * "this cycle"; null while it is still loading. Defaults to `dashboardData`.
+   */
+  currentCycleDashboard?: DashboardData | null
   categoriesList: TransactionCategory[]
   darkMode?: boolean
   themePreference?: boolean | null
@@ -134,6 +139,7 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => {
   const hideSensitivePending = Boolean(hideSensitiveOperation && !hideSensitiveOperation.isCompleted && !hideSensitiveSyncing)
 
   const scope = props.scope ?? 'settings'
+  const cycleFigures = props.currentCycleDashboard === undefined ? props.dashboardData : props.currentCycleDashboard
   const view = useSettingsView({
     ...props,
     darkMode,
@@ -275,7 +281,7 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => {
           hasSpendingGuides={hasSpendingGuides}
           onNavigateToCategoryLimits={() => navigateToAppTab('budget', { search: { section: 'categories' } })}
           part={scope === 'budget' ? 'plan' : 'preferences'}
-          dashboardData={props.dashboardData}
+          dashboardData={cycleFigures}
         />
       )}
 
@@ -290,7 +296,7 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => {
           hideSensitive={hideSensitive}
           activeSyncId={activeSyncId}
           activeSyncIds={activeSyncIds}
-          dashboardData={props.dashboardData}
+          dashboardData={cycleFigures}
           onAddCategory={props.onAddCategory}
           onUpdateCategoryCycleLimit={props.onUpdateCategoryCycleLimit}
           onUpdateCategoryType={props.onUpdateCategoryType}

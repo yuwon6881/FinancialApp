@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from "clsx"
 import { extendTailwindMerge } from "tailwind-merge"
+import { formatAmountParts } from "./amountFormat"
 
 /**
  * The semantic scales in `src/index.css` are invisible to a stock tailwind-merge, and it does not
@@ -133,11 +134,10 @@ export const maskCurrencyInputWithZeroFloor = (rawVal: string, currentValue: str
 export const getCurrencySymbol =(currencyCode: string = 'USD') => {
   const code = currencyCode.toUpperCase()
   if (code === 'RM' || code === 'MYR') return 'RM'
-  if (code === 'CNY') return '¥'
-  if (code === 'EUR') return '€'
-  if (code === 'GBP') return '£'
+  // Read next to "$" amounts from the investments pages, so it keeps its country letter.
   if (code === 'SGD') return 'S$'
-  return '$'
+  // The marker the amounts themselves are written with, for every other currency.
+  return formatAmountParts(0, code).currency
 }
 
 // Maps a raw ledgerCategory value (which may carry an encoded split/transfer

@@ -87,13 +87,17 @@ export const CategoriesPreferencesTab: React.FC<CategoriesPreferencesTabProps> =
   onApplyCategoryCleanupSuggestion,
   onNavigateToLedger,
 }) => {
+  // Unsaved choices only, so a background refresh of the list never discards an edit in progress.
   const [flowTypeDrafts, setFlowTypeDrafts] = useState<Record<string, CategoryFlowType>>({})
   const [isSavingFlowTypes, setIsSavingFlowTypes] = useState(false)
 
   useEffect(() => {
-    if (categoriesList) {
-      setFlowTypeDrafts(Object.fromEntries(categoriesList.map((c: TransactionCategory) => [c.id, c.type || 'both'])))
-    }
+    // A choice the list now agrees with has been saved, and one for a deleted category is moot.
+    const savedTypes = new Map((categoriesList || []).map(category => [category.id, category.type || 'both']))
+    setFlowTypeDrafts(drafts => {
+      const unsaved = Object.entries(drafts).filter(([id, type]) => savedTypes.has(id) && savedTypes.get(id) !== type)
+      return unsaved.length === Object.keys(drafts).length ? drafts : Object.fromEntries(unsaved)
+    })
   }, [categoriesList])
 
   const changedFlowTypeCategories = useMemo(() => {

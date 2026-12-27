@@ -7,7 +7,7 @@ import type { useCycleNavigation } from './useCycleNavigation'
 import type { useAppSession } from './useAppSession'
 import type { useAppDialogs } from './useAppDialogs'
 import type { usePushNotifications } from './usePushNotifications'
-import type { InvestmentAllocationOverview, SavingsGoalFundingBucket } from '../types'
+import type { DashboardData, InvestmentAllocationOverview, SavingsGoalFundingBucket } from '../types'
 import type { SettingsScope } from '../components/settings/settingsScopes'
 
 const SettingsView = lazy(() => import('../components/SettingsView').then(module => ({ default: module.SettingsView })))
@@ -21,6 +21,8 @@ export interface AuthenticatedSettingsRouteProps {
   session: ReturnType<typeof useAppSession>
   dialogs: ReturnType<typeof useAppDialogs>
   push: ReturnType<typeof usePushNotifications>
+  /** The cycle today falls in, whichever cycle is selected; null while it loads. */
+  todayDashboardData: DashboardData | null
   /** Each bucket's unsettled bills, or undefined while they are not known for the current cycle. */
   bucketPending?: Record<SavingsGoalFundingBucket, number>
   handleSetTheme: (value: boolean | null) => void
@@ -39,6 +41,7 @@ export const AuthenticatedSettingsRoute: React.FC<AuthenticatedSettingsRouteProp
   session,
   dialogs,
   push,
+  todayDashboardData,
   bucketPending,
   handleSetTheme,
   handleToggleHideSensitive,
@@ -52,6 +55,7 @@ export const AuthenticatedSettingsRoute: React.FC<AuthenticatedSettingsRouteProp
       scope={scope}
       investmentAllocation={investmentAllocation}
       dashboardData={financial.optimisticDashboardData}
+      currentCycleDashboard={todayDashboardData}
       categoriesList={financial.allCategories}
       themePreference={prefs.themePreference}
       onSetTheme={handleSetTheme}

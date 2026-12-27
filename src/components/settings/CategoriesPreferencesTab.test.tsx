@@ -149,4 +149,25 @@ describe('CategoriesPreferencesTab flow type editing', () => {
     expect(screen.getByText('3 total')).toBeTruthy()
     expect(screen.queryByText(/active/)).toBeNull()
   })
+
+  it('keeps an unsaved flow choice when the list refreshes in the background', () => {
+    const { rerender } = renderTab(categories)
+    act(() => screen.getByRole('button', { name: 'Restrict to money out for Salary' }).click())
+
+    const refreshed = categories.map(item => ({ ...item }))
+    rerender(
+      <CategoriesPreferencesTab
+        view={makeView(refreshed)}
+        categoriesList={refreshed}
+        hideSensitive={false}
+        dashboardData={null}
+        onAddCategory={vi.fn()}
+        onUpdateCategoryCycleLimit={vi.fn()}
+        onUpdateCategoryType={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByRole('button', { name: 'Restrict to money out for Salary' }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByText(/1 category flow type modified/)).toBeTruthy()
+  })
 })

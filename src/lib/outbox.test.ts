@@ -329,7 +329,7 @@ describe('sync success toast copy', () => {
       payload: { darkMode: true },
     }))).toEqual({
       title: 'Settings Updated',
-      message: '"Dark mode" was enabled. Synced to the server.',
+      message: '"Theme" was set to Night. Synced to the server.',
       tone: 'success',
     })
   })
