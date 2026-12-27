@@ -1,3 +1,5 @@
+import { Capacitor } from '@capacitor/core'
+
 /** Reduced user agents still identify the browser and OS without revealing a device model. */
 export function getFriendlyDeviceLabel(ua = globalThis.navigator?.userAgent ?? ''): string {
   const os = /Android/i.test(ua) ? 'Android'
@@ -6,6 +8,8 @@ export function getFriendlyDeviceLabel(ua = globalThis.navigator?.userAgent ?? '
         : /CrOS/i.test(ua) ? 'ChromeOS'
           : /Macintosh|Mac OS X/i.test(ua) ? 'macOS'
             : /Linux/i.test(ua) ? 'Linux' : null
+  // The installed app's web view calls itself Chrome or Safari, which read as a browser sign-in.
+  if (os && Capacitor.isNativePlatform()) return `${os} app`
   const browser = /Edg(?:A|iOS)?\//i.test(ua) ? 'Edge'
     : /OPR\/|Opera/i.test(ua) ? 'Opera'
       : /SamsungBrowser\//i.test(ua) ? 'Samsung Internet'

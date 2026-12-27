@@ -163,4 +163,18 @@ describe('ActiveDevicesSection', () => {
     expect(screen.getByText(/Logged in: Jul 20, 2026/)).toBeTruthy()
     expect(screen.queryByText(/could not load your devices/i)).toBeNull()
   })
+
+  it('reads the roster again after another card signs devices out', async () => {
+    const device = (id: string, isCurrent: boolean): SessionSummary => ({
+      id, deviceName: id, createdAt: '2026-07-20T00:00:00Z', expiresAt: '2026-08-20T00:00:00Z',
+      isLocked: false, lastActiveAt: '2026-07-20T00:00:00Z', ipAddress: null, userAgent: null, isCurrent,
+    })
+    getSessions.mockResolvedValueOnce([device('here', true), device('other', false)])
+    const { rerender } = render(<ActiveDevicesSection revision={0} />)
+    await waitFor(() => expect(screen.getByText('2')).toBeTruthy())
+
+    getSessions.mockResolvedValueOnce([device('here', true)])
+    rerender(<ActiveDevicesSection revision={1} />)
+    await waitFor(() => expect(screen.getByText('1')).toBeTruthy())
+  })
 })

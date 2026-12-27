@@ -72,14 +72,14 @@ export function PersonalApiTokenForm({ onCreate, onCancel }: {
       <div className="flex items-center gap-3 rounded-control inset-group p-3">
         <LineChart className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         <div className="min-w-0 flex-1 space-y-0.5">
-          <p className="text-caption font-semibold text-foreground">Add investment activity</p>
+          <p className="text-caption font-semibold text-foreground">Change investment activity</p>
           <p className="text-caption text-muted-foreground">
             {canAddInvestmentActivity
-              ? 'The agent can record trades, dividends and investment cash, as well as read your reports.'
-              : 'The agent can only read your reports. Switch on to let it record trades and dividends.'}
+              ? 'The agent can add, change and delete trades, dividends and investment cash, as well as read your reports.'
+              : 'The agent can only read your reports. Switch on to let it add, change and delete investment activity.'}
           </p>
         </div>
-        <PillSwitch checked={canAddInvestmentActivity} onChange={setCanAddInvestmentActivity} ariaLabel="Allow adding investment activity" />
+        <PillSwitch checked={canAddInvestmentActivity} onChange={setCanAddInvestmentActivity} ariaLabel="Allow changing investment activity" />
       </div>
       <div className="flex flex-wrap justify-end gap-2">
         {onCancel && <Button variant="secondary" onClick={onCancel}>Cancel</Button>}

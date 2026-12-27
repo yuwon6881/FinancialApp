@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { jsonBody, request, requestVoid } from '../../../lib/api/client'
+import { getStatus } from '../../../lib/errors'
 
 export interface TokenSummary {
   id: string
@@ -59,6 +60,8 @@ export function usePersonalApiTokens() {
 
   const revoke = useCallback(async (id: string) => {
     await requestVoid(tokenPath + '/' + id, { method: 'DELETE', errorMessage: 'Could not revoke the token.' })
+      // Already revoked, on another device or by a request whose answer was lost: that is the result.
+      .catch(error => { if (getStatus(error) !== 404) throw error })
     setTokens(current => current?.filter(token => token.id !== id) ?? [])
     setCreated(current => current?.id === id ? null : current)
   }, [])

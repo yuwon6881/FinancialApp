@@ -267,7 +267,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
         onLoginSuccess(res.token, res.username)
       }
     } catch (err: unknown) {
-      if (getErrorName(err) === 'NotAllowedError') {
+      if (getErrorName(err) === 'NotAllowedError' || getErrorName(err) === 'AbortError') {
         // User cancelled prompt
       } else if (
         getErrorName(err) === 'NotFoundError'

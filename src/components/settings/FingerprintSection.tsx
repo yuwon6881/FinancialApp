@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Capacitor } from '@capacitor/core'
 import * as api from '../../lib/api'
 import type { FingerprintCredentialSummary } from '../../lib/api'
-import { getErrorMessage, getErrorName } from '../../lib/errors'
+import { getErrorMessage, getErrorName, getStatus } from '../../lib/errors'
 import { buildMutationSuccessToast } from '../../lib/mutationToast'
 import {
   createFingerprintCredential,
@@ -159,7 +159,7 @@ export function FingerprintSection() {
           'Device unlock was not enabled',
           'error',
         )
-      } else if (getErrorName(error) !== 'NotAllowedError') {
+      } else if (getErrorName(error) !== 'NotAllowedError' && getErrorName(error) !== 'AbortError') {
         showToast(getErrorMessage(error, 'Failed to set up device unlock on this device.'), 'Device unlock error', 'error')
       }
     } finally {
@@ -171,7 +171,10 @@ export function FingerprintSection() {
     if (hideSensitive || busy || removingCredentialId !== null) return
     setRemovingCredentialId(id)
     try {
-      await api.deleteFingerprintCredential(id)
+      await api.deleteFingerprintCredential(id).catch(error => {
+        // Already removed from another device: the row is gone either way.
+        if (getStatus(error) !== 404) throw error
+      })
       await forgetDeviceUnlockCredential(username, id)
       await load()
       const copy = buildMutationSuccessToast({

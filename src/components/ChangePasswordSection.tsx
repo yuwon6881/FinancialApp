@@ -14,10 +14,12 @@ import { getNewPasswordError } from '../lib/passwordPolicy'
 
 interface ChangePasswordSectionProps {
   hideSensitive: boolean
+  /** Changing the password signs every other device out. */
+  onSessionsRevoked?: () => void
   onToast?: (message: string, title?: string, tone?: ToastTone) => void
 }
 
-export const ChangePasswordSection: React.FC<ChangePasswordSectionProps> = ({ hideSensitive, onToast: onToastProp }) => {
+export const ChangePasswordSection: React.FC<ChangePasswordSectionProps> = ({ hideSensitive, onSessionsRevoked, onToast: onToastProp }) => {
   // Settings mounts this without a callback; fall back to the app's toast so results are never dropped.
   const { showToast } = useAppUi()
   const onToast = onToastProp ?? showToast
@@ -72,6 +74,7 @@ export const ChangePasswordSection: React.FC<ChangePasswordSectionProps> = ({ hi
         message: 'Password was updated. Other devices were logged out.',
       })
       onToast?.(copy.message, copy.title, copy.tone)
+      onSessionsRevoked?.()
     } catch (err: unknown) {
       onToast?.(getErrorMessage(err, 'Failed to change password.'), 'Error', 'error')
     } finally {

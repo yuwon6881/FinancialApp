@@ -183,6 +183,9 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => {
     return fitScope('financial-model')
   })
 
+  const [sessionsRevision, setSessionsRevision] = React.useState(0)
+  const noteSessionsRevoked = () => setSessionsRevision(value => value + 1)
+
   // A tab pressed on this page writes the address itself, so the limits card must not be scrolled
   // to as if the reader had arrived from a link. Set synchronously before the address changes,
   // which dispatches the location event in the same call.
@@ -339,12 +342,12 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => {
       {activeTab === 'security' && (
         <div id="settings-panel-security" role="tabpanel" aria-labelledby="settings-tab-security" className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start">
           <div className="flex min-w-0 flex-col gap-6">
-            <ActiveDevicesSection />
-            <ChangePasswordSection hideSensitive={hideSensitive} />
+            <ActiveDevicesSection revision={sessionsRevision} />
+            <ChangePasswordSection hideSensitive={hideSensitive} onSessionsRevoked={noteSessionsRevoked} />
             <PersonalApiTokensSection hideSensitive={hideSensitive} />
           </div>
           <div className="flex min-w-0 flex-col gap-6">
-            <TwoFactorSection hideSensitive={hideSensitive} />
+            <TwoFactorSection hideSensitive={hideSensitive} onSessionsRevoked={noteSessionsRevoked} />
             <FingerprintSection />
           </div>
         </div>

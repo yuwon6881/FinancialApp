@@ -236,6 +236,27 @@ describe('api client transport contracts', () => {
     expect(fetchMock.mock.calls[2][1].body).toBe('{}')
   })
 
+  it('retries a signed-in write once with the current CSRF token after another tab replaced it', async () => {
+    const { apiFetch } = await loadClient()
+    sessionStorage.setItem('csrf_token', 'stale')
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(Response.json({ code: 'CSRF_VALIDATION_FAILED' }, { status: 403 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204, headers: { 'X-CSRF-Token': 'current' } }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const result = await apiFetch('/transactions', { method: 'POST', body: '{"id":"a"}' })
+
+    expect(result.status).toBe(204)
+    expect(new Headers(fetchMock.mock.calls[2][1].headers).get('X-CSRF-Token')).toBe('current')
+    expect(fetchMock.mock.calls[2][1].body).toBe('{"id":"a"}')
+
+    // Any other refusal is the answer, not something to repeat.
+    fetchMock.mockReset().mockResolvedValue(Response.json({ code: 'FORBIDDEN' }, { status: 403 }))
+    expect((await apiFetch('/transactions', { method: 'POST', body: '{}' })).status).toBe(403)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
   it('reuses the decoded ETag payload after a conditional 304', async () => {
     const { request } = await loadClient()
     sessionStorage.setItem('csrf_token', 'csrf-for-test')

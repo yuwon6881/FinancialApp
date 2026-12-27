@@ -209,4 +209,22 @@ describe('WebAuthn browser adapter', () => {
       'The device returned an incomplete passkey response. Try again or use another sign-in method.',
     )
   })
+
+  it('names a native failure the way the web does, and a dismissed prompt as an abort', async () => {
+    native.enabled = true
+    const rejection = (message: string, code: string) => Object.assign(new Error(message), { code })
+    native.getCredential.mockRejectedValueOnce(rejection('No matching passkey was found.', 'NotFoundError'))
+    await expect(getFingerprintAssertion({ challenge: 'BAUG' })).rejects.toMatchObject({ name: 'NotFoundError', message: 'No matching passkey was found.' })
+
+    native.getCredential.mockRejectedValueOnce(rejection('activity is cancelled by the user.', 'UnknownError'))
+    await expect(getFingerprintAssertion({ challenge: 'BAUG' })).rejects.toMatchObject({ name: 'AbortError', code: 'AbortError' })
+
+    native.createCredential.mockRejectedValueOnce(rejection('One of the excluded credentials exists on the local device', 'InvalidStateError'))
+    await expect(createFingerprintCredential({
+      rp: { id: 'financialapp-ecru.vercel.app', name: 'FinancialApp' },
+      user: { name: 'alice', id: 'AQID', displayName: 'Alice' },
+      challenge: 'BAUG',
+      pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+    })).rejects.toMatchObject({ name: 'InvalidStateError' })
+  })
 })

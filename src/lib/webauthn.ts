@@ -1,5 +1,6 @@
 // Browser-side glue between the WebAuthn API and the Fido2NetLib JSON shape
 // the backend sends/expects (base64url-encoded byte fields, camelCase keys).
+import { getErrorCode } from './errors'
 import { withExclusiveWebAuthnRequest } from './webauthnRequest'
 import { Capacitor } from '@capacitor/core'
 
@@ -160,14 +161,30 @@ function requireNativePasskeyCredential<Response extends object>(
   }
 }
 
+/**
+ * The native plugin reports the reason a prompt failed as an error `code`, and a dismissed prompt
+ * only in words. Every caller reads the web's `error.name`, so a native failure is given one: a
+ * dismissal becomes AbortError, as it is when the app itself withdraws the prompt.
+ */
+async function withWebAuthnErrorNames<T>(work: Promise<T>): Promise<T> {
+  try {
+    return await work
+  } catch (error) {
+    const code = getErrorCode(error)
+    if (!code || !(error instanceof Error)) throw error
+    const name = code === 'UnknownError' && /cancel/i.test(error.message) ? 'AbortError' : code
+    throw Object.assign(new Error(error.message, { cause: error }), { name, code: name })
+  }
+}
+
 export async function createFingerprintCredential(options: CreateOptionsJson, signal?: AbortSignal) {
   if (Capacitor.isNativePlatform()) {
     return withExclusiveWebAuthnRequest(async () => {
       const { CapacitorPasskey } = await loadNativePasskeyPlugin()
-      const result: unknown = await CapacitorPasskey.createCredential({
+      const result: unknown = await withWebAuthnErrorNames(CapacitorPasskey.createCredential({
         origin: NATIVE_PASSKEY_ORIGIN,
         publicKey: options,
-      })
+      }))
       const credential = requireNativePasskeyCredential<NativeAttestationResponse>(result, [
         'attestationObject',
         'clientDataJSON',
@@ -232,7 +249,7 @@ export async function getFingerprintAssertion(options: AssertionOptionsJson, sig
   if (Capacitor.isNativePlatform()) {
     return withExclusiveWebAuthnRequest(async () => {
       const { CapacitorPasskey } = await loadNativePasskeyPlugin()
-      const result: unknown = await CapacitorPasskey.getCredential({
+      const result: unknown = await withWebAuthnErrorNames(CapacitorPasskey.getCredential({
         // capacitor-passkey uses this field to distinguish an authentication request
         // from a registration request. Omitting it makes the plugin read `publicKey.rp.id`
         // from assertion options, which have `rpId` instead.
@@ -242,7 +259,7 @@ export async function getFingerprintAssertion(options: AssertionOptionsJson, sig
         preferImmediatelyAvailableCredentials: true,
         origin: NATIVE_PASSKEY_ORIGIN,
         publicKey: options,
-      })
+      }))
       const credential = requireNativePasskeyCredential<NativeAssertionResponse>(result, [
         'authenticatorData',
         'signature',

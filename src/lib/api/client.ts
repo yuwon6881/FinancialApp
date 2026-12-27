@@ -254,7 +254,10 @@ export async function apiFetch(path: string, init: RequestInit = {}, authenticat
     headers,
   })
   let response = await send()
-  if (usesCookieAuth && !authenticated && UNSAFE_METHODS.has(method) && response.status === 403) {
+  // Signing in again in another tab replaces the shared cookie, so this tab's copy of the token can
+  // go stale at any time, signed in or not. The server refused before doing anything, so asking for
+  // the current token and sending once more is safe.
+  if (usesCookieAuth && UNSAFE_METHODS.has(method) && response.status === 403) {
     const failure = await response.clone().json().catch(() => null)
     if (failure?.code === 'CSRF_VALIDATION_FAILED') {
       const refreshedToken = await ensureCsrfToken(true)

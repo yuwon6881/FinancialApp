@@ -19,10 +19,12 @@ import { SecurityQuestionSetup } from './SecurityQuestionSetup'
 
 interface TwoFactorSectionProps {
   hideSensitive: boolean
+  /** Turning two-factor on signs every other device out. */
+  onSessionsRevoked?: () => void
   onToast?: (message: string, title?: string, tone?: ToastTone) => void
 }
 
-export const TwoFactorSection: React.FC<TwoFactorSectionProps> = ({ hideSensitive, onToast: onToastProp }) => {
+export const TwoFactorSection: React.FC<TwoFactorSectionProps> = ({ hideSensitive, onSessionsRevoked, onToast: onToastProp }) => {
   // Settings mounts this without a callback; fall back to the app's toast so results are never dropped.
   const { showToast } = useAppUi()
   const onToast = onToastProp ?? showToast
@@ -123,9 +125,10 @@ export const TwoFactorSection: React.FC<TwoFactorSectionProps> = ({ hideSensitiv
       const copy = buildMutationSuccessToast({
         entity: 'Two-Factor Authentication',
         action: 'Enabled',
-        message: 'Two-factor authentication was enabled.',
+        message: 'Two-factor authentication was enabled. Other devices were logged out.',
       })
       onToast?.(copy.message, copy.title, copy.tone)
+      onSessionsRevoked?.()
     } catch (err: unknown) {
       setSetupError(getErrorMessage(err, 'Invalid code.'))
     } finally {
@@ -283,7 +286,7 @@ export const TwoFactorSection: React.FC<TwoFactorSectionProps> = ({ hideSensitiv
         </form>
       )}
 
-      {loaded && !enabled && !setupSecret && (
+      {loaded && !loadFailed && !enabled && !setupSecret && (
         <Button
           variant="primary"
           type="button"
@@ -355,7 +358,7 @@ export const TwoFactorSection: React.FC<TwoFactorSectionProps> = ({ hideSensitiv
         </div>
       )}
 
-      {loaded && !hideSensitive && (
+      {loaded && !loadFailed && !hideSensitive && (
         <div className="mt-3 flex justify-end">
           <Button variant="secondary" onClick={() => setShowRecoveryQuestions(true)}>Change recovery questions</Button>
         </div>
@@ -378,6 +381,7 @@ export const TwoFactorSection: React.FC<TwoFactorSectionProps> = ({ hideSensitiv
       {!hideSensitive && <PasswordEntryModal
         isOpen={showSetupPassword}
         title="Confirm two-factor setup"
+        description="Turning this on logs out your other devices. Enter your password to continue."
         onClose={() => setShowSetupPassword(false)}
         onSubmit={handleStartSetup}
       />}

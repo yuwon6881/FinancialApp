@@ -20,7 +20,10 @@ const relativeTime = (iso: string | null): string => {
   return hours < 24 ? `${hours}h ago` : `${Math.round(hours / 24)}d ago`
 }
 
-export function ActiveDevicesSection() {
+export function ActiveDevicesSection({ revision = 0 }: {
+  /** Rises when another card signs devices out, so the roster is read again. */
+  revision?: number
+}) {
   const { hideSensitive } = useAppPrefs()
   const { showToast } = useAppUi()
   const [open, setOpen] = useState(false)
@@ -31,7 +34,10 @@ export function ActiveDevicesSection() {
   const [revokingSessionId, setRevokingSessionId] = useState<string | null>(null)
   const [revokingOthers, setRevokingOthers] = useState(false)
   const mountedRef = useRef(true)
-  useEffect(() => () => { mountedRef.current = false }, [])
+  useEffect(() => {
+    mountedRef.current = true
+    return () => { mountedRef.current = false }
+  }, [])
   const load = async () => {
     setLoading(true)
     try {
@@ -46,7 +52,7 @@ export function ActiveDevicesSection() {
       if (mountedRef.current) setLoading(false)
     }
   }
-  useEffect(() => { void load() }, [])
+  useEffect(() => { void load() }, [revision])
 
   const revoke = async (id: string) => {
     if (hideSensitive || revokingSessionId !== null || revokingOthers) return
