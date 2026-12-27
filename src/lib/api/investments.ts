@@ -123,7 +123,9 @@ export interface InvestmentActivityMutation {
  * rather than showing, say, the All-time line under a pressed 3M.
  */
 export function readCachedInvestmentPortfolio(range?: InvestmentRange): InvestmentPortfolio | null {
-  const cached = getCachedJSON<InvestmentPortfolio | null>(CACHE_KEYS.investmentPortfolio, null)
+  const saved = getCachedJSON<InvestmentPortfolio | null>(CACHE_KEYS.investmentPortfolio, null)
+  // The plan is read on its own after every save, so its copy is never older than the portfolio's.
+  const cached = saved && { ...saved, allocation: getCachedJSON(CACHE_KEYS.investmentAllocation, saved.allocation) }
   if (!cached || range === undefined || cached.chartRange === range) return cached
   return { ...cached, chart: [], chartRange: range, chartUnavailableOffline: true }
 }
@@ -252,12 +254,17 @@ export function fetchInvestmentCashFlows(
   }, { signal })
 }
 
+/** Makes the next investment read ask the server, however recently the last one answered. */
+export function forgetInvestmentReads(): void {
+  invalidateCachePrefix('cached_investment_')
+  invalidateRevalidationPrefix('/investments/')
+}
+
 function invalidateAfter<T>(work: Promise<T>): Promise<T> {
   return work.then(result => {
     investmentDataRevision += 1
     portfolioRequestRevision += 1
-    invalidateCachePrefix('cached_investment_')
-    invalidateRevalidationPrefix('/investments/')
+    forgetInvestmentReads()
     clearCachedInvestmentPages()
     return result
   })

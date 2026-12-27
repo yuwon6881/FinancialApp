@@ -96,7 +96,10 @@ export function projectPortfolioAllocation(portfolio: InvestmentPortfolio, opera
     ...portfolio, instruments,
     allocation: {
       ...allocation, sleeves, status,
-      recommendations: [], minimumContribution: undefined, contributionPlan: undefined,
+      recommendations: [], minimumContribution: undefined,
+      // How to split the next deposit waits for the server. The usual deposit does not depend on
+      // the plan, and the forecast is drawn from it.
+      contributionPlan: allocation.contributionPlan && { ...allocation.contributionPlan, sleeves: [] },
       incompleteReasons: activeTargets ? ['Updated investment guidance will be available after the plan syncs.'] : [],
     },
   }

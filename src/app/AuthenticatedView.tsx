@@ -21,6 +21,7 @@ import { buildStabilityPlanPoints } from '../lib/stabilityRecovery'
 import { projectFinancialSetting } from '../lib/outbox'
 import { getTransactionCyclePlacement } from '../lib/transactionCyclePlacement'
 import { openLedgerTransaction } from '../lib/openLedgerTransaction'
+import { reconcileInvestmentViews } from '../lib/investmentSync'
 import type { AiInvocationContext } from '../lib/api/ai'
 import { HighlightNavigationContext } from '../components/ui/highlightNavigationContext'
 import { AuthenticatedTabContent } from './AuthenticatedTabContent'
@@ -191,7 +192,14 @@ export function AuthenticatedView({
         Skip to main content
       </a>
       <PullToRefresh
-        onRefresh={() => financial.loadAll(nav.selectedMonth || undefined, nav.selectedYear || undefined, true)}
+        onRefresh={() => {
+          apiClient.forgetInvestmentReads()
+          return Promise.all([
+            financial.loadAll(nav.selectedMonth || undefined, nav.selectedYear || undefined, true),
+            // Investments are read apart from everything else, and say so themselves when they can't be.
+            reconcileInvestmentViews().catch(() => undefined),
+          ])
+        }}
         disabled={financial.loading || session.isLocked}
       >
         <PageContainer

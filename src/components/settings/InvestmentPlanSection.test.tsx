@@ -286,4 +286,19 @@ describe('InvestmentPlanSection', () => {
     expect(screen.queryByRole('button', { name: 'Save plan' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull()
   })
+
+  it('lets the sliders move again when removing a group leaves nothing else free', () => {
+    render(<AppProvider value={context}><InvestmentPlanSection initialOverview={allocation} /></AppProvider>)
+    editTargets()
+    fireEvent.click(screen.getByRole('switch', { name: 'Keep US Equity at 66%' }))
+    expect(slider('US Equity target').disabled).toBe(true)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Bonds group' }))
+
+    expect(screen.queryByRole('slider', { name: 'Bonds target' })).toBeNull()
+    expect(slider('US Equity target').disabled).toBe(false)
+    fireEvent.change(slider('US Equity target'), { target: { value: '60' } })
+    expect(slider('US Equity target').value).toBe('60')
+    expect(slider('International ex-US target').value).toBe('40')
+  })
 })

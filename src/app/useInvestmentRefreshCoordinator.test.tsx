@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../lib/api'
+import type { QueuedOp } from '../lib/outbox'
 import { useInvestmentRefreshCoordinator } from './useInvestmentRefreshCoordinator'
 
 vi.mock('@capacitor/app', () => ({
@@ -50,5 +51,24 @@ describe('useInvestmentRefreshCoordinator', () => {
 
     expect(api.fetchInvestmentAllocation).toHaveBeenCalledTimes(2)
     expect(api.refreshInvestmentMarketDataAutomatically).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads the plan again when the server turns an investment change down', async () => {
+    vi.spyOn(api, 'fetchInvestmentAllocation').mockResolvedValue(freshAllocation)
+    const forget = vi.spyOn(api, 'forgetInvestmentReads')
+    const failure = (id: string, entity: string) =>
+      ({ id, entity, type: 'update', targetId: 'three-fund', createdAt: 1, retryCount: 0 }) as QueuedOp
+    // One left over from last time says nothing new.
+    const { rerender } = renderHook(({ failed }) => useInvestmentRefreshCoordinator(true, false, failed), {
+      initialProps: { failed: [failure('old', 'investmentPlan')] },
+    })
+    await waitFor(() => expect(api.fetchInvestmentAllocation).toHaveBeenCalledTimes(1))
+
+    rerender({ failed: [failure('old', 'investmentPlan'), failure('a', 'transaction')] })
+    expect(forget).not.toHaveBeenCalled()
+
+    rerender({ failed: [failure('old', 'investmentPlan'), failure('b', 'investmentPlan')] })
+    await waitFor(() => expect(api.fetchInvestmentAllocation).toHaveBeenCalledTimes(2))
+    expect(forget).toHaveBeenCalledTimes(1)
   })
 })

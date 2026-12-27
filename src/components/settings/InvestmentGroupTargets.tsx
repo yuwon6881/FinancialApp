@@ -25,7 +25,10 @@ export function InvestmentGroupTargets({ groups, editing, disabled, currentMix, 
   const naturalStep = groupTargetStep(groups)
   const [step, setStep] = useState(naturalStep)
   if (naturalStep < step) setStep(naturalStep)
-  const kept = new Set(groups.filter(group => keptKeys.has(group.key)).map(group => group.key))
+  // Two groups have to stay free for anything to move. Removing a group can leave fewer, with the
+  // Keep switches gone too, so the holds let go rather than freezing every slider.
+  const held = groups.filter(group => keptKeys.has(group.key)).map(group => group.key)
+  const kept = new Set(groups.length - held.length >= 2 ? held : [])
   const canTrade = groups.length >= 2
   const everyFreeGroupNeeded = groups.length >= 3 && groups.length - kept.size === 2
 

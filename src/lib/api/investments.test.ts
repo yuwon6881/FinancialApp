@@ -184,4 +184,16 @@ describe('investments API contract', () => {
     // Readers that do not draw the chart still get the whole saved copy.
     expect(readCachedInvestmentPortfolio()?.chart).toHaveLength(2)
   })
+
+  it('opens the saved portfolio with the plan as last saved, not as it was when holdings were read', async () => {
+    const before = { plan: { watchDrift: 3 }, status: 'OnTrack' }
+    const after = { plan: { watchDrift: 5 }, status: 'OnTrack' }
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(jsonResponse({ summary: {}, holdings: [], accounts: [], instruments: [], chart: [], allocation: before }))
+      .mockResolvedValueOnce(jsonResponse(after)))
+    await fetchInvestmentPortfolio('3m')
+    invalidateCache()
+    await fetchInvestmentAllocation()
+    expect(readCachedInvestmentPortfolio('3m')?.allocation).toEqual(after)
+  })
 })

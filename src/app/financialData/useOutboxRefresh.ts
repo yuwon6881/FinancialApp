@@ -1,6 +1,7 @@
 import type { QueuedOp } from '../../lib/outbox'
 import * as api from '../../lib/api'
 import { CACHE_KEYS, setCachedJSON } from '../../lib/cache'
+import { reconcileInvestmentViews } from '../../lib/investmentSync'
 import type { ToastAction, ToastTone } from '../../components/ui/ToastViewport'
 import type {
   TransactionCategory,
@@ -65,17 +66,6 @@ export function createOutboxRefreshHandler(options: UseOutboxRefreshOptions) {
     unconfirmedSettingWritesRef,
     documentOwner,
   } = options
-
-  const awaitInvestmentReconciliation = async (operationIds?: string[]) => {
-    const reconciliations: Promise<void>[] = []
-    window.dispatchEvent(new CustomEvent('investment-sync', {
-      detail: {
-        operations: operationIds,
-        acknowledge: (work: Promise<void>) => { reconciliations.push(work) },
-      },
-    }))
-    await Promise.all(reconciliations)
-  }
 
   const awaitDocumentReconciliation = async () => {
     const reconciliations: Promise<void>[] = []
@@ -147,7 +137,7 @@ export function createOutboxRefreshHandler(options: UseOutboxRefreshOptions) {
 
     const onlyInvestments = ops.length > 0 && ops.every(op => op.entity.startsWith('investment'))
     if (onlyInvestments) {
-      await awaitInvestmentReconciliation(ops.map(op => op.id))
+      await reconcileInvestmentViews(ops.map(op => op.id))
       setError(null)
       isServerAwakeRef.current = true
       return
@@ -256,7 +246,7 @@ export function createOutboxRefreshHandler(options: UseOutboxRefreshOptions) {
       await loanData.refresh()
     }
     if (ops.some(op => op.entity.startsWith('investment')) || partialSlices.includes('investments')) {
-      await awaitInvestmentReconciliation(ops.map(op => op.id))
+      await reconcileInvestmentViews(ops.map(op => op.id))
     }
     if (documentsNeedRefresh || partialSlices.includes('documents')) {
       await awaitDocumentReconciliation()

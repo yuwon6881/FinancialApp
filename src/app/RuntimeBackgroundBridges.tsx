@@ -9,7 +9,7 @@ import { useInvestmentRefreshCoordinator } from './useInvestmentRefreshCoordinat
 import { usePendingScanUploads } from './usePendingScanUploads'
 import type { ScanUploadKind } from '../lib/scanUploadStore'
 import { updateAppSearch } from '../lib/appLocation'
-import { useAppPrefs } from '../contexts/AppContext'
+import { useAppPrefs, useAppSync } from '../contexts/AppContext'
 import { OfflineSupportRuntime } from './OfflineSupportRuntime'
 import { usePwaShortcutAction, type PwaShortcutAction } from './pwaShortcutActions'
 import type { useAppSession } from './useAppSession'
@@ -55,7 +55,7 @@ export function RuntimeBackgroundBridges(props: RuntimeBackgroundBridgesProps) {
   const token = props.session.token!
   const [shortcutNavigation, onRequestSensitiveReveal, setActiveTab, setAutoOpenInvestmentAdd] = props.bridge
   const push = usePushNotifications(true, props.showToast, account, props.urgentPush)
-  const investmentAllocation = useInvestmentRefreshCoordinator(true, props.isOffline)
+  const investmentAllocation = useInvestmentRefreshCoordinator(true, props.isOffline, useAppSync().failedOperations)
   const receiptScan = useReceiptScanPolling({
     token,
     account,
