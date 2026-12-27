@@ -3,10 +3,10 @@ import { describe, expect, it, vi } from 'vitest'
 import type { DashboardData, SavingsGoal, WishlistItem } from '../../types'
 import { useDashboardView } from './useDashboardView'
 
-vi.mock('../../lib/financialDate', async importOriginal => ({
-  ...await importOriginal<typeof import('../../lib/financialDate')>(),
-  financialDate: () => '2026-08-12',
-}))
+vi.mock('../../lib/useFinancialToday', () => {
+  const today = new Date(2026, 7, 12)
+  return { useFinancialToday: () => today }
+})
 
 const dashboardData = {
   setting: { selectedMonth: 'Aug', selectedYear: 2026, cycleDay: 1, currency: 'USD', targetStabilityFund: 1000 },

@@ -4,6 +4,7 @@ import { bucketAmount } from '../../../lib/bucketAttribution'
 import { formatDateForApi, getCurrentCycleYearAndMonth, getCycleRangeDates } from '../../../lib/cycle'
 import { pendingRecurringAmount } from '../../../lib/freeRewards'
 import { getBucketImpact, getBucketOutflowWarning, type OutflowBucket } from '../../../lib/transactionBucketWarnings'
+import { useFinancialToday } from '../../../lib/useFinancialToday'
 import type { TransactionFormState } from './transactionFormReducer'
 import type { UseTransactionFormOptions } from './useTransactionFormOptions'
 
@@ -44,7 +45,7 @@ export function useTransactionOutflowWarning(
   const nextBucket = getOutflowBucket(state)
   const { originalTransaction, editingId, mode, date, transactionType, transferSource, transferTarget } = state
   const { cycleDay, ledgerSummaries, savingsGoals, reservedBills, activeRecurringPayments, stabilityTarget, hideSensitive } = options
-  const currentCycle = getCurrentCycleYearAndMonth(cycleDay)
+  const currentCycle = getCurrentCycleYearAndMonth(cycleDay, useFinancialToday())
   const amount = parseFloat(state.amount)
   return useMemo(() => {
     const noPreview = { bucketOutflowWarning: null, bucketImpact: null }

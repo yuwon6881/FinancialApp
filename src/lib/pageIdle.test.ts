@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { trackPageEdits, whenPageIdle } from './pageIdle'
+import { isDialogInUse, onceDialogsClose, trackPageEdits, whenPageIdle } from './pageIdle'
 
 const setActivation = (hasBeenActive: boolean) =>
   Object.defineProperty(navigator, 'userActivation', { configurable: true, value: { hasBeenActive } })
@@ -8,6 +8,47 @@ const setVisibility = (value: 'visible' | 'hidden') => {
   Object.defineProperty(document, 'visibilityState', { configurable: true, value })
   document.dispatchEvent(new Event('visibilitychange'))
 }
+
+describe('onceDialogsClose', () => {
+  const addDialog = (attributes = '') => {
+    document.body.insertAdjacentHTML('beforeend', `<div aria-modal="true" ${attributes}></div>`)
+    return document.body.lastElementChild!
+  }
+
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => {
+    document.body.innerHTML = ''
+    vi.useRealTimers()
+  })
+
+  it('runs once, after the last of several dialogs has gone', () => {
+    const [first, second] = [addDialog(), addDialog()]
+    const callback = vi.fn()
+    onceDialogsClose(callback)
+    first.remove()
+    vi.advanceTimersByTime(5_000)
+    expect(callback).not.toHaveBeenCalled()
+    second.remove()
+    vi.advanceTimersByTime(5_000)
+    expect(callback).toHaveBeenCalledOnce()
+  })
+
+  it('can be cancelled', () => {
+    const dialog = addDialog()
+    const callback = vi.fn()
+    onceDialogsClose(callback)()
+    dialog.remove()
+    vi.advanceTimersByTime(5_000)
+    expect(callback).not.toHaveBeenCalled()
+  })
+
+  it('does not count the lock screen', () => {
+    addDialog('data-lock-screen')
+    expect(isDialogInUse()).toBe(false)
+    addDialog()
+    expect(isDialogInUse()).toBe(true)
+  })
+})
 
 describe('whenPageIdle', () => {
   let cancel: () => void = () => undefined

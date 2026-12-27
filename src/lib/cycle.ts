@@ -132,8 +132,10 @@ export function getStartOfNCyclesAgo(activeYear: number, activeMonthIndex: numbe
 // has navigated to elsewhere (Dashboard/Ledger persist that as the "selected"
 // period, which is a different concept -- last viewed, not current). Mirrors
 // the backend's GetCycleYearAndMonthIndexForDate.
-export function getCurrentCycleYearAndMonth(cycleDay: number): { year: number; monthIndex: number } {
-  return getCycleYearAndMonthForDate(financialCalendarDate(), cycleDay)
+//
+// While rendering, pass `useFinancialToday()`; the default is for code that runs at a moment in time.
+export function getCurrentCycleYearAndMonth(cycleDay: number, today = financialCalendarDate()): { year: number; monthIndex: number } {
+  return getCycleYearAndMonthForDate(today, cycleDay)
 }
 
 // Which cycle a given calendar date falls into, given the configured cycleDay.

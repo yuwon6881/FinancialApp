@@ -2,16 +2,18 @@ import React from 'react'
 import { ProgressRing } from '../ui/ProgressRing'
 import { getCurrentCycleYearAndMonth, getCycleProgress, MONTH_NAMES } from '../../lib/cycle'
 import { getCycleLabelForDropdown } from '../../lib/cycleLabels'
+import { useFinancialToday } from '../../lib/useFinancialToday'
 
 /** Where today falls in the cycle, as a ring and two lines of text. Desktop only. */
 export const SidebarCycleCard: React.FC<{ cycleDay: number }> = ({ cycleDay }) => {
+  const today = useFinancialToday()
   const { progress, label } = React.useMemo(() => {
-    const { year, monthIndex } = getCurrentCycleYearAndMonth(cycleDay)
+    const { year, monthIndex } = getCurrentCycleYearAndMonth(cycleDay, today)
     return {
-      progress: getCycleProgress(year, monthIndex, cycleDay),
+      progress: getCycleProgress(year, monthIndex, cycleDay, today),
       label: getCycleLabelForDropdown(MONTH_NAMES[monthIndex - 1], year, cycleDay),
     }
-  }, [cycleDay])
+  }, [cycleDay, today])
   const headline = progress.phase === 'upcoming'
     ? `Starts in ${progress.daysUntilStart} ${progress.daysUntilStart === 1 ? 'day' : 'days'}`
     : `Day ${progress.dayNumber} of ${progress.totalDays}`

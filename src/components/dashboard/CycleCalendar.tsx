@@ -7,6 +7,7 @@ import {
   type CycleCalendarDay,
   type CycleWeekSummary,
 } from '../../lib/cycleCalendar'
+import { useFinancialToday } from '../../lib/useFinancialToday'
 import { InfoHint } from '../ui/InfoHint'
 import { SectionHeader } from '../ui/SectionHeader'
 import { CycleCalendarDaySheet } from './CycleCalendarDaySheet'
@@ -33,16 +34,18 @@ export function CycleCalendar(props: CycleCalendarProps) {
     setSelectedDateKey(null)
   }, [props.selectedMonth, props.selectedYear])
 
+  const currentDate = useFinancialToday()
   const calendar = useMemo(() => buildCycleCalendar({
+    today: currentDate,
     selectedMonth: props.selectedMonth,
     selectedYear: props.selectedYear,
     cycleDay: props.cycleDay,
     transactions: props.transactions,
     recurringPayments: props.recurringPayments,
-  }), [props.selectedMonth, props.selectedYear, props.cycleDay, props.transactions, props.recurringPayments])
+  }), [currentDate, props.selectedMonth, props.selectedYear, props.cycleDay, props.transactions, props.recurringPayments])
   const selectedDay = selectedDateKey ? calendar.days.find(day => day.dateKey === selectedDateKey) ?? null : null
 
-  const today = formatCalendarDate(new Date())
+  const today = formatCalendarDate(currentDate)
 
   // Rows of seven, Sunday first; the cycle's weeks are the same Sunday-to-Saturday rows, so each
   // row carries its own week's total.

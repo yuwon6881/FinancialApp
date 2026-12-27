@@ -3,9 +3,10 @@ import { expect, it, vi } from 'vitest'
 import type { SavingsGoal } from '../../types'
 import { useCommitmentsRewardsData } from './useCommitmentsRewardsData'
 
-vi.mock('../../lib/financialDate', () => ({
-  financialDate: () => '2026-07-01',
-}))
+vi.mock('../../lib/useFinancialToday', () => {
+  const today = new Date(2026, 6, 1)
+  return { useFinancialToday: () => today }
+})
 
 it('does not reserve future Rewards income for a commitment already funded this cycle', () => {
   const commitment: SavingsGoal = {

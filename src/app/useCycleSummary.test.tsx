@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DashboardData } from '../types'
 import { useCycleSummary } from './useCycleSummary'
 import { FINANCIAL_CATCH_UP_EVENT } from '../lib/refreshSlices'
@@ -54,6 +54,78 @@ describe('useCycleSummary', () => {
     expect(onAdvanceCycle).toHaveBeenCalledTimes(1)
     unmount()
     vi.useRealTimers()
+  })
+
+  describe('while something is open', () => {
+    const openDialog = (attributes = '') => {
+      document.body.insertAdjacentHTML('beforeend', `<div role="dialog" aria-modal="true" ${attributes}></div>`)
+      return document.body.lastElementChild!
+    }
+    const atMidnight = (options: Partial<Parameters<typeof useCycleSummary>[0]> = {}) => {
+      vi.useFakeTimers()
+      vi.setSystemTime(new Date('2026-08-31T15:59:50Z'))
+      const data = dashboard()
+      data.setting.lastSummaryCycleSeen = '2026-08'
+      const onAdvanceCycle = vi.fn()
+      const view = renderHook(() => useCycleSummary({
+        token: 'token', dashboardData: data, optimisticDashboardData: data,
+        selectedTransactions: [], onMarkSummarySeen: vi.fn(), onAdvanceCycle, ...options,
+      }))
+      return { ...view, onAdvanceCycle }
+    }
+
+    afterEach(() => {
+      document.body.innerHTML = ''
+      vi.useRealTimers()
+    })
+
+    it('leaves a form alone at rollover, then moves to the new cycle once it closes', () => {
+      const { result, onAdvanceCycle, unmount } = atMidnight()
+      const form = openDialog()
+      act(() => vi.advanceTimersByTime(10 * 60_000))
+      expect(onAdvanceCycle).not.toHaveBeenCalled()
+      expect(result.current.isOpen).toBe(false)
+
+      form.remove()
+      act(() => vi.advanceTimersByTime(1_000))
+      expect(onAdvanceCycle).toHaveBeenCalledTimes(1)
+      expect(onAdvanceCycle).toHaveBeenCalledWith('Sep', 2026)
+      expect(result.current.target).toEqual({ monthIndex: 8, year: 2026 })
+      unmount()
+    })
+
+    it('does not wait for the lock screen, which has nothing under it to lose', () => {
+      const { onAdvanceCycle, unmount } = atMidnight()
+      openDialog('data-lock-screen')
+      act(() => vi.advanceTimersByTime(60_000))
+      expect(onAdvanceCycle).toHaveBeenCalledTimes(1)
+      unmount()
+    })
+
+    it('waits as well when another device changes the day a cycle starts', () => {
+      vi.useFakeTimers()
+      vi.setSystemTime(new Date('2026-08-10T04:00:00Z'))
+      const onAdvanceCycle = vi.fn()
+      const withDay = (cycleDay: number) => {
+        const data = dashboard()
+        data.setting = { ...data.setting, lastSummaryCycleSeen: '2026-08', cycleDay }
+        return data
+      }
+      const { rerender, unmount } = renderHook(({ data }) => useCycleSummary({
+        token: 'token', dashboardData: data, optimisticDashboardData: data,
+        selectedTransactions: [], onMarkSummarySeen: vi.fn(), onAdvanceCycle,
+      }), { initialProps: { data: withDay(1) } })
+      const form = openDialog()
+      rerender({ data: withDay(25) })
+      act(() => vi.advanceTimersByTime(60_000))
+      expect(onAdvanceCycle).not.toHaveBeenCalled()
+
+      form.remove()
+      act(() => vi.advanceTimersByTime(1_000))
+      expect(onAdvanceCycle).toHaveBeenCalledTimes(1)
+      expect(onAdvanceCycle).toHaveBeenCalledWith('Jul', 2026)
+      unmount()
+    })
   })
 
   it('ignores an acknowledgement ahead of the current cycle', () => {

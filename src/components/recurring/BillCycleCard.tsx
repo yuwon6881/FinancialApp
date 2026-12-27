@@ -4,6 +4,7 @@ import type { RecurringPayment } from '../../types'
 import type { BillTimelineModel } from '../../lib/billTimeline'
 import { describeBillProgress, summarizeBillCycle } from '../../lib/billCycleSummary'
 import { describeBillDue, getBillCycleState } from '../../lib/billGroups'
+import { useFinancialToday } from '../../lib/useFinancialToday'
 import { cn } from '../../lib/utils'
 import { AmountText } from '../ui/AmountText'
 import { Button } from '../ui/Button'
@@ -32,7 +33,8 @@ export function BillCycleCard({
 }: BillCycleCardProps) {
   const summary = React.useMemo(() => summarizeBillCycle(model.processedPayments, payments), [model.processedPayments, payments])
   const nextPayment = summary.next ? payments.find(payment => payment.id === summary.next!.recurringPaymentId) : undefined
-  const nextState = nextPayment ? getBillCycleState(nextPayment, model.processedPayments) : null
+  const today = useFinancialToday()
+  const nextState = nextPayment ? getBillCycleState(nextPayment, model.processedPayments, today) : null
   const notes = [
     summary.leftToPay == null && 'One or more amounts are not known yet',
     summary.leftToPay != null && summary.includesEstimates && 'Includes estimates',

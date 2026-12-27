@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { ChevronRight } from 'lucide-react'
 import type { ActiveRecurringPayment } from '../../types'
-import { financialCalendarDate } from '../../lib/financialDate'
+import { useFinancialToday } from '../../lib/useFinancialToday'
 import { cn } from '../../lib/utils'
 import { AmountText } from '../ui/AmountText'
 import { Button } from '../ui/Button'
@@ -45,7 +45,9 @@ function describeDue(due: Date | null, today: Date): { text: string; overdue: bo
  * so a due date is never a surprise. Paid bills drop off; when nothing is outstanding the card is
  * not drawn at all, so a quiet cycle stays quiet.
  */
-export function UpcomingBills({ payments, currency, hideSensitive, onOpenBill, onOpenAll, today = financialCalendarDate() }: UpcomingBillsProps) {
+export function UpcomingBills({ payments, currency, hideSensitive, onOpenBill, onOpenAll, today: givenToday }: UpcomingBillsProps) {
+  const currentDate = useFinancialToday()
+  const today = givenToday ?? currentDate
   const outstanding = useMemo(() => payments
     .filter(payment => payment.status === 'Pending' || payment.status === 'PartiallyPaid')
     .map(payment => ({ payment, due: parseDueDate(payment.dueDate) }))

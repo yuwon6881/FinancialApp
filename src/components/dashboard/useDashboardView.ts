@@ -13,8 +13,8 @@ import {
   formatSensitiveAmount,
 } from './formatters'
 import { MONTH_NAMES } from '../../lib/cycle'
-import { financialDate } from '../../lib/financialDate'
 import { summarizePool } from '../../lib/savingsGoals'
+import { useFinancialToday } from '../../lib/useFinancialToday'
 
 
 export interface UseDashboardViewOptions {
@@ -37,7 +37,7 @@ export function useDashboardView(options: UseDashboardViewOptions) {
     isCurrentCycle = true,
   } = options
 
-  const todayKey = financialDate()
+  const today = useFinancialToday()
 
   // Active wishlist item for dashboard progress display
   const activeWishlistItem = useMemo(() => getActiveWishlistItem(wishlist), [wishlist])
@@ -148,14 +148,13 @@ export function useDashboardView(options: UseDashboardViewOptions) {
     if (!activeWishlistItem) return null
     const rewardsCategory = categories.find(c => c.name === 'Rewards')
     const pending = pendingDeductionsByCategory['Rewards'] || 0
-    const today = new Date(`${todayKey}T00:00:00`)
     const pool = summarizePool(savingsGoals, rewardsCategory?.remaining ?? 0, today, activeSettings.cycleDay, pending, 'Rewards')
     const { pct } = rewardFundingProgress(pool.unassigned, activeWishlistItem.price)
     // Ready only when buying it leaves this cycle's commitments their money, which is what the
     // Commitments page counts as ready.
     const { canAfford } = rewardFundingProgress(pool.unassigned - pool.outstandingThisCycleTotal, activeWishlistItem.price)
     return { item: activeWishlistItem, rewardsBalance: pool.unassigned, pct, canAfford }
-  }, [activeWishlistItem, categories, pendingDeductionsByCategory, savingsGoals, todayKey, activeSettings.cycleDay])
+  }, [activeWishlistItem, categories, pendingDeductionsByCategory, savingsGoals, today, activeSettings.cycleDay])
 
   return {
     months: MONTH_NAMES,

@@ -1,5 +1,5 @@
 import React from 'react'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { RecurringBills } from './RecurringBills'
 import { RECURRING_PAUSED_LABEL } from '../../lib/push/messages'
@@ -55,6 +55,21 @@ function Bills({ payments, ...overrides }: Partial<BillsProps> & { payments: Rec
 
 const renderCards = (payments: RecurringPayment[], overrides: Partial<BillsProps> = {}) =>
   render(<Bills payments={payments} {...overrides} />)
+
+it('moves a bill on to overdue when the page is left open past midnight', () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2026-08-20T15:59:50Z'))
+  try {
+    const { unmount } = renderCards([{ ...basePayment, nextDueDate: '2026-08-20' }])
+    expect(screen.getAllByText('Due today').length).toBeGreaterThan(0)
+    act(() => vi.advanceTimersByTime(30_000))
+    expect(screen.queryByText('Due today')).toBeNull()
+    expect(screen.getAllByText('Due yesterday').length).toBeGreaterThan(0)
+    unmount()
+  } finally {
+    vi.useRealTimers()
+  }
+})
 
 describe('RecurringBills reminder controls', () => {
   beforeAll(() => {

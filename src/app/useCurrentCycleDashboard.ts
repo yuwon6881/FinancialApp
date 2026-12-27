@@ -6,6 +6,7 @@ import { getCurrentCycleYearAndMonth, MONTH_NAMES } from '../lib/cycle'
 import { getErrorName } from '../lib/errors'
 import { useFinancialCatchUpTick } from '../lib/financialCatchUpEvents'
 import type { QueuedOp } from '../lib/outbox'
+import { useFinancialToday } from '../lib/useFinancialToday'
 import { useDashboardProjection } from './useOptimisticDashboard'
 
 const NO_OPERATIONS: QueuedOp[] = []
@@ -44,7 +45,7 @@ export function useCurrentCycleDashboard({
   const catchUpTick = useFinancialCatchUpTick(Boolean(token))
   const hasDashboard = optimisticDashboardData != null
   const currentCycleDay = optimisticDashboardData?.setting.cycleDay || 28
-  const currentCyclePeriod = getCurrentCycleYearAndMonth(currentCycleDay)
+  const currentCyclePeriod = getCurrentCycleYearAndMonth(currentCycleDay, useFinancialToday())
   const currentCycleMonth = MONTH_NAMES[currentCyclePeriod.monthIndex - 1]
   const currentCycleYear = currentCyclePeriod.year
   const selectedCycleIsCurrent = optimisticDashboardData?.setting.selectedMonth === currentCycleMonth

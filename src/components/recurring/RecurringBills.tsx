@@ -7,6 +7,7 @@ import { describeBillDue, getBillCycleState, groupBills, type BillCycleState, ty
 import { useIsDenseContent } from '../../lib/breakpoints'
 import { getCategoryDotClass } from '../../lib/categoryColors'
 import { normalizeRecurringFrequency } from '../../lib/recurringPayments'
+import { useFinancialToday } from '../../lib/useFinancialToday'
 import { cn } from '../../lib/utils'
 import { BottomSheet } from '../ui/BottomSheet'
 import { Button } from '../ui/Button'
@@ -81,9 +82,10 @@ export const RecurringBills: React.FC<RecurringBillsProps> = ({
   const reduceMotion = useReducedMotion()
   const transition = reduceMotion ? { duration: 0 } : { duration: DURATION.enter, ease: EASE_FLUID }
 
+  const today = useFinancialToday()
   const rows = React.useMemo<BillRow[]>(
-    () => payments.map(payment => ({ payment, state: getBillCycleState(payment, occurrences) })),
-    [payments, occurrences],
+    () => payments.map(payment => ({ payment, state: getBillCycleState(payment, occurrences, today) })),
+    [payments, occurrences, today],
   )
   const visibleRows = React.useMemo(() => {
     if (!dayFilter) return rows

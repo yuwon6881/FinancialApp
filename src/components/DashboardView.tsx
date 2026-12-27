@@ -20,6 +20,7 @@ import { RewardGoalCard } from './dashboard/RewardGoalCard'
 import { UpcomingBills } from './dashboard/UpcomingBills'
 import { getDocumentRetentionReview } from '../lib/api/documents'
 import { useFinancialCatchUpTick } from '../lib/financialCatchUpEvents'
+import { useFinancialToday } from '../lib/useFinancialToday'
 import { EMPTY_RETENTION_REVIEW } from '../lib/documentRetention'
 import { VaultRetentionNotice } from './documents/VaultRetentionNotice'
 import type { DocumentRetentionReview } from '../types'
@@ -83,11 +84,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     hideBalanceAmounts,
   })
 
+  const today = useFinancialToday()
   const cycleProgress = React.useMemo(() => {
     const monthIndex = MONTH_NAMES.indexOf(view.activeSettings.selectedMonth) + 1
-    const safeMonthIndex = monthIndex > 0 ? monthIndex : new Date().getMonth() + 1
-    return getCycleProgress(view.activeSettings.selectedYear || new Date().getFullYear(), safeMonthIndex, view.activeSettings.cycleDay || 28)
-  }, [view.activeSettings.cycleDay, view.activeSettings.selectedMonth, view.activeSettings.selectedYear])
+    const safeMonthIndex = monthIndex > 0 ? monthIndex : today.getMonth() + 1
+    return getCycleProgress(view.activeSettings.selectedYear || today.getFullYear(), safeMonthIndex, view.activeSettings.cycleDay || 28, today)
+  }, [today, view.activeSettings.cycleDay, view.activeSettings.selectedMonth, view.activeSettings.selectedYear])
 
   if (isSwitchingCycle) {
     return <CycleSkeleton variant="dashboard" />

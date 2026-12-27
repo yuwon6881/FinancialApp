@@ -2,7 +2,7 @@ import React from 'react'
 import { ChevronRight } from 'lucide-react'
 import type { SavingsGoal } from '../../types'
 import { computePace, cycleKeyFor, orderForFunding } from '../../lib/savingsGoals'
-import { financialDate } from '../../lib/financialDate'
+import { useFinancialToday } from '../../lib/useFinancialToday'
 import { CommitmentIcon } from '../semanticIcons'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
@@ -25,9 +25,8 @@ export function UnfundedCommitmentsCard({
   formatSensitive,
   onOpenCommitments,
 }: UnfundedCommitmentsCardProps) {
-  const todayKey = financialDate()
+  const today = useFinancialToday()
   const unfunded = React.useMemo(() => {
-    const today = new Date(`${todayKey}T00:00:00`)
     const cycleKey = cycleKeyFor(today, cycleDay)
     const active = orderForFunding(
       savingsGoals.filter(goal => goal.status === 'active' && !goal.isPendingDelete),
@@ -35,7 +34,7 @@ export function UnfundedCommitmentsCard({
     return active
       .map(goal => ({ goal, pace: computePace(goal, today, cycleDay, cycleKey) }))
       .filter(entry => entry.pace.outstandingThisCycle > 0)
-  }, [savingsGoals, cycleDay, todayKey])
+  }, [savingsGoals, cycleDay, today])
 
   if (unfunded.length === 0) return null
 

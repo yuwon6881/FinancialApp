@@ -2,6 +2,24 @@ import { hasUserActivation } from './userActivation'
 
 const OPEN_DIALOG = '[aria-modal="true"]'
 
+/** The lock screen takes the page's place, so there is nothing under it to protect. */
+const DIALOG_IN_USE = `${OPEN_DIALOG}:not([data-lock-screen])`
+
+export const isDialogInUse = () => document.querySelector(DIALOG_IN_USE) !== null
+
+/**
+ * Runs `callback` once, just after the last open dialog has gone. It looks twice a second because
+ * nothing announces the end of a closing animation. Returns a function that cancels the wait.
+ */
+export function onceDialogsClose(callback: () => void): () => void {
+  const timer = window.setInterval(() => {
+    if (isDialogInUse()) return
+    window.clearInterval(timer)
+    callback()
+  }, 500)
+  return () => window.clearInterval(timer)
+}
+
 let tracking = false
 /** The page holding text or a picked file that a reload would throw away. */
 let editedPathname: string | null = null

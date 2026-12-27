@@ -3,7 +3,8 @@ import type { SavingsGoal, SavingsGoalFundingBucket, WishlistItem } from '../../
 import { SAVINGS_GOAL_FUNDING_BUCKETS } from '../../lib/ledgerCategories'
 import { summarizeCommitmentsCycle } from '../../lib/commitmentProgress'
 import { summarizePool, type GoalPoolSummary } from '../../lib/savingsGoals'
-import { financialDate } from '../../lib/financialDate'
+import { formatDateForApi } from '../../lib/cycle'
+import { useFinancialToday } from '../../lib/useFinancialToday'
 import { estimateRewardDate, getActiveWishlistItem, orderRewardsForRail } from '../../lib/wishlist'
 
 interface Options {
@@ -20,8 +21,8 @@ interface Options {
 }
 
 export function useCommitmentsRewardsData(options: Options) {
-  const todayKey = financialDate()
-  const today = useMemo(() => new Date(`${todayKey}T00:00:00`), [todayKey])
+  const today = useFinancialToday()
+  const todayKey = formatDateForApi(today)
   const poolsByBucket = useMemo(() => {
     const map = new Map<SavingsGoalFundingBucket, GoalPoolSummary>()
     for (const bucket of SAVINGS_GOAL_FUNDING_BUCKETS) {

@@ -4,6 +4,8 @@ import type { DashboardCore, DashboardData, Transaction } from '../types'
 import { MONTH_NAMES, getCurrentCycleYearAndMonth } from '../lib/cycle'
 import { getErrorName } from '../lib/errors'
 import { useFinancialCatchUpTick } from '../lib/financialCatchUpEvents'
+import { isDialogInUse, onceDialogsClose } from '../lib/pageIdle'
+import { useFinancialToday } from '../lib/useFinancialToday'
 
 // Stable identity for a budget cycle, e.g. { year: 2026, monthIndex: 8 } -> "2026-08".
 // This is what the backend persists in FinancialSetting.lastSummaryCycleSeen.
@@ -57,31 +59,13 @@ export function useCycleSummary(options: UseCycleSummaryOptions) {
 
   const cycleDay = dashboardData?.setting.cycleDay || 28
 
-  const [rolloverTick, setRolloverTick] = useState(0)
-  const currentCycle = useMemo(
-    () => getCurrentCycleYearAndMonth(cycleDay),
-    [cycleDay, rolloverTick],
-  )
+  const today = useFinancialToday()
+  const currentCycle = useMemo(() => getCurrentCycleYearAndMonth(cycleDay, today), [cycleDay, today])
   const currentKey = cycleKeyOf(currentCycle.year, currentCycle.monthIndex)
-  useEffect(() => {
-    if (!token) return
-    const check = () => {
-      if (document.hidden) return
-      const next = getCurrentCycleYearAndMonth(cycleDay)
-      if (cycleKeyOf(next.year, next.monthIndex) !== currentKey) {
-        setRolloverTick(tick => tick + 1)
-      }
-    }
-    check()
-    const timer = window.setInterval(check, 30_000)
-    window.addEventListener('focus', check)
-    document.addEventListener('visibilitychange', check)
-    return () => {
-      window.clearInterval(timer)
-      window.removeEventListener('focus', check)
-      document.removeEventListener('visibilitychange', check)
-    }
-  }, [token, cycleDay, currentKey])
+  // Moving to another cycle closes every open sheet, so the two effects that do it wait for them:
+  // the change can also arrive just after start-up, or from another device.
+  const [dialogsClosed, setDialogsClosed] = useState(0)
+  const retryOnceDialogsClose = () => onceDialogsClose(() => setDialogsClosed(count => count + 1))
   const advancedKeyRef = useRef<string | null>(null)
   const onAdvanceCycleRef = useRef(onAdvanceCycle)
   useEffect(() => { onAdvanceCycleRef.current = onAdvanceCycle }, [onAdvanceCycle])
@@ -114,15 +98,16 @@ export function useCycleSummary(options: UseCycleSummaryOptions) {
       return
     }
     const previousDay = lastCycleDayRef.current
+    if (previousDay != null && previousDay !== cycleDay && isDialogInUse()) return retryOnceDialogsClose()
     lastCycleDayRef.current = cycleDay
     if (previousDay == null || previousDay === cycleDay) return
-    const before = getCurrentCycleYearAndMonth(previousDay)
+    const before = getCurrentCycleYearAndMonth(previousDay, today)
     if (cycleKeyOf(before.year, before.monthIndex) === currentKey) return
     const { selectedMonth, selectedYear: year } = dashboardData.setting
     if (selectedMonth !== MONTH_NAMES[before.monthIndex - 1] || year !== before.year) return
     advancedKeyRef.current = currentKey
     void onAdvanceCycleRef.current?.(MONTH_NAMES[currentCycle.monthIndex - 1], currentCycle.year)
-  }, [token, hasDashboard, cycleDay, currentKey])
+  }, [token, hasDashboard, cycleDay, currentKey, dialogsClosed])
 
   // Once-per-cycle auto trigger. Fires only when the persisted marker lags the current cycle,
   // i.e. a cycle boundary was crossed since the user last acknowledged a summary.
@@ -142,6 +127,7 @@ export function useCycleSummary(options: UseCycleSummaryOptions) {
       return
     }
     if (summaryMarker < currentKey && dismissedKeyRef.current !== currentKey) {
+      if (isDialogInUse()) return retryOnceDialogsClose()
       // Navigate before opening: context navigation dismisses existing sheets.
       // The summary target remains the closed cycle, independent of this selection.
       if (advancedKeyRef.current !== currentKey) {
@@ -153,7 +139,7 @@ export function useCycleSummary(options: UseCycleSummaryOptions) {
       }
       setAutoOpen(true)
     }
-  }, [token, hasDashboard, currentKey, summaryMarker])
+  }, [token, hasDashboard, currentKey, summaryMarker, dialogsClosed])
 
   const openManual = useCallback((monthIndex: number, year: number) => {
     setManualTarget({ monthIndex, year })

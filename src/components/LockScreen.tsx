@@ -281,6 +281,7 @@ export function LockScreen({
         ref={panelRef}
         role="dialog"
         aria-modal="true"
+        data-lock-screen
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
         tabIndex={-1}
