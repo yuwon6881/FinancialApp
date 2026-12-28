@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { establishSession, mockApi, waitForStableLayout } from './visualTestSupport'
+import { FIRST_LOAD, establishSession, mockApi, waitForStableLayout } from './visualTestSupport'
 
 test('credit card figures and balance fields keep long names contained', async ({ page }) => {
   const names = ['CIMB', 'CIMB Credit Card with a very long account name for household spending']
@@ -33,7 +33,7 @@ test('credit card figures and balance fields keep long names contained', async (
   })).toBe(true)
   await bucket.getByRole('button', { name: 'More actions for Essentials accounts' }).click()
   await page.getByRole('menuitem', { name: 'Update balances' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Update your Essentials account balances' })
+  const dialog = page.getByRole('dialog', { name: 'Update Essentials balances' })
   for (const name of names) {
     const input = dialog.getByRole('textbox', { name: `${name === names[0] ? 'Current balance' : 'Amount owed'} for ${name}`, exact: true })
     await expect(input).toBeVisible()
@@ -85,6 +85,8 @@ test('inline calculator keys stay on the balance field once the live result appe
 })
 
 test('a card with a statement offers the statement balance and keeps both choices tappable', async ({ page }) => {
+  // The sheet shows the day the card is paid.
+  await page.clock.setFixedTime(new Date('2026-12-01T10:00:00+08:00'))
   const accounts = ['Essentials', 'Growth', 'Stability', 'Rewards'].map((bucket, index) => ({
     id: `account-${index}`, name: index === 0 ? 'CIMB' : bucket, bucket, kind: 'Bank',
     interestEnabled: false, interestRatePercent: 0, interestFrequency: 'Monthly',
@@ -99,7 +101,7 @@ test('a card with a statement offers the statement balance and keeps both choice
   await mockApi(page, { accounts })
   await page.goto('/settings?section=accounts', { waitUntil: 'domcontentloaded' })
   const card = page.locator('#account-row-visa')
-  await expect(card.getByText('statement due')).toBeVisible()
+  await expect(card.getByText('statement due')).toBeVisible(FIRST_LOAD)
   await card.getByRole('button', { name: 'Details for CIMB Credit Card', exact: true }).click()
   await expect(card.getByText('Statement · closed 15 Nov')).toBeVisible()
   await expect(card.getByText('RM 1,268.63')).toBeVisible()
@@ -107,7 +109,8 @@ test('a card with a statement offers the statement balance and keeps both choice
   const dialog = page.getByRole('dialog', { name: 'Pay card' })
   await expect(dialog.getByRole('textbox', { name: /Amount paid/ })).toHaveValue('1268.63')
   const source = dialog.getByRole('combobox', { name: 'Account the payment comes from' })
-  await expect(source).toHaveText('Choose an account')
+  // The fullest account in the card's own bucket that can cover the statement is the likely source.
+  await expect(source).toHaveText('CIMB')
   await expect(dialog.getByRole('textbox', { name: /Amount paid/ })).not.toHaveAttribute('aria-invalid', 'true')
   for (const name of [/Statement balance/, /Full balance/]) {
     const choice = dialog.getByRole('radio', { name })
@@ -118,11 +121,11 @@ test('a card with a statement offers the statement balance and keeps both choice
     })).toBe(true)
   }
   const submit = dialog.getByRole('button', { name: 'Pay statement' })
-  await expect(submit).toBeDisabled()
+  await expect(submit).toBeEnabled()
   expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
   await waitForStableLayout(page)
   await expect(dialog).toHaveScreenshot('credit-card-pay-statement.png')
-  await source.click()
-  await page.getByRole('option', { name: /^CIMB,/ }).click()
-  await expect(submit).toBeEnabled()
+  await dialog.getByRole('textbox', { name: /Amount paid/ }).fill('1700.00')
+  await expect(dialog.getByText(/more than you owe/)).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Record payment' })).toBeEnabled()
 })

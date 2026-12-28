@@ -25,8 +25,10 @@ import { HoldingsTable, PagedActivityTable } from './investments/InvestmentTable
 import { HoldingDetailSheet } from './investments/HoldingDetailSheet'
 import { InvestmentForecastPanel } from './investments/forecast/InvestmentForecastPanel'
 import { AccountForm, ActivityForm, CashForm, InstrumentForm } from './investments/InvestmentForms'
+import type { ActivityDraft } from './investments/ActivityForm'
 import { useAutoOpenModal } from '../lib/useAutoOpenModal'
 import { isActivityScan, isCashMovementScan } from '../lib/investmentScanKind'
+import type { InvestmentSuggestion } from '../lib/investmentScanReview'
 import type { InvestmentActivityScanResult } from '../lib/api'
 import { SummaryCards } from './investments/SummaryCards'
 import { InvestmentHistoryPanel } from './investments/InvestmentHistoryPanel'
@@ -89,6 +91,9 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
   const [editingActivity, setEditingActivity] = useState<InvestmentActivity | null>(null)
   const [editingCashFlow, setEditingCashFlow] = useState<InvestmentCashFlow | null>(null)
   const [formKey, setFormKey] = useState(0)
+  // Set while an investment is being added for the activity form, which reopens as it was left.
+  const [addingFor, setAddingFor] = useState<{ suggestion: InvestmentSuggestion | null; draft: ActivityDraft | null } | null>(null)
+  const [activityDraft, setActivityDraft] = useState<React.ComponentProps<typeof ActivityForm>['resume']>(null)
   const busy = false
   const [view, setView] = useState<InvestmentView>('portfolio')
   const { areaRef: viewAreaRef, stickyRef: viewTabsRef, style: viewAreaStyle, change: changeView } = usePanelSwitchHold<InvestmentView>(setView)
@@ -148,6 +153,8 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
     if (hideSensitive) return
     setEditingActivity(activity)
     setEditingCashFlow(null)
+    setAddingFor(null)
+    setActivityDraft(null)
     setFormKey(value => value + 1)
     setPanel(next)
   }
@@ -158,8 +165,19 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
     setFormKey(value => value + 1)
     setPanel('cash')
   }
+  const addInvestmentForActivity = (suggestion: InvestmentSuggestion | null = null, draft: ActivityDraft | null = null) => {
+    openPanel('instrument')
+    setAddingFor({ suggestion, draft })
+  }
+  const returnToActivity = (instrumentId?: string) => {
+    const draft = addingFor?.draft ?? null
+    openPanel('activity')
+    setActivityDraft(instrumentId ? { ...draft, instrumentId } : draft)
+  }
   const closePanel = () => {
     setPanel(null)
+    setAddingFor(null)
+    setActivityDraft(null)
     setEditingActivity(null)
     setEditingCashFlow(null)
   }
@@ -184,6 +202,8 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
   useEffect(() => {
     if (!investmentScanDraft || !isCashMovementScan(investmentScanDraft.result.type)) return
     if (panel === null) return
+    // Adding an account or investment is a step the user chose; the scan waits for them.
+    if (panel === 'account' || panel === 'instrument') return
     if (panel === 'cash' && !editingCashFlow) return
     if (editingActivity || editingCashFlow) return
     setFormKey(value => value + 1)
@@ -192,6 +212,7 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
   useEffect(() => {
     if (!investmentScanDraft || !isActivityScan(investmentScanDraft.result.type)) return
     if (panel === null) return
+    if (panel === 'account' || panel === 'instrument') return
     if (panel === 'activity' && !editingActivity) return
     if (editingActivity || editingCashFlow) return
     setFormKey(value => value + 1)
@@ -263,13 +284,15 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
         }} />
       </BottomSheet>
       <BottomSheet isOpen={panel === 'instrument'} title="Add investment" onClose={closePanel} maxWidthClassName="max-w-2xl">
-        <InstrumentForm key={`instrument-${formKey}`} busy={busy} offline={isOffline} existingInstruments={setupPortfolio?.instruments ?? []} onCancel={closePanel} onSave={value => {
+        <InstrumentForm key={`instrument-${formKey}`} busy={busy} offline={isOffline} existingInstruments={setupPortfolio?.instruments ?? []} suggestion={addingFor?.suggestion} onCancel={() => addingFor?.draft ? returnToActivity() : closePanel()} onSave={async value => {
           const id = crypto.randomUUID()
-          return queueInvestment('investmentInstrument', 'add', id, { ...value, id })
+          const saved = await queueInvestment('investmentInstrument', 'add', id, { ...value, id })
+          if (saved && addingFor) returnToActivity(id)
+          return saved
         }} />
       </BottomSheet>
       <BottomSheet isOpen={panel === 'activity'} title={editingActivity ? 'Edit investment activity' : 'Add activity'} onClose={closePanel} maxWidthClassName="max-w-3xl">
-        <ActivityForm key={`activity-${formKey}`} portfolio={setupPortfolio} initial={editingActivity} pendingActivities={pendingActivities} busy={busy} scanDraft={editingActivity ? null : investmentScanDraft} failedScanJob={failedScanJob} activeScanJobIds={activeScanJobIds} onScanStarted={onInvestmentScanStarted} onScanCleared={onInvestmentScanCleared} onCancel={closePanel} onSave={value => {
+        <ActivityForm key={`activity-${formKey}`} portfolio={setupPortfolio} initial={editingActivity} resume={activityDraft} pendingActivities={pendingActivities} busy={busy} scanDraft={editingActivity ? null : investmentScanDraft} failedScanJob={failedScanJob} activeScanJobIds={activeScanJobIds} onScanStarted={onInvestmentScanStarted} onScanCleared={onInvestmentScanCleared} onCancel={closePanel} onSave={value => {
           const id = editingActivity?.id ?? crypto.randomUUID()
           return queueInvestment(
             'investmentActivity',
@@ -277,7 +300,7 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
             id,
             { ...value, id, undoSnapshot: editingActivity ?? undefined },
           )
-        }} onNeedAccount={() => openPanel('account')} onNeedInstrument={() => openPanel('instrument')} />
+        }} onNeedAccount={() => openPanel('account')} onNeedInstrument={addInvestmentForActivity} />
       </BottomSheet>
       <BottomSheet isOpen={panel === 'cash'} title={editingCashFlow ? 'Edit cash movement' : 'Record cash movement'} onClose={closePanel} maxWidthClassName="max-w-lg">
         <CashForm key={`cash-${formKey}`} portfolio={setupPortfolio} initial={editingCashFlow} pendingCashFlows={pendingCashFlows} busy={busy} scanDraft={editingCashFlow ? null : investmentScanDraft} failedScanJob={failedScanJob} activeScanJobIds={activeScanJobIds} onScanStarted={onInvestmentScanStarted} onScanCleared={onInvestmentScanCleared} onCancel={closePanel} onSave={value => {

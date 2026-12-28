@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LedgerAccount } from '../types'
-import { buildSingleAccountCorrection } from './accountBalanceCorrection'
+import { buildBucketCorrection, buildSingleAccountCorrection } from './accountBalanceCorrection'
 
 const makeAccount = (partial: Partial<LedgerAccount>): LedgerAccount => ({
   id: 'acc-1',
@@ -114,5 +114,39 @@ describe('buildSingleAccountCorrection', () => {
     expect(result!.targets).toHaveLength(2)
     expect(result!.expectedBucketTotal).toBe(1000)
     expect(result!.targets.map(t => t.id)).toEqual(['acc-2', 'acc-1'])
+  })
+})
+
+describe('buildBucketCorrection', () => {
+  it('corrects several accounts in one operation and sends the rest unchanged', () => {
+    const result = buildBucketCorrection({
+      bucket: 'Essentials',
+      accounts: [makeAccount({ id: 'a', remaining: 100 }), makeAccount({ id: 'b', remaining: 50 }), makeAccount({ id: 'visa', kind: 'CreditCard', remaining: -20 })],
+      corrections: { a: { target: 90 }, visa: { target: -35.5 } },
+      expectedCommitted: 40,
+    })
+    expect(result.targets.map(target => [target.id, target.expectedCurrent, target.target])).toEqual([['a', 100, 90], ['b', 50, 50], ['visa', -20, -35.5]])
+    expect(result).toMatchObject({ bucket: 'Essentials', expectedBucketTotal: 130, expectedCommitted: 40 })
+    expect(result.operationId).toMatch(/^balances-essentials-\d+$/)
+  })
+
+  it('opens a new account with its starting balance beside the accounts already there', () => {
+    const result = buildBucketCorrection({
+      bucket: 'Rewards',
+      accounts: [makeAccount({ id: 'a', bucket: 'Rewards', remaining: 100 })],
+      added: { id: 'new', name: ' Travel card ', kind: 'CreditCard', target: -75, creditLimit: 500 },
+    })
+    expect(result.expectedBucketTotal).toBe(100)
+    expect(result.targets[1]).toEqual({ id: 'new', name: 'Travel card', bucket: 'Rewards', kind: 'CreditCard', isArchived: false, expectedCurrent: 0, target: -75, creditLimit: 500 })
+    expect(result).not.toHaveProperty('expectedCommitted')
+  })
+
+  it('never sends an account that is waiting to be deleted, which would bring it back', () => {
+    const result = buildBucketCorrection({
+      bucket: 'Essentials',
+      accounts: [makeAccount({ id: 'a', remaining: 100 }), makeAccount({ id: 'gone', remaining: 0, isPendingDelete: true })],
+      corrections: { a: { target: 80 } },
+    })
+    expect(result.targets.map(target => target.id)).toEqual(['a'])
   })
 })

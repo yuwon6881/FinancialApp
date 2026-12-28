@@ -69,7 +69,7 @@ export function StabilityTopUpOffer({
           onChange={event => onToggle(event.target.checked)}
           className="shrink-0"
         />
-        <label htmlFor={checkboxId} className="flex min-w-0 flex-1 cursor-pointer items-center gap-1 text-sm font-semibold text-foreground select-none">
+        <label htmlFor={checkboxId} className="flex min-w-0 flex-1 cursor-pointer items-center gap-1 text-body font-semibold text-foreground select-none">
           <span>Put money back into your Stability fund</span>
           <InfoHint
             label="What putting money back means"
@@ -78,7 +78,7 @@ export function StabilityTopUpOffer({
         </label>
       </div>
 
-      <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+      <p className="mt-1.5 text-caption text-muted-foreground">
         Up to {money(offer.maxTopUp)} can go back from this income.
       </p>
 
@@ -96,7 +96,7 @@ export function StabilityTopUpOffer({
             Put back {money(offer.proposedTopUp)}
           </Button>
           {offer.proposedTopUp < offer.maxTopUp && (
-            <span className="text-xs text-muted-foreground">
+            <span className="text-caption text-muted-foreground">
               of the {money(offer.maxTopUp)} still to go.
             </span>
           )}
@@ -106,7 +106,7 @@ export function StabilityTopUpOffer({
       {/* Two different reasons to suggest nothing, and calling the first one "covered" told the user
           they had already put money back when they had not. */}
       {!accepted && offer.proposedTopUp <= 0 && (
-        <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+        <p className="mt-1.5 text-caption text-muted-foreground">
           {offer.isDeferred
             ? <>Putting this back starts next cycle, so nothing is asked for now. You can still put some back early.</>
             : offer.requestedTopUp > 0
@@ -145,7 +145,7 @@ export function StabilityTopUpOffer({
           </div>
 
           <div>
-            <label htmlFor={amountId} className="mb-1 block text-xs font-medium text-muted-foreground">
+            <label htmlFor={amountId} className="mb-1 block text-caption font-medium text-muted-foreground">
               Amount to put back (up to {money(offer.maxTopUp)})
             </label>
             <Input
@@ -160,23 +160,23 @@ export function StabilityTopUpOffer({
           </div>
 
           {!hideSensitive && overMax && (
-            <p className="text-xs text-destructive">
+            <p className="text-caption text-destructive">
               That is more than the {money(offer.maxTopUp)} this pay packet can put back.
             </p>
           )}
 
           {error && (hideSensitive || !overMax) && (
-            <p className="text-xs text-destructive">{error}</p>
+            <p className="text-caption text-destructive">{error}</p>
           )}
 
           {!hideSensitive && overSafe && (
-            <p className="text-xs text-amber-600 dark:text-amber-400">
+            <p className="text-caption text-amber-700 dark:text-amber-300">
               Above {money(offer.safeCap)}, bills or commitments may be short this cycle. Still your call.
             </p>
           )}
 
           {!invalid && (
-            <p className="text-xs text-muted-foreground">
+            <p className="text-caption text-muted-foreground">
               {money(chosen)} goes back into your Stability fund.
             </p>
           )}

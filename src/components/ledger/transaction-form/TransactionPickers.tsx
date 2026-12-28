@@ -6,6 +6,8 @@ import { cn } from '../../../lib/utils'
 export interface PickerOption {
   value: string
   label: string
+  /** Read out in place of a label too short to stand alone. */
+  name?: string
   /** A short note under or beside the label, e.g. an AI suggestion's confidence. */
   badge?: string
   disabled?: boolean
@@ -39,6 +41,7 @@ export function ChipPicker({ label, value, options, onChange, className, leading
             type="button"
             role="radio"
             aria-checked={selected}
+            aria-label={option.name}
             disabled={option.disabled}
             onClick={() => onChange(option.value)}
             className={cn(

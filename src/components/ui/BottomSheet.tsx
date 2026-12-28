@@ -9,6 +9,7 @@ import { motionSafeScrollBehavior } from '../../lib/motionPreference'
 import { APP_CONTEXT_WILL_CHANGE_EVENT } from '../../lib/appLocation'
 import { EASE_FLUID } from '../../lib/animations'
 import { hasUserActivation } from '../../lib/userActivation'
+import { stickySheetFooterClass } from './panelStyles'
 
 interface BottomSheetProps {
   isOpen: boolean
@@ -20,6 +21,8 @@ interface BottomSheetProps {
   initialFocusRef?: React.RefObject<HTMLElement | null>
   maxWidthClassName?: string
   footer?: React.ReactNode
+  /** Keeps the footer in view while a long sheet scrolls under it. */
+  stickyFooter?: boolean
   description?: React.ReactNode
   /** Accessible name when `title` is not plain text. */
   ariaLabel?: string
@@ -49,6 +52,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
   initialFocusRef,
   maxWidthClassName = 'max-w-md',
   footer,
+  stickyFooter = false,
   description,
   ariaLabel,
   ariaDescribedBy,
@@ -403,7 +407,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
               </div>
             </div>
             {children}
-            {footer && <div className="border-t border-border/60 pt-4">{footer}</div>}
+            {footer && <div className={stickyFooter ? stickySheetFooterClass : 'border-t border-border/60 pt-4'}>{footer}</div>}
           </m.div>
           </m.div>
         </m.div>

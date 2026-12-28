@@ -188,7 +188,7 @@ describe('Empirical Adversarial Challenge: Pre-Wake Sensitive Mode & Action Gati
     })
   })
 
-  describe('Adversarial Blank Form Privacy: TransactionFormSheet & BucketImpactLine', () => {
+  describe('Adversarial Blank Form Privacy: TransactionFormSheet & BucketImpactCard', () => {
     const mockAccounts: LedgerAccount[] = [
       {
         id: 'acc-check-777',
@@ -254,7 +254,7 @@ describe('Empirical Adversarial Challenge: Pre-Wake Sensitive Mode & Action Gati
       ],
     }
 
-    it('preserves privacy masking on BucketImpactLine when amount is entered and never leaks account balances', () => {
+    it('preserves privacy masking on BucketImpactCard when amount is entered and never leaks account balances', () => {
       const ref = createRef<TransactionFormSheetRef>()
 
       render(
@@ -285,7 +285,7 @@ describe('Empirical Adversarial Challenge: Pre-Wake Sensitive Mode & Action Gati
       const amountInput = screen.getByLabelText(/Amount/i)
       fireEvent.change(amountInput, { target: { value: '250.00' } })
 
-      // 3. Inspect BucketImpactLine:
+      // 3. Inspect BucketImpactCard:
       const bucketLine = document.body.querySelector('[role="status"][aria-live="polite"]')
       expect(bucketLine).not.toBeNull()
 

@@ -4,10 +4,10 @@ import { isActiveGoal, pendingRecurringAmount } from './freeRewards'
 
 export type OutflowBucket = 'Essentials' | 'Growth' | 'Stability' | 'Rewards'
 
-interface BucketWarningContext {
+export interface BucketWarningContext {
   /** Everything each bucket still owes in bills, earlier cycles included. */
   reservedBills?: Partial<Record<OutflowBucket, number>>
-  categories?: readonly CategorySummary[]
+  categories?: readonly Pick<CategorySummary, 'name' | 'remaining'>[]
   savingsGoals?: readonly SavingsGoal[]
   activeRecurringPayments?: readonly Pick<ActiveRecurringPayment, 'status' | 'amount' | 'remainingAmount' | 'ledgerCategory'>[]
   targetStabilityFund?: number
@@ -25,8 +25,10 @@ export interface BucketOutflowWarningOptions {
 
 export interface BucketOutflowWarning {
   bucket: OutflowBucket
+  /** How far what is left falls below everything the bucket still has to cover. */
   shortfall: number
-  message: string
+  /** What the bucket has to cover. `target` is the Stability target, and zero for every other bucket. */
+  needs: { bills: number; goals: number; target: number }
 }
 
 export interface BucketImpact {
@@ -54,9 +56,9 @@ export function getBucketImpact({
 }
 
 /**
- * Pure calculation that assesses whether an outgoing expense or transfer leaves a bucket
- * short of its obligations (pending bills, commitment earmarks across all four buckets,
- * or the Stability fund target in Stability).
+ * Whether an expense or transfer leaves its bucket short of what it still has to cover: unpaid
+ * bills and commitment earmarks in any bucket, and the target in Stability. The target and the
+ * earmarks are the same money seen two ways, so only the larger of them is held.
  */
 export function getBucketOutflowWarning({
   bucket,
@@ -66,107 +68,44 @@ export function getBucketOutflowWarning({
   settledReserve = 0,
 }: BucketOutflowWarningOptions): BucketOutflowWarning | null {
   if (!Number.isFinite(amount) || amount <= 0) return null
-
-  const category = context.categories?.find(
-    c => c.name.toLowerCase() === bucket.toLowerCase(),
-  )
+  const category = context.categories?.find(c => c.name.toLowerCase() === bucket.toLowerCase())
   if (!category) return null
 
-  const baselineRemaining = roundMoney(category.remaining - previousBucketDelta)
   const reservedBills = context.reservedBills?.[bucket] ?? pendingRecurringAmount(context.activeRecurringPayments, bucket)
-  const pendingRecurring = roundMoney(Math.max(0, reservedBills - settledReserve))
+  const bills = roundMoney(Math.max(0, reservedBills - settledReserve))
+  const goals = roundMoney((context.savingsGoals ?? []).reduce((sum, goal) =>
+    isActiveGoal(goal) && goal.fundingBucket.toLowerCase() === bucket.toLowerCase()
+      ? sum + Math.max(0, goal.earmarkedAmount)
+      : sum, 0))
+  const target = bucket === 'Stability' ? roundMoney(Math.max(0, context.targetStabilityFund ?? 0)) : 0
+  const after = roundMoney(category.remaining - previousBucketDelta - amount)
+  const shortfall = roundMoney(bills + Math.max(target, goals) - after)
+  return shortfall > 0 ? { bucket, shortfall, needs: { bills, goals, target } } : null
+}
 
-  const earmarkedGoals = roundMoney(
-    (context.savingsGoals ?? []).reduce((sum, goal) => {
-      if (!isActiveGoal(goal)) return sum
-      const goalBucket = goal.fundingBucket
-      return goalBucket.toLowerCase() === bucket.toLowerCase()
-        ? sum + Math.max(0, goal.earmarkedAmount)
-        : sum
-    }, 0),
-  )
-
-  if (bucket === 'Essentials') {
-    const obligations = roundMoney(pendingRecurring + earmarkedGoals)
-    const headroom = roundMoney(baselineRemaining - obligations)
-    const shortfall = roundMoney(amount - headroom)
-    if (shortfall <= 0) return null
-
-    let message: string
-    if (pendingRecurring > 0 && earmarkedGoals > 0) {
-      message = 'This amount leaves your Essentials bucket short of covering upcoming bills and commitments this cycle.'
-    } else if (pendingRecurring > 0) {
-      message = 'This amount leaves your Essentials bucket short of covering upcoming bills this cycle.'
-    } else if (earmarkedGoals > 0) {
-      message = 'This amount leaves your Essentials bucket short of covering commitment earmarks this cycle.'
-    } else {
-      message = 'This amount exceeds your remaining Essentials balance.'
-    }
-
-    return { bucket, shortfall, message }
+/** The warning in words. The amount leads, because how short it is decides whether to go ahead. */
+export function describeOutflowWarning(
+  { bucket, shortfall, needs: { bills, goals, target } }: BucketOutflowWarning,
+  money: (value: number) => string,
+): { title: string; detail: string } {
+  if (bills <= 0 && goals <= 0 && target <= 0) {
+    return { title: `${money(shortfall)} more than ${bucket} has left`, detail: 'You can still save it. The bucket will go below zero.' }
   }
-
-  if (bucket === 'Rewards') {
-    const obligations = roundMoney(pendingRecurring + earmarkedGoals)
-    const headroom = roundMoney(baselineRemaining - obligations)
-    const shortfall = roundMoney(amount - headroom)
-    if (shortfall <= 0) return null
-
-    let message: string
-    if (earmarkedGoals > 0) {
-      message = 'This amount dips into your commitment earmarks.'
-    } else if (pendingRecurring > 0) {
-      message = 'This amount leaves your Rewards bucket short of covering upcoming subscriptions.'
-    } else {
-      message = 'This amount exceeds your remaining Rewards balance.'
+  if (target > 0 && target >= goals) {
+    // Only what is left once the target gives way reaches the money set aside for goals.
+    const reachesGoals = goals > 0 && shortfall > roundMoney(target - goals)
+    return {
+      title: `${money(shortfall)} below your Stability target`,
+      detail: [
+        `Your target is ${money(target)}${bills > 0 ? `, and ${money(bills)} in bills still has to come out` : ''}.`,
+        reachesGoals ? `This also uses some of the ${money(goals)} set aside for goals.` : '',
+        'You can still save it.',
+      ].filter(Boolean).join(' '),
     }
-
-    return { bucket, shortfall, message }
   }
-
-  if (bucket === 'Stability') {
-    const target = roundMoney(Math.max(0, context.targetStabilityFund ?? 0))
-    const floor = Math.max(target, earmarkedGoals)
-    const headroom = roundMoney(baselineRemaining - pendingRecurring - floor)
-    const shortfall = roundMoney(amount - headroom)
-    if (shortfall <= 0) return null
-
-    const dipsIntoEarmarks = earmarkedGoals > 0 && amount > roundMoney(baselineRemaining - pendingRecurring - earmarkedGoals)
-    const belowTarget = target > 0 && amount > roundMoney(baselineRemaining - pendingRecurring - target)
-
-    let message: string
-    if (dipsIntoEarmarks && belowTarget) {
-      message = 'This amount dips into your Stability commitment earmarks and leaves your Stability fund below its target.'
-    } else if (dipsIntoEarmarks) {
-      message = 'This amount dips into your Stability commitment earmarks.'
-    } else if (belowTarget) {
-      message = baselineRemaining < target ? 'Your Stability fund will remain below its target.' : 'This takes your Stability fund below its target.'
-    } else {
-      message = 'This amount exceeds your remaining Stability balance.'
-    }
-
-    return { bucket, shortfall, message }
+  const covers = [bills > 0 ? `${money(bills)} in bills` : '', goals > 0 ? `${money(goals)} set aside for goals` : ''].filter(Boolean)
+  return {
+    title: `${money(shortfall)} short for ${bills > 0 && goals > 0 ? 'bills and goals' : bills > 0 ? 'bills' : 'goals'}`,
+    detail: `${bucket} still has to cover ${covers.join(' and ')}. You can still save it.`,
   }
-
-  if (bucket === 'Growth') {
-    const obligations = roundMoney(pendingRecurring + earmarkedGoals)
-    const headroom = roundMoney(baselineRemaining - obligations)
-    const shortfall = roundMoney(amount - headroom)
-    if (shortfall <= 0) return null
-
-    let message: string
-    if (pendingRecurring > 0 && earmarkedGoals > 0) {
-      message = 'This amount leaves your Growth bucket short of covering upcoming bills and commitments this cycle.'
-    } else if (earmarkedGoals > 0) {
-      message = 'This amount dips into your Growth commitment earmarks.'
-    } else if (pendingRecurring > 0) {
-      message = 'This amount leaves your Growth bucket short of covering upcoming bills this cycle.'
-    } else {
-      message = 'This amount exceeds your remaining Growth balance.'
-    }
-
-    return { bucket, shortfall, message }
-  }
-
-  return null
 }

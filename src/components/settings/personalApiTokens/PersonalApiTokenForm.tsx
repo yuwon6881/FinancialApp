@@ -75,7 +75,7 @@ export function PersonalApiTokenForm({ onCreate, onCancel }: {
           <p className="text-caption font-semibold text-foreground">Change investment activity</p>
           <p className="text-caption text-muted-foreground">
             {canAddInvestmentActivity
-              ? 'The agent can add, change and delete trades, dividends and investment cash, as well as read your reports.'
+              ? 'The agent can add, change and delete trades, dividends and investment cash, and add an investment you do not have yet. It can also read your reports.'
               : 'The agent can only read your reports. Switch on to let it add, change and delete investment activity.'}
           </p>
         </div>

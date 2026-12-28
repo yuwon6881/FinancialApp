@@ -68,9 +68,9 @@ export interface AuthenticatedTabContentProps {
   isCurrentCycleLoading: boolean
   autoOpenInvestmentAdd: boolean
   setAutoOpenInvestmentAdd: Dispatch<SetStateAction<boolean>>
-  setIsLedgerAddOpen: Dispatch<SetStateAction<boolean>>
+  setIsLedgerAddOpen: (open: boolean) => void
   setIsReceiptSplitOpen: Dispatch<SetStateAction<boolean>>
-  setIsInvestmentAddOpen: Dispatch<SetStateAction<boolean>>
+  setIsInvestmentAddOpen: (open: boolean) => void
   handleSetTheme: (value: boolean | null) => void
   handleToggleHideSensitive: () => void
   handleToggleBalanceAmounts: () => void

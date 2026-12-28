@@ -115,12 +115,13 @@ export function createLedgerAccountActions(deps: LedgerAccountActionDependencies
     })
   }
 
-  const handleReconcileAccounts = (input: LedgerAccountReconcileInput) => {
+  /** False when the correction was refused, so the sheet that sent it can keep what was typed. */
+  const handleReconcileAccounts = (input: LedgerAccountReconcileInput): boolean => {
     if (isServerAwakeRef && !isServerAwakeRef.current) {
-      showToast?.('Account reconciliation requires a live connection to verify current balances.', 'Live connection required', 'warning')
-      return
+      showToast?.('A new balance is checked against your live records first, so it needs a connection. What you typed is still here.', 'Connect to save this balance', 'warning')
+      return false
     }
-    if (!guardSensitive()) return
+    if (!guardSensitive()) return false
     const undoTargets = input.targets.map(target => {
       const account = target.id ? accounts.find(candidate => candidate.id === target.id) : undefined
       return account
@@ -169,6 +170,7 @@ export function createLedgerAccountActions(deps: LedgerAccountActionDependencies
         targets: undoTargets,
       },
     }))
+    return true
   }
 
   // A rebate depends on its payment. Keep the pair in one bulk request: the server stops at the

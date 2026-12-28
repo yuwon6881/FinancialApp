@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import type { LedgerAccount, TransactionCategory } from '../../../types'
 import { ClearCardBalanceSheet } from './ClearCardBalanceSheet'
+import { financialDate } from '../../../lib/financialDate'
 
 const account = (overrides: Partial<LedgerAccount>): LedgerAccount => ({
   id: 'acct',
@@ -69,7 +70,7 @@ describe('ClearCardBalanceSheet', () => {
     expect(props.onConfirm).not.toHaveBeenCalled()
     expect(screen.getByText('Choose a category for the rebate.')).toBeTruthy()
   })
-  it('opens without a funding account or an amount error, even with an underfunded account', () => {
+  it('leaves the source unchosen, without an error, when no account in the bucket can cover the payment', () => {
     const { onConfirm } = renderSheet({ accounts: [visa, { ...bank, remaining: 20 }] })
     expect(screen.getByRole('combobox', { name: 'Account the payment comes from' }).textContent).toContain('Choose an account')
     expect(screen.queryByRole('alert')).toBeNull()
@@ -137,15 +138,34 @@ describe('ClearCardBalanceSheet', () => {
     expect(onConfirm).toHaveBeenCalledWith([expect.objectContaining({ amount: 100 })])
   })
 
-  it('refuses more than the card owes', () => {
+  it('takes more than the card owes and says the rest is credit', () => {
     const { onConfirm } = renderSheet()
-    selectSource()
 
     fireEvent.change(screen.getByLabelText(/Amount paid \(MYR\)/i), { target: { value: '300' } })
+    expect(screen.getByText(/20\.00 more than you owe/)).toBeDefined()
+    expect(screen.queryByText(/What about the other/)).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Record payment' }))
 
-    expect(screen.getByText('That is more than this card owes.')).toBeDefined()
-    expect(onConfirm).not.toHaveBeenCalled()
+    expect(onConfirm).toHaveBeenCalledWith([expect.objectContaining({ amount: 300 })])
+  })
+
+  it('starts on the fullest account in the card\'s bucket, dated today', () => {
+    const { onConfirm } = renderSheet({ accounts: [visa, account({ id: 'wallet', name: 'Wallet', remaining: 290 }), bank, account({ id: 'fun', name: 'Fun', bucket: 'Rewards', remaining: 9000 })] })
+    expect(screen.getByRole('combobox', { name: 'Account the payment comes from' }).textContent).toContain('Main bank')
+    fireEvent.click(screen.getByRole('button', { name: 'Record payment' }))
+    expect(onConfirm).toHaveBeenCalledWith([expect.objectContaining({ accountId: 'bank', date: financialDate() })])
+  })
+
+  // Rewards keeps money for its goals, so a card paid out of it has to say what that leaves.
+  it('shows what paying from another bucket leaves there', () => {
+    renderSheet({
+      accounts: [visa, account({ id: 'fun', name: 'Fun', bucket: 'Rewards', remaining: 400 })],
+      bucketContext: { categories: [{ name: 'Rewards', remaining: 400 }], reservedBills: { Rewards: 200 } },
+    })
+    expect(screen.queryByText(/left this cycle/)).toBeNull()
+    selectSource(/Fun/)
+    expect(screen.getByText(/left this cycle/)).toBeTruthy()
+    expect(screen.getByRole('alert').textContent).toMatch(/80\.00 short for bills/)
   })
 
   describe('with a statement', () => {

@@ -92,7 +92,7 @@ interface SettingsViewProps {
   onAddAccount?: (input: LedgerAccountInput) => Promise<void> | void
   onUpdateAccount?: (id: string, input: LedgerAccountInput) => Promise<void> | void
   onRequestDeleteAccount?: (id: string) => void
-  onReconcileAccounts?: (input: LedgerAccountReconcileInput) => Promise<void> | void
+  onReconcileAccounts?: (input: LedgerAccountReconcileInput) => boolean | void
   onSettleCard?: (transactions: Array<Omit<Transaction, 'id'>>) => void
   bucketPending?: Record<SavingsGoalFundingBucket, number>
   activeSyncId?: string | null
@@ -352,6 +352,7 @@ export const SettingsView: React.FC<SettingsViewProps> = (props) => {
             onReconcileAccounts={input => props.onReconcileAccounts?.(input)}
             categories={props.categoriesList || []}
             onSettleCard={props.onSettleCard}
+            stabilityTarget={cycleFigures?.setting?.targetStabilityFund}
           />
         </React.Suspense>
       )}

@@ -438,6 +438,42 @@ describe('InvestmentsView provider call boundaries', () => {
     expect(onResetAutoOpen).toHaveBeenCalled()
   })
 
+  // A first trade in a new fund: adding the fund must not lose the scan or fight it for the sheet.
+  it('adds the fund a scan names and comes back to the same scan with it chosen', async () => {
+    vi.mocked(api.fetchInvestmentPortfolio).mockResolvedValue(tradablePortfolio)
+    const operations: NonNullable<AppContextValue['operations']> = []
+    vi.mocked(context.queueMutation!).mockImplementation((entity, type, targetId, payload) => {
+      operations.push({ id: targetId, entity, type, targetId, payload, createdAt: 0, attempts: 0 } as never)
+      return true
+    })
+    const scan = {
+      jobId: 'new-fund',
+      result: {
+        type: 'Buy' as const, accountId: 'a1', instrumentId: null, tradeDate: '2026-07-21', units: 2, unitPrice: 120, cashAmount: 240,
+        fees: 1, taxes: 0, currency: 'USD', symbol: 'VT', instrumentName: 'Vanguard Total World', confidence: 0.9,
+      },
+    }
+    const view = () => (
+      <AppProvider value={{ ...context, isOffline: true, operations: [...operations] }}>
+        <InvestmentsView onNavigate={vi.fn()} autoOpenAddForm investmentScanDraft={scan} />
+      </AppProvider>
+    )
+    const { rerender } = render(view())
+    fireEvent.click(await screen.findByRole('button', { name: 'Add VT' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Add it manually' }))
+    expect(screen.queryByText('Investment activity scanned')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Save investment' }))
+    await waitFor(() => expect(operations).toHaveLength(1))
+    rerender(view())
+
+    expect(await screen.findByText('Investment activity scanned')).toBeTruthy()
+    expect(screen.getByRole('combobox', { name: 'Investment' }).textContent).toContain('VT')
+    expect((screen.getByRole('spinbutton', { name: 'Units' }) as HTMLInputElement).value).toBe('2')
+    fireEvent.click(screen.getByRole('button', { name: 'Save activity' }))
+    await waitFor(() => expect(operations).toHaveLength(2))
+    expect(operations[1].payload).toMatchObject({ instrumentId: operations[0].targetId, units: 2, cashAmount: 240, fees: 1 })
+  })
+
   it('routes a scanned conversion to Cash Movement and prefills it for review', async () => {
     vi.mocked(api.fetchInvestmentPortfolio).mockResolvedValue(tradablePortfolio)
     renderView({

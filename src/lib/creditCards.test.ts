@@ -5,6 +5,7 @@ import {
   cardOwed,
   cardPaymentSources,
   cardStatementDue,
+  defaultCardPaymentSource,
   defaultRebateCategory,
   isKindAllowedInBucket,
   planCardSettlement,
@@ -127,6 +128,14 @@ describe('credit cards', () => {
       .toEqual(['bank', 'cash', 'rewards', 'reserve', 'growth'])
   })
 
+  it("suggests the fullest account in the card's own bucket that can cover the payment, and no other bucket's", () => {
+    const visa = account({ id: 'visa', kind: 'CreditCard', remaining: -300 })
+    const accounts = [visa, account({ id: 'cash', remaining: 310 }), account({ id: 'bank', remaining: 900 }), account({ id: 'rewards', bucket: 'Rewards', remaining: 9000 })]
+    expect(defaultCardPaymentSource(visa, accounts, 300)).toBe('bank')
+    expect(defaultCardPaymentSource(visa, accounts, 900.01)).toBe('')
+    expect(defaultCardPaymentSource(visa, accounts, 0)).toBe('')
+  })
+
   it('prefers a cashback-style inflow category for a rebate, then Other', () => {
     const category = (name: string, type?: TransactionCategory['type'], extra: Partial<TransactionCategory> = {}): TransactionCategory =>
       ({ id: name, name, type, ...extra })
@@ -156,6 +165,7 @@ describe('planCardSettlement', () => {
       ok: true,
       rebate: 0,
       stillOwed: 0,
+      credit: 0,
       transactions: [{
         date: '2026-10-08',
         description: 'Pay Visa',
@@ -208,8 +218,21 @@ describe('planCardSettlement', () => {
     expect(planCardSettlement({ ...base, amountPaid: 250 })).toMatchObject({ ok: false, field: 'remainder' })
   })
 
-  it('refuses an amount above what is owed, above what the account holds, or not above zero', () => {
-    expect(planCardSettlement({ ...base, amountPaid: 280.01 })).toMatchObject({ ok: false, field: 'amount' })
+  // Banks take more than the bill, whether rounded up or paid twice, and hold it as credit.
+  it('keeps what is paid beyond the bill as credit on the card, with nothing left to explain', () => {
+    const plan = planCardSettlement({ ...base, amountPaid: 300 })
+    expect(plan).toMatchObject({ ok: true, rebate: 0, stillOwed: 0, credit: 20 })
+    expect(plan.ok && plan.transactions).toEqual([expect.objectContaining({ amount: 300, counterAccountId: 'visa' })])
+  })
+
+  it('records the day the money left, and refuses one that has not come yet', () => {
+    const plan = planCardSettlement({ ...base, amountPaid: 250, remainder: 'rebate', date: '2026-10-05', today: '2026-10-08' })
+    expect(plan.ok && plan.transactions.map(row => row.date)).toEqual(['2026-10-05', '2026-10-05'])
+    expect(planCardSettlement({ ...base, date: '2026-10-09', today: '2026-10-08' })).toMatchObject({ ok: false, field: 'date' })
+    expect(planCardSettlement({ ...base, date: '' })).toMatchObject({ ok: false, field: 'date' })
+  })
+
+  it('refuses an amount above what the account holds, or not above zero', () => {
     expect(planCardSettlement({ ...base, amountPaid: 0, remainder: 'rebate' })).toMatchObject({ ok: false, field: 'amount' })
     expect(planCardSettlement({ ...base, amountPaid: Number.NaN })).toMatchObject({ ok: false, field: 'amount' })
     expect(planCardSettlement({ ...base, source: { ...rewardsBank, remaining: 200 }, amountPaid: 280 }))

@@ -51,7 +51,7 @@ describe('AccountsSection', () => {
     rerender(<AccountsSection {...props} />)
     expect(screen.queryByRole('dialog', { name: 'Pay card' })).toBeNull()
   })
-  it('edits free Rewards money and leaves commitments and other account balances fixed', async () => {
+  it('saves the balance the bank shows and leaves commitments and other accounts fixed', async () => {
     const onReconcileAccounts = vi.fn()
     render(<AccountsSection
       accounts={[
@@ -74,17 +74,10 @@ describe('AccountsSection', () => {
 
     openAccount('Rewards bank')
     fireEvent.click(screen.getByRole('button', { name: 'Edit Rewards bank' }))
-    const editor = screen.getByRole('dialog', { name: 'Edit Rewards account' })
-    const free = within(editor).getByRole('textbox', { name: /^Free to spend/ }) as HTMLInputElement
-    expect(free.value).toBe('565.18')
-    expect(within(editor).getByText('Committed')).toBeTruthy()
-    expect(within(editor).queryByRole('textbox', { name: /^Balance today/ })).toBeNull()
-
-    fireEvent.change(free, { target: { value: '300.00' } })
+    const editor = screen.getByRole('dialog', { name: 'Edit account' })
+    fireEvent.change(within(editor).getByRole('textbox', { name: /^Balance today/ }), { target: { value: '787.25' } })
+    expect(within(editor).getByText('Free to spend').parentElement?.textContent).toMatch(/565\.18.*300\.00/)
     fireEvent.click(within(editor).getByRole('button', { name: 'Save changes' }))
-    const review = await screen.findByRole('dialog', { name: 'Confirm balance correction' })
-    expect(within(review).getByText('New free to spend')).toBeTruthy()
-    fireEvent.click(within(review).getByRole('button', { name: 'Apply balance correction' }))
 
     await waitFor(() => expect(onReconcileAccounts).toHaveBeenCalledWith(expect.objectContaining({
       expectedBucketTotal: 1152.43,
@@ -96,9 +89,7 @@ describe('AccountsSection', () => {
     })))
   })
 
-  // Commitments can be funded from any bucket, so a Growth account a commitment holds money in is
-  // edited the way Rewards is: what is committed stays put and the user edits free money.
-  it('keeps a Growth commitment fixed and edits free Growth money', async () => {
+  it('holds Growth commitments aside too, and sends no held amount when money only comes in', async () => {
     const onReconcileAccounts = vi.fn()
     render(<AccountsSection
       accounts={[
@@ -120,21 +111,114 @@ describe('AccountsSection', () => {
 
     openAccount('Brokerage cash')
     fireEvent.click(screen.getByRole('button', { name: 'Edit Brokerage cash' }))
-    const editor = screen.getByRole('dialog', { name: 'Edit Growth account' })
-    const free = within(editor).getByRole('textbox', { name: /^Free to spend/ }) as HTMLInputElement
-    expect(free.value).toBe('150.00')
-    expect(within(editor).getByText(/in commitments · .* in pending bills/)).toBeTruthy()
-    expect(within(editor).queryByRole('textbox', { name: /^Balance today/ })).toBeNull()
-
-    fireEvent.change(free, { target: { value: '50.00' } })
+    const editor = screen.getByRole('dialog', { name: 'Edit account' })
+    expect(within(editor).getByText('Free to spend').parentElement?.textContent).toMatch(/150\.00/)
+    fireEvent.change(within(editor).getByRole('textbox', { name: /^Balance today/ }), { target: { value: '1100.00' } })
     fireEvent.click(within(editor).getByRole('button', { name: 'Save changes' }))
-    const review = await screen.findByRole('dialog', { name: 'Confirm balance correction' })
-    fireEvent.click(within(review).getByRole('button', { name: 'Apply balance correction' }))
     await waitFor(() => expect(onReconcileAccounts).toHaveBeenCalledWith(expect.objectContaining({
       bucket: 'Growth',
-      expectedCommitted: 850,
-      targets: [expect.objectContaining({ id: 'growth', target: 900 })],
+      targets: [expect.objectContaining({ id: 'growth', target: 1100 })],
     })))
+    expect(onReconcileAccounts.mock.calls[0][0]).not.toHaveProperty('expectedCommitted')
+  })
+
+  describe('Update balances', () => {
+    const props = (onReconcileAccounts = vi.fn<React.ComponentProps<typeof AccountsSection>['onReconcileAccounts']>()) => ({
+      accounts: [
+        { id: 'bank', name: 'Bank', bucket: 'Essentials', kind: 'Bank', remaining: 1000, isArchived: false },
+        { id: 'visa', name: 'Visa', bucket: 'Essentials', kind: 'CreditCard', remaining: -280, isArchived: false },
+        { id: 'treats', name: 'Treats', bucket: 'Rewards', kind: 'Bank', remaining: 300, isArchived: false },
+        { id: 'fund', name: 'Fund', bucket: 'Stability', kind: 'Bank', remaining: 5000, isArchived: false },
+      ] as React.ComponentProps<typeof AccountsSection>['accounts'],
+      currency: 'MYR', hideSensitive: false,
+      onAddAccount: vi.fn(), onUpdateAccount: vi.fn(), onRequestDeleteAccount: vi.fn(), onReconcileAccounts,
+    })
+    const openAll = () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Update balances' }))
+      return within(screen.getByRole('dialog', { name: 'Update balances' }))
+    }
+
+    it('changes balances across buckets in one go, one correction for each bucket that moved', () => {
+      const all = props()
+      render(<AccountsSection {...all} />)
+      const sheet = openAll()
+      expect(sheet.getByRole('button', { name: 'Save balance' })).toHaveProperty('disabled', true)
+      fireEvent.change(sheet.getByLabelText('Current balance for Bank'), { target: { value: '950.50' } })
+      fireEvent.change(sheet.getByLabelText('Amount owed for Visa'), { target: { value: '300.00' } })
+      fireEvent.change(sheet.getByLabelText('Current balance for Treats'), { target: { value: '310.00' } })
+      expect(sheet.getByText('3 balances changed')).toBeTruthy()
+      fireEvent.click(sheet.getByRole('button', { name: 'Save 3 balances' }))
+
+      const sent = all.onReconcileAccounts.mock.calls.map(([input]) => input)
+      expect(sent.map(input => [input.bucket, input.expectedBucketTotal])).toEqual([['Essentials', 720], ['Rewards', 300]])
+      expect(sent[0].targets.map(target => [target.id, target.target])).toEqual([['bank', 950.5], ['visa', -300]])
+      expect(new Set(sent.map(input => input.operationId)).size).toBe(2)
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+
+    it('puts a cleared field back to the recorded balance instead of saving zero', () => {
+      render(<AccountsSection {...props()} />)
+      const sheet = openAll()
+      const field = sheet.getByLabelText('Current balance for Bank') as HTMLInputElement
+      fireEvent.change(field, { target: { value: '' } })
+      expect(sheet.getByText('No changes yet')).toBeTruthy()
+      fireEvent.blur(field)
+      expect(field.value).toBe('1000.00')
+    })
+
+    it('moves to the next account on Enter', () => {
+      render(<AccountsSection {...props()} />)
+      const sheet = openAll()
+      const first = sheet.getByLabelText('Current balance for Bank')
+      first.focus()
+      fireEvent.keyDown(first, { key: 'Enter' })
+      expect(document.activeElement).toBe(sheet.getByLabelText('Amount owed for Visa'))
+    })
+
+    it('keeps what was typed when the correction could not be queued', () => {
+      const all = props(vi.fn(() => false))
+      render(<AccountsSection {...all} />)
+      const sheet = openAll()
+      fireEvent.change(sheet.getByLabelText('Current balance for Bank'), { target: { value: '950.00' } })
+      fireEvent.click(sheet.getByRole('button', { name: 'Save balance' }))
+      expect((sheet.getByLabelText('Current balance for Bank') as HTMLInputElement).value).toBe('950.00')
+    })
+
+    it('says so when a balance moved while it was being typed over', () => {
+      const all = props()
+      const { rerender } = render(<AccountsSection {...all} />)
+      const sheet = openAll()
+      fireEvent.change(sheet.getByLabelText('Current balance for Bank'), { target: { value: '950.00' } })
+      rerender(<AccountsSection {...all} accounts={all.accounts.map(account => account.id === 'bank' ? { ...account, remaining: 980 } : account)} />)
+      expect(sheet.getByText(/changed to .*980\.00 while you were typing/)).toBeTruthy()
+      expect((sheet.getByLabelText('Current balance for Bank') as HTMLInputElement).value).toBe('950.00')
+    })
+  })
+
+  it('opens a new card with what is owed in one step and keeps its statement day', async () => {
+    const onReconcileAccounts = vi.fn()
+    const onUpdateAccount = vi.fn()
+    const onAddAccount = vi.fn()
+    render(<AccountsSection
+      accounts={[{ id: 'bank', name: 'Bank', bucket: 'Essentials', kind: 'Bank', remaining: 1000, isArchived: false, createdAt: '', updatedAt: '' }]}
+      currency="MYR" hideSensitive={false}
+      onAddAccount={onAddAccount} onUpdateAccount={onUpdateAccount} onRequestDeleteAccount={vi.fn()} onReconcileAccounts={onReconcileAccounts}
+    />)
+    fireEvent.click(screen.getByRole('button', { name: 'Add account' }))
+    const form = within(screen.getByRole('dialog', { name: 'Add account' }))
+    fireEvent.change(form.getByPlaceholderText('Name this account'), { target: { value: 'Visa' } })
+    fireEvent.click(form.getByRole('combobox', { name: 'Account type' }))
+    fireEvent.click(screen.getByRole('option', { name: 'Credit card' }))
+    fireEvent.change(form.getByLabelText(/Owed today/), { target: { value: '300.00' } })
+    fireEvent.click(form.getByRole('combobox', { name: 'Day the statement closes' }))
+    fireEvent.click(screen.getByRole('option', { name: '15th of the month' }))
+    fireEvent.click(form.getByRole('button', { name: 'Add account' }))
+
+    await waitFor(() => expect(onUpdateAccount).toHaveBeenCalled())
+    const { targets } = onReconcileAccounts.mock.calls[0][0]
+    expect(targets).toEqual([expect.objectContaining({ id: 'bank', target: 1000 }), expect.objectContaining({ name: 'Visa', kind: 'CreditCard', expectedCurrent: 0, target: -300 })])
+    expect(onUpdateAccount).toHaveBeenCalledWith(targets[1].id, expect.objectContaining({ statementDay: 15 }))
+    expect(onAddAccount).not.toHaveBeenCalled()
   })
 
   it('will not let Update balances spend what a commitment and its bills hold', () => {
@@ -161,10 +245,10 @@ describe('AccountsSection', () => {
     openUpdateBalances('Growth')
     const sheet = screen.getByRole('dialog')
     fireEvent.change(within(sheet).getByLabelText(/Current balance for Brokerage cash/), { target: { value: '740.00' } })
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Review changes' }))
-
-    expect(within(sheet).getByRole('alert').textContent).toMatch(/850\.00 of Growth/)
-    expect(screen.queryByRole('dialog', { name: 'Confirm bucket adjustment' })).toBeNull()
+    expect(within(sheet).getByRole('alert').textContent).toMatch(/Growth needs .*850\.00 for its bills and goals, and this leaves it .*10\.00 short/)
+    const save = within(sheet).getByRole('button', { name: 'Save balance' })
+    expect(save).toHaveProperty('disabled', true)
+    fireEvent.click(save)
     expect(onReconcileAccounts).not.toHaveBeenCalled()
   })
 

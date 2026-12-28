@@ -172,17 +172,18 @@ describe('strict gating of unsafe actions pre-wake', () => {
       isServerAwakeRef,
     })
 
-    actions.handleReconcileAccounts({
+    // Refused, not just warned about: the sheet stays open with what was typed.
+    expect(actions.handleReconcileAccounts({
       bucket: 'Essentials',
       expectedBucketTotal: 100,
       operationId: 'rec-1',
       targets: [],
-    })
+    })).toBe(false)
 
     expect(queue).toHaveLength(0)
     expect(showToast).toHaveBeenCalledWith(
-      'Account reconciliation requires a live connection to verify current balances.',
-      'Live connection required',
+      'A new balance is checked against your live records first, so it needs a connection. What you typed is still here.',
+      'Connect to save this balance',
       'warning',
     )
 

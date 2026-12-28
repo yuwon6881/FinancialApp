@@ -103,6 +103,19 @@ export function cardPaymentSources(
       || right.remaining - left.remaining)
 }
 
+/**
+ * The account a payment most likely came from: the fullest one in the card's own bucket that can cover
+ * it. Never one from another bucket, since that would move money between budgets without being asked.
+ */
+export function defaultCardPaymentSource(
+  card: Pick<LedgerAccount, 'id' | 'bucket'>,
+  accounts: ReadonlyArray<LedgerAccount>,
+  amount: number,
+): string {
+  return cardPaymentSources(card, accounts)
+    .find(account => account.bucket === card.bucket && amount > 0 && roundMoney(account.remaining) >= roundMoney(amount))?.id ?? ''
+}
+
 const RESERVED_CATEGORY_NAMES = new Set(['transfer', 'adjustment'])
 const REBATE_CATEGORY_PATTERN = /cash\s*-?\s*back|rebate|refund|reward/i
 
@@ -131,25 +144,36 @@ export interface CardSettlementInput {
   /** Required only when the payment is below the balance being settled. */
   remainder: CardRemainder | null
   rebateCategory: string
-  /** yyyy-MM-dd */
+  /** yyyy-MM-dd: the day the money left, which may be before it is recorded. */
   date: string
+  /** yyyy-MM-dd. A payment that has not happened yet cannot be recorded as made. */
+  today?: string
   /** Required only when the payment comes out of Stability. */
   stabilityReloadIntent?: StabilityReloadIntent
   /** Put-back term in cycles when the intent is Required. */
   stabilityRepaymentCycles?: number
 }
 
-export type CardSettlementField = 'source' | 'amount' | 'remainder' | 'category' | 'reload'
+export type CardSettlementField = 'date' | 'source' | 'amount' | 'remainder' | 'category' | 'reload'
 
 export type CardSettlementPlan =
-  | { ok: true; transactions: Array<Omit<Transaction, 'id'>>; rebate: number; stillOwed: number }
+  | {
+    ok: true
+    transactions: Array<Omit<Transaction, 'id'>>
+    rebate: number
+    stillOwed: number
+    /** Paid beyond what was owed, which the card then holds for the next purchases. */
+    credit: number
+  }
   | { ok: false; field: CardSettlementField; message: string }
 
 /**
  * Turns "I paid X towards this card" into ledger rows. The payment is a structural move into the
  * card -- an AccountMove inside the bucket, or a Transfer from another bucket -- so it is never
- * spending. Out of Stability it carries the put-back answer like any other Stability drawdown. A rebate is a separate inflow on the card in the user's chosen category: the bank
- * gave that money back, so it is visible in reports rather than hidden in a balance correction.
+ * spending. Out of Stability it carries the put-back answer like any other Stability drawdown. A
+ * rebate is a separate inflow on the card in the user's chosen category: the bank gave that money
+ * back, so it is visible in reports rather than hidden in a balance correction. Paying more than is
+ * owed is allowed, as banks allow it: the rest sits on the card as credit.
  */
 export function planCardSettlement(input: CardSettlementInput): CardSettlementPlan {
   const { card, source, rebateCategory, date } = input
@@ -163,10 +187,12 @@ export function planCardSettlement(input: CardSettlementInput): CardSettlementPl
   }
   const amountPaid = roundMoney(input.amountPaid)
   if (amountPaid <= 0) return { ok: false, field: 'amount', message: 'Enter at least 0.01 as the amount paid.' }
-  if (amountPaid > owed) return { ok: false, field: 'amount', message: 'That is more than this card owes.' }
   if (amountPaid > roundMoney(source.remaining)) {
     return { ok: false, field: 'amount', message: `${source.name} does not hold that much.` }
   }
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, field: 'date', message: 'Choose the day you paid.' }
+  if (input.today && date > input.today) return { ok: false, field: 'date', message: 'Choose today or an earlier day.' }
 
   const statementDue = input.payStatement ? cardStatementDue(card) : null
   const target = statementDue !== null && statementDue > 0 && amountPaid <= statementDue ? statementDue : owed
@@ -205,5 +231,6 @@ export function planCardSettlement(input: CardSettlementInput): CardSettlementPl
       accountId: card.id,
     })
   }
-  return { ok: true, transactions, rebate, stillOwed: roundMoney(owed - amountPaid - rebate) }
+  const left = roundMoney(owed - amountPaid - rebate)
+  return { ok: true, transactions, rebate, stillOwed: Math.max(0, left), credit: Math.max(0, roundMoney(-left)) }
 }

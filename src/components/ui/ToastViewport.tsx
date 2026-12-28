@@ -12,6 +12,8 @@ export interface ToastAction {
   label: string
   onAction: () => void
   icon?: LucideIcon
+  /** The page whose form this opens, so the toast can go once that form is open some other way. */
+  opensFormOn?: string
 }
 
 export interface ToastMessage {

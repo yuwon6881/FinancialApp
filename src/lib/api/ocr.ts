@@ -93,6 +93,13 @@ export interface InvestmentActivityScanResult {
   currency?: string | null
   toCurrency?: string | null
   toAmount?: number | null
+  /** What the image calls the investment and the account, whether or not either is saved here. */
+  symbol?: string | null
+  instrumentName?: string | null
+  accountName?: string | null
+  activityCount?: number
+  /** Codes for what the reviewer has to settle; `lib/investmentScanReview.ts` words them. */
+  checks?: string[] | null
   confidence: number
 }
 

@@ -24,6 +24,19 @@ export const panelPaddingClasses = {
 } as const
 
 /**
+ * Pins a sheet's actions to its visible bottom edge, so saving stays in reach while the form above
+ * scrolls. Sticky offsets count from inside the sheet's padding, so the negative bottom and margin
+ * match that padding and the bar meets the sheet's edge with nothing scrolling beneath it. The
+ * compact sheet pads 1.25rem plus the home-indicator inset (index.css .sheet-panel); the bar takes
+ * that inset back as its own padding so its buttons stay clear of it.
+ */
+export const stickySheetFooterClass = [
+  'sticky z-10 border-t border-border/60 bg-popover -mx-4 px-4 pt-4',
+  'bottom-[calc(-1.25rem-env(safe-area-inset-bottom,0px))] mb-[calc(-1.25rem-env(safe-area-inset-bottom,0px))] pb-[calc(1rem+env(safe-area-inset-bottom,0px))]',
+  'sm:-bottom-6 sm:-mb-6 sm:-mx-6 sm:px-6 sm:py-5',
+].join(' ')
+
+/**
  * Border tint for a panel that carries a state rather than plain content: an exception card, a
  * shortfall warning, a retention notice. It sets the border, and for `info` the surface too, and
  * nothing else -- shadow and padding stay the caller's decision because the notice panels that

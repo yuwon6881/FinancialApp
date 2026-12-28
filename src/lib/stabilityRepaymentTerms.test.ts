@@ -1,15 +1,23 @@
 import { describe, expect, it } from 'vitest'
-import { stabilityRepaymentPresets, stabilityRepaymentTermOptions } from './stabilityRepaymentTerms'
+import { clampRepaymentCycles, planStabilityRepayment, repaymentTermLabel, STABILITY_REPAYMENT_PRESETS } from './stabilityRepaymentTerms'
 
-describe('stabilityRepaymentTermOptions', () => {
-  it('offers every supported repayment term in order', () => {
-    const options = stabilityRepaymentTermOptions()
-    expect(options.map(option => option.value)).toEqual(Array.from({ length: 24 }, (_, index) => index + 1))
-    expect(options[0].label).toBe('1 cycle')
-    expect(options[23].label).toBe('24 cycles')
+describe('stability repayment terms', () => {
+  it('offers the usual lengths and keeps any other between one and twenty-four', () => {
+    expect(STABILITY_REPAYMENT_PRESETS).toEqual([1, 3, 6, 12, 24])
+    expect([0, 1, 7, 25].map(clampRepaymentCycles)).toEqual([1, 1, 7, 24])
+    expect([1, 7].map(repaymentTermLabel)).toEqual(['1 cycle', '7 cycles'])
   })
 
-  it('keeps common terms and Other in the first picker', () => {
-    expect(stabilityRepaymentPresets.map(option => option.value)).toEqual([1, 3, 6, 12, 24, 'other'])
+  it('splits the amount across the cycles after the money left', () => {
+    expect(planStabilityRepayment(240, 3, '2026-11')).toEqual({ share: 80, isApproximate: false, first: 'Dec 2026', last: 'Feb 2027', onlyCycle: undefined })
+    expect(planStabilityRepayment(240, 1, '2026-08')).toMatchObject({ share: 240, onlyCycle: 'Sep 2026 cycle' })
+  })
+
+  it('rounds each payment up to the cent, and says so, when it does not divide evenly', () => {
+    expect(planStabilityRepayment(100, 3, '2026-08')).toMatchObject({ share: 33.34, isApproximate: true })
+  })
+
+  it('names no amount or month it does not know', () => {
+    expect(planStabilityRepayment(Number.NaN, 3, undefined)).toMatchObject({ share: null, first: undefined, last: undefined })
   })
 })

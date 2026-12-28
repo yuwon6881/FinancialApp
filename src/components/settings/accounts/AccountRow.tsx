@@ -91,8 +91,11 @@ export function AccountRow({
             </span>
             <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-caption text-muted-foreground">
               <span className="truncate">
-                {ACCOUNT_KIND_LABELS[account.kind] ?? account.kind}
-                {status && <> · <span className={STATUS_TONES[status.tone]}>{status.text}</span></>}
+                {/* A phone has room for one of the two, and the icon already says the kind. */}
+                <span className={status ? 'max-sm:sr-only' : undefined}>
+                  {ACCOUNT_KIND_LABELS[account.kind] ?? account.kind}{status && ' · '}
+                </span>
+                {status && <span className={cn('max-sm:inline-block max-sm:first-letter:uppercase', STATUS_TONES[status.tone])}>{status.text}</span>}
               </span>
               <RowSyncStatus
                 isDeleting={isDeleting}

@@ -97,7 +97,7 @@ describe('useTransactionForm bucket outflow warnings', () => {
 
     expect(result.current.bucketOutflowWarning).not.toBeNull()
     expect(result.current.bucketOutflowWarning?.shortfall).toBe(150)
-    expect(result.current.bucketOutflowWarning?.message).toContain('upcoming bills this cycle')
+    expect(result.current.bucketOutflowWarning?.needs.bills).toBeGreaterThan(0)
   })
 
   it('provides an advisory warning for cross-bucket transfers dipping into Rewards earmarks', () => {
@@ -117,7 +117,7 @@ describe('useTransactionForm bucket outflow warnings', () => {
 
     expect(result.current.bucketOutflowWarning).not.toBeNull()
     expect(result.current.bucketOutflowWarning?.shortfall).toBe(150)
-    expect(result.current.bucketOutflowWarning?.message).toContain('dips into your commitment earmarks')
+    expect(result.current.bucketOutflowWarning?.needs.goals).toBeGreaterThan(0)
   })
 
   it.each(['', 'AccountMove'] as const)('omits bucket impact and warnings for a same-bucket move (%s)', ledgerCategory => {

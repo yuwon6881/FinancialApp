@@ -20,9 +20,10 @@ export function AccountsSkeleton() {
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-3">
-        <Skeleton className="h-11 min-w-0 max-w-sm flex-1 rounded-full lg:h-10" />
-        <Skeleton className="h-11 w-32 shrink-0 rounded-full lg:h-9" />
+      <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+        <Skeleton className="h-11 min-w-0 grow-[99] basis-36 rounded-full sm:max-w-sm lg:h-10" />
+        <Skeleton className="h-11 w-11 rounded-full sm:ml-auto sm:w-33 lg:h-9" />
+        <Skeleton className="h-11 w-36 rounded-full max-sm:grow sm:w-42 lg:h-9" />
       </div>
 
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">

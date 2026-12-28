@@ -1,27 +1,22 @@
-import { useEffect, useRef, useState } from 'react'
-import { Plus } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Plus, Scale } from 'lucide-react'
 import type { LedgerAccount, RecurringPayment, SavingsGoal, SavingsGoalFundingBucket, Transaction, TransactionCategory } from '../../../types'
 import type { LedgerAccountInput } from '../../../app/financialData/accountActions'
 import type { LedgerAccountReconcileInput } from '../../../lib/api/accounts'
+import type { BucketHold } from '../../../lib/balanceUpdate'
 import { bucketEarmarked, getBucketAvailability, getCommittedBreakdown } from '../../../lib/freeRewards'
-import { roundMoney } from '../../../lib/money'
-import { useAppUi } from '../../../contexts/AppContext'
+import { createFinalId } from '../../../lib/outboxIds'
 import { Button } from '../../ui/Button'
 import { Input } from '../../ui/Input'
-import { buildSingleAccountCorrection } from '../../../lib/accountBalanceCorrection'
-import { AccountFormSheet, type AccountFormSaveInput } from './AccountFormSheet'
-import { BalanceCorrectionConfirm, type PendingBalanceCorrection } from './BalanceCorrectionConfirm'
+import { buildBucketCorrection, buildSingleAccountCorrection } from '../../../lib/accountBalanceCorrection'
+import { AccountFormSheet } from './AccountFormSheet'
 import { BucketAccountGroup } from './BucketAccountGroup'
-import { BucketAccountSetupSheet } from './BucketAccountSetupSheet'
 import { ClearCardBalanceSheet } from './ClearCardBalanceSheet'
 import { AccountsTotalCard } from './AccountsTotalCard'
+import { UpdateBalancesSheet } from './UpdateBalancesSheet'
+import type { AccountFormSaveInput } from './view/useAccountForm'
 import { useInvestmentMarketValue } from './view/useInvestmentMarketValue'
 import { useHighlightedElement } from '../../ui/useHighlightedElement'
-import {
-  hasBucketAccountSetupChanged,
-  type BucketSetupPrefill,
-  type BucketSetupSessionSnapshot,
-} from './view/useBucketAccountSetupView'
 import { useAccountsView } from './view/useAccountsView'
 
 interface AccountsSectionProps {
@@ -43,12 +38,15 @@ interface AccountsSectionProps {
   onAddAccount: (input: LedgerAccountInput) => Promise<void> | void
   onUpdateAccount: (id: string, input: LedgerAccountInput) => Promise<void> | void
   onRequestDeleteAccount: (id: string) => void
-  onReconcileAccounts: (input: LedgerAccountReconcileInput) => Promise<void> | void
+  /** Queues a balance correction; false when it could not be, so the sheet keeps what was typed. */
+  onReconcileAccounts: (input: LedgerAccountReconcileInput) => boolean | void
   onNavigateToRecurring?: (recurringId: string) => void
   /** The user's categories; a card rebate is filed under one of them. */
   categories?: TransactionCategory[]
   /** Queues a card payment and, when the bank took some off, its rebate. */
   onSettleCard?: (transactions: Array<Omit<Transaction, 'id'>>) => void
+  /** What the Stability fund aims to hold, for the effect of paying a card out of it. */
+  stabilityTarget?: number
 }
 
 export function AccountsSection({
@@ -72,6 +70,7 @@ export function AccountsSection({
   onNavigateToRecurring,
   categories = [],
   onSettleCard,
+  stabilityTarget,
 }: AccountsSectionProps) {
   const [searchQuery, setSearchQuery] = useState('')
   const {
@@ -115,185 +114,107 @@ export function AccountsSection({
   }, [highlightedAccountId])
   useHighlightedElement(highlightTargetId, onClearHighlightedAccount)
 
-  const [editingAccount, setEditingAccount] = useState<LedgerAccount | null>(null)
-  const { showToast } = useAppUi()
+  const [editingId, setEditingId] = useState<string | null>(null)
   const [isFormOpen, setIsFormOpen] = useState(false)
-  const [editingSplit, setEditingSplit] = useState(false)
-  const [editingAvailability, setEditingAvailability] = useState<ReturnType<typeof getBucketAvailability>>()
-  const [editingBreakdown, setEditingBreakdown] = useState<{ goals: number; bills: number }>()
-  // Rewards always splits held money from free money, since rewards are claimed from what is free.
-  // Any other bucket splits once a commitment holds part of it: commitments can be funded from all
-  // four buckets, and a balance correction must not spend what they hold.
-  const splitsCommitted = (bucket: SavingsGoalFundingBucket) =>
-    bucket === 'Rewards' || bucketEarmarked(savingsGoals, bucket) > 0
-  const availabilityFor = (bucket: SavingsGoalFundingBucket) => {
-    const group = bucketGroups.find(item => item.bucket === bucket)
-    return group && bucketPending
-      ? getBucketAvailability(group.balance, savingsGoals, bucketPending[bucket], bucket)
-      : undefined
-  }
   const [formDefaultBucket, setFormDefaultBucket] = useState<LedgerAccount['bucket']>('Essentials')
-  const [setupBucket, setSetupBucket] = useState<LedgerAccount['bucket'] | null>(null)
-  const [setupPrefill, setSetupPrefill] = useState<BucketSetupPrefill | null>(null)
-  const [pendingBalanceCorrection, setPendingBalanceCorrection] = useState<PendingBalanceCorrection | null>(null)
-  const [isApplyingCorrection, setIsApplyingCorrection] = useState(false)
+  /** The buckets Update balances covers: all of them, or the one it was opened from. */
+  const [balancesScope, setBalancesScope] = useState<LedgerAccount['bucket'] | 'all' | null>(null)
   const [clearingCardId, setClearingCardId] = useState<string | null>(null)
+  // Read from the live list, so an open sheet works on balances as they are now, not when it opened.
+  const editingAccount = editingId ? accounts.find(account => account.id === editingId) ?? null : null
+  const clearingCard = clearingCardId ? accounts.find(account => account.id === clearingCardId) ?? null : null
+
   useEffect(() => {
     if (hideSensitive || disabled) setClearingCardId(null)
     if (hideSensitive) {
       setIsFormOpen(false)
-      setEditingAccount(null)
-      setSetupBucket(null)
-      setPendingBalanceCorrection(null)
+      setEditingId(null)
+      setBalancesScope(null)
     }
   }, [hideSensitive, disabled])
-  // Read from the live list so the sheet shows the balance as it is now, not when it was opened.
-  const clearingCard = clearingCardId ? accounts.find(account => account.id === clearingCardId) ?? null : null
 
-  const editSessionSnapshotRef = useRef<BucketSetupSessionSnapshot | null>(null)
+  // Rewards always holds bills aside, since rewards are claimed from what is free. Any other bucket
+  // does once a commitment holds part of it: commitments can be funded from all four buckets, and a
+  // balance correction must not spend what they hold.
+  const holds = useMemo(() => Object.fromEntries(bucketGroups.map(({ bucket }) => [
+    bucket,
+    bucketPending && (bucket === 'Rewards' || bucketEarmarked(savingsGoals, bucket) > 0)
+      ? getCommittedBreakdown(savingsGoals, bucketPending[bucket], bucket)
+      : undefined,
+  ])) as Record<SavingsGoalFundingBucket, BucketHold | undefined>, [bucketGroups, bucketPending, savingsGoals])
+  const balanceBuckets = useMemo(() => bucketGroups
+    .filter(group => balancesScope === null || balancesScope === 'all' || group.bucket === balancesScope)
+    // Every account goes along, whatever the page is filtered to: the server checks the whole bucket.
+    .map(group => ({ bucket: group.bucket, accounts: group.allBucketAccounts, hold: holds[group.bucket] })),
+  [balancesScope, bucketGroups, holds])
 
   const openAdd = (bucket: LedgerAccount['bucket'] = 'Essentials') => {
     if (disabled || hideSensitive) return
-    setEditingAccount(null)
-    setEditingSplit(false)
-    setEditingAvailability(undefined)
-    setEditingBreakdown(undefined)
+    setEditingId(null)
     setFormDefaultBucket(bucket)
     setIsFormOpen(true)
   }
-
   const openEdit = (account: LedgerAccount) => {
     if (disabled || hideSensitive) return
-    const group = bucketGroups.find(g => g.bucket === account.bucket)
-    editSessionSnapshotRef.current = {
-      bucketTotal: roundMoney(group?.balance ?? 0),
-      accounts: (group?.allBucketAccounts ?? []).map(item => ({
-        id: item.id,
-        name: item.name,
-        kind: item.kind,
-        isArchived: item.isArchived,
-        remaining: roundMoney(item.remaining),
-      })),
-    }
-    setEditingAccount(account)
-    const split = splitsCommitted(account.bucket)
-    const breakdown = split && bucketPending
-      ? getCommittedBreakdown(savingsGoals, bucketPending[account.bucket], account.bucket)
-      : undefined
-    setEditingSplit(split)
-    setEditingAvailability(split ? availabilityFor(account.bucket) : undefined)
-    setEditingBreakdown(breakdown ? { goals: breakdown.goals, bills: breakdown.bills } : undefined)
-    setFormDefaultBucket(account.bucket)
+    setEditingId(account.id)
     setIsFormOpen(true)
   }
-
-  const openSetup = (bucket: LedgerAccount['bucket'], prefill: BucketSetupPrefill | null = null) => {
+  const openBalances = (scope: LedgerAccount['bucket'] | 'all') => {
     if (disabled || hideSensitive) return
-    setSetupBucket(bucket)
-    setSetupPrefill(prefill)
+    setBalancesScope(scope)
   }
-
   const openClearCard = (card: LedgerAccount) => {
     if (disabled || hideSensitive) return
     setClearingCardId(card.id)
   }
-
   const closeForm = () => {
     setIsFormOpen(false)
-    setEditingAccount(null)
-    setEditingSplit(false)
-    setEditingAvailability(undefined)
-    setEditingBreakdown(undefined)
-    editSessionSnapshotRef.current = null
+    setEditingId(null)
   }
 
-  const handleFormSave = async (input: AccountFormSaveInput) => {
+  /** What was held when money is taken out, which the server checks has not moved since. */
+  const expectedCommitted = (bucket: LedgerAccount['bucket'], change: number) => change < 0 ? holds[bucket]?.committed : undefined
+
+  const handleFormSave = async ({ targetBalance, ...input }: AccountFormSaveInput) => {
     if (editingAccount) {
-      if (input.targetBalance !== undefined && Math.abs(input.targetBalance - editingAccount.remaining) >= 0.005) {
-        const group = bucketGroups.find(g => g.bucket === editingAccount.bucket)
-        const currentBucketTotal = group?.balance ?? 0
-        const currentBucketAccounts = group?.allBucketAccounts ?? []
-
-        const hasExternalChanges = hasBucketAccountSetupChanged(
-          editSessionSnapshotRef.current,
-          currentBucketTotal,
-          currentBucketAccounts,
-        )
-        if (hasExternalChanges || (input.expectedCommitted !== undefined &&
-          input.expectedCommitted !== availabilityFor(editingAccount.bucket)?.committed)) {
-          showToast('The bucket balance or reserved money changed. Close and reopen the editor before saving.', 'Account changed', 'warning')
-          return false as const
-        }
-
-        const correction = buildSingleAccountCorrection({
-          account: editingAccount,
-          bucketAccounts: currentBucketAccounts,
-          nextBalance: input.targetBalance,
-          nextName: input.name,
-          nextKind: input.kind,
-          nextCreditLimit: input.creditLimit,
-          isArchived: input.isArchived,
-        })
-
-        if (correction) {
-          // Reconciliation carries no statement day. Save it on its own first, with the account
-          // otherwise as the correction expects to find it, so the correction's preview stays valid.
-          if (editingAccount.kind === 'CreditCard'
-            && input.statementDay !== undefined
-            && (editingAccount.statementDay ?? null) !== input.statementDay) {
-            await onUpdateAccount(editingAccount.id, {
-              name: editingAccount.name,
-              bucket: editingAccount.bucket,
-              kind: editingAccount.kind,
-              isArchived: editingAccount.isArchived,
-              statementDay: input.statementDay,
-            })
-          }
-          setPendingBalanceCorrection({
-            correction: { ...correction, expectedCommitted: input.expectedCommitted },
-            account: editingAccount,
-            targetBalance: input.targetBalance,
-            bucketTotal: currentBucketTotal,
-          })
-          return
-        }
-      }
-
-      await onUpdateAccount(editingAccount.id, input)
-      return
-    }
-
-    const openingAmount = Number(input.openingAmount ?? 0)
-    if (Number.isFinite(openingAmount) && Math.abs(openingAmount) >= 0.005) {
-      openSetup(input.bucket, {
-        name: input.name,
-        kind: input.kind,
-        target: openingAmount,
-        ...(input.creditLimit !== undefined ? { creditLimit: input.creditLimit } : {}),
+      const correction = targetBalance === undefined ? null : buildSingleAccountCorrection({
+        account: editingAccount,
+        bucketAccounts: bucketGroups.find(group => group.bucket === editingAccount.bucket)?.allBucketAccounts ?? [],
+        nextBalance: targetBalance,
+        nextName: input.name,
+        nextKind: input.kind,
+        nextCreditLimit: input.creditLimit,
+        isArchived: input.isArchived,
+        expectedCommitted: expectedCommitted(editingAccount.bucket, targetBalance - editingAccount.remaining),
       })
-      closeForm()
+      if (!correction) {
+        await onUpdateAccount(editingAccount.id, input)
+        return
+      }
+      if (onReconcileAccounts(correction) === false) return false
+      // A correction carries no statement day, so a new one follows as its own update.
+      if (input.kind === 'CreditCard' && (editingAccount.statementDay ?? null) !== (input.statementDay ?? null)) {
+        await onUpdateAccount(editingAccount.id, input)
+      }
       return
     }
-    await onAddAccount({ ...input, openingAmount: 0 })
-  }
 
-  const handleConfirmBalanceCorrection = async () => {
-    if (!pendingBalanceCorrection) return
-    const { bucket } = pendingBalanceCorrection.account
-    const expectedCommitted = pendingBalanceCorrection.correction.expectedCommitted
-    if (expectedCommitted !== undefined && expectedCommitted !== availabilityFor(bucket)?.committed) {
-      showToast(`The amount committed in ${bucket} changed. Reopen the editor to review the new split.`, 'Account changed', 'warning')
-      setPendingBalanceCorrection(null)
+    const opening = input.openingAmount ?? 0
+    if (Math.abs(opening) < 0.005) {
+      await onAddAccount({ ...input, openingAmount: 0 })
       return
     }
-    setIsApplyingCorrection(true)
-    try {
-      await onReconcileAccounts(pendingBalanceCorrection.correction)
-      setPendingBalanceCorrection(null)
-      closeForm()
-    } finally {
-      setIsApplyingCorrection(false)
-    }
+    // A starting balance changes its bucket, so the account is opened by a correction that says so.
+    const id = createFinalId('ledgerAccount')
+    const queued = onReconcileAccounts(buildBucketCorrection({
+      bucket: input.bucket,
+      accounts: bucketGroups.find(group => group.bucket === input.bucket)?.allBucketAccounts ?? [],
+      added: { id, name: input.name, kind: input.kind, target: opening, creditLimit: input.creditLimit },
+      expectedCommitted: expectedCommitted(input.bucket, opening),
+    }))
+    if (queued === false) return false
+    if (input.statementDay) await onUpdateAccount(id, { ...input, openingAmount: undefined })
+    return
   }
 
   const bucketTotals = bucketGroups.map(group => ({
@@ -303,10 +224,6 @@ export function AccountsSection({
   const netTotal = bucketTotals.reduce((sum, item) => sum + item.total, 0)
   // Today's prices belong only beside today's balances, never a past cycle's closing ones.
   const investmentValue = useInvestmentMarketValue(currency, openAccountCount > 0)
-
-  const activeGroup = editingAccount
-    ? bucketGroups.find(g => g.bucket === editingAccount.bucket)
-    : bucketGroups.find(g => g.bucket === formDefaultBucket)
 
   return (
     <>
@@ -332,9 +249,10 @@ export function AccountsSection({
         )}
 
         {rows.length > 0 && (
-          <div className="flex items-center justify-between gap-3">
+          // One line on a phone, where Add account keeps only its icon; the narrowest give Update balances its own.
+          <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-3">
             <Input
-              className="min-w-0 max-w-sm flex-1 rounded-full px-4"
+              className="min-w-0 grow-[99] basis-36 rounded-full pl-4 pr-2 sm:max-w-sm sm:pr-4"
               type="search"
               value={searchQuery}
               onChange={event => setSearchQuery(event.target.value)}
@@ -342,9 +260,13 @@ export function AccountsSection({
               aria-label="Filter accounts"
               autoComplete="off"
             />
-            <Button variant="secondary" onClick={() => openAdd()} disabled={disabled || hideSensitive} className="shrink-0">
+            <Button variant="secondary" className="max-sm:w-11 max-sm:px-0 sm:ml-auto" onClick={() => openAdd()} disabled={disabled || hideSensitive}>
               <Plus className="size-4" aria-hidden="true" />
-              Add account
+              <span className="max-sm:sr-only">Add account</span>
+            </Button>
+            <Button className="whitespace-nowrap max-sm:grow" onClick={() => openBalances('all')} disabled={disabled || hideSensitive || openAccountCount === 0}>
+              <Scale className="size-4 max-sm:hidden" aria-hidden="true" />
+              Update balances
             </Button>
           </div>
         )}
@@ -369,50 +291,35 @@ export function AccountsSection({
               onAdd={openAdd}
               onEdit={openEdit}
               onDelete={onRequestDeleteAccount}
-              onMoveMoney={openSetup}
+              onUpdateBalances={openBalances}
               onNavigateToRecurring={onNavigateToRecurring}
               onClearCard={onSettleCard ? openClearCard : undefined}
               searchQuery={searchQuery}
-              availability={splitsCommitted(group.bucket) ? availabilityFor(group.bucket) : undefined}
+              availability={holds[group.bucket] && bucketPending
+                ? getBucketAvailability(group.balance, savingsGoals, bucketPending[group.bucket], group.bucket)
+                : undefined}
             />
           ))}
         </div>
 
       </section>
 
-      {/* Account form sheet */}
       <AccountFormSheet
-        isOpen={isFormOpen && !pendingBalanceCorrection && !hideSensitive}
+        isOpen={isFormOpen && !hideSensitive && (editingId === null || editingAccount !== null)}
         account={editingAccount}
         existingAccounts={accounts}
-        bucketAccounts={activeGroup?.allBucketAccounts}
-        bucketTotal={activeGroup?.balance}
-        splitsCommitted={editingSplit}
-        availability={editingAvailability}
-        breakdown={editingBreakdown}
+        bucketInfo={bucket => ({ total: bucketGroups.find(group => group.bucket === bucket)?.balance ?? 0, hold: holds[bucket] })}
         defaultBucket={formDefaultBucket}
         currency={currency}
         onClose={closeForm}
         onSave={handleFormSave}
       />
 
-      {/* Setup / Update balances sheet */}
-      <BucketAccountSetupSheet
-        isOpen={setupBucket !== null && !hideSensitive}
-        bucket={setupBucket}
-        // Reconciliation must include every account in the bucket; the search result is only for
-        // display and must never turn a filtered edit into a partial bucket snapshot.
-        accounts={bucketGroups.find(group => group.bucket === setupBucket)?.allBucketAccounts ?? []}
-        bucketTotal={bucketGroups.find(group => group.bucket === setupBucket)?.balance ?? 0}
-        committed={setupBucket && splitsCommitted(setupBucket) ? availabilityFor(setupBucket)?.committed : undefined}
+      <UpdateBalancesSheet
+        isOpen={balancesScope !== null && !hideSensitive}
+        buckets={balanceBuckets}
         currency={currency}
-        hideSensitive={hideSensitive}
-        disabled={disabled}
-        initialDraft={setupPrefill}
-        onClose={() => {
-          setSetupBucket(null)
-          setSetupPrefill(null)
-        }}
+        onClose={() => setBalancesScope(null)}
         onReconcileAccounts={onReconcileAccounts}
       />
 
@@ -424,18 +331,16 @@ export function AccountsSection({
           categories={categories}
           currency={currency}
           cycleDay={cycleDay}
+          bucketContext={{
+            categories: bucketGroups.map(group => ({ name: group.bucket, remaining: group.balance })),
+            savingsGoals,
+            reservedBills: bucketPending,
+            targetStabilityFund: stabilityTarget,
+          }}
           onClose={() => setClearingCardId(null)}
           onConfirm={onSettleCard}
         />
       )}
-
-      <BalanceCorrectionConfirm
-        pending={hideSensitive ? null : pendingBalanceCorrection}
-        currency={currency}
-        isApplying={isApplyingCorrection}
-        onCancel={() => setPendingBalanceCorrection(null)}
-        onConfirm={() => { void handleConfirmBalanceCorrection() }}
-      />
     </>
   )
 }

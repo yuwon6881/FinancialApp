@@ -232,7 +232,7 @@ export function CustomSelect<T extends string | number>({
             className: 'cursor-pointer disabled:cursor-not-allowed',
           })}
       >
-        <span className={`min-w-0 flex-1 truncate ${isPlaceholderDisplayed ? 'text-subtle-foreground font-normal' : ''}`}>{displayLabel}</span>
+        <span className={`min-w-0 flex-1 truncate ${isPlaceholderDisplayed ? 'text-muted-foreground font-normal' : ''}`}>{displayLabel}</span>
         <ChevronDown className={`size-3.5 text-muted-foreground/80 transition duration-200 ${isOpen ? 'rotate-180' : ''}`} />
       </Button>
 

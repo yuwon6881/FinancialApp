@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { getBucketImpact, getBucketOutflowWarning } from './transactionBucketWarnings'
+import { describeOutflowWarning, getBucketImpact, getBucketOutflowWarning, type BucketOutflowWarning } from './transactionBucketWarnings'
 import type { ActiveRecurringPayment, CategorySummary, SavingsGoal } from '../types'
+
+const words = (warning: BucketOutflowWarning | null) => warning && describeOutflowWarning(warning, value => `RM ${value}`)
 
 function cat(name: string, remaining: number): CategorySummary {
   return {
@@ -83,7 +85,7 @@ describe('getBucketOutflowWarning', () => {
     expect(warning).not.toBeNull()
     expect(warning?.bucket).toBe('Essentials')
     expect(warning?.shortfall).toBe(150)
-    expect(warning?.message).toContain('short of covering upcoming bills this cycle')
+    expect(words(warning)).toEqual({ title: 'RM 150 short for bills', detail: 'Essentials still has to cover RM 400 in bills. You can still save it.' })
   })
 
   it('reserves only the remainder of a partially paid bill', () => {
@@ -104,7 +106,7 @@ describe('getBucketOutflowWarning', () => {
     const warning = getBucketOutflowWarning({ bucket: 'Essentials', amount: 700, context })
     expect(warning).not.toBeNull()
     expect(warning?.shortfall).toBe(200)
-    expect(warning?.message).toContain('bills and commitments')
+    expect(words(warning)).toEqual({ title: 'RM 200 short for bills and goals', detail: 'Essentials still has to cover RM 300 in bills and RM 200 set aside for goals. You can still save it.' })
   })
 
   it('warns when Rewards outflow dips into commitment earmarks', () => {
@@ -117,7 +119,7 @@ describe('getBucketOutflowWarning', () => {
     expect(warning).not.toBeNull()
     expect(warning?.bucket).toBe('Rewards')
     expect(warning?.shortfall).toBe(150)
-    expect(warning?.message).toContain('dips into your commitment earmarks')
+    expect(words(warning)).toEqual({ title: 'RM 150 short for goals', detail: 'Rewards still has to cover RM 500 set aside for goals. You can still save it.' })
   })
 
   it('warns when Stability outflow drops below Stability fund target', () => {
@@ -130,7 +132,7 @@ describe('getBucketOutflowWarning', () => {
     expect(warning).not.toBeNull()
     expect(warning?.bucket).toBe('Stability')
     expect(warning?.shortfall).toBe(500)
-    expect(warning?.message).toContain('takes your Stability fund below its target')
+    expect(words(warning)).toEqual({ title: 'RM 500 below your Stability target', detail: 'Your target is RM 10000. You can still save it.' })
   })
 
   it('warns when Growth outflow dips into commitment earmarks alone or with pending bills', () => {
@@ -141,7 +143,7 @@ describe('getBucketOutflowWarning', () => {
     const earmarkWarning = getBucketOutflowWarning({ bucket: 'Growth', amount: 750, context: earmarksOnly })
     expect(earmarkWarning?.bucket).toBe('Growth')
     expect(earmarkWarning?.shortfall).toBe(150)
-    expect(earmarkWarning?.message).toBe('This amount dips into your Growth commitment earmarks.')
+    expect(words(earmarkWarning)?.title).toBe('RM 150 short for goals')
 
     const withBills = {
       categories: [cat('Growth', 1000)],
@@ -150,7 +152,7 @@ describe('getBucketOutflowWarning', () => {
     }
     const combinedWarning = getBucketOutflowWarning({ bucket: 'Growth', amount: 500, context: withBills })
     expect(combinedWarning?.shortfall).toBe(150)
-    expect(combinedWarning?.message).toBe('This amount leaves your Growth bucket short of covering upcoming bills and commitments this cycle.')
+    expect(words(combinedWarning)?.title).toBe('RM 150 short for bills and goals')
 
     const billsOnly = {
       categories: [cat('Growth', 1000)],
@@ -158,7 +160,7 @@ describe('getBucketOutflowWarning', () => {
     }
     const billsWarning = getBucketOutflowWarning({ bucket: 'Growth', amount: 800, context: billsOnly })
     expect(billsWarning?.shortfall).toBe(100)
-    expect(billsWarning?.message).toBe('This amount leaves your Growth bucket short of covering upcoming bills this cycle.')
+    expect(words(billsWarning)?.title).toBe('RM 100 short for bills')
   })
 
   it('warns when Stability outflow dips into commitment earmarks with or without a target', () => {
@@ -168,7 +170,7 @@ describe('getBucketOutflowWarning', () => {
     }
     const earmarkOnly = getBucketOutflowWarning({ bucket: 'Stability', amount: 500, context: withoutTarget })
     expect(earmarkOnly?.shortfall).toBe(100)
-    expect(earmarkOnly?.message).toBe('This amount dips into your Stability commitment earmarks.')
+    expect(words(earmarkOnly)?.title).toBe('RM 100 short for goals')
 
     const withTarget = {
       categories: [cat('Stability', 1000)],
@@ -177,11 +179,19 @@ describe('getBucketOutflowWarning', () => {
     }
     const both = getBucketOutflowWarning({ bucket: 'Stability', amount: 500, context: withTarget })
     expect(both?.shortfall).toBe(300)
-    expect(both?.message).toBe('This amount dips into your Stability commitment earmarks and leaves your Stability fund below its target.')
+    expect(words(both)).toEqual({ title: 'RM 300 below your Stability target', detail: 'Your target is RM 800. This also uses some of the RM 600 set aside for goals. You can still save it.' })
 
     const targetOnly = getBucketOutflowWarning({ bucket: 'Stability', amount: 300, context: withTarget })
     expect(targetOnly?.shortfall).toBe(100)
-    expect(targetOnly?.message).toBe('This takes your Stability fund below its target.')
+    expect(words(targetOnly)?.detail).toBe('Your target is RM 800. You can still save it.')
+
+    const bills = getBucketOutflowWarning({ bucket: 'Stability', amount: 300, context: { ...withTarget, savingsGoals: [], reservedBills: { Stability: 50 } } })
+    expect(words(bills)).toEqual({ title: 'RM 150 below your Stability target', detail: 'Your target is RM 800, and RM 50 in bills still has to come out. You can still save it.' })
+  })
+
+  it('says a bucket goes below zero when nothing else was held in it', () => {
+    const warning = getBucketOutflowWarning({ bucket: 'Essentials', amount: 120, context: { categories: [cat('Essentials', 100)] } })
+    expect(words(warning)).toEqual({ title: 'RM 20 more than Essentials has left', detail: 'You can still save it. The bucket will go below zero.' })
   })
 
   it('handles edit mode by crediting back existing amount in the source bucket', () => {

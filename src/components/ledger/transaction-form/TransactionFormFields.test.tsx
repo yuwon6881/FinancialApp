@@ -218,63 +218,7 @@ describe('TransactionFormFields', () => {
     expect(onSwapTransfer).toHaveBeenCalledTimes(1)
   })
 
-  it('renders the bucket outflow advisory warning banner when present', () => {
-    vi.stubGlobal('ResizeObserver', class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    })
-
-    render(
-      <TransactionFormFields
-        state={{
-          ...getInitialState('2026-08-01', 'Rent'),
-          showAddForm: true,
-          amount: '800.00',
-          transactionType: 'outflow',
-          ledgerCategory: 'Essentials',
-        }}
-        firstInputRef={React.createRef<HTMLInputElement>()}
-        descriptionRef={{ current: 'Rent' }}
-        autocompletedDescriptionRef={{ current: null }}
-        currency="MYR"
-        categories={[{ id: 'rent', name: 'Rent' }]}
-        accounts={[{ id: 'acc-1', name: 'Main', bucket: 'Essentials', isArchived: false }] as never}
-        errors={{}}
-        bucketOutflowWarning={{
-          bucket: 'Essentials',
-          shortfall: 250,
-          message: 'This amount leaves your Essentials bucket short of covering upcoming bills this cycle.',
-        }}
-        onSetField={vi.fn()}
-        onSelectSuggestion={vi.fn()}
-        onSuggestNotes={vi.fn()}
-        onSuggestCategory={vi.fn()}
-        filteredSuggestions={[]}
-        quickSuggestionEntries={[]}
-        suggestions={{
-          categorySuggestions: [],
-          isSuggestingCategory: false,
-          categorySuggestionUnavailable: false,
-          isSuggestingNote: false,
-          noteSuggestions: [],
-          showNoteSuggestions: false,
-          noteSuggestionUnavailable: false,
-          setShowNoteSuggestions: vi.fn(),
-          setNoteSuggestions: vi.fn(),
-          setIsSuggestingNote: vi.fn(),
-        }}
-      />,
-    )
-
-    const alert = screen.getByRole('alert')
-    expect(alert).toBeTruthy()
-    expect(alert.textContent).toContain('short of covering upcoming bills this cycle')
-    expect(alert.textContent).toContain('250.00')
-    expect(alert.textContent).toContain('short. You can still save it.')
-  })
-
-  it('omits the bucket outflow warning and stability top-up offer when hideSensitive is true', () => {
+  it('omits the stability top-up offer when hideSensitive is true', () => {
     vi.stubGlobal('ResizeObserver', class {
       observe() {}
       unobserve() {}
@@ -298,11 +242,6 @@ describe('TransactionFormFields', () => {
         accounts={[{ id: 'acc-1', name: 'Main', bucket: 'Essentials', isArchived: false }] as never}
         errors={{}}
         hideSensitive
-        bucketOutflowWarning={{
-          bucket: 'Essentials',
-          shortfall: 250,
-          message: 'This amount leaves your Essentials bucket short of covering upcoming bills this cycle.',
-        }}
         topUpOffer={{
           coveredBySalaryShare: 0, requestedTopUp: 100,
           proposedTopUp: 100,
@@ -333,8 +272,6 @@ describe('TransactionFormFields', () => {
       />,
     )
 
-    expect(screen.queryByRole('alert')).toBeNull()
-    expect(screen.queryByText(/short of covering upcoming bills/i)).toBeNull()
     expect(screen.queryByText(/Put money back into your Stability fund/i)).toBeNull()
   })
 

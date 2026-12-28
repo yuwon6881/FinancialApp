@@ -30,7 +30,7 @@ export interface BucketAccountGroupProps {
   onAdd: (bucket: LedgerAccount['bucket']) => void
   onEdit: (account: LedgerAccount) => void
   onDelete: (id: string) => void
-  onMoveMoney: (bucket: LedgerAccount['bucket']) => void
+  onUpdateBalances: (bucket: LedgerAccount['bucket']) => void
   onNavigateToRecurring?: (recurringId: string) => void
   onClearCard?: (card: LedgerAccount) => void
   searchQuery?: string
@@ -54,7 +54,7 @@ export function BucketAccountGroup({
   onAdd,
   onEdit,
   onDelete,
-  onMoveMoney,
+  onUpdateBalances,
   onNavigateToRecurring,
   onClearCard,
   searchQuery,
@@ -95,7 +95,7 @@ export function BucketAccountGroup({
             disabled={disabled || hideSensitive}
             items={[
               { label: 'Add account', icon: Plus, onSelect: () => onAdd(bucket) },
-              ...(openCount >= 2 ? [{ label: 'Update balances', icon: Scale, onSelect: () => onMoveMoney(bucket) }] : []),
+              ...(openCount > 0 ? [{ label: 'Update balances', icon: Scale, onSelect: () => onUpdateBalances(bucket) }] : []),
             ]}
             className="-mr-2 text-muted-foreground"
           />

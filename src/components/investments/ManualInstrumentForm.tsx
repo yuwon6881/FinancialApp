@@ -5,8 +5,9 @@ import { CurrencySelect } from '../ui/CurrencySelect'
 import { CustomSelect } from '../ui/CustomSelect'
 import { FormField } from '../ui/FormField'
 import { Input } from '../ui/Input'
-import { MutationButtonContent } from '../ui/MutationButtonContent'
+import { FormActions } from './InvestmentFormParts'
 import { focusFirstInvalidField } from '../ui/formValidation'
+import type { InvestmentSuggestion } from '../../lib/investmentScanReview'
 
 type InstrumentType = api.InstrumentMutation['type']
 
@@ -23,17 +24,18 @@ type ManualErrors = Partial<Record<'symbol' | 'name' | 'currency', string>>
  * saved as a manual entry: activity and cost are recorded as usual, and with no price feed its
  * market value stays unknown rather than being shown as zero.
  */
-export const ManualInstrumentForm = ({ busy, existingInstruments, onBack, onCancel, onSave }: {
+export const ManualInstrumentForm = ({ busy, suggestion, existingInstruments, onBack, onCancel, onSave }: {
   busy: boolean
+  suggestion?: InvestmentSuggestion | null
   existingInstruments: { symbol: string; providerMic?: string }[]
   onBack: () => void
   onCancel: () => void
   onSave: (value: api.InstrumentMutation) => Promise<boolean>
 }) => {
-  const [symbol, setSymbol] = useState('')
-  const [name, setName] = useState('')
+  const [symbol, setSymbol] = useState(suggestion?.symbol ?? '')
+  const [name, setName] = useState(suggestion?.name ?? '')
   const [type, setType] = useState<InstrumentType>('Stock')
-  const [currency, setCurrency] = useState('')
+  const [currency, setCurrency] = useState(suggestion?.currency ?? '')
   const [errors, setErrors] = useState<ManualErrors>({})
 
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
@@ -57,9 +59,12 @@ export const ManualInstrumentForm = ({ busy, existingInstruments, onBack, onCanc
   }
 
   return <form noValidate className="space-y-4" onSubmit={submit}>
-    <p className="text-caption text-muted-foreground">
-      Manual investments have no price feed. You record what you buy and sell; their market value shows as unknown.
-    </p>
+    <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2 rounded-control inset-group py-2 pl-3.5 pr-2">
+      <p className="min-w-0 flex-1 basis-40 text-caption text-muted-foreground">
+        Manual investments have no price feed. You record what you buy and sell; their market value shows as unknown.
+      </p>
+      <Button type="button" variant="secondary" size="sm" className="shrink-0" onClick={onBack}>Search instead</Button>
+    </div>
     <div className="grid items-start gap-4 sm:grid-cols-2">
       <FormField label="Symbol" required error={errors.symbol}>
         <Input maxLength={32} value={symbol} onChange={event => { setSymbol(event.target.value); setErrors(previous => ({ ...previous, symbol: undefined })) }} autoComplete="off" />
@@ -74,12 +79,6 @@ export const ManualInstrumentForm = ({ busy, existingInstruments, onBack, onCanc
         <CurrencySelect value={currency} onChange={value => { setCurrency(value); setErrors(previous => ({ ...previous, currency: undefined })) }} ariaLabel="Investment currency" className="w-full" required />
       </FormField>
     </div>
-    <div className="sticky bottom-0 flex flex-wrap items-center justify-end gap-2 border-t border-border/60 bg-popover pt-4">
-      <Button type="button" variant="tertiary" className="mr-auto" onClick={onBack}>Search instead</Button>
-      <Button type="button" variant="tertiary" onClick={onCancel}>Cancel</Button>
-      <Button type="submit" disabled={busy} aria-busy={busy}>
-        <MutationButtonContent state={busy ? 'saving' : null} entityLabel="investment" idleLabel="Save investment" />
-      </Button>
-    </div>
+    <FormActions busy={busy} onCancel={onCancel} submitLabel="Save investment" />
   </form>
 }

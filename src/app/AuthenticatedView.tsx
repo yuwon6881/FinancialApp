@@ -1,4 +1,4 @@
-import { lazy, Suspense, type Dispatch, type SetStateAction } from 'react'
+import { lazy, Suspense, useCallback, type Dispatch, type SetStateAction } from 'react'
 import type { DashboardData, Transaction } from '../types'
 import { ErrorBoundary } from '../components/ErrorBoundary'
 import { PullToRefresh } from '../components/ui/PullToRefresh'
@@ -22,6 +22,7 @@ import { projectFinancialSetting } from '../lib/outbox'
 import { getTransactionCyclePlacement } from '../lib/transactionCyclePlacement'
 import { openLedgerTransaction } from '../lib/openLedgerTransaction'
 import { reconcileInvestmentViews } from '../lib/investmentSync'
+import { withoutOpenedReviews } from '../lib/scanReviewAction'
 import type { AiInvocationContext } from '../lib/api/ai'
 import { HighlightNavigationContext } from '../components/ui/highlightNavigationContext'
 import { AuthenticatedTabContent } from './AuthenticatedTabContent'
@@ -105,6 +106,15 @@ export function AuthenticatedView({
   alert,
   onExplainWithAi,
 }: AuthenticatedViewProps) {
+  const { setToasts } = dialogs
+  const handleLedgerAddOpen = useCallback((open: boolean) => {
+    setIsLedgerAddOpen(open)
+    if (open) setToasts(withoutOpenedReviews('ledger'))
+  }, [setIsLedgerAddOpen, setToasts])
+  const handleInvestmentAddOpen = useCallback((open: boolean) => {
+    setIsInvestmentAddOpen(open)
+    if (open) setToasts(withoutOpenedReviews('investments'))
+  }, [setIsInvestmentAddOpen, setToasts])
   const showUiSpecimen = typeof navigator !== 'undefined'
     && navigator.webdriver
     && window.location.pathname === '/ui-specimen'
@@ -242,9 +252,9 @@ export function AuthenticatedView({
                   isCurrentCycleLoading={isCurrentCycleLoading}
                   autoOpenInvestmentAdd={autoOpenInvestmentAdd}
                   setAutoOpenInvestmentAdd={setAutoOpenInvestmentAdd}
-                  setIsLedgerAddOpen={setIsLedgerAddOpen}
+                  setIsLedgerAddOpen={handleLedgerAddOpen}
                   setIsReceiptSplitOpen={setIsReceiptSplitOpen}
-                  setIsInvestmentAddOpen={setIsInvestmentAddOpen}
+                  setIsInvestmentAddOpen={handleInvestmentAddOpen}
                   handleSetTheme={handleSetTheme}
                   handleToggleHideSensitive={handleToggleHideSensitive}
                   handleToggleBalanceAmounts={handleToggleBalanceAmounts}

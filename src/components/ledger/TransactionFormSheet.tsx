@@ -30,7 +30,8 @@ import { ModalActions } from '../ui/ModalActions'
 import { cn } from '../../lib/utils'
 import { ADD_ANOTHER_ATTRIBUTE } from './transaction-form/useTransactionFormSubmit'
 import { CapturedAlertNotice } from './transaction-form/CapturedAlertNotice'
-import { BucketImpactLine } from './transaction-form/BucketImpactLine'
+import { stickySheetFooterClass } from '../ui/panelStyles'
+import { BucketImpactCard } from './transaction-form/BucketImpactCard'
 import type { StabilityTopUpContext, UseTransactionFormOptions } from './transaction-form/useTransactionFormOptions'
 import { financialCalendarDate } from '../../lib/financialDate'
 
@@ -249,7 +250,6 @@ export const TransactionFormSheet = forwardRef<TransactionFormSheetRef, Transact
             topUpOffer={form.topUpOffer}
             incomeSplitPlan={form.incomeSplitPlan}
             stabilityTopUpError={form.stabilityTopUpError}
-            bucketOutflowWarning={form.bucketOutflowWarning}
             hideSensitive={props.hideSensitive}
             selectedMonth={props.selectedMonth}
             selectedYear={props.selectedYear}
@@ -298,7 +298,7 @@ export const TransactionFormSheet = forwardRef<TransactionFormSheetRef, Transact
         </div>
 
         {form.bucketImpact && (
-          <BucketImpactLine impact={form.bucketImpact} currency={props.currency} masked={Boolean(props.hideSensitive)} />
+          <BucketImpactCard impact={form.bucketImpact} warning={form.bucketOutflowWarning} currency={props.currency} masked={Boolean(props.hideSensitive)} />
         )}
         {!props.ledgerSummaries && props.ledgerSummariesLoading && !props.hideSensitive &&
           form.state.transactionType !== 'inflow' && Number(form.state.amount) > 0 && (
@@ -308,13 +308,7 @@ export const TransactionFormSheet = forwardRef<TransactionFormSheetRef, Transact
         {/* Pinned to the sheet's visible bottom edge so Save stays reachable while attachments,
             Stability options or bucket warnings grow the form past the viewport. */}
         <ModalActions className={cn(
-          // Sticky offsets count from inside the sheet's padding, so the negative bottom and margin
-          // match that padding and the bar meets the sheet's edge with nothing scrolling beneath it.
-          // The compact sheet pads 1.25rem plus the home-indicator inset (index.css .sheet-panel);
-          // the bar takes that inset back as its own padding so its buttons stay clear of it.
-          'sticky z-10 border-t border-border/60 bg-popover -mx-4 px-4 pt-4',
-          'bottom-[calc(-1.25rem-env(safe-area-inset-bottom,0px))] mb-[calc(-1.25rem-env(safe-area-inset-bottom,0px))] pb-[calc(1rem+env(safe-area-inset-bottom,0px))]',
-          'sm:-bottom-6 sm:-mb-6 sm:-mx-6 sm:px-6 sm:py-5',
+          stickySheetFooterClass,
           // Three stacked full-width buttons would pin a third of a phone screen; Cancel and
           // the secondary action share a row under the primary action instead.
           hasSecondaryActionRow ? 'max-sm:flex-row max-sm:flex-wrap' : 'max-sm:flex-col',

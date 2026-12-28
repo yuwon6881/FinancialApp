@@ -50,6 +50,13 @@ test('Accounts gives each account one line and opens the rest in place', async (
   }
   await expect(page.locator('#account-row-bank').getByText('bill due 3 Aug')).toBeVisible()
   await expect(page.locator('#account-row-visa').getByText('statement due')).toBeVisible()
+  // What needs attention is read in full, not cut off after the kind of account.
+  for (const text of ['bill due 3 Aug', 'statement due']) {
+    expect(await page.getByText(text, { exact: true }).evaluate(element => {
+      const line = element.parentElement!
+      return line.scrollWidth <= line.clientWidth + 1
+    }), text).toBe(true)
+  }
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
   const { violations } = await new AxeBuilder({ page }).include('main').withTags(['wcag2a', 'wcag2aa']).analyze()
   expect(violations.map(violation => `${violation.id}: ${violation.nodes[0]?.target}`)).toEqual([])

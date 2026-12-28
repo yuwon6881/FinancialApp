@@ -152,7 +152,6 @@ describe('AccountFormSheet', () => {
     )
 
     expect(screen.getByDisplayValue('Checking')).toBeDefined()
-    expect(screen.getByText('Balance unchanged')).toBeDefined()
 
     const archiveCheckbox = screen.getByLabelText(/Mark account as closed/i)
     fireEvent.click(archiveCheckbox)
@@ -183,7 +182,6 @@ describe('AccountFormSheet', () => {
         <AccountFormSheet isOpen={true} account={overdrawn} currency="MYR" onClose={vi.fn()} onSave={onSave} />,
       )
 
-      expect(screen.getByText('Balance unchanged')).toBeDefined()
       fireEvent.change(screen.getByDisplayValue('Checking'), { target: { value: 'Everyday' } })
       fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
 
@@ -225,8 +223,7 @@ describe('AccountFormSheet', () => {
       <AccountFormSheet
         isOpen={true}
         account={mockAccount}
-        bucketAccounts={[mockAccount]}
-        bucketTotal={150}
+        bucketInfo={() => ({ total: 400 })}
         currency="MYR"
         onClose={onClose}
         onSave={onSave}
@@ -236,9 +233,11 @@ describe('AccountFormSheet', () => {
     const balanceInput = screen.getByLabelText(/Balance today \(MYR\)/i)
     fireEvent.change(balanceInput, { target: { value: '25000' } }) // 250.00
 
-    expect(screen.getByText(/Was .*150\.00 · Essentials total becomes .*250\.00/i)).toBeDefined()
-    expect(screen.getByText('Move this account to another bucket on its own, then correct the balance.')).toBeDefined()
-    expect(screen.getByText('Save the balance correction first.')).toBeDefined()
+    expect(screen.getByText(/^.*100\.00 more$/)).toBeDefined()
+    expect(screen.getByText('Essentials total').parentElement?.textContent).toMatch(/400\.00.*500\.00/)
+    expect(screen.getByRole('combobox', { name: 'Account bucket' })).toHaveProperty('disabled', true)
+    expect(screen.getByText('Save the new balance first, then move the account.')).toBeDefined()
+    expect(screen.getByText('Save the new balance first.')).toBeDefined()
 
     const saveBtn = screen.getByRole('button', { name: 'Save changes' })
     fireEvent.click(saveBtn)
@@ -374,7 +373,6 @@ describe('AccountFormSheet', () => {
         <AccountFormSheet
           isOpen={true}
           account={mockCard}
-          bucketAccounts={[mockAccount, mockCard]}
           currency="MYR"
           onClose={vi.fn()}
           onSave={onSave}
@@ -384,7 +382,7 @@ describe('AccountFormSheet', () => {
       const owedInput = screen.getByLabelText(/Owed today \(MYR\)/i) as HTMLInputElement
       expect(owedInput.value).toBe('300.00')
       fireEvent.change(owedInput, { target: { value: '25000' } })
-      expect(screen.getByText(/Was .*300\.00 owed/)).toBeDefined()
+      expect(screen.getByText(/50\.00 less/).parentElement?.textContent).toMatch(/50\.00 less than .*300\.00 owed/)
       fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
 
       await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
@@ -443,198 +441,81 @@ describe('AccountFormSheet', () => {
     })
   })
 
-  describe('Rewards editing', () => {
-    const mockRewardsBank: LedgerAccount = {
-      ...mockAccount,
-      id: 'acct-ryt',
-      name: 'RYT Reward',
-      bucket: 'Rewards',
-      kind: 'Bank',
-      remaining: 1052.43,
-    }
-    const mockRewardsCash: LedgerAccount = {
-      ...mockAccount,
-      id: 'acct-rewards-cash',
-      name: 'Rewards cash',
-      bucket: 'Rewards',
-      kind: 'Cash',
-      remaining: 100,
-    }
-
-    it('renders Committed as fixed with breakdown, allows editing Free to spend, and previews account + pool totals', async () => {
+  // The user types what the bank shows. What goals and bills hold never has to be worked out by hand,
+  // and the sheet says what the new balance leaves free.
+  describe('a bucket with money held for goals and bills', () => {
+    const rewardsBank: LedgerAccount = { ...mockAccount, id: 'acct-ryt', name: 'RYT Reward', bucket: 'Rewards', remaining: 1052.43 }
+    const hold = { goals: 400, bills: 87.25, committed: 487.25 }
+    const setup = (account = rewardsBank, total = 1152.43, held = hold) => {
       const onSave = vi.fn()
-      render(
-        <AccountFormSheet
-          isOpen={true}
-          account={mockRewardsBank}
-          bucketAccounts={[mockRewardsBank, mockRewardsCash]}
-          bucketTotal={1152.43}
-          splitsCommitted
-          availability={{ committed: 487.25, freeToSpend: 665.18 }}
-          breakdown={{ goals: 400, bills: 87.25 }}
-          currency="MYR"
-          onClose={vi.fn()}
-          onSave={onSave}
-        />,
+      const view = (current: LedgerAccount) => (
+        <AccountFormSheet isOpen={true} account={current} bucketInfo={() => ({ total, hold: held })} currency="MYR" onClose={vi.fn()} onSave={onSave} />
       )
+      const { rerender } = render(view(account))
+      return { onSave, refresh: (current: LedgerAccount) => rerender(view(current)) }
+    }
+    const balance = () => screen.getByRole('textbox', { name: /^Balance today/ }) as HTMLInputElement
+    const freeToSpend = () => screen.getByText('Free to spend').parentElement?.textContent
 
-      expect(screen.getByRole('dialog', { name: 'Edit Rewards account' })).toBeDefined()
-      expect(screen.getByText('Fixed')).toBeDefined()
-      expect(screen.getByText(/400\.00 in commitments · .*87\.25 in pending bills/)).toBeDefined()
-      expect(screen.getByText('Other Rewards account')).toBeDefined()
-      expect(screen.getByText(/100\.00 \(unchanged\)/)).toBeDefined()
-      expect(screen.queryByLabelText(/Balance today/i)).toBeNull()
+    it('edits the real balance and shows what is held and what stays free', async () => {
+      const { onSave } = setup()
+      expect(screen.getByRole('dialog', { name: 'Edit account' })).toBeDefined()
+      expect(balance().value).toBe('1052.43')
+      expect(screen.getByText('Reserved for bills and goals').parentElement?.textContent).toMatch(/487\.25/)
+      expect(freeToSpend()).toMatch(/665\.18/)
 
-      const freeInput = screen.getByRole('textbox', { name: /^Free to spend/ }) as HTMLInputElement
-      expect(freeInput.value).toBe('665.18')
-
-      fireEvent.change(freeInput, { target: { value: '300.00' } })
-      expect(screen.getByText(/Was .*665\.18 · −.*365\.18 on RYT Reward/)).toBeDefined()
-
+      fireEvent.change(balance(), { target: { value: '900.00' } })
+      expect(freeToSpend()).toMatch(/665\.18.*512\.75/)
       fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
-      await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
-        targetBalance: 687.25,
-        expectedCommitted: 487.25,
-      })))
+      await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ targetBalance: 900 })))
     })
 
-    it('rejects a Free to spend reduction larger than the selected Rewards account holds', () => {
-      const onSave = vi.fn()
-      render(
-        <AccountFormSheet
-          isOpen={true}
-          account={mockRewardsCash}
-          bucketAccounts={[mockRewardsBank, mockRewardsCash]}
-          bucketTotal={1152.43}
-          splitsCommitted
-          availability={{ committed: 487.25, freeToSpend: 665.18 }}
-          currency="MYR"
-          onClose={vi.fn()}
-          onSave={onSave}
-        />,
-      )
-
-      const freeInput = screen.getByRole('textbox', { name: /^Free to spend/ })
-      fireEvent.change(freeInput, { target: { value: '400.00' } })
+    it('says how much a balance would take from what is held, and does not save it', () => {
+      const { onSave } = setup()
+      fireEvent.change(balance(), { target: { value: '300.00' } })
+      expect(screen.getByRole('alert').textContent).toMatch(/Rewards needs .*487\.25 for its bills and goals, and this leaves it .*87\.25 short/)
       fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
-
-      expect(screen.getByText(/This account does not hold enough to make that correction/)).toBeDefined()
       expect(onSave).not.toHaveBeenCalled()
     })
 
-    it('shows shortfall guidance when commitments exceed Rewards balance', () => {
-      render(
-        <AccountFormSheet
-          isOpen={true}
-          account={{ ...mockRewardsBank, remaining: 300 }}
-          bucketAccounts={[{ ...mockRewardsBank, remaining: 300 }]}
-          bucketTotal={300}
-          splitsCommitted
-          availability={{ committed: 500, freeToSpend: 0 }}
-          currency="MYR"
-          onClose={vi.fn()}
-          onSave={vi.fn()}
-        />,
-      )
-
-      expect(screen.getByText(/Commitments and bills exceed Rewards by .*200\.00/)).toBeDefined()
-    })
-
-    it('blocks changing an owing Rewards credit card to Bank with a clear error', () => {
-      const onSave = vi.fn()
-      const rewardsCard: LedgerAccount = {
-        ...mockAccount,
-        id: 'acct-rewards-card',
-        name: 'Rewards Card',
-        bucket: 'Rewards',
-        kind: 'CreditCard',
-        remaining: -200,
-      }
-      render(
-        <AccountFormSheet
-          isOpen={true}
-          account={rewardsCard}
-          bucketAccounts={[mockRewardsBank, rewardsCard]}
-          bucketTotal={852.43}
-          splitsCommitted
-          availability={{ committed: 300, freeToSpend: 552.43 }}
-          currency="MYR"
-          onClose={vi.fn()}
-          onSave={onSave}
-        />,
-      )
-
-      expect(screen.getByText(/Owed .*200\.00/)).toBeDefined()
-      fireEvent.click(screen.getByRole('combobox', { name: 'Account type' }))
-      fireEvent.click(screen.getByRole('option', { name: 'Bank account' }))
+    it('says a bucket is already short without blocking other edits', async () => {
+      const { onSave } = setup({ ...rewardsBank, remaining: 300 }, 300, { goals: 500, bills: 0, committed: 500 })
+      expect(screen.getByText(/Rewards is still .*200\.00 short of what its goals need/)).toBeDefined()
       fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
-
-      expect(screen.getByText('Pay off what is owed on this card before changing its account type.')).toBeDefined()
-      expect(onSave).not.toHaveBeenCalled()
-    })
-
-    it('lets an overdrawn Rewards bank account save without calling it a card', async () => {
-      const onSave = vi.fn()
-      const overdrawnBank: LedgerAccount = { ...mockRewardsBank, remaining: -40 }
-      render(
-        <AccountFormSheet
-          isOpen={true}
-          account={overdrawnBank}
-          bucketAccounts={[overdrawnBank, { ...mockRewardsBank, id: 'acct-rewards-2', name: 'Spare', remaining: 500 }]}
-          bucketTotal={460}
-          splitsCommitted
-          availability={{ committed: 0, freeToSpend: 460 }}
-          currency="MYR"
-          onClose={vi.fn()}
-          onSave={onSave}
-        />,
-      )
-
-      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
-
       await waitFor(() => expect(onSave).toHaveBeenCalled())
-      expect(screen.queryByText('Pay off what is owed on this card before changing its account type.')).toBeNull()
     })
 
-    it('keeps typed edits intact when background sync refreshes the open account or Rewards availability', () => {
-      const { rerender } = render(
-        <AccountFormSheet
-          isOpen={true}
-          account={mockRewardsBank}
-          bucketAccounts={[mockRewardsBank, mockRewardsCash]}
-          bucketTotal={1152.43}
-          splitsCommitted
-          availability={{ committed: 487.25, freeToSpend: 665.18 }}
-          breakdown={{ goals: 400, bills: 87.25 }}
-          currency="MYR"
-          onClose={vi.fn()}
-          onSave={vi.fn()}
-        />,
-      )
-
-      const nameInput = screen.getByPlaceholderText('Name this account') as HTMLInputElement
-      const freeInput = screen.getByRole('textbox', { name: /^Free to spend/ }) as HTMLInputElement
-      fireEvent.change(nameInput, { target: { value: 'Renamed Rewards' } })
-      fireEvent.change(freeInput, { target: { value: '700.00' } })
-
-      // Simulate background sync supplying fresh object identities with the same account id.
-      rerender(
-        <AccountFormSheet
-          isOpen={true}
-          account={{ ...mockRewardsBank, updatedAt: '2026-08-02T00:00:00.000Z' }}
-          bucketAccounts={[{ ...mockRewardsBank }, { ...mockRewardsCash }]}
-          bucketTotal={1152.43}
-          splitsCommitted
-          availability={{ committed: 487.25, freeToSpend: 665.18 }}
-          breakdown={{ goals: 400, bills: 87.25 }}
-          currency="MYR"
-          onClose={vi.fn()}
-          onSave={vi.fn()}
-        />,
-      )
-
-      expect(nameInput.value).toBe('Renamed Rewards')
-      expect(freeInput.value).toBe('700.00')
+    it('keeps what was typed when a sync refreshes the open account', () => {
+      const { refresh } = setup()
+      const name = screen.getByPlaceholderText('Name this account') as HTMLInputElement
+      fireEvent.change(name, { target: { value: 'Renamed Rewards' } })
+      fireEvent.change(balance(), { target: { value: '700.00' } })
+      refresh({ ...rewardsBank, updatedAt: '2026-08-02T00:00:00.000Z' })
+      expect(name.value).toBe('Renamed Rewards')
+      expect(balance().value).toBe('700.00')
     })
+  })
+
+  // Moving an account and changing its balance at once used to drop the move without a word.
+  it('asks for a bucket move to be saved before the balance is corrected', async () => {
+    const onSave = vi.fn()
+    render(<AccountFormSheet isOpen={true} account={mockAccount} currency="MYR" onClose={vi.fn()} onSave={onSave} />)
+    fireEvent.click(screen.getByRole('combobox', { name: 'Account bucket' }))
+    fireEvent.click(screen.getByRole('option', { name: 'Rewards' }))
+    expect(screen.getByLabelText(/Balance today/)).toHaveProperty('disabled', true)
+    expect(screen.getByText('Save the move out of Essentials first, then correct the balance.')).toBeDefined()
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ bucket: 'Rewards', targetBalance: undefined })))
+  })
+
+  it('stays open with everything typed when the change could not be queued', async () => {
+    const onClose = vi.fn()
+    const onSave = vi.fn(() => false)
+    render(<AccountFormSheet isOpen={true} account={mockAccount} currency="MYR" onClose={onClose} onSave={onSave} />)
+    fireEvent.change(screen.getByLabelText(/Balance today/), { target: { value: '250.00' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(onSave).toHaveBeenCalledOnce())
+    expect(onClose).not.toHaveBeenCalled()
+    expect((screen.getByLabelText(/Balance today/) as HTMLInputElement).value).toBe('250.00')
   })
 })

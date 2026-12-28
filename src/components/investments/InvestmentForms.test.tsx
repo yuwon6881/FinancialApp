@@ -1,7 +1,18 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { InvestmentPortfolio } from '../../types'
 import { AccountForm, ActivityForm, CashForm, InstrumentForm } from './InvestmentForms'
+
+const recorded = vi.hoisted(() => ({ activity: vi.fn(), cash: vi.fn() }))
+vi.mock('../../lib/api', async importOriginal => ({
+  ...await importOriginal<typeof import('../../lib/api')>(),
+  fetchInvestmentActivity: recorded.activity,
+  fetchInvestmentCashFlows: recorded.cash,
+}))
+beforeEach(() => {
+  recorded.activity.mockReset().mockResolvedValue({ items: [] })
+  recorded.cash.mockReset().mockResolvedValue({ items: [] })
+})
 
 const portfolio = (appCurrency?: string): InvestmentPortfolio => ({
   appCurrency: appCurrency as string,
@@ -487,6 +498,92 @@ describe('investment forms', () => {
     expect(units.readOnly).toBe(true)
     expect(price.readOnly).toBe(false)
     expect(gross.readOnly).toBe(false)
+  })
+})
+
+describe('reviewing a scan', () => {
+  const twoOfEach = () => {
+    const value = portfolio('USD')
+    value.accounts = [...value.accounts, { ...value.accounts[0], id: 'second', name: 'IBKR' }]
+    value.instruments = [...value.instruments, { ...value.instruments[0], id: 'other', symbol: 'VOO', name: 'Vanguard S&P 500', currency: 'USD' }]
+    return value
+  }
+  const trade = {
+    type: 'Buy' as const, accountId: 'account', instrumentId: null, tradeDate: '2026-08-20', units: 15.2731, unitPrice: 65.47, cashAmount: 999.95,
+    fees: 1, taxes: 0, currency: 'USD', symbol: 'VT', instrumentName: 'Vanguard Total World', confidence: 0.9,
+  }
+  const renderActivity = (result: object = {}, props: object = {}) => {
+    const onSave = vi.fn().mockResolvedValue(true)
+    const onNeedInstrument = vi.fn()
+    render(<ActivityForm portfolio={twoOfEach()} initial={null} pendingActivities={[]} busy={false} onCancel={noop} onSave={onSave}
+      onNeedAccount={noop} onNeedInstrument={onNeedInstrument} scanDraft={{ jobId: 'scan', result: { ...trade, ...result } }} {...props} />)
+    return { onSave, onNeedInstrument }
+  }
+
+  it('asks which investment an unknown fund is instead of filing it under the first one', () => {
+    const { onSave, onNeedInstrument } = renderActivity()
+    expect(screen.getByRole('combobox', { name: 'Investment' }).textContent).toContain('Choose an investment')
+    expect(screen.queryByText(/undefined/)).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save activity' }))
+    expect(onSave).not.toHaveBeenCalled()
+    expect(screen.getByText('Choose the investment.')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add VT' }))
+    expect(onNeedInstrument).toHaveBeenCalledWith({ symbol: 'VT', name: 'Vanguard Total World', currency: 'USD' }, expect.objectContaining({ units: '15.2731', cashAmount: '999.95' }))
+
+    chooseOption('Investment', 'VOO · Vanguard S&P 500')
+    expect(screen.queryByRole('button', { name: 'Add VT' })).toBeNull()
+    expect(screen.getByText('Compare it with your record, then save.')).toBeTruthy()
+  })
+
+  it('saves a broker price printed to the cent as the price actually paid', () => {
+    const { onSave } = renderActivity({ instrumentId: 'other' })
+    fireEvent.click(screen.getByRole('button', { name: 'Save activity' }))
+    const saved = onSave.mock.calls[0][0]
+    expect(saved.cashAmount).toBe(999.95)
+    expect(Math.abs(saved.units * saved.unitPrice - saved.cashAmount)).toBeLessThan(0.000001)
+  })
+
+  it('chooses the investment just added when the form reopens on the same scan', () => {
+    renderActivity({}, { resume: {
+      type: 'Buy', accountId: 'second', instrumentId: 'other', tradeDate: '2026-08-19', units: '7', unitPrice: '', cashAmount: '70.00', fees: '3.00', taxes: '0.00', workedOut: null,
+    } })
+    expect(screen.getByRole('combobox', { name: 'Investment' }).textContent).toContain('VOO')
+    // What was typed before leaving to add it wins over the scan it started from.
+    expect(screen.getByRole('combobox', { name: 'Account' }).textContent).toContain('IBKR')
+    expect((screen.getByRole('spinbutton', { name: 'Units' }) as HTMLInputElement).value).toBe('7')
+    expect((screen.getByLabelText(/^Fees/) as HTMLInputElement).value).toBe('3.00')
+  })
+
+  it('says when the same activity is already recorded', async () => {
+    recorded.activity.mockResolvedValue({ items: [{
+      id: 'saved', accountId: 'account', instrumentId: 'other', type: 'Buy', tradeDate: '2026-08-20', units: 15.2731, cashAmount: 999.95, fees: 0, taxes: 0, createdAt: '',
+    }] })
+    renderActivity({ instrumentId: 'other' })
+    expect(await screen.findByText(/already recorded for this date/)).toBeTruthy()
+    expect(recorded.activity).toHaveBeenCalledWith(expect.objectContaining({ from: '2026-08-20', to: '2026-08-20', type: 'Buy' }), expect.anything())
+  })
+
+  it('asks which account a cash movement belongs to when the image does not match one', () => {
+    const onSave = vi.fn().mockResolvedValue(true)
+    render(<CashForm portfolio={twoOfEach()} busy={false} onCancel={noop} onSave={onSave} onNeedAccount={noop}
+      scanDraft={{ jobId: 'cash', result: { ...trade, type: 'Deposit', accountId: null, accountName: 'Moomoo', currency: 'MYR', cashAmount: 500 } }} />)
+    expect(screen.getByText(/“Moomoo” does not match one of your accounts/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Record deposit' }))
+    expect(screen.getByText('Choose the account.')).toBeTruthy()
+
+    // The currency was read off the image, so choosing the account must not swap in its own.
+    chooseOption('Account', 'IBKR')
+    fireEvent.click(screen.getByRole('button', { name: 'Record deposit' }))
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ accountId: 'second', currency: 'MYR', amount: 500 }))
+  })
+
+  it('starts a manual entry from what the image prints', () => {
+    render(<InstrumentForm busy={false} offline suggestion={{ symbol: 'VT', name: 'Vanguard Total World', currency: 'USD' }} onCancel={noop} onSave={vi.fn()} />)
+    expect((screen.getByRole('textbox', { name: /Symbol or company/ }) as HTMLInputElement).value).toBe('Vanguard Total World')
+    fireEvent.click(screen.getByRole('button', { name: 'Add it manually' }))
+    expect((screen.getByRole('textbox', { name: /^Symbol/ }) as HTMLInputElement).value).toBe('VT')
   })
 })
 

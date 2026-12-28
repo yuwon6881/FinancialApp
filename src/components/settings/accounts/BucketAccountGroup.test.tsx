@@ -37,7 +37,7 @@ describe('BucketAccountGroup', () => {
         onAdd={vi.fn()}
         onEdit={vi.fn()}
         onDelete={vi.fn()}
-        onMoveMoney={vi.fn()}
+        onUpdateBalances={vi.fn()}
         openAccountIds={openIds}
         onToggleAccount={vi.fn()}
       />,
@@ -52,7 +52,7 @@ describe('BucketAccountGroup', () => {
     expect(screen.getByRole('menuitem', { name: 'Update balances' })).toBeDefined()
   })
 
-  it('hides "Update balances" when there are fewer than two open accounts', () => {
+  it('offers "Update balances" for a bucket with a single account', () => {
     const acc1 = makeAccount({ id: 'acc-1', name: 'Only Checking', remaining: 1000 })
 
     render(
@@ -68,7 +68,7 @@ describe('BucketAccountGroup', () => {
         onAdd={vi.fn()}
         onEdit={vi.fn()}
         onDelete={vi.fn()}
-        onMoveMoney={vi.fn()}
+        onUpdateBalances={vi.fn()}
         openAccountIds={openIds}
         onToggleAccount={vi.fn()}
       />,
@@ -77,12 +77,12 @@ describe('BucketAccountGroup', () => {
     expect(screen.getByText('Only Checking')).toBeDefined()
     openMenu('Essentials')
     expect(screen.getByRole('menuitem', { name: 'Add account' })).toBeDefined()
-    expect(screen.queryByRole('menuitem', { name: 'Update balances' })).toBeNull()
+    expect(screen.getByRole('menuitem', { name: 'Update balances' })).toBeDefined()
   })
 
   it('shows the Rewards split only when money is committed and masks its values', () => {
     const account = makeAccount({ bucket: 'Rewards', remaining: 1000 })
-    const props = { bucket: 'Rewards' as const, description: 'Plans and treats', accounts: [account], allBucketAccounts: [account], currency: 'MYR', isDeleting: () => false, isSyncing: () => false, onAdd: vi.fn(), onEdit: vi.fn(), onDelete: vi.fn(), onMoveMoney: vi.fn(), openAccountIds: openIds, onToggleAccount: vi.fn() }
+    const props = { bucket: 'Rewards' as const, description: 'Plans and treats', accounts: [account], allBucketAccounts: [account], currency: 'MYR', isDeleting: () => false, isSyncing: () => false, onAdd: vi.fn(), onEdit: vi.fn(), onDelete: vi.fn(), onUpdateBalances: vi.fn(), openAccountIds: openIds, onToggleAccount: vi.fn() }
     const { rerender } = render(<BucketAccountGroup {...props} hideSensitive={false} availability={{ committed: 300, freeToSpend: 700 }} />)
     expect(screen.getByText('Reserved for bills and goals')).toBeTruthy()
     expect(screen.getByText('Free to spend')).toBeTruthy()
@@ -107,7 +107,7 @@ describe('BucketAccountGroup', () => {
         onAdd={vi.fn()}
         onEdit={vi.fn()}
         onDelete={vi.fn()}
-        onMoveMoney={vi.fn()}
+        onUpdateBalances={vi.fn()}
         openAccountIds={openIds}
         onToggleAccount={vi.fn()}
       />,
@@ -122,7 +122,7 @@ describe('BucketAccountGroup', () => {
   it('keeps an account to its name, balance and one status until it is opened', () => {
     const visa = makeAccount({ id: 'acc-visa', name: 'Visa', kind: 'CreditCard', remaining: -5100, creditLimit: 5000 })
     const onToggleAccount = vi.fn()
-    const props = { bucket: 'Essentials' as const, description: 'Everyday spending', accounts: [visa], allBucketAccounts: [visa], currency: 'MYR', isDeleting: () => false, isSyncing: () => false, onAdd: vi.fn(), onEdit: vi.fn(), onDelete: vi.fn(), onMoveMoney: vi.fn(), onClearCard: vi.fn(), onToggleAccount }
+    const props = { bucket: 'Essentials' as const, description: 'Everyday spending', accounts: [visa], allBucketAccounts: [visa], currency: 'MYR', isDeleting: () => false, isSyncing: () => false, onAdd: vi.fn(), onEdit: vi.fn(), onDelete: vi.fn(), onUpdateBalances: vi.fn(), onClearCard: vi.fn(), onToggleAccount }
     const { rerender } = render(<BucketAccountGroup {...props} hideSensitive={false} openAccountIds={new Set()} />)
     const line = screen.getByRole('button', { name: 'Details for Visa' })
     expect(line.getAttribute('aria-expanded')).toBe('false')
@@ -160,7 +160,7 @@ describe('BucketAccountGroup credit card rows', () => {
         onAdd={vi.fn()}
         onEdit={vi.fn()}
         onDelete={vi.fn()}
-        onMoveMoney={vi.fn()}
+        onUpdateBalances={vi.fn()}
         openAccountIds={openIds}
         onToggleAccount={vi.fn()}
       />,
@@ -212,7 +212,7 @@ describe('BucketAccountGroup credit card rows', () => {
         onAdd={vi.fn()}
         onEdit={vi.fn()}
         onDelete={vi.fn()}
-        onMoveMoney={vi.fn()}
+        onUpdateBalances={vi.fn()}
         openAccountIds={openIds}
         onToggleAccount={vi.fn()}
         onClearCard={onClearCard}

@@ -11,6 +11,8 @@ interface SmartAmountInputProps extends InputHTMLAttributes<HTMLInputElement> {
    */
   calculator?: 'inline' | 'tray'
   leadingAdornment?: React.ReactNode
+  /** `end` lines figures up in a column of amounts. */
+  align?: 'start' | 'end'
 }
 
 const OPERATOR_KEYS = [
@@ -21,7 +23,7 @@ const OPERATOR_KEYS = [
 ] as const
 
 export const SmartAmountInput = React.forwardRef<HTMLInputElement, SmartAmountInputProps>((props, forwardedRef) => {
-  const { className, onChange, onKeyDown, onFocus, onBlur, value, calculator = 'inline', leadingAdornment, ...inputProps } = props
+  const { className, onChange, onKeyDown, onFocus, onBlur, value, calculator = 'inline', leadingAdornment, align = 'start', ...inputProps } = props
   const inputRef = useRef<HTMLInputElement | null>(null)
   const [focused, setFocused] = useState(false)
   const [failedExpression, setFailedExpression] = useState<string | null>(null)
@@ -117,7 +119,7 @@ export const SmartAmountInput = React.forwardRef<HTMLInputElement, SmartAmountIn
           inputMode="decimal"
           aria-invalid={calculationError || inputProps['aria-invalid']}
           aria-describedby={describedBy}
-          className={`${className ?? ''} text-left transition-all duration-200 ${showCalculator ? 'pr-40' : ''}`}
+          className={`${className ?? ''} ${align === 'end' ? 'text-right tabular-nums' : 'text-left'} transition-all duration-200 ${showCalculator ? 'pr-40' : ''}`}
           onChange={event => {
             if (isReadOnly) return
             if (!/^-?[0-9.()+\-*/×÷\s]*$/.test(event.target.value)) return

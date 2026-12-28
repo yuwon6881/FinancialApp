@@ -1,9 +1,9 @@
 import React from 'react'
-import { Loader2, AlertTriangle } from 'lucide-react'
+import { CalendarDays, Loader2 } from 'lucide-react'
 import { CustomSelect } from '../../ui/CustomSelect'
 import { DatePicker } from '../../ui/DatePicker'
 import { SmartAmountInput } from '../../ui/SmartAmountInput'
-import { maskCurrencyInput, formatCurrencyVal } from '../../../lib/utils'
+import { maskCurrencyInput } from '../../../lib/utils'
 import type { TransactionFormState, TransferBucket, SelectableLedgerCategory } from './transactionFormReducer'
 import type { LedgerAccount } from '../../../types'
 import { FormField } from '../../ui/FormField'
@@ -12,8 +12,6 @@ import type { IncomeSplitPlan } from '../../../lib/incomeSplit'
 import type { RecoveryOffer } from '../../../lib/stabilityRecovery'
 import { isStabilityReloadFormDrawdown } from '../../../lib/stabilityRecovery'
 import { isSelectableTransactionCategory } from '../../../lib/categoryFlow'
-import type { BucketOutflowWarning } from '../../../lib/transactionBucketWarnings'
-import { AlertBanner } from '../../ui/AlertBanner'
 import { getTransactionCyclePlacement, isTransactionOutsideCycle } from '../../../lib/transactionCyclePlacement'
 import { TransactionDescriptionField } from './TransactionDescriptionField'
 import { AccountTransferFields } from './AccountTransferFields'
@@ -58,7 +56,6 @@ interface TransactionFormFieldsProps {
   topUpOffer?: RecoveryOffer | null
   incomeSplitPlan?: IncomeSplitPlan
   stabilityTopUpError?: string
-  bucketOutflowWarning?: BucketOutflowWarning | null
   hideSensitive?: boolean
   selectedMonth?: string
   selectedYear?: number
@@ -92,7 +89,6 @@ export function TransactionFormFields({
   topUpOffer = null,
   incomeSplitPlan,
   stabilityTopUpError,
-  bucketOutflowWarning = null,
   hideSensitive = false,
   selectedMonth,
   selectedYear,
@@ -386,27 +382,10 @@ export function TransactionFormFields({
       )}
 
       {transactionCycle && (
-        <AlertBanner variant="info" className="sm:col-span-2">
-          This posting date belongs to {transactionCycle.label}, not the cycle you are viewing. When this transaction reaches the Ledger, it will appear there.
-        </AlertBanner>
-      )}
-
-      {!hideSensitive && bucketOutflowWarning && (
-        <div
-          role="alert"
-          aria-live="polite"
-          className="flex items-start gap-3 rounded-control bg-amber-500/10 p-3.5 text-label sm:col-span-2"
-        >
-          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
-          <div className="min-w-0 flex-1 space-y-0.5">
-            <p className="font-semibold text-foreground">
-              {bucketOutflowWarning.message}
-            </p>
-            <p className="text-muted-foreground">
-              <span className="font-semibold tabular-nums text-foreground">{formatCurrencyVal(bucketOutflowWarning.shortfall, currency)}</span> short. You can still save it.
-            </p>
-          </div>
-        </div>
+        <p className="flex items-start gap-2 text-caption text-muted-foreground sm:col-span-2">
+          <CalendarDays className="mt-px size-3.5 shrink-0" aria-hidden="true" />
+          <span>This posting date belongs to {transactionCycle.label}, not the cycle you are viewing. You will find it there in Activity.</span>
+        </p>
       )}
 
       {isStabilityReloadFormDrawdown(state) && (

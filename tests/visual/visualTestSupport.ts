@@ -383,6 +383,7 @@ export async function mockApi(page: Page, options: MockApiOptions = {}) {
     }
     if (pathname.endsWith('/investments/cash-flows')) return fulfill(route, { items: [], total: 0, page: 1, pageSize: 10 })
     if (pathname.endsWith('/investments/allocation')) return fulfill(route, emptyInvestmentAllocation)
+    if (pathname.endsWith('/investments/instruments/search')) return fulfill(route, { results: [], message: null })
     if (pathname.endsWith('/investments/history')) {
       return fulfill(route, options.investmentHistory ?? { currency: 'USD', lifetime: { isComplete: true, segments: [] }, years: [], months: [] })
     }
