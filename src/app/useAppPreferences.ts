@@ -47,6 +47,9 @@ export function useAppPreferences(): AppPreferences {
   const preferenceOwnerRef = useRef<string | null>(null)
   const sensitiveLatchRef = useRef(false)
   const appliedSensitiveRef = useRef(true)
+  // False while a launch goes by what this device last knew, until the server confirms it.
+  const sensitiveConfirmedRef = useRef(false)
+  const hasOwnerBeenSetRef = useRef(false)
   const [activeTab, setActiveTabState] = useState<AppTab>(() => {
     return readAppLocation().tab
   })
@@ -104,13 +107,26 @@ export function useAppPreferences(): AppPreferences {
 
   const setPreferenceOwner = (username: string | null) => {
     clearSessionSafeDrafts()
+    // The first owner is the session this launch restored. Every later one is a sign-in, a sign-out
+    // or a switch, and none of those may go by what the device remembers.
+    const isLaunch = !hasOwnerBeenSetRef.current
+    hasOwnerBeenSetRef.current = true
+    if (!isLaunch) {
+      for (const owner of [preferenceOwnerRef.current, username]) {
+        if (owner) localStorage.removeItem('hide_sensitive:' + owner)
+      }
+    }
     preferenceOwnerRef.current = username
     sensitiveLatchRef.current = Boolean(username && localStorage.getItem('sensitive_reveal_required:' + username) === 'true')
-    // Sensitive mode is server-backed. Keep the safe state until the signed-in
-    // account's dashboard settings have loaded instead of reusing browser state.
-    appliedSensitiveRef.current = true
-    setHideSensitiveState(true)
-    setSensitivePreferenceStatus(username ? 'pending' : 'resolved')
+    // Sensitive mode is server-backed. A launch that finds it was off here last time shows amounts
+    // straight away and corrects itself when the account's settings load. With nothing remembered,
+    // or a reveal still owed on this device, keep the safe state until then.
+    const rememberedOff = Boolean(username) && !sensitiveLatchRef.current
+      && localStorage.getItem('hide_sensitive:' + username) === 'false'
+    sensitiveConfirmedRef.current = false
+    appliedSensitiveRef.current = !rememberedOff
+    setHideSensitiveState(!rememberedOff)
+    setSensitivePreferenceStatus(username && !rememberedOff ? 'pending' : 'resolved')
     const newKey = preferenceKey('hide_financial_figures')
     const legacyKey = preferenceKey('hide_balance_amounts')
     const stored = newKey ? localStorage.getItem(newKey) : null
@@ -126,10 +142,15 @@ export function useAppPreferences(): AppPreferences {
     setThemePreference(readThemePreference(username))
   }
 
-  const applyHideSensitive = (value: boolean) => {
+  const maskSensitive = (value: boolean) => {
     if (value && !appliedSensitiveRef.current) clearSessionSafeDrafts()
     appliedSensitiveRef.current = value
     setHideSensitiveState(value)
+  }
+
+  /** Applies a choice, from this device or the server, that the next launch may start from. */
+  const applyHideSensitive = (value: boolean) => {
+    maskSensitive(value)
     const key = preferenceKey('hide_sensitive')
     if (key) localStorage.setItem(key, value.toString())
   }
@@ -149,19 +170,20 @@ export function useAppPreferences(): AppPreferences {
   }
 
   const beginSensitivePreferenceResolution = () => {
-    applyHideSensitive(true)
+    maskSensitive(true)
     setSensitivePreferenceStatus('pending')
   }
 
   const resolveHideSensitive = (value: boolean) => {
     if (value) setSensitiveLatch(true)
     applyHideSensitive(value || sensitiveLatchRef.current)
+    sensitiveConfirmedRef.current = true
     setSensitivePreferenceStatus('resolved')
   }
 
   const markSensitivePreferenceUnavailable = () => {
-    applyHideSensitive(true)
-    setSensitivePreferenceStatus(current => current === 'pending' ? 'unavailable' : current)
+    maskSensitive(true)
+    setSensitivePreferenceStatus(current => sensitiveConfirmedRef.current ? current : 'unavailable')
   }
 
   const setHideFinancialFigures = (value: boolean) => {

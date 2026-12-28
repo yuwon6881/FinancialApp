@@ -42,6 +42,62 @@ describe('useAppPreferences', () => {
     expect(result.current.darkMode).toBe(true)
   })
 
+  it('starts a launch with amounts showing when hiding was last off here, and follows the server', () => {
+    localStorage.setItem('hide_sensitive:alice', 'false')
+    const { result } = renderHook(() => useAppPreferences())
+    expect(result.current.hideSensitive).toBe(true)
+
+    act(() => result.current.setPreferenceOwner('alice'))
+    expect(result.current.hideSensitive).toBe(false)
+    expect(result.current.sensitivePreferenceStatus).toBe('resolved')
+
+    // Hiding was turned on from another device in the meantime.
+    act(() => result.current.resolveHideSensitive(true))
+    expect(result.current.hideSensitive).toBe(true)
+    expect(localStorage.getItem('hide_sensitive:alice')).toBe('true')
+  })
+
+  it.each([
+    ['nothing is remembered', {}],
+    ['hiding was last on', { 'hide_sensitive:alice': 'true' }],
+    ['a reveal is still owed on this device', { 'hide_sensitive:alice': 'false', 'sensitive_reveal_required:alice': 'true' }],
+    ['only another account had it off', { 'hide_sensitive:bob': 'false' }],
+  ])('keeps a launch masked until the server answers when %s', (_, stored) => {
+    Object.entries(stored).forEach(([key, value]) => localStorage.setItem(key, value))
+    const { result } = renderHook(() => useAppPreferences())
+    act(() => result.current.setPreferenceOwner('alice'))
+    expect(result.current.hideSensitive).toBe(true)
+    expect(result.current.sensitivePreferenceStatus).toBe('pending')
+  })
+
+  it('does not go by the remembered value when signing in, even after a restart', () => {
+    localStorage.setItem('hide_sensitive:alice', 'false')
+    const signedOutLaunch = renderHook(() => useAppPreferences())
+    act(() => signedOutLaunch.result.current.setPreferenceOwner(null))
+    act(() => signedOutLaunch.result.current.setPreferenceOwner('alice'))
+    expect(signedOutLaunch.result.current.hideSensitive).toBe(true)
+    expect(signedOutLaunch.result.current.sensitivePreferenceStatus).toBe('pending')
+    signedOutLaunch.unmount()
+
+    const nextLaunch = renderHook(() => useAppPreferences())
+    act(() => nextLaunch.result.current.setPreferenceOwner('alice'))
+    expect(nextLaunch.result.current.hideSensitive).toBe(true)
+  })
+
+  it('masks and explains when a remembered launch cannot reach the server, without forgetting the choice', () => {
+    localStorage.setItem('hide_sensitive:alice', 'false')
+    const { result } = renderHook(() => useAppPreferences())
+    act(() => result.current.setPreferenceOwner('alice'))
+    act(() => result.current.markSensitivePreferenceUnavailable())
+    expect(result.current.hideSensitive).toBe(true)
+    expect(result.current.sensitivePreferenceStatus).toBe('unavailable')
+    expect(localStorage.getItem('hide_sensitive:alice')).toBe('false')
+
+    act(() => result.current.resolveHideSensitive(false))
+    expect(result.current.hideSensitive).toBe(false)
+    expect(result.current.sensitivePreferenceStatus).toBe('resolved')
+  })
+
   it('keeps this device masked after a remote reveal until local verification', () => {
     const { result } = renderHook(() => useAppPreferences())
     act(() => {
