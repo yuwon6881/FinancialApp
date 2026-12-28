@@ -22,6 +22,7 @@ export type LoadAllTuple = readonly [
   SavingsGoal[] | null,
   LedgerAccount[] | null,
   boolean,
+  string | undefined,
 ]
 
 /**
@@ -47,6 +48,7 @@ export async function fetchBootstrapPayload(
       Array.isArray(payload.savingsGoals) ? payload.savingsGoals : null,
       Array.isArray(payload.accounts) ? payload.accounts : null,
       payload.aiConfigured ?? true,
+      payload.freshness,
     ] as const
   } catch (bootstrapError: unknown) {
     if (!hasHttpStatus(bootstrapError, 404)) throw bootstrapError

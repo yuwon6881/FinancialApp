@@ -3,6 +3,7 @@
  * root parity fixture; do not silently add a client-only slice here.
  */
 export const REFRESH_HEADER_NAME = 'X-FinancialApp-Refresh-Slices'
+/** Its `detail` lists the slices that moved, or is absent when the server could not say. */
 export const FINANCIAL_CATCH_UP_EVENT = 'financialapp:catch-up'
 export const REFRESH_SLICES = [
   'core',
@@ -64,6 +65,9 @@ type Collector = {
 }
 
 const collectors = new Set<Collector>()
+
+/** True while this device is sending a change and reconciling the result. */
+export const hasSaveInProgress = () => collectors.size > 0
 
 /** Records one successful unsafe response for every active outbox/direct-mutation collector. */
 export function recordRefreshHeader(value: string | null | undefined): void {

@@ -2,12 +2,14 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { useFinancialCatchUp } from './useFinancialCatchUp'
 import { subscribeToFinancialRevision } from '../../lib/subscribeToFinancialRevision'
-import { FINANCIAL_CATCH_UP_EVENT, REFRESH_SLICES } from '../../lib/refreshSlices'
+import { beginRefreshHintCollection, FINANCIAL_CATCH_UP_EVENT, REFRESH_SLICES, type RefreshSlice } from '../../lib/refreshSlices'
+import { forgetFreshness, noteBootstrap, noteRefresh } from '../../lib/financialFreshness'
 import * as apiClient from '../../lib/api/client'
 
 vi.mock('../../lib/subscribeToFinancialRevision', () => ({ subscribeToFinancialRevision: vi.fn() }))
 
 afterEach(() => {
+  forgetFreshness()
   vi.unstubAllEnvs()
   vi.restoreAllMocks()
   vi.clearAllMocks()
@@ -134,4 +136,147 @@ it('clears reused reads before telling open views to reload', async () => {
   expect(order.slice(0, 3)).toEqual(['clear', 'event', 'load'])
   window.removeEventListener(FINANCIAL_CATCH_UP_EVENT, onCatchUp)
   hook.unmount()
+})
+
+const mark = (revision: number) => `${revision}.20260710.500.abcd1234.Jul2026`
+
+/** Installs the live connection over `loadAll` and returns what the server would call back with. */
+async function connectLive(loadAll: () => Promise<true | undefined>, getActiveLoad: () => Promise<unknown> | null = () => null) {
+  vi.stubEnv('VITE_NEON_REALTIME_URL', 'wss://live.neon.tech/test')
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+  const subscribe = vi.mocked(subscribeToFinancialRevision).mockResolvedValue(undefined)
+  const hook = renderHook(() => useFinancialCatchUp({
+    token: 'test-session', isLocked: false, selectedMonth: 'Jul', selectedYear: 2026, getActiveLoad, loadAll,
+  }))
+  await waitFor(() => expect(subscribe).toHaveBeenCalledTimes(1))
+  const announced: Array<RefreshSlice[] | null> = []
+  const onCatchUp = (event: Event) => announced.push((event as CustomEvent<RefreshSlice[] | null>).detail)
+  window.addEventListener(FINANCIAL_CATCH_UP_EVENT, onCatchUp)
+  return {
+    onRevision: subscribe.mock.calls[0][2],
+    announced,
+    stop: () => {
+      window.removeEventListener(FINANCIAL_CATCH_UP_EVENT, onCatchUp)
+      hook.unmount()
+    },
+  }
+}
+
+it('does not load again for the revision the launch already brought', async () => {
+  const loadAll = vi.fn<() => Promise<true | undefined>>().mockResolvedValue(true)
+  const live = await connectLive(loadAll)
+  noteBootstrap(mark(7))
+
+  await act(async () => { live.onRevision('7') })
+  expect(loadAll).not.toHaveBeenCalled()
+  expect(live.announced).toEqual([])
+
+  // Another device's change is not in it, and only the parts never loaded have to come back.
+  loadAll.mockImplementation(async () => {
+    noteRefresh(mark(8), ['wishlist', 'loans', 'investments', 'documents'], ['wishlist'])
+    return true
+  })
+  await act(async () => { live.onRevision('8') })
+  expect(loadAll).toHaveBeenCalledTimes(1)
+  expect(loadAll).toHaveBeenLastCalledWith('Jul', 2026, true, false, expect.any(Function), ['loans', 'investments', 'documents'])
+  expect(live.announced).toEqual([['wishlist']])
+  live.stop()
+})
+
+it('lets a save finish its own refresh instead of loading beside it', async () => {
+  const loadAll = vi.fn<() => Promise<true | undefined>>().mockResolvedValue(true)
+  const live = await connectLive(loadAll)
+  noteBootstrap(mark(7))
+
+  vi.useFakeTimers()
+  try {
+    // The live connection hears about the save before the save has its answer.
+    const save = beginRefreshHintCollection()
+    await act(async () => { live.onRevision('8') })
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000) })
+    expect(loadAll).not.toHaveBeenCalled()
+
+    noteRefresh(mark(8), ['core'], ['core'])
+    save.dispose()
+    await act(async () => { await vi.advanceTimersByTimeAsync(100) })
+    expect(loadAll).not.toHaveBeenCalled()
+    // Views outside the shared refresh still hear what moved.
+    expect(live.announced).toEqual([['core']])
+  } finally {
+    vi.useRealTimers()
+    live.stop()
+  }
+})
+
+it('does not wait forever for a save that cannot finish', async () => {
+  const loadAll = vi.fn<() => Promise<true | undefined>>().mockResolvedValue(true)
+  const live = await connectLive(loadAll)
+  noteBootstrap(mark(7))
+  vi.useFakeTimers()
+  const save = beginRefreshHintCollection()
+  try {
+    await act(async () => { live.onRevision('8') })
+    await act(async () => { await vi.advanceTimersByTimeAsync(16_000) })
+    expect(loadAll).toHaveBeenCalledTimes(1)
+  } finally {
+    save.dispose()
+    vi.useRealTimers()
+    live.stop()
+  }
+})
+
+it.each([
+  { covers: true, loads: 1 },
+  { covers: false, loads: 2 },
+])('goes on without a retry when a save cancels the refresh (save brings the change: $covers)', async ({ covers, loads }) => {
+  let activeLoad: Promise<unknown> | null = null
+  let finishSave = () => {}
+  let cancelRefresh = () => {}
+  const loadAll = vi.fn<() => Promise<true | undefined>>()
+    .mockReturnValueOnce(new Promise(resolve => { cancelRefresh = () => resolve(undefined) }))
+    .mockImplementation(async () => {
+      noteRefresh(mark(9), REFRESH_SLICES, ['core'])
+      return true
+    })
+  const live = await connectLive(loadAll, () => activeLoad)
+  noteBootstrap(mark(7))
+  vi.useFakeTimers()
+  try {
+    await act(async () => { live.onRevision('9') })
+    expect(loadAll).toHaveBeenCalledTimes(1)
+
+    // The save's own load takes over, which aborts this one.
+    activeLoad = new Promise<void>(resolve => { finishSave = resolve })
+    await act(async () => { cancelRefresh() })
+    expect(loadAll).toHaveBeenCalledTimes(1)
+
+    noteRefresh(mark(covers ? 9 : 8), ['core'], ['core'])
+    activeLoad = null
+    await act(async () => { finishSave(); await vi.advanceTimersByTimeAsync(0) })
+    // At once, not after the two seconds a failed refresh waits.
+    expect(loadAll).toHaveBeenCalledTimes(loads)
+    await act(async () => { await vi.advanceTimersByTimeAsync(120_000) })
+    expect(loadAll).toHaveBeenCalledTimes(loads)
+  } finally {
+    vi.useRealTimers()
+    live.stop()
+  }
+})
+
+it('still retries a refresh that failed after comparing', async () => {
+  const loadAll = vi.fn<() => Promise<true | undefined>>().mockResolvedValue(undefined)
+  const live = await connectLive(loadAll)
+  noteBootstrap(mark(7))
+  vi.useFakeTimers()
+  try {
+    await act(async () => { live.onRevision('8') })
+    expect(loadAll).toHaveBeenCalledTimes(1)
+    // Nobody knows what moved, so every view outside the refresh tries for itself.
+    expect(live.announced).toEqual([null])
+    await act(async () => { await vi.advanceTimersByTimeAsync(2_000) })
+    expect(loadAll).toHaveBeenCalledTimes(2)
+  } finally {
+    vi.useRealTimers()
+    live.stop()
+  }
 })

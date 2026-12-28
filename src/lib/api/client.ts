@@ -296,6 +296,8 @@ interface RequestOptions extends RequestInit {
   authenticated?: boolean
   errorMessage: string
   errorMessageField?: 'message' | 'reply'
+  /** False for a GET whose address never repeats; see `rememberRevalidation`. */
+  revalidate?: boolean
 }
 
 /**
@@ -348,11 +350,12 @@ export async function request<T>(path: string, options: RequestOptions): Promise
     authenticated = true,
     errorMessage,
     errorMessageField,
+    revalidate = true,
     ...init
   } = options
 
   const method = (init.method ?? 'GET').toUpperCase()
-  const revalidationKey = method === 'GET' && authenticated ? path : null
+  const revalidationKey = revalidate && method === 'GET' && authenticated ? path : null
   const known = revalidationKey ? revalidationStore.get(revalidationKey) : undefined
 
   if (known) {

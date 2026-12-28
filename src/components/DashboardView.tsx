@@ -65,7 +65,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 }) => {
   const [retentionReview, setRetentionReview] = React.useState<DocumentRetentionReview>(EMPTY_RETENTION_REVIEW)
   // Documents filed or deleted on another device change what the retention notice asks for.
-  const retentionCatchUpTick = useFinancialCatchUpTick()
+  const retentionCatchUpTick = useFinancialCatchUpTick(true, 'documents')
   React.useEffect(() => {
     let cancelled = false
     void getDocumentRetentionReview()

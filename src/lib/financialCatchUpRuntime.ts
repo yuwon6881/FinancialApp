@@ -1,10 +1,15 @@
 import { Capacitor } from '@capacitor/core'
 import { clearCachedReads } from './api/client'
-import { FINANCIAL_CATCH_UP_EVENT } from './refreshSlices'
+import { holdsRevision, sharedFreshness, takeUnannouncedSlices } from './financialFreshness'
+import { FINANCIAL_CATCH_UP_EVENT, hasSaveInProgress, type RefreshSlice } from './refreshSlices'
 
 // A revision is only "seen" once its data is on screen. Retries stop after the last delay; from
 // then on the next return, reconnect, or revision tries again.
 const FAILED_CATCH_UP_RETRY_MS = [2_000, 5_000, 15_000, 30_000, 60_000] as const
+// The live connection reports this device's own save before the save's refresh has run. That refresh
+// brings everything the revision covers, so let it finish; a long queue must not hold others back.
+const SAVE_WAIT_MS = 15_000
+const SAVE_POLL_MS = 100
 
 export function installFinancialCatchUp(
   getActiveLoad: () => Promise<unknown> | null,
@@ -25,6 +30,17 @@ export function installFinancialCatchUp(
   const realtimeUrl = native ? undefined : import.meta.env.VITE_NEON_REALTIME_URL
   const canRefresh = () => active && navigator.onLine && document.visibilityState === 'visible'
 
+  /** Tells views that load outside the shared refresh what moved. No list means anything may have. */
+  const announce = (slices?: readonly RefreshSlice[]) => {
+    window.dispatchEvent(new CustomEvent(FINANCIAL_CATCH_UP_EVENT, { detail: slices }))
+  }
+  const announceChanges = () => {
+    const slices = takeUnannouncedSlices()
+    if (slices.length === 0) return
+    clearCachedReads()
+    announce(slices)
+  }
+
   const requestRefresh = async (revisionChanged = false) => {
     if (!canRefresh()) return
     if (running) {
@@ -38,6 +54,9 @@ export function installFinancialCatchUp(
     try {
       do {
         pending = false
+        for (let waited = 0; hasSaveInProgress() && canRefresh() && waited < SAVE_WAIT_MS; waited += SAVE_POLL_MS) {
+          await new Promise(resolve => window.setTimeout(resolve, SAVE_POLL_MS))
+        }
         // A signal may be newer than an active request. Let that request finish instead of
         // aborting it, then fetch the current period.
         let load = getActiveLoad()
@@ -46,14 +65,28 @@ export function installFinancialCatchUp(
           load = getActiveLoad()
         }
         if (!canRefresh()) break
+        // The launch load or this device's own save already brought the change.
+        if (receivingRevisions && lastRevision !== undefined && holdsRevision(lastRevision)) {
+          failedAttempts = 0
+          announceChanges()
+          continue
+        }
         // Views that load outside the shared refresh reload on this event, so their reused GET
-        // answers must be gone before it fires.
+        // answers must be gone before it fires. When the server can say what moved, they wait for
+        // that; otherwise they have to assume everything did.
+        const canCompare = sharedFreshness() !== undefined
         clearCachedReads()
-        window.dispatchEvent(new Event(FINANCIAL_CATCH_UP_EVENT))
+        if (!canCompare) announce()
         const committed = await catchUp(() => active).then(result => result === true, () => false)
         if (committed) {
           failedAttempts = 0
+          if (canCompare) announceChanges()
+        } else if (getActiveLoad()) {
+          // Another load took this one's place, usually after a save. It did not fail: see what the
+          // new one brings, then ask for the rest.
+          pending = true
         } else if (canRefresh() && !pending) {
+          if (canCompare) announce()
           scheduleRetry()
         }
       } while (pending && canRefresh())

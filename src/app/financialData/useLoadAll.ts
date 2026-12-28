@@ -16,7 +16,10 @@ import { getErrorName, isAuthError, isLockError, JUST_LOGGED_IN_WINDOW_MS } from
 import type { QueuedOp } from '../../lib/outbox'
 import { reconcileFinancialSetting } from '../../lib/outboxSettingProjection'
 import { fetchBootstrapPayload } from './bootstrap'
-import type { RefreshSlice } from '../../lib/refreshSlices'
+import { REFRESH_SLICES, type RefreshSlice } from '../../lib/refreshSlices'
+import {
+  interruptedSlices, noteBootstrap, noteBootstrapStarted, noteRefresh, sharedFreshness,
+} from '../../lib/financialFreshness'
 import { MONTH_NAMES } from '../../lib/cycle'
 
 interface LoadAllDependencies {
@@ -115,8 +118,16 @@ export function useLoadAll(deps: LoadAllDependencies) {
       setIsBackgroundSyncing(true)
     }
     try {
-      if (refreshSlices && refreshSlices.length > 0) {
-        const partial = await api.fetchBootstrapRefresh(refreshSlices, month, year, ac.signal)
+      // With something to compare against, `refreshSlices` are the parts that have to come back and
+      // the server adds whatever else moved. One request then covers this device's save as well as
+      // any other device's, and an empty list asks only whether anything is new.
+      const since = month && year !== undefined ? sharedFreshness() : undefined
+      if (refreshSlices && (refreshSlices.length > 0 || since)) {
+        const force = [...new Set([...refreshSlices, ...(since ? interruptedSlices() : [])])]
+        const partial = since
+          ? await api.fetchBootstrapRefresh(REFRESH_SLICES, month, year, ac.signal, { since, force })
+          : await api.fetchBootstrapRefresh(refreshSlices, month, year, ac.signal)
+        const expected = partial.changed ? [...new Set([...force, ...partial.changed])] : since ? REFRESH_SLICES : force
         if (isStale() || shouldCommit?.() === false) {
           if (rethrowOnError) throw new DOMException('Superseded refresh', 'AbortError')
           return
@@ -137,10 +148,10 @@ export function useLoadAll(deps: LoadAllDependencies) {
           && partial.walletBalance !== undefined
           && partial.accounts !== undefined
           && partial.autocomplete !== undefined
-        if (refreshSlices.includes('core') && !hasCore) {
+        if (expected.includes('core') && !hasCore) {
           throw new Error('Partial core refresh response was incomplete')
         }
-        const missingSlice = refreshSlices.find(slice => {
+        const missingSlice = expected.find(slice => {
           if (slice === 'core' || slice === 'investments' || slice === 'documents') return false
           if (slice === 'recurring') return partial.recurringPayments === undefined
           if (slice === 'categories') return partial.categories === undefined
@@ -154,21 +165,21 @@ export function useLoadAll(deps: LoadAllDependencies) {
         // Validate every requested payload before touching React state, refs, or offline
         // caches. A malformed investment/document response must fall back atomically rather
         // than leaving the core slice newer than the other stores.
-        const investmentAllocation = refreshSlices.includes('investments')
+        const investmentAllocation = expected.includes('investments')
           ? partial.investments?.allocation
           : undefined
-        if (refreshSlices.includes('investments') && !investmentAllocation) {
+        if (expected.includes('investments') && !investmentAllocation) {
           throw new Error('Partial investments refresh response was incomplete')
         }
-        const documentOverview = refreshSlices.includes('documents')
+        const documentOverview = expected.includes('documents')
           ? partial.documents
           : undefined
-        if (refreshSlices.includes('documents') && !documentOverview) {
+        if (expected.includes('documents') && !documentOverview) {
           throw new Error('Partial documents refresh response was incomplete')
         }
         // Keep the document API lazy, but resolve its module before the first state mutation so
         // an import/preload failure has the same all-or-nothing behavior as a malformed payload.
-        const primeDocumentOverview = refreshSlices.includes('documents')
+        const primeDocumentOverview = expected.includes('documents')
           ? (await import('../../lib/api/documents')).primeDocumentOverview
           : undefined
         if (hasCore) {
@@ -235,10 +246,10 @@ export function useLoadAll(deps: LoadAllDependencies) {
         if (partial.loans !== undefined) {
           setLoans(partial.loans)
         }
-        if (refreshSlices.includes('investments')) {
+        if (expected.includes('investments')) {
           setCachedJSON(CACHE_KEYS.investmentAllocation, investmentAllocation!)
         }
-        if (refreshSlices.includes('documents')) {
+        if (expected.includes('documents')) {
           primeDocumentOverview!(documentOverview!)
         }
 
@@ -264,6 +275,8 @@ export function useLoadAll(deps: LoadAllDependencies) {
           coordinatorWork.push(...acknowledgements)
         }
         await Promise.all(coordinatorWork)
+        // A newer load may have finished while the views above were reconciling.
+        if (!isStale()) noteRefresh(partial.freshness, expected, partial.changed)
         setError(null)
         isServerAwakeRef.current = true
         return true
@@ -273,9 +286,10 @@ export function useLoadAll(deps: LoadAllDependencies) {
       // fallback for a server that predates /api/bootstrap — a deployed PWA can outlive the
       // API version it shipped against, and an install that only ever gets a 404 here would
       // otherwise be permanently unable to load.
+      noteBootstrapStarted()
       const bootstrapped = await fetchBootstrapPayload(month, year, ac.signal)
 
-      const [dbData, txs, recs, cats, wishes, autoSuggests, wallet, insights, goals, bootAccounts, bootAiConfigured] = bootstrapped ?? await (async () => {
+      const [dbData, txs, recs, cats, wishes, autoSuggests, wallet, insights, goals, bootAccounts, bootAiConfigured, freshness] = bootstrapped ?? await (async () => {
         const dashboardPromise = api.fetchDashboard(month, year, ac.signal)
         const transactionsPromise = (month && year !== undefined)
           ? api.fetchTransactions(month, year, undefined, ac.signal)
@@ -310,6 +324,7 @@ export function useLoadAll(deps: LoadAllDependencies) {
             return null
           }),
           true,
+          undefined,
         ] as const)
       })()
 
@@ -387,6 +402,7 @@ export function useLoadAll(deps: LoadAllDependencies) {
 
       setDarkMode(effectiveSetting.darkMode ?? null)
       resolveHideSensitive(effectiveHideSensitive)
+      noteBootstrap(freshness)
       return true
     } catch (err: unknown) {
       if (getErrorName(err) === 'AbortError' || isStale() || shouldCommit?.() === false) {

@@ -1,9 +1,6 @@
 import { useEffect, useEffectEvent } from 'react'
-import { REFRESH_SLICES, type RefreshSlice } from '../../lib/refreshSlices'
-
-// Another device can change any slice, and the revision does not say which. Investments and
-// documents ride the same refresh so their open views update through their existing sync events.
-const CATCH_UP_SLICES: readonly RefreshSlice[] = REFRESH_SLICES
+import type { RefreshSlice } from '../../lib/refreshSlices'
+import { slicesWithoutFreshness } from '../../lib/financialFreshness'
 
 interface FinancialCatchUpOptions {
   token: string | null
@@ -26,7 +23,10 @@ export function useFinancialCatchUp({
 }: FinancialCatchUpOptions) {
   const catchUp = useEffectEvent((shouldCommit: () => boolean) => {
     // The targeted endpoint reads the selected cycle without persisting the viewing device's selection.
-    return loadAll(selectedMonth || undefined, selectedYear || undefined, true, false, shouldCommit, CATCH_UP_SLICES)
+    // Another device can change any slice, so the ones this device can compare come back when they
+    // moved and the rest always do. Investments and documents ride the same refresh so their open
+    // views update through their existing sync events.
+    return loadAll(selectedMonth || undefined, selectedYear || undefined, true, false, shouldCommit, slicesWithoutFreshness())
   })
 
   useEffect(() => {

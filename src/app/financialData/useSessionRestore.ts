@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import type { DashboardData, LedgerAccount, RecurringPayment, SavingsGoal, Transaction, TransactionCategory, TransactionDocumentChanges, WishlistItem } from '../../types'
 import { CACHE_KEYS, clearDisposableFinancialCaches, sanitizeTransactions, setCachedJSON } from '../../lib/cache'
+import { forgetFreshness } from '../../lib/financialFreshness'
 import { backupModalDraftsOnLogout, clearAllModalDrafts, restoreModalDraftsOnLogin } from '../../lib/modalDrafts'
 import { sanitizeQueuedOps } from '../../lib/outbox'
 import type { UseOutboxResult } from '../../lib/useOutbox'
@@ -81,6 +82,7 @@ export function useSessionRestore(deps: SessionRestoreDependencies) {
     loadAllAbortRef.current?.abort()
     loadAllAbortRef.current = null
     isServerAwakeRef.current = false
+    forgetFreshness()
 
     const currentPending = getPendingOps()
     const currentDrafts = draftTransactions

@@ -51,6 +51,8 @@ export interface BootstrapPayload {
   autocomplete: AutocompleteSuggestion[]
   walletBalance: number
   aiConfigured?: boolean
+  /** Absent from an older server, which then keeps answering with every part. */
+  freshness?: string
 }
 
 interface WireBootstrapPayload {
@@ -69,11 +71,14 @@ interface WireBootstrapPayload {
   autocomplete: AutocompleteSuggestion[] | null
   walletBalance: { totalBalance: string | number }
   aiConfigured?: boolean
+  freshness?: string
 }
 
 interface WireBootstrapRefreshPayload {
   month: string
   year: number
+  freshness?: string | null
+  changed?: RefreshSlice[] | null
   dashboard?: WireDashboardData | null
   insights?: WireDashboardInsights | null
   transactions?: WireTransaction[] | null
@@ -98,6 +103,9 @@ type WireDocumentRefreshPayload = DocumentOverview
 export type BootstrapRefreshPayload = {
   month: string
   year: number
+  freshness?: string
+  /** The slices newer than the freshness that was sent. Absent when the server did not compare. */
+  changed?: RefreshSlice[]
   dashboard?: DashboardCore
   insights?: DashboardInsights
   transactions?: Transaction[]
@@ -185,15 +193,20 @@ export async function fetchBootstrap(
     autocomplete: data.autocomplete || [],
     walletBalance: deobfuscateAmount(data.walletBalance?.totalBalance),
     aiConfigured: data.aiConfigured ?? true,
+    freshness: data.freshness,
   }
 }
 
-/** Fetches only the server read models named by a successful mutation's refresh hint. */
+/**
+ * Fetches only the server read models named by a successful mutation's refresh hint. With `compare`,
+ * the answer is narrowed to the slices that moved after `since`, plus the ones in `force`.
+ */
 export async function fetchBootstrapRefresh(
   slices: readonly RefreshSlice[],
   month?: string,
   year?: number,
   signal?: AbortSignal,
+  compare?: { since: string; force: readonly RefreshSlice[] },
 ): Promise<BootstrapRefreshPayload> {
   if (slices.length === 0) {
     throw new Error('At least one refresh slice is required')
@@ -201,14 +214,22 @@ export async function fetchBootstrapRefresh(
   const params = new URLSearchParams({ slices: slices.join(',') })
   if (month) params.set('month', month)
   if (year !== undefined) params.set('year', String(year))
+  if (compare) {
+    params.set('since', compare.since)
+    if (compare.force.length > 0) params.set('force', compare.force.join(','))
+  }
   const data = await request<WireBootstrapRefreshPayload>(`/bootstrap/refresh?${params}`, {
     signal,
+    // The address changes with every save, so a remembered answer could never be asked for again.
+    revalidate: !compare,
     errorMessage: 'Failed to reconcile application data',
   })
 
   return {
     month: data.month,
     year: data.year,
+    ...(data.freshness ? { freshness: data.freshness } : {}),
+    ...(data.changed ? { changed: data.changed } : {}),
     ...(data.dashboard ? { dashboard: mapDashboardCore(data.dashboard, data.month, data.year) } : {}),
     ...(data.insights ? { insights: mapDashboardInsights(data.insights) } : {}),
     ...(data.transactions ? { transactions: data.transactions.map(deobfuscateTransaction) } : {}),
