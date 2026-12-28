@@ -14,7 +14,7 @@ import { AccountMentionText, AiMessageContent } from './ai/AiMessageContent'
 import { AiPendingReply } from './ai/AiPendingReply'
 import { motionSafeScrollBehavior } from '../lib/motionPreference'
 
-interface AiAssistantPanelProps {
+export interface AiAssistantPanelProps {
   isOpen: boolean
   onClose: () => void
   onActions: (actions: AiUiAction[]) => void | Promise<void>
@@ -132,6 +132,12 @@ export const AiAssistantPanel: React.FC<AiAssistantPanelProps> = ({
     }
     // A streaming reply grows in place, so keep its newest line in view as well.
   }, [messages, isOpen, pendingReply])
+
+  // A reply can ask the app to do something. Neither this nor the panel is installed for offline
+  // use, so have it ready before the first reply rather than fetching it over a dropped connection.
+  useEffect(() => {
+    if (isOpen) void import('../lib/aiActions').catch(() => undefined)
+  }, [isOpen])
 
   const adjustTextareaHeight = () => {
     const el = textareaRef.current

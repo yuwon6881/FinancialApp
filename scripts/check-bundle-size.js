@@ -15,11 +15,16 @@ const budgets = [
   // 71.5: raised from 68.25 for stability recovery projection enhancements, draft transaction validation/document handling, and cycle navigation updates. Measured 70.99.
   // 73.0: raised from 71.5 (71.10 before, 71.66 after). The push hook tells "off" from "could not
   // check", the cycle follows a changed start day, and Ctrl+K is claimed from text fields.
-  { name: 'index-*.js (main application)', pattern: /^index-.*\.js$/, limitKb: 73.0 },
-  { name: 'vendor-react-*.js', pattern: /^vendor-react-.*\.js$/, limitKb: 58.0 },
-  // No vendor-motion budget: framer-motion is no longer pinned to one chunk, because
-  // that collapsed LazyMotion's split point (see vite.config.ts). Its cost is covered by
-  // the critical-path budget below, which is the number that actually matters — the
+  // 48.0: lowered from 73.0 (measured 44.08). What the lazy screens share with it moved to `shell`.
+  { name: 'index-*.js (main application)', pattern: /^index-.*\.js$/, limitKb: 48.0 },
+  // 70.0: the shared half of the entry (measured 66.83). Every screen imports it, so each change to it
+  // renames them all: code that only the entry needs does not belong here.
+  { name: 'shell-*.js', pattern: /^shell-.*\.js$/, limitKb: 70.0 },
+  // 60.0: raised from 58.0 (54.40 before, 57.67 after). React itself used to sit in financial-data.
+  { name: 'vendor-react-*.js', pattern: /^vendor-react-.*\.js$/, limitKb: 60.0 },
+  // No vendor-motion budget: that chunk holds only the part of framer-motion the startup path
+  // uses, and pinning all of it collapsed LazyMotion's split point (see vite.config.ts). Its cost
+  // is covered by the critical-path budget below, which is the number that actually matters — the
   // feature bundle is now fetched after mount rather than before first paint.
   // 29: radix-ui 1.6.7 is ~1 kB gzip larger than 1.4.3, and that upgrade is not optional --
   // 1.4.3's FocusScope composed its container ref with an inline arrow, so opening any Radix
@@ -198,14 +203,24 @@ if (!fs.existsSync(distAssetsPath)) {
 // and a queued investment plan is reconciled with the holdings it changes. Both run in the outbox
 // projection the eager data hook builds on every render. Same 7 eager chunks -- nothing lazy moved
 // onto the startup path; restores the ~1.5 kB variance margin.
-const CRITICAL_PATH_LIMIT_KB = 239.0
+// 217.0: lowered from 239.0 (239.24 before, 211.72 after). Radix served the account menu alone and
+// now arrives with it, just after the first screen (see UserProfileDropdown). About 5 kB is free on
+// purpose: releases kept failing on the last tenths.
+const CRITICAL_PATH_LIMIT_KB = 217.0
 const PRECACHE_RAW_LIMIT_KB = 3 * 1024
 // The Capacitor build ships its files inside the app and has no service worker, so there is no
 // install to cap: only the startup and per-chunk limits apply to it.
 const isNativeBuild = process.argv.includes('--native')
 
+const entryChunk = files => files.find(f => /^index-.*\.js$/.test(f))
+
+// Static imports only: `from"./chunk.js"` / `import"./chunk.js"`. A dynamic
+// `import("./chunk.js")` is deliberately not matched.
+const staticImports = file => [...fs.readFileSync(path.join(distAssetsPath, file), 'utf8')
+  .matchAll(/(?:from|import)"\.\/([A-Za-z0-9_.-]+\.js)"/g)].map(match => match[1])
+
 function criticalPathChunks(files) {
-  const entry = files.find(f => /^index-.*\.js$/.test(f))
+  const entry = entryChunk(files)
   if (!entry) return null
   const seen = new Set()
   const queue = [entry]
@@ -213,12 +228,7 @@ function criticalPathChunks(files) {
     const file = queue.shift()
     if (seen.has(file)) continue
     seen.add(file)
-    const source = fs.readFileSync(path.join(distAssetsPath, file), 'utf8')
-    // Static imports only: `from"./chunk.js"` / `import"./chunk.js"`. A dynamic
-    // `import("./chunk.js")` is deliberately not matched.
-    for (const match of source.matchAll(/(?:from|import)"\.\/([A-Za-z0-9_.-]+\.js)"/g)) {
-      if (files.includes(match[1])) queue.push(match[1])
-    }
+    queue.push(...staticImports(file).filter(imported => files.includes(imported)))
   }
   return [...seen]
 }
@@ -265,6 +275,12 @@ if (!criticalChunks) {
   if (!passed) failed = true
 }
 
+// The entry names every screen. If one of them imports from it in return, an edit to any screen renames
+// nearly every file, and installed apps download almost everything again with each release.
+const importingEntry = files.filter(f => f.endsWith('.js') && staticImports(f).includes(entryChunk(files)))
+console.log(`${importingEntry.length ? '[FAIL]' : '[PASS]'} chunks importing from the entry: ${importingEntry.join(', ') || 'none'}`)
+if (importingEntry.length) failed = true
+
 // Precache assets: emitted app assets that Workbox injects into self.__WB_MANIFEST for offline routing.
 // Exclude sw.js itself: the service worker bundle is emitted to dist/sw.js (Workbox swDest) and
 // executed by the browser; Workbox automatically ignores swDest and never precaches the worker inside its own cache.
@@ -286,7 +302,9 @@ const precacheFiles = walkFiles(path.join(process.cwd(), 'dist')).filter(filePat
   if (/^native-plugins-.*\.js$/.test(name)) return false
   if (/^qrcode-.*\.js$/.test(name)) return false
   // Screens of the native apps alone.
-  if (/^(PurchaseCaptureBridge|PermissionSetupHost)-.*\.js$/.test(name)) return false
+  if (/^(PurchaseCaptureBridge|PermissionSetupHost|SourceAppsSheet)-.*\.js$/.test(name)) return false
+  // The assistant and the token list, which only the server can answer.
+  if (/^(AiAssistantPanel|aiActions|PersonalApiTokensBody)-.*\.js$/.test(name)) return false
   // Vault steps only the server can carry out: uploading, resending, moving and clearing out a year.
   if (/^(stagedDocumentUpload|stagedDocumentRetry|DocumentUploadSheet|DocumentMoveSheet|ExpiredYearDeleteModal)-.*\.js$/.test(name)) return false
   return precacheExtensions.has(path.extname(name)) || /^geist-latin-wght-normal-.*\.woff2$/.test(name)

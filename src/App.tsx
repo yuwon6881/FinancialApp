@@ -8,7 +8,7 @@ import { consumeNativeSystemHandoff } from './lib/native/systemHandoff'
 import { NativeAppResumeLock } from './lib/nativeAppLifecyclePolicy'
 import { setNativeFinancialContentHidden } from './lib/native/privacyScreen'
 import { getStatus } from './lib/errors'
-const AiAssistantPanel = lazy(() => import('./components/AiAssistantPanel').then(m => ({ default: m.AiAssistantPanel })))
+import { lazyOnline } from './lib/lazyOnline'
 import { AppProvider } from './contexts/AppProvider'
 import { AppErrorBanner, SyncPendingBanner } from './app/AppStatusBanner'
 import { getSyncBannerState } from './app/syncBannerState'
@@ -43,6 +43,10 @@ import { PermissionSetupBoundary } from './app/PermissionSetupBoundary'
 import type { PurchaseCaptureOptions } from './app/usePurchaseCapture'
 import { useNativeNavigation } from './lib/useNativeNavigation'
 
+const AiAssistantPanel = lazyOnline(
+  () => import('./components/AiAssistantPanel').then(m => ({ default: m.AiAssistantPanel })),
+  () => import('./components/AskAiOffline'),
+)
 const RuntimeBackgroundBridges = lazy(() => import('./app/RuntimeBackgroundBridges').then(module => ({ default: module.RuntimeBackgroundBridges })))
 const enableRuntimeBackgroundBridges = import.meta.env.MODE !== 'test'
 

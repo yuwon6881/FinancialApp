@@ -176,19 +176,27 @@ describe('TopNav shared state', () => {
     expect(screen.getByText(/Checking privacy settings before anything is revealed/)).toBeTruthy()
   })
 
-  it.each(['pending', 'resolved'] as const)('opens the account menu safely while privacy is %s', (sensitivePreferenceStatus) => {
+  // Before the menu arrives the button answers a click; after that Radix answers the press itself.
+  const pressAccountButton = () => {
+    const button = screen.getByRole('button', { name: 'Account menu' })
+    fireEvent.pointerDown(button, { button: 0 })
+    fireEvent.click(button)
+  }
+
+  it.each(['pending', 'resolved'] as const)('opens the account menu safely while privacy is %s', async (sensitivePreferenceStatus) => {
     render(<TopNav {...baseProps} hideSensitive sensitivePreferenceStatus={sensitivePreferenceStatus} />)
 
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Account menu' }), { button: 0 })
+    pressAccountButton()
 
-    expect(screen.getByRole('menu')).toBeTruthy()
+    expect(await screen.findByRole('menu')).toBeTruthy()
     expect(screen.getByRole('menuitem', { name: 'Settings' })).toBeTruthy()
   })
 
-  it('states only the signed-in name in the account menu, with no unsubstantiated tier', () => {
+  it('states only the signed-in name in the account menu, with no unsubstantiated tier', async () => {
     render(<TopNav {...baseProps} />)
 
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Account menu' }), { button: 0 })
+    pressAccountButton()
+    await screen.findByRole('menu')
     expect(screen.getAllByText('Test User').length).toBeGreaterThan(0)
     expect(screen.queryByText('Premium Account')).toBeNull()
     expect(screen.queryByRole('menuitem', { name: /commands/i })).toBeNull()

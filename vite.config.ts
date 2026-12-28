@@ -1,4 +1,4 @@
-import { defineConfig, loadEnv, type Plugin } from 'vite'
+import { defineConfig, loadEnv, normalizePath, type Plugin, type Rolldown } from 'vite'
 import react, { reactCompilerPreset } from '@vitejs/plugin-react'
 import babel from '@rolldown/plugin-babel'
 import tailwindcss from "@tailwindcss/vite"
@@ -118,12 +118,45 @@ const NATIVE_ONLY_PLUGIN = new RegExp([
   '@aparajita/capacitor-secure-storage/dist/esm/(?:base|native|web)\\.',
 ].map(name => `/node_modules/${name}`).join('|'))
 
+// The app's own startup modules that lazy screens use too. A file imports others by a name that
+// carries a hash of their content, so when a screen imports from the entry, and the entry names that
+// screen, one edit anywhere renames nearly every file and each release is downloaded in full again.
+// With the shared modules in a file of their own, nothing imports from the entry.
+function findSharedModules(context: Pick<Rolldown.PluginContext, 'getModuleInfo'>): ReadonlySet<string> {
+  const staticallyReached = (from: Iterable<string>) => {
+    const reached = new Set(from)
+    for (const id of reached) context.getModuleInfo(id)?.importedIds.forEach(imported => reached.add(imported))
+    return reached
+  }
+  const startup = staticallyReached([normalizePath(path.resolve(import.meta.dirname, 'index.html'))])
+  const screens = new Set<string>()
+  // A Set hands out what is added while it is being walked, so screens opened by screens count too.
+  const everything = new Set(startup)
+  for (const id of everything) {
+    for (const screen of context.getModuleInfo(id)?.dynamicallyImportedIds ?? []) {
+      if (startup.has(screen) || screens.has(screen)) continue
+      screens.add(screen)
+      staticallyReached([screen]).forEach(reached => everything.add(reached))
+    }
+  }
+  const usedByScreens = staticallyReached(screens)
+  return new Set([...startup].filter(id => usedByScreens.has(id) && !id.includes('/node_modules/')))
+}
+
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const isNativeBuild = mode === 'native'
   const isTest = mode === 'test'
+  // Only the live site is given a realtime address. Without one the bundler drops the code behind it,
+  // so previews and CI measured a smaller app than the release and passed limits it then failed.
+  // Leaving the address to be looked up at run time keeps that code, and it is still undefined.
+  const keepsRealtimeCode = !isTest && !isNativeBuild && !env.VITE_NEON_REALTIME_URL
+  let sharedModules: ReadonlySet<string> | undefined
   return {
+  define: keepsRealtimeCode
+    ? { 'import.meta.env.VITE_NEON_REALTIME_URL': 'globalThis.__FINANCIALAPP_REALTIME_URL__' }
+    : {},
   plugins: [
     // The React Compiler auto-memoizes components and hooks at build time. Only
     // LedgerRows was hand-memoized, so on a phone a single context tick re-rendered
@@ -239,9 +272,12 @@ export default defineConfig(({ mode }) => {
         // The other five carry out Vault steps that need the server to do anything at all: uploading, sending
         // files that waited for a connection, moving a selection, clearing out an old year.
         // qrcode is only dynamically imported during online 2FA setup alongside api.setupTotp.
+        // The assistant, the actions it asks for and the token list are the server's work too; opened
+        // offline they explain themselves instead (see lazyOnline). SourceAppsSheet picks Android apps.
         globIgnores: ['**/UiSpecimen-*.js', '**/pdf-*.js', '**/financial-realtime-*.js', '**/firebase-push-*.js', '**/native-plugins-*.js', '**/qrcode-*.js',
           '**/stagedDocumentUpload-*.js', '**/stagedDocumentRetry-*.js', '**/DocumentUploadSheet-*.js', '**/DocumentMoveSheet-*.js', '**/ExpiredYearDeleteModal-*.js',
-          '**/PurchaseCaptureBridge-*.js', '**/PermissionSetupHost-*.js'],
+          '**/PurchaseCaptureBridge-*.js', '**/PermissionSetupHost-*.js', '**/SourceAppsSheet-*.js',
+          '**/AiAssistantPanel-*.js', '**/aiActions-*.js', '**/PersonalApiTokensBody-*.js'],
       }
     })] : []),
     ] : []),
@@ -371,52 +407,41 @@ export default defineConfig(({ mode }) => {
   build: {
     rollupOptions: {
       output: {
-        // Split stable, infrequently-changing vendor code into its own chunks so
-        // it stays cached across app deploys instead of invalidating with every
-        // build alongside app code, and can download in parallel with it.
-        manualChunks(id: string) {
-          if (/[/\\]src[/\\]lib[/\\]subscribeToFinancialRevision\.ts$|[/\\]node_modules[/\\]@neon[/\\]realtime[/\\]/.test(id)) return 'financial-realtime'
-          if (/[/\\]node_modules[/\\](?:firebase|@firebase)[/\\]/.test(id)) return 'firebase-push'
-          if (/[/\\]node_modules[/\\](?:qrcode|dijkstrajs|encode-utf8)[/\\]/.test(id)) return 'qrcode'
-          // One named chunk lets the service worker leave them out of the install (see globIgnores).
-          if (!isNativeBuild && NATIVE_ONLY_PLUGIN.test(id.replaceAll('\\', '/'))) return 'native-plugins'
-          // The passkey plugin imports this one too, and chunking follows dependencies: without a home of
-          // its own beside the Capacitor core, it would drag every native plugin onto the startup path.
-          if (!isNativeBuild && /[/\\]node_modules[/\\]@capacitor[/\\]app[/\\]dist[/\\]esm[/\\]index\.js$/.test(id)) return 'api-client'
-          if (id.includes('node_modules')) {
-            if (id.includes('react-dom') || id.includes('/react/') || id.includes('\\react\\')) return 'vendor-react'
-            // framer-motion is deliberately NOT pinned to a single chunk. main.tsx
-            // loads its feature bundle through a dynamic import behind LazyMotion;
-            // naming every framer-motion module 'vendor-motion' collapsed that
-            // boundary back into one eagerly-fetched chunk, so the lazy import bought
-            // nothing. Letting Rollup chunk it keeps the split point intact.
-            if (id.includes('radix-ui') || id.includes('@radix-ui')) return 'vendor-radix'
-          }
-          // The offline drain/reconciliation state machine changes less often
-          // than the app shell and is large enough to benefit from a parallel,
-          // independently cached chunk.
-          if (id.includes('/src/lib/outboxSync') || id.includes('\\src\\lib\\outboxSync')) return 'sync-engine'
-          // The authenticated data coordinator is large, stable shell code. Keep it independently
-          // cacheable and parallel without changing the eager total guarded below.
-          if (id.includes('/src/app/useFinancialData') || id.includes('\\src\\app\\useFinancialData') ||
-              id.includes('/src/app/financialData') || id.includes('\\src\\app\\financialData')) return 'financial-data'
-          // Web-push support is used only after authentication and changes independently of
-          // the app shell. Keep the orchestration helpers in their own cacheable chunk; the
-          // much larger Firebase SDK is additionally loaded on demand by firebaseMessaging.
-          if (id.includes('/src/lib/push/') || id.includes('\\src\\lib\\push\\')) return 'push-client'
-          // Push reconciliation is reached only through the lazy post-launch bridge. Do not pin
-          // its hook to a manual chunk: doing so creates an eager circular edge back to the entry.
-          // The fetch/auth wrapper is a shared dependency of every hook that calls the API
-          // (useAppSession, usePushNotifications, ...); giving it a stable name of its own
-          // lets Rollup share one copy across those callers instead of anchoring it to
-          // whichever caller's manual chunk it happens to be reached through first.
-          if (id.includes('/src/lib/api/client') || id.includes('\\src\\lib\\api\\client') ||
-              id.includes('/src/lib/auth/') || id.includes('\\src\\lib\\auth\\')) return 'api-client'
-          // Note: the two ledger layouts are deliberately NOT split into their own
-          // chunks. They are mutually exclusive at runtime, but measured separately the
-          // mobile list is only ~1.4 kB of unique code while giving the desktop table its
-          // own chunk pulled the rows' shared dependencies in with it (~62 kB). Keeping
-          // both in LedgerView is smaller for every device.
+        codeSplitting: {
+          // A group also takes what its modules import, unless a group with a higher priority has it.
+          // Libraries therefore come first: each file only imports from the ones above it, so its name
+          // stays the same, and installed apps keep their copy, until something it uses changes.
+          groups: [
+            { name: 'vendor-react', test: /[/\\]node_modules[/\\](?:react|react-dom|scheduler)[/\\]/, priority: 100 },
+            { name: 'vendor-radix', test: /[/\\]node_modules[/\\](?:radix-ui|@radix-ui)[/\\]/, priority: 90 },
+            // Only the part the startup path uses. main.tsx loads framer-motion's feature bundle through a
+            // dynamic import behind LazyMotion, and naming every one of its modules here collapsed that
+            // boundary into one eagerly fetched chunk, so the lazy import bought nothing.
+            { name: 'vendor-motion', test: /[/\\]node_modules[/\\](?:framer-motion|motion-dom|motion-utils)[/\\]/, tags: ['$initial'], priority: 80 },
+            { name: 'firebase-push', test: /[/\\]node_modules[/\\](?:firebase|@firebase)[/\\]/, priority: 60 },
+            { name: 'qrcode', test: /[/\\]node_modules[/\\](?:qrcode|dijkstrajs|encode-utf8)[/\\]/, priority: 60 },
+            {
+              name: (id, context) => /[/\\]node_modules[/\\]/.test(id) || (sharedModules ??= findSharedModules(context)).has(id) ? 'shell' : null,
+              tags: ['$initial'],
+              priority: 50,
+            },
+            // The authenticated data coordinator is large: apart from the entry, both download in parallel.
+            { name: 'financial-data', test: /[/\\]src[/\\]app[/\\](?:useFinancialData|financialData[/\\])/, tags: ['$initial'], priority: 45 },
+            // One named chunk lets the service worker leave them out of the install (see globIgnores).
+            // Below the shell too: the Capacitor core they all use belongs to the startup files.
+            ...(isNativeBuild ? [] : [{ name: 'native-plugins', test: (id: string) => NATIVE_ONLY_PLUGIN.test(normalizePath(id)), priority: 40 }]),
+            // Below the shell, whose modules it uses: above it, it would pull them out of the startup files.
+            { name: 'financial-realtime', test: /[/\\]src[/\\]lib[/\\]subscribeToFinancialRevision\.ts$|[/\\]node_modules[/\\]@neon[/\\]realtime[/\\]/, priority: 40 },
+            // Web-push orchestration, used only after sign-in. The much larger Firebase SDK is loaded on
+            // demand by firebaseMessaging. Push reconciliation is reached only through the lazy
+            // post-launch bridge, so its hook is not listed: that would tie it to the entry.
+            { name: 'push-client', test: /[/\\]src[/\\]lib[/\\]push[/\\]/, priority: 40 },
+            // Note: the two ledger layouts are deliberately NOT split into their own
+            // chunks. They are mutually exclusive at runtime, but measured separately the
+            // mobile list is only ~1.4 kB of unique code while giving the desktop table its
+            // own chunk pulled the rows' shared dependencies in with it (~62 kB). Keeping
+            // both in LedgerView is smaller for every device.
+          ],
         },
       },
     },
