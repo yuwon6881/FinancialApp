@@ -50,7 +50,33 @@ jobs:
       - name: Test
         run: npm run test
 
+  # Built once, then shared: each visual shard used to build the same app again before testing it.
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '24'
+          cache: 'npm'
+      - name: Install dependencies
+        run: npm ci
+      - name: Build
+        run: npm run build
+      - name: Web security-header contract
+        run: npm run security:headers
+      - name: Share the build with the visual shards
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: web-build
+          path: dist
+          # dist/.well-known holds the app-link files.
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+
   build-and-visual:
+    needs: build
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -64,10 +90,11 @@ jobs:
           cache: 'npm'
       - name: Install dependencies
         run: npm ci
-      - name: Build
-        run: npm run build
-      - name: Web security-header contract
-        run: npm run security:headers
+      - name: Fetch the build under test
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: web-build
+          path: dist
       - name: Resolve Playwright version
         id: playwright-version
         run: echo "version=$(node -p "require('./node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
