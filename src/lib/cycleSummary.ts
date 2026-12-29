@@ -47,8 +47,14 @@ export function buildCycleSummary(
   const net = inflow - expenses
   const envelopes = ENVELOPES.map(name => {
     const category = data.categories.find(item => item.name === name)
+    const moves = category?.incomeAllocated == null || category.spent == null
+      ? 0
+      : category.netChange - category.incomeAllocated + category.spent
     return {
       name,
+      // Transfers between buckets, balance corrections and refunds: what the income and the
+      // spending leave unexplained, so a bucket that was drawn down says so.
+      moves: Math.abs(moves) >= EPSILON ? moves : 0,
       // What this cycle's income actually put into the bucket. Without it the card stated an
       // outflow and a closing balance but never what came in, so a bucket that ended lower read
       // as overspending even when it had simply been allocated less.

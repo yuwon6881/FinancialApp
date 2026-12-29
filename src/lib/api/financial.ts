@@ -132,6 +132,9 @@ export function mapDashboardCore(data: WireDashboardData, month?: string, year?:
             date: obligation.date ?? undefined,
             repaymentCycles: obligation.repaymentCycles,
           })),
+          openingCorrections: data.stabilityRecovery.openingCorrections == null
+            ? undefined
+            : deobfuscateAmount(data.stabilityRecovery.openingCorrections),
           cycleKey: data.stabilityRecovery.cycleKey ?? '',
           paymentThisCycle: deobfuscateAmount(data.stabilityRecovery.paymentThisCycle),
           putBackThisCycle: deobfuscateAmount(data.stabilityRecovery.putBackThisCycle),

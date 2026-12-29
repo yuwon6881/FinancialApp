@@ -9,6 +9,8 @@ interface StabilityIouCase {
     currentCycleKey: string
     putBackThisCycle: number
     entries: StabilityIouEntry[]
+    /** Present only where the target limits, or could limit, the plan. */
+    roomToTarget?: number | null
   }
   expected: {
     owed: number

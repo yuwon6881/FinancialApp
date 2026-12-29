@@ -8,24 +8,21 @@ interface BillAveragesSheetProps {
   isOpen: boolean
   onClose: () => void
   recurringYear: RecurringYearProjection
-  activeCount: number
   totalCount: number
-  /** At least one bill's amount varies, so its share of every average is an estimate. */
-  includesEstimates: boolean
   isMasked: boolean
   formatSensitive: (value: number) => ReactNode
 }
 
 /** What the bills come to over a year: the averages, then each bill's part of the total. */
 export function BillAveragesSheet({
-  isOpen, onClose, recurringYear, activeCount, totalCount, includesEstimates, isMasked, formatSensitive,
+  isOpen, onClose, recurringYear, totalCount, isMasked, formatSensitive,
 }: BillAveragesSheetProps) {
   return (
     <BottomSheet
       isOpen={isOpen}
       onClose={onClose}
       title="Bill averages"
-      description={includesEstimates ? 'Projected totals include estimates for variable bills.' : undefined}
+      description={recurringYear.includesEstimates ? 'Projected totals include estimates for variable bills.' : undefined}
       maxWidthClassName="max-w-lg"
     >
       <div className="space-y-5">
@@ -33,7 +30,8 @@ export function BillAveragesSheet({
           <StatTile label="Monthly average" value={formatSensitive(recurringYear.total / 12)} />
           <StatTile label="Daily average" value={formatSensitive(recurringYear.total / recurringYear.days)} />
           <StatTile label="Yearly total" value={formatSensitive(recurringYear.total)} />
-          <StatTile label="Active bills" value={`${activeCount} / ${totalCount}`} />
+          {/* The same bills the list under it names, so the two never disagree. */}
+          <StatTile label="Active bills" value={`${recurringYear.bills.length} / ${totalCount}`} />
         </div>
         <StatDistributionBreakdown
           mode="recurring-annual"

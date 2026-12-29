@@ -18,6 +18,7 @@ export interface BillReviewRowProps {
   draft: BillDraft
   plan: BillPlan
   currency: string
+  cycleDay: number
   today: string
   hideSensitive: boolean
   /** The only bill there is: nothing to tick or open, so its details simply show. */
@@ -37,7 +38,7 @@ export function BillReviewRow(props: BillReviewRowProps) {
   const detailsId = `bill-review-${notification.id}`
   const overdue = notification.billingDate < today
   const paidBefore = notification.paidAmount ?? 0
-  const trailingNote = draft.partial && canPayPartially(notification) && !plan.error && !hideSensitive
+  const trailingNote = draft.partial && canPayPartially(notification) && plan.errorField !== 'amount' && !hideSensitive
     ? `Paying ${formatCurrencyVal(plan.paying, currency)}`
     : hasPartPayment(notification)
       ? paidBefore > 0 && !hideSensitive ? `${formatCurrencyVal(paidBefore, currency)} paid` : 'Part paid'

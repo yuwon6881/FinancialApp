@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Plus, Scale } from 'lucide-react'
+import { PencilLine, Plus } from 'lucide-react'
 import type { LedgerAccount, RecurringPayment, SavingsGoal, SavingsGoalFundingBucket, Transaction, TransactionCategory } from '../../../types'
 import type { LedgerAccountInput } from '../../../app/financialData/accountActions'
 import type { LedgerAccountReconcileInput } from '../../../lib/api/accounts'
@@ -265,7 +265,7 @@ export function AccountsSection({
               <span className="max-sm:sr-only">Add account</span>
             </Button>
             <Button className="whitespace-nowrap max-sm:grow" onClick={() => openBalances('all')} disabled={disabled || hideSensitive || openAccountCount === 0}>
-              <Scale className="size-4 max-sm:hidden" aria-hidden="true" />
+              <PencilLine className="size-4 max-sm:hidden" aria-hidden="true" />
               Update balances
             </Button>
           </div>

@@ -20,9 +20,9 @@ interface EmergencyFundWithdrawalsProps {
 }
 
 /**
- * Each withdrawal still owed on the IOU, oldest first, with how much of it is back. Money goes back
- * to the oldest one first, so the list reads top to bottom in the order it will be cleared. One paid
- * back during this cycle stays in the plan data (its share is part of this cycle's payment) but has
+ * Each withdrawal still owed on the IOU, oldest first, with how much of it is back. Each follows its
+ * own plan, and only what goes in beyond this cycle's payments goes to the oldest. One paid back
+ * during this cycle stays in the plan data (its share is part of this cycle's payment) but has
  * nothing left to show here.
  */
 export function EmergencyFundWithdrawals({
@@ -49,7 +49,9 @@ export function EmergencyFundWithdrawals({
           </Button>
         )}
       />
-      <p className="text-label text-muted-foreground">Money going in pays back the oldest withdrawal first.</p>
+      {owed.length > 1 && (
+        <p className="text-label text-muted-foreground">Each one has its own payment per cycle. Anything extra goes to the oldest first.</p>
+      )}
       <ul className="divide-y divide-border/60" aria-label="Withdrawals being put back">
         {owed.map(withdrawal => {
           const back = Math.max(0, withdrawal.originalAmount - withdrawal.remainingAmount)

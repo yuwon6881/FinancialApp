@@ -118,3 +118,14 @@ test('a bucket opens in place at every width, and bills are one line', async ({ 
   await page.getByRole('button', { name: 'Bills 5 of 7 paid' }).click()
   await expect(page).toHaveURL(/\/plan\/bills/)
 })
+
+test('the last finished cycle can be summed up again while the next one runs', async ({ page }) => {
+  await openInsights(page)
+  await page.getByRole('button', { name: 'View last cycle summary' }).click()
+  const recap = page.getByRole('dialog', { name: 'Cycle summary' })
+  await expect(recap).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(recap).toBeHidden()
+  // It closes back onto the cycle being viewed.
+  await expect(page).toHaveURL(/month=Jul/)
+})

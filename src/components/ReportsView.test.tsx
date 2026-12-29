@@ -197,6 +197,26 @@ describe('ReportsView', () => {
     expect(onViewCycleSummary).toHaveBeenCalledWith(6, 2026)
   })
 
+  it('opens the cycle that closed last while the current one is still running', () => {
+    vi.useFakeTimers({ now: new Date('2026-06-15T04:00:00Z'), toFake: ['Date'] })
+    try {
+      const onViewCycleSummary = vi.fn()
+      render(
+        <ReportsView
+          dashboardData={null}
+          transactions={[]}
+          hideBalanceAmounts={false}
+          onViewCycleSummary={onViewCycleSummary}
+        />,
+      )
+
+      fireEvent.click(screen.getByRole('button', { name: 'View last cycle summary' }))
+      expect(onViewCycleSummary).toHaveBeenCalledExactlyOnceWith(5, 2026)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('keeps the ended-cycle controls touch-friendly without forcing a narrow-screen overflow', () => {
     render(
       <ReportsView

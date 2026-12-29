@@ -2,7 +2,7 @@
 // each withdrawal is paid off along the way.
 
 import type { StabilityRecovery } from '@/types'
-import { computeStabilityIouPlan, type StabilityIouCycle } from './stabilityIou'
+import { computeStabilityIouPlan, roomToStabilityTarget, type StabilityIouCycle } from './stabilityIou'
 
 const cents = (value: number) => Math.round(value * 100)
 
@@ -14,7 +14,7 @@ export interface StabilitySchedule {
 }
 
 export function buildStabilitySchedule(recovery: StabilityRecovery): StabilitySchedule {
-  const cycles = computeStabilityIouPlan({
+  const plan = computeStabilityIouPlan({
     currentCycleKey: recovery.cycleKey,
     putBackThisCycle: recovery.putBackThisCycle,
     entries: recovery.withdrawals.map(withdrawal => ({
@@ -25,25 +25,12 @@ export function buildStabilitySchedule(recovery: StabilityRecovery): StabilitySc
       remaining: withdrawal.remainingAmount,
       repaymentCycles: withdrawal.repaymentCycles,
     })),
-  }).schedule
-
-  // Payments clear the oldest withdrawal first, so one is done once the running total covers it
-  // and everything before it.
-  const clearsIn = new Map<string, string>()
-  let owedUpToHere = 0
-  let paid = 0
-  let index = 0
-  for (const withdrawal of recovery.withdrawals) {
-    const remaining = cents(withdrawal.remainingAmount)
-    if (remaining <= 0) continue
-    owedUpToHere += remaining
-    while (paid < owedUpToHere && index < cycles.length) {
-      paid += cents(cycles[index].payment)
-      index += 1
-    }
-    if (paid >= owedUpToHere && index > 0) clearsIn.set(withdrawal.transactionId, cycles[index - 1].cycleKey)
+    roomToTarget: roomToStabilityTarget(recovery.target, recovery.currentBalance),
+  })
+  return {
+    cycles: plan.schedule,
+    clearsIn: new Map(plan.entries.flatMap(entry => entry.clearCycleKey ? [[entry.id, entry.clearCycleKey] as const] : [])),
   }
-  return { cycles, clearsIn }
 }
 
 /**

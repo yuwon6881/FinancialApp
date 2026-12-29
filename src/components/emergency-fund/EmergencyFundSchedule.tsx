@@ -9,13 +9,15 @@ interface EmergencyFundScheduleProps {
   cycles: StabilityIouCycle[]
   cycleKey: string
   owed: number
+  /** The last payment fills the fund, which clears what would still be owed after it. */
+  endsAtTarget?: boolean
   formatSensitive: (value: number) => ReactNode
 }
 
 const COLLAPSED_ROWS = 5
 
 /** Each payment ahead and what it leaves owed, so the plan can be seen running down to nothing. */
-export function EmergencyFundSchedule({ cycles, cycleKey, owed, formatSensitive }: EmergencyFundScheduleProps) {
+export function EmergencyFundSchedule({ cycles, cycleKey, owed, endsAtTarget = false, formatSensitive }: EmergencyFundScheduleProps) {
   const [expanded, setExpanded] = useState(false)
   if (cycles.length === 0) return null
   // One hidden row would take as much room as the button that reveals it.
@@ -44,7 +46,7 @@ export function EmergencyFundSchedule({ cycles, cycleKey, owed, formatSensitive 
                 </th>
                 <td className="py-2.5 text-right align-top font-medium text-foreground">{formatSensitive(cycle.payment)}</td>
                 <td className="w-2/5 py-2.5 pl-3 text-right align-top text-muted-foreground">
-                  {done ? <span className="font-medium text-emerald-700 dark:text-emerald-300">Paid off</span> : formatSensitive(cycle.owedAfter)}
+                  {done ? <span className="font-medium text-emerald-700 dark:text-emerald-300">{endsAtTarget ? 'Fund full' : 'Paid off'}</span> : formatSensitive(cycle.owedAfter)}
                   <span aria-hidden="true" className="mt-1.5 flex h-1 justify-end overflow-hidden rounded-full bg-foreground/8">
                     <span className="rounded-full bg-amber-500" style={{ width: `${owed > 0 ? Math.min(100, cycle.owedAfter / owed * 100) : 0}%` }} />
                   </span>

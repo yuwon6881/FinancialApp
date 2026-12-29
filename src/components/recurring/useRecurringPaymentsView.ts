@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import type { LedgerAccount, RecurringPayment, RecurringFrequency, RecurringPaymentMode, TransactionCategory } from '../../types'
+import type { LedgerAccount, Loan, RecurringPayment, RecurringFrequency, RecurringPaymentMode, TransactionCategory } from '../../types'
 import { maskCurrencyInput } from '../../lib/utils'
 import { useSyncStatus } from '../../lib/useOptimisticList'
 import { useAutoOpenModal } from '../../lib/useAutoOpenModal'
@@ -31,6 +31,8 @@ function nextDate(date: string): string {
 
 export interface UseRecurringPaymentsViewOptions {
   payments: RecurringPayment[]
+  /** Loans say when the bills that repay them stop. */
+  loans?: Loan[]
   accounts: LedgerAccount[]
   categories: TransactionCategory[]
   hideSensitive: boolean
@@ -52,6 +54,7 @@ export interface UseRecurringPaymentsViewOptions {
 export function useRecurringPaymentsView(options: UseRecurringPaymentsViewOptions) {
   const {
     payments,
+    loans,
     accounts,
     categories,
     hideSensitive,
@@ -248,8 +251,7 @@ export function useRecurringPaymentsView(options: UseRecurringPaymentsViewOption
   }, [defaultBillCategory, category])
 
   const today = financialDate()
-  const recurringYear = React.useMemo(() => buildRecurringYearProjection(payments, today), [payments, today])
-  const activeCount = payments.filter(p => p.active && !p.isPendingDelete && (!p.endDate || p.endDate >= today)).length
+  const recurringYear = React.useMemo(() => buildRecurringYearProjection(payments, today, loans), [payments, today, loans])
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -480,7 +482,6 @@ export function useRecurringPaymentsView(options: UseRecurringPaymentsViewOption
     filteredAndSortedPayments,
     // derived stats
     recurringYear,
-    activeCount,
     // formatters
     formatCurrency,
     formatSensitive,

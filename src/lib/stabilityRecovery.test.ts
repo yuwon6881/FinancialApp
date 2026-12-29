@@ -668,7 +668,7 @@ describe('stability reload projection', () => {
     expect(projected.markedTotal - projected.repaidTotal).toBe(projected.outstandingShortfall)
   })
 
-  it('preserves same-day FIFO order across the carried obligation payload', () => {
+  it('keeps same-day withdrawals in the order they were carried', () => {
     const projected = projectStabilityRecovery({
       recovery: recovery({
         markedTotal: 180,
@@ -694,9 +694,9 @@ describe('stability reload projection', () => {
       cycleDay: 1,
     })
 
+    // Each gets its share for the cycle, 33.34 and 26.67, and the other 59.99 goes to the first.
     expect(projected.outstandingShortfall).toBe(60)
-    expect(projected.markedTotal).toBe(80)
-    expect(projected.repaidTotal).toBe(20)
+    expect(projected.withdrawals.map(item => [item.transactionId, item.remainingAmount])).toEqual([['z-first', 6.67], ['a-second', 53.33]])
   })
 
   it('falls back to the authoritative opening total when obligation detail is stale', () => {
@@ -778,6 +778,27 @@ describe('stability reload projection', () => {
     expect(summarize(rows)).toEqual({ markedAmount: 500, repaidAmount: 0 })
   })
 
+  it('lowers what is owed when a queued edit adds a top-up to a salary recorded before the withdrawal', () => {
+    const salary = transaction({ id: 'salary', date: '2026-07-04', postedAt: '2026-07-04T02:00:00.000Z', amount: 2000, ledgerCategory: 'Income', stabilityRecoveryTopUpAmount: 0 })
+    const share = transaction({ id: 'salary-split-Stability', date: '2026-07-04', postedAt: salary.postedAt, amount: 300, ledgerCategory: 'Transfer:Income->Stability' })
+    const withdrawal = transaction({
+      id: 'withdrawal', date: '2026-07-04', postedAt: '2026-07-04T03:00:00.000Z', amount: 1000,
+      ledgerCategory: 'Transfer:Stability->Essentials', stabilityReloadIntent: 'Required',
+    })
+    const projected = projectStabilityRecovery({
+      recovery: recovery({
+        currentBalance: 4300, outstandingShortfall: 1000, openingOutstanding: 0, openingObligations: [],
+        paymentThisCycle: 0, dueThisCycle: 0, isDeferred: true, status: 'deferred',
+      }),
+      baseTransactions: [salary, share, withdrawal],
+      projectedTransactions: [{ ...salary, stabilityRecoveryTopUpAmount: 400 }, { ...share, amount: 700 }, withdrawal],
+      projectedBalance: 4700,
+      currentCycleKey: '2026-07',
+      cycleDay: 1,
+    })
+    expect(projected).toMatchObject({ outstandingShortfall: 600, putBackThisCycle: 400, dueThisCycle: 0, status: 'deferred' })
+  })
+
   it('counts the ordinary salary share as putting money back', () => {
     const salary = transaction({
       id: 'salary',
@@ -800,11 +821,10 @@ describe('stability reload projection', () => {
     expect(summarize([salary, child, transfer, adjustment]).repaidAmount).toBe(1250)
   })
 
-  it('does not treat account balance corrections as put-back money', () => {
-    const correction = transaction({
-      id: 'balance-correction', amount: 50, isAccountBalanceAdjustment: true,
-    })
-    expect(summarize([correction])).toEqual({ markedAmount: 0, repaidAmount: 0 })
+  it('counts a balance correction upwards as put-back money, and one downwards as nothing', () => {
+    const correction = (amount: number) => transaction({ id: 'balance-correction', amount, isAccountBalanceAdjustment: true })
+    expect(summarize([correction(50)])).toEqual({ markedAmount: 0, repaidAmount: 50 })
+    expect(summarize([correction(-50)])).toEqual({ markedAmount: 0, repaidAmount: 0 })
   })
 
   it('counts the whole salary share whatever extra top-up was saved on the income', () => {
@@ -899,18 +919,17 @@ describe('stability reload projection', () => {
   })
 
   it('replays a synced mid-cycle target raise from the server timeline, not the cycle-end target', () => {
-    // Target 1000 until Jun 4, then 2000 (already synced). A balance correction on Jun 2 -- which
-    // is not a put-back -- filled the fund to the old target, clearing the May obligation.
+    // Target 1000 until Jun 4, then 2000 (already synced). 150 on Jun 2 filled the fund to the old
+    // target, clearing all 200 owed since May.
     const serverPoints = [
       { effectiveAt: '1970-01-01T00:00:00.000Z', target: 1000 },
       { effectiveAt: '2026-06-04T09:00:00.000Z', target: 2000 },
     ]
-    const correction = transaction({
-      id: 'correction', date: '2026-06-02', postedAt: '2026-06-02T08:00:00.000Z', amount: 150,
-      ledgerCategory: 'Stability', isAccountBalanceAdjustment: true,
+    const refill = transaction({
+      id: 'refill', date: '2026-06-02', postedAt: '2026-06-02T08:00:00.000Z', amount: 150, ledgerCategory: 'Stability',
     })
-    const movements = describeStabilityReloadMovements([correction])
-    const opening = { outstanding: 100, obligations: [{ transactionId: 'may', originalAmount: 100, remainingAmount: 100, date: '2026-05-20' }] }
+    const movements = describeStabilityReloadMovements([refill])
+    const opening = { outstanding: 200, obligations: [{ transactionId: 'may', originalAmount: 200, remainingAmount: 200, date: '2026-05-20' }] }
 
     const withTimeline = replayStabilityReload(opening, 900, 2000, movements,
       buildStabilityPlanPoints(2000, 0.15, [], serverPoints))
@@ -918,7 +937,7 @@ describe('stability reload projection', () => {
       buildStabilityPlanPoints(2000, 0.15, []))
 
     expect(withTimeline.outstanding).toBe(0)
-    expect(cycleEndOnly.outstanding).toBe(100)
+    expect(cycleEndOnly.outstanding).toBe(50)
   })
 
   it('keeps an anonymous carry the obligation detail does not account for, like the server', () => {

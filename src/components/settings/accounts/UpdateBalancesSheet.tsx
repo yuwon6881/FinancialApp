@@ -34,6 +34,7 @@ export function UpdateBalancesSheet({ isOpen, buckets, currency, onClose, onReco
   const formRef = useRef<HTMLFormElement>(null)
   const money = (value: number) => formatCurrencyVal(value, currency)
   const onlyBucket = buckets.length === 1 ? buckets[0].bucket : null
+  const fundIsRaised = view.plans.some(plan => plan.bucket === 'Stability' && plan.after > plan.before)
 
   const save = () => {
     if (!view.canSave) return
@@ -110,6 +111,7 @@ export function UpdateBalancesSheet({ isOpen, buckets, currency, onClose, onReco
         ))}
         <p className="text-caption text-muted-foreground">
           Each difference is recorded as a balance adjustment, so it never counts as spending or income. If money moved between two of your accounts, record a transfer instead.
+          {fundIsRaised && ' Raising your Stability fund also counts towards anything you still have to put back.'}
         </p>
       </form>
     </BottomSheet>

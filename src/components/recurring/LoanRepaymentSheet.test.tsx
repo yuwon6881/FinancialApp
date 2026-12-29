@@ -92,11 +92,44 @@ describe('LoanRepaymentSheet', () => {
     expect(screen.getByRole('option', { name: 'Growth account (Growth)' })).toBeTruthy()
     fireEvent.click(screen.getByRole('option', { name: 'Growth account (Growth)' }))
 
-    fireEvent.click(screen.getByRole('button', { name: 'Full settlement' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Advance cycles' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Full settlement' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Advance cycles' }))
 
     await waitFor(() => expect(previewAdvanceRepayment).toHaveBeenCalledTimes(1))
     expect(screen.getByRole('combobox', { name: 'Pay from account' }).textContent).toContain('Growth account')
+  })
+
+  it('asks about the Stability fund only while the repayment comes out of it', async () => {
+    const onAdvanceRepayment = vi.fn().mockResolvedValue(undefined)
+    const onFullSettlement = vi.fn().mockResolvedValue(undefined)
+    const fund: LedgerAccount = { ...accounts[1], id: 'account-3', name: 'Fund', bucket: 'Stability' }
+    render(
+      <LoanRepaymentSheet
+        isOpen loan={loan} payment={payment} accounts={[...accounts, fund]} currency="MYR" cycleDay={28}
+        onClose={vi.fn()} onAdvanceRepayment={onAdvanceRepayment} onFullSettlement={onFullSettlement}
+      />,
+    )
+    const pay = await screen.findByRole('button', { name: /Pay 1 cycle/ })
+    expect(screen.queryByRole('radiogroup')).toBeNull()
+
+    fireEvent.click(screen.getByRole('combobox', { name: 'Pay from account' }))
+    fireEvent.click(screen.getByRole('option', { name: 'Fund (Stability)' }))
+    fireEvent.click(pay)
+    expect(onAdvanceRepayment).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert').textContent).toBe('Choose whether you will put this money back.')
+
+    fireEvent.click(screen.getByRole('radio', { name: "This one's spent for good" }))
+    fireEvent.click(pay)
+    await waitFor(() => expect(onAdvanceRepayment).toHaveBeenCalledWith(
+      'loan-1', 1, 'account-3', 'fingerprint-1', expect.any(Array), { stabilityReloadIntent: 'NotRequired' },
+    ))
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Full settlement' }))
+    fireEvent.click(screen.getByRole('radio', { name: "I'll put this back" }))
+    fireEvent.click(screen.getByRole('button', { name: /Record full settlement/ }))
+    await waitFor(() => expect(onFullSettlement).toHaveBeenCalledWith(
+      'loan-1', 1000, 'account-3', { stabilityReloadIntent: 'Required', stabilityRepaymentCycles: 3 },
+    ))
   })
 
   it('disables payment and shows Calculating… while preview is pending, and syncs input to open instalments', async () => {

@@ -1,6 +1,6 @@
 import type { LedgerAccount, LedgerAccountKind, StabilityReloadIntent, Transaction, TransactionCategory } from '../types'
 import { roundMoney } from './money'
-import { DEFAULT_STABILITY_REPAYMENT_CYCLES } from './stabilityRecoveryConstants'
+import { RELOAD_ANSWER_MISSING, reloadAnswer } from './stabilityReloadAnswer'
 
 
 // A credit card is a ledger account whose balance may sit below zero: the negative balance is what
@@ -204,9 +204,11 @@ export function planCardSettlement(input: CardSettlementInput): CardSettlementPl
   if (rebate > 0 && !rebateCategory.trim()) {
     return { ok: false, field: 'category', message: 'Choose a category for the rebate.' }
   }
-  const reloadIntent = source.bucket === 'Stability' ? input.stabilityReloadIntent : undefined
-  if (source.bucket === 'Stability' && reloadIntent !== 'Required' && reloadIntent !== 'NotRequired') {
-    return { ok: false, field: 'reload', message: 'Choose whether you will put this money back.' }
+  const reload = source.bucket === 'Stability'
+    ? reloadAnswer(input.stabilityReloadIntent, input.stabilityRepaymentCycles)
+    : undefined
+  if (source.bucket === 'Stability' && !reload) {
+    return { ok: false, field: 'reload', message: RELOAD_ANSWER_MISSING }
   }
 
   const transactions: Array<Omit<Transaction, 'id'>> = [{
@@ -217,9 +219,7 @@ export function planCardSettlement(input: CardSettlementInput): CardSettlementPl
     amount: amountPaid,
     accountId: source.id,
     counterAccountId: card.id,
-    ...(reloadIntent === 'Required'
-      ? { stabilityReloadIntent: reloadIntent, stabilityRepaymentCycles: input.stabilityRepaymentCycles ?? DEFAULT_STABILITY_REPAYMENT_CYCLES }
-      : reloadIntent ? { stabilityReloadIntent: reloadIntent } : {}),
+    ...reload,
   }]
   if (rebate > 0) {
     transactions.push({

@@ -80,7 +80,7 @@ export interface AuthenticatedTabContentProps {
   hasPendingLocalChanges: boolean
   unsyncedChangeCount: number
   draftCount: number
-  handleOutsideCycleSave: (date: string) => void
+  handleOutsideCycleSave: (dates: string[]) => void
   openLinkedVaultTransaction: (transactionId: string, failureMessage?: string) => Promise<void>
 }
 
@@ -366,7 +366,7 @@ export function AuthenticatedTabContent({
           onUpdateTransaction={financial.handleUpdateTransaction}
           activeSyncId={financial.activeTransactionSyncIds[0] ?? null}
           activeSyncIds={financial.activeTransactionSyncIds}
-          onOutsideCycleSave={handleOutsideCycleSave}
+          onOutsideCycleSave={date => handleOutsideCycleSave([date])}
           categories={financial.allCategories}
           selectedMonth={nav.selectedMonth}
           selectedYear={nav.selectedYear}
@@ -514,7 +514,7 @@ export function AuthenticatedTabContent({
           onLoadDraftDocumentChanges={financial.loadDraftTransactionDocumentChanges}
           onDeleteDraftTransaction={financial.requestDeleteDraftTransaction}
           onReorderDraftTransactions={financial.setDraftTransactions}
-          onSyncDraftBatch={financial.handleSyncDraftBatch}
+          onSyncDraftBatch={async () => handleOutsideCycleSave(await financial.handleSyncDraftBatch())}
           hideSensitive={prefs.hideSensitive}
           sensitivePreferenceStatus={prefs.sensitivePreferenceStatus}
           currency={financial.optimisticDashboardData?.setting?.currency || 'USD'}
@@ -545,7 +545,6 @@ export function AuthenticatedTabContent({
             activeScanJobIds: receiptScanJobIds,
             failedScanJob,
             onShowAlert: alert,
-            onOutsideCycleSave: handleOutsideCycleSave,
             receiptSplitDraft: activeReceiptSplitDraft,
             failedReceiptSplitJob,
             onReceiptSplitStarted: handleReceiptSplitStarted,

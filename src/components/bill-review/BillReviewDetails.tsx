@@ -1,6 +1,7 @@
 import { Trash2 } from 'lucide-react'
-import { billAmountFieldId, canPayPartially, hasPartPayment, isVariableBill } from '../../lib/billReview'
+import { billAmountFieldId, billReloadId, canPayPartially, hasPartPayment, isPaidFromFund, isVariableBill } from '../../lib/billReview'
 import { cn, formatCurrencyVal } from '../../lib/utils'
+import { StabilityReloadIntentCard } from '../ledger/transaction-form/StabilityReloadIntentCard'
 import { VariableAmount } from '../recurring/VariableAmount'
 import { Button } from '../ui/Button'
 import { DatePicker } from '../ui/DatePicker'
@@ -15,7 +16,7 @@ const HIDDEN_HINT = 'Show sensitive information to change bills'
 
 /** What was paid and when, plus the two ways out for a bill that was not paid. */
 export function BillReviewDetails({
-  notification, bill, accountName, draft, plan, currency, today, hideSensitive, standalone, showError, onChange, onSkip, onRemove,
+  notification, bill, accountName, draft, plan, currency, cycleDay, today, hideSensitive, standalone, showError, onChange, onSkip, onRemove,
 }: BillReviewRowProps) {
   const due = Math.abs(notification.amount)
   const allowsPart = canPayPartially(notification)
@@ -23,7 +24,8 @@ export function BillReviewDetails({
   const partPaid = hasPartPayment(notification)
   const fieldId = billAmountFieldId(notification.id)
   // An empty field is unfinished rather than wrong until the user tries to confirm it.
-  const isInvalid = Boolean(plan.error) && (showError || Boolean(draft.amount?.trim()))
+  const amountError = plan.errorField === 'amount' ? plan.error : null
+  const isInvalid = Boolean(amountError) && (showError || Boolean(draft.amount?.trim()))
 
   return (
     <div className={cn('space-y-3 px-3 pb-3', standalone ? 'pt-4' : 'pt-2')}>
@@ -103,8 +105,25 @@ export function BillReviewDetails({
             </div>
           </div>
           <p id={`${fieldId}-hint`} role="status" className={cn('text-caption tabular-nums', isInvalid ? 'text-destructive' : 'text-muted-foreground')}>
-            {plan.error ?? `${formatCurrencyVal(plan.remaining, currency)} stays due`}
+            {amountError ?? `${formatCurrencyVal(plan.remaining, currency)} stays due`}
           </p>
+        </div>
+      )}
+
+      {isPaidFromFund(notification) && !hideSensitive && (
+        <div id={billReloadId(notification.id)}>
+          <StabilityReloadIntentCard
+            date={plan.paidDate}
+            amount={plan.paying}
+            intent={draft.reloadIntent ?? 'Unanswered'}
+            repaymentCycles={draft.repaymentCycles}
+            error={showError && plan.errorField === 'reload' ? plan.error ?? undefined : undefined}
+            cycleDay={cycleDay}
+            currency={currency}
+            hideSensitive={hideSensitive}
+            onIntentChange={reloadIntent => onChange({ reloadIntent, selected: true })}
+            onRepaymentCyclesChange={repaymentCycles => onChange({ repaymentCycles, selected: true })}
+          />
         </div>
       )}
 

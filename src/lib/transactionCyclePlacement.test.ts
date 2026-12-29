@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getTransactionCyclePlacement, isTransactionOutsideCycle } from './transactionCyclePlacement'
+import { getTransactionCyclePlacement, isTransactionOutsideCycle, outsideCycleNotice } from './transactionCyclePlacement'
 
 describe('transaction cycle placement', () => {
   it('uses the shared clamped cycle boundary rules', () => {
@@ -18,5 +18,26 @@ describe('transaction cycle placement', () => {
   it('compares the transaction cycle with the selected cycle', () => {
     expect(isTransactionOutsideCycle('2026-08-20', 'Mar', 2026, 1)).toBe(true)
     expect(isTransactionOutsideCycle('2026-08-20', 'Aug', 2026, 1)).toBe(false)
+  })
+
+  it('says where recorded transactions went, and points at one cycle only when they share it', () => {
+    const notice = (...dates: string[]) => outsideCycleNotice(dates, 'Dec', 2026, 28)
+
+    expect(notice('2026-12-29')).toBeNull()
+    expect(notice()).toBeNull()
+    expect(notice('2026-12-20')).toEqual({
+      message: "This transaction's posting date belongs to Nov 28th ~ Dec 27th, 2026.",
+      target: { month: 'Nov', year: 2026 },
+    })
+    expect(notice('2026-12-20', '2026-12-29')?.message)
+      .toBe('One of these transactions belongs to Nov 28th ~ Dec 27th, 2026.')
+    expect(notice('2026-12-20', '2026-12-29', '2026-12-01')).toEqual({
+      message: '2 of these transactions belong to Nov 28th ~ Dec 27th, 2026.',
+      target: { month: 'Nov', year: 2026 },
+    })
+    expect(notice('2026-12-20', '2026-11-20')).toEqual({
+      message: '2 of these transactions belong to other cycles.',
+      target: null,
+    })
   })
 })

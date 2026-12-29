@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { AlertTriangle, CheckCircle2, Paperclip, Pencil, Trash2 } from 'lucide-react'
 import type { Transaction } from '../../types'
+import { formatOccurrenceDate } from '../../lib/formatOccurrenceDate'
 import { LedgerAllocationBadge } from '../ledger/LedgerAllocationBadge'
 import { LedgerAmount } from '../ledger/LedgerRows'
 import { Badge } from '../ui/Badge'
@@ -66,7 +67,7 @@ export function DraftQueueCard({ draft, grip, issues, documentCount, currency, h
               {needsReview ? <AlertTriangle className="size-3" aria-hidden="true" /> : <CheckCircle2 className="size-3" aria-hidden="true" />}
               {needsReview ? 'Needs review' : 'Ready'}
             </Badge>
-            <span className="shrink-0 tabular-nums">{draft.date}</span>
+            <span className="shrink-0 tabular-nums">{formatOccurrenceDate(draft.date)}</span>
             {documentCount > 0 && <span className="inline-flex min-w-0 items-center gap-1"><Paperclip className="size-3 shrink-0" aria-hidden="true" /><span className="truncate">{documentCount} attachment{documentCount === 1 ? '' : 's'}</span></span>}
           </div>
           <div className="mt-1.5 flex min-w-0 flex-wrap items-center gap-1.5 text-caption">

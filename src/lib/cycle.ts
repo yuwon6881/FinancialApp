@@ -138,6 +138,10 @@ export function getCurrentCycleYearAndMonth(cycleDay: number, today = financialC
   return getCycleYearAndMonthForDate(today, cycleDay)
 }
 
+export function getPreviousCycle(year: number, monthIndex: number): { year: number; monthIndex: number } {
+  return monthIndex > 1 ? { year, monthIndex: monthIndex - 1 } : { year: year - 1, monthIndex: 12 }
+}
+
 // Which cycle a given calendar date falls into, given the configured cycleDay.
 // Mirrors the backend's GetCycleYearAndMonthIndexForDate. Used to jump the ledger
 // to the exact cycle that owns a transaction (e.g. clicking a claimed reward whose

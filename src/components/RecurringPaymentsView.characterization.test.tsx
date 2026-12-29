@@ -18,9 +18,9 @@ afterAll(() => { window.innerWidth = jsdomWidth })
 // states, and form validation.
 
 vi.mock('./ui/BottomSheet', () => ({
-  BottomSheet: ({ title, children }: { title: React.ReactNode; children: React.ReactNode }) => (
+  BottomSheet: ({ isOpen, title, children }: { isOpen: boolean; title: React.ReactNode; children: React.ReactNode }) => isOpen ? (
     <div role="dialog">{title}{children}</div>
-  ),
+  ) : null,
 }))
 vi.mock('./ui/DatePicker', () => ({
   DatePicker: ({ value, onChange }: { value: string; onChange: (value: string) => void }) => (

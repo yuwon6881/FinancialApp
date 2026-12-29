@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as api from '../lib/api'
 import type { DashboardCore, DashboardData, Transaction } from '../types'
-import { MONTH_NAMES, getCurrentCycleYearAndMonth } from '../lib/cycle'
+import { MONTH_NAMES, getCurrentCycleYearAndMonth, getPreviousCycle } from '../lib/cycle'
 import { getErrorName } from '../lib/errors'
 import { useFinancialCatchUpTick } from '../lib/financialCatchUpEvents'
 import { isDialogInUse, onceDialogsClose } from '../lib/pageIdle'
@@ -11,16 +11,6 @@ import { useFinancialToday } from '../lib/useFinancialToday'
 // This is what the backend persists in FinancialSetting.lastSummaryCycleSeen.
 function cycleKeyOf(year: number, monthIndex: number): string {
   return `${year}-${String(monthIndex).padStart(2, '0')}`
-}
-
-function prevCycle(year: number, monthIndex: number): { year: number; monthIndex: number } {
-  let m = monthIndex - 1
-  let y = year
-  if (m < 1) {
-    m = 12
-    y -= 1
-  }
-  return { year: y, monthIndex: m }
 }
 
 function completeDashboard(core: DashboardCore): DashboardData {
@@ -70,7 +60,7 @@ export function useCycleSummary(options: UseCycleSummaryOptions) {
   const onAdvanceCycleRef = useRef(onAdvanceCycle)
   useEffect(() => { onAdvanceCycleRef.current = onAdvanceCycle }, [onAdvanceCycle])
   const justClosed = useMemo(
-    () => prevCycle(currentCycle.year, currentCycle.monthIndex),
+    () => getPreviousCycle(currentCycle.year, currentCycle.monthIndex),
     [currentCycle.year, currentCycle.monthIndex]
   )
 
@@ -168,7 +158,7 @@ export function useCycleSummary(options: UseCycleSummaryOptions) {
   const fetchedKeyRef = useRef<string | null>(null)
   const catchUpTick = useFinancialCatchUpTick(target != null)
   const fetchedKey = target ? cycleKeyOf(target.year, target.monthIndex) : null
-  const previousTarget = target ? prevCycle(target.year, target.monthIndex) : null
+  const previousTarget = target ? getPreviousCycle(target.year, target.monthIndex) : null
   const previousKey = previousTarget ? cycleKeyOf(previousTarget.year, previousTarget.monthIndex) : null
 
   // Fetch the target cycle's dashboard when it isn't the selected cycle. The selected cycle reads
@@ -185,7 +175,7 @@ export function useCycleSummary(options: UseCycleSummaryOptions) {
     }
     const key = cycleKeyOf(target.year, target.monthIndex)
     const month = MONTH_NAMES[target.monthIndex - 1]
-    const prior = prevCycle(target.year, target.monthIndex)
+    const prior = getPreviousCycle(target.year, target.monthIndex)
     const priorKey = cycleKeyOf(prior.year, prior.monthIndex)
     const priorMonth = MONTH_NAMES[prior.monthIndex - 1]
     const ac = new AbortController()

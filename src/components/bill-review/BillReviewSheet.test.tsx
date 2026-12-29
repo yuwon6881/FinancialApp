@@ -128,6 +128,56 @@ describe('BillReviewSheet', () => {
     })
   })
 
+  describe('with a bill paid from the Stability fund', () => {
+    const roadTax = due('road-tax', 'Road tax', 300, { ledgerCategory: 'Stability' })
+
+    it('asks whether the money goes back before it records the payment', () => {
+      const { onConfirm } = renderSheet({ pendingNotifications: [roadTax] })
+      expect(screen.getByRole('heading', { name: /Will you put this back\?/ })).toBeTruthy()
+      fireEvent.click(button('Confirm paid'))
+      expect(onConfirm).not.toHaveBeenCalled()
+      expect(screen.getByRole('alert').textContent).toBe('Choose whether you will put this money back.')
+
+      fireEvent.click(screen.getByRole('radio', { name: "I'll put this back" }))
+      expect(screen.queryByRole('alert')).toBeNull()
+      fireEvent.click(screen.getByRole('radio', { name: '6 cycles' }))
+      fireEvent.click(button('Confirm paid'))
+      expect(onConfirm).toHaveBeenCalledExactlyOnceWith(
+        roadTax, '2026-07-28', undefined, false, { stabilityReloadIntent: 'Required', stabilityRepaymentCycles: 6 },
+      )
+    })
+
+    it('records one that is spent for good as such', () => {
+      const { onConfirm } = renderSheet({ pendingNotifications: [roadTax] })
+      fireEvent.click(screen.getByRole('radio', { name: "This one's spent for good" }))
+      fireEvent.click(button('Confirm paid'))
+      expect(onConfirm).toHaveBeenCalledExactlyOnceWith(
+        roadTax, '2026-07-28', undefined, false, { stabilityReloadIntent: 'NotRequired' },
+      )
+    })
+
+    it('opens it among others when ticked, and holds the whole batch until it is answered', () => {
+      const { onConfirm } = renderSheet({ pendingNotifications: [household, roadTax] })
+      tick(/Select Household/)
+      tick(/Select Road tax/)
+      const row = screen.getByRole('article', { name: 'Road tax' })
+      expect(within(row).getByRole('button', { expanded: true })).toBeTruthy()
+      expect(within(screen.getByRole('article', { name: 'Household' })).queryByRole('radiogroup')).toBeNull()
+
+      fireEvent.click(button('Confirm 2 paid'))
+      expect(onConfirm).not.toHaveBeenCalled()
+      fireEvent.click(within(row).getByRole('radio', { name: "This one's spent for good" }))
+      fireEvent.click(button('Confirm 2 paid'))
+      expect(onConfirm).toHaveBeenCalledTimes(2)
+    })
+
+    it('skips it without a question, since nothing leaves the fund', () => {
+      const { onSkip } = renderSheet({ pendingNotifications: [roadTax] })
+      fireEvent.click(button('Skip Road tax'))
+      expect(onSkip).toHaveBeenCalledExactlyOnceWith(roadTax)
+    })
+  })
+
   describe('with many bills', () => {
     const many = { pendingNotifications: [internet, household, power], bills: [powerBill] }
 

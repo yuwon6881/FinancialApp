@@ -7,6 +7,7 @@ import type {
 import { bucketAmount } from './bucketAttribution'
 import { formatDateForApi } from './cycle'
 import { compareIdsOrdinal } from './ordinalCompare'
+import { stabilityIouShare } from './stabilityIou'
 
 // Re-exported so the replay's own consumers keep a single import path for the queue's shape.
 export type { StabilityReloadObligation }
@@ -19,6 +20,10 @@ export interface StabilityReloadMovement {
   repayment: number
   marked: boolean
   repaymentCycles?: number | null
+  /** The part of a salary's repayment that was chosen on top of its ordinary share. */
+  topUp?: number
+  /** A balance correction. It counts by its net effect: see `replayStabilityReload`. */
+  correction?: boolean
 }
 
 export interface StabilityReloadPlanPoint {
@@ -58,6 +63,8 @@ export interface StabilityReloadReplay {
    * -- including ones already put back in full. Mirrors the server's `ReachedTargetThisRun`.
    */
   reachedTargetThisRun: boolean
+  /** The net balance corrections made while money was owed; see `StabilityReloadOpening`. */
+  corrections: number
 }
 
 export const normalizeReloadIntent = (intent: string | null | undefined): StabilityReloadIntent =>
@@ -114,17 +121,20 @@ function describeReloadMovement(
   change = bucketAmount(transaction, 'Stability'),
 ): StabilityReloadMovement | null {
   if (change === 0) return null
-  const isAdjustment = transaction.isAccountBalanceAdjustment === true
+  const correction = transaction.isAccountBalanceAdjustment === true
+  const repayment = change > 0 ? Math.round(change * 100) / 100 : 0
   return {
     id: String(transaction.id),
     date: transaction.date,
     postedAt: transaction.postedAt,
     change,
-    // Every non-adjustment inflow puts money back: the salary share, an accepted top-up and a
-    // transfer in all count. Whole cents, matching the server.
-    repayment: !isAdjustment && change > 0 ? Math.round(change * 100) / 100 : 0,
+    // Every inflow puts money back: the salary share, an accepted top-up, a transfer in and a
+    // balance correction upwards all count. Whole cents, matching the server.
+    repayment,
+    topUp: Math.min(repayment, Math.max(0, transaction.stabilityRecoveryTopUpAmount ?? 0)),
     repaymentCycles: transaction.stabilityRepaymentCycles,
-    marked: !isAdjustment && change < 0 && normalizeReloadIntent(transaction.stabilityReloadIntent) !== 'NotRequired',
+    ...(correction && { correction }),
+    marked: !correction && change < 0 && normalizeReloadIntent(transaction.stabilityReloadIntent) !== 'NotRequired',
   }
 }
 
@@ -133,8 +143,8 @@ function describeReloadMovement(
  * children are grouped with their parent so a salary is not replayed twice.
  */
 export function describeStabilityReloadMovements(transactions: Transaction[]): StabilityReloadMovement[] {
-  // Ordinal on the id tie-break, matching the server's StringComparer.Ordinal. This is FIFO
-  // posting order, so a disagreement repays a different obligation first.
+  // Ordinal on the id tie-break, matching the server's StringComparer.Ordinal. This is posting
+  // order, so a disagreement repays a different obligation first.
   const ordered = [...transactions].sort((left, right) =>
     compareIdsOrdinal(left.date, right.date) ||
     compareIdsOrdinal(left.postedAt ?? '', right.postedAt ?? '') ||
@@ -158,14 +168,78 @@ export function describeStabilityReloadMovements(transactions: Transaction[]): S
   return movements
 }
 
-/** The queue a cycle opens with: what is owed, and the withdrawals that make it up. */
+/** What a cycle opens with: the money owed, and the withdrawals that make it up. */
 export interface StabilityReloadOpening {
   outstanding: number
   oldestOutstandingDate?: string
   obligations?: StabilityReloadObligation[]
+  /**
+   * The net of the balance corrections made while money was owed. Above zero is what corrections
+   * put back, which a later one downwards takes away again; below zero is what they took off the
+   * fund, which one upwards makes up for before it puts anything back.
+   */
+  corrections?: number
 }
 
-/** The ordered FIFO replay shared by the optimistic projection and the API ledger replay. */
+/** A withdrawal while its cycle is replayed. An anonymous one only has what is left. */
+interface OpenWithdrawal {
+  id?: string
+  date?: string
+  original: number
+  remaining: number
+  /** What its own plan still asks for this cycle: nothing in the cycle it was taken out. */
+  asked: number
+  repaymentCycles?: number | null
+}
+
+// Whole cents at every step, like the server's decimals: a float sum such as 9999.999999999998
+// would miss a target of 10000 that the ledger has in fact reached.
+const roundCents = (value: number) => Math.round(value * 100) / 100
+
+/**
+ * Takes away the part of each correction that an opposite one in the same cycle undoes, the latest
+ * first, so a mistyped balance leaves nothing behind once it is put right: not the money it seemed
+ * to put back, nor the target it seemed to reach.
+ */
+function cancelOppositeCorrections(movements: StabilityReloadMovement[]) {
+  const result = [...movements]
+  const open: number[] = []
+  const shrink = (index: number, by: number) => {
+    const change = roundCents(result[index].change - Math.sign(result[index].change) * by)
+    result[index] = { ...result[index], change, repayment: Math.max(0, change) }
+  }
+  for (let index = 0; index < result.length; index += 1) {
+    if (!result[index].correction) continue
+    while (open.length > 0 && result[index].change !== 0
+      && Math.sign(result[open[open.length - 1]].change) !== Math.sign(result[index].change)) {
+      const earlier = open[open.length - 1]
+      const cancelled = Math.min(Math.abs(result[earlier].change), Math.abs(result[index].change))
+      shrink(earlier, cancelled)
+      shrink(index, cancelled)
+      if (result[earlier].change === 0) open.pop()
+    }
+    if (result[index].change !== 0) open.push(index)
+  }
+  return result
+}
+
+/**
+ * Replays one cycle of the IOU; shared by the optimistic projection and the API ledger replay.
+ *
+ * Every inflow (salary share and balance correction included) puts money back. It first pays what
+ * each withdrawal asks for this cycle, so two open at once each keep to their own plan, and
+ * anything beyond that goes to the oldest.
+ *
+ * A top-up chosen on a salary is the exception to posting order. It can be added by editing a
+ * salary recorded before the withdrawal it is for, and the edit keeps the salary's posting time.
+ * Whatever part of it found nothing owed at that point goes to the withdrawals recorded after it in
+ * the same cycle; otherwise the money would reach the fund and leave the IOU as it was.
+ *
+ * Balance corrections count by their net effect, because a second one often undoes the first, or
+ * moves money between two accounts of the fund. Within a cycle, opposite corrections cancel as if
+ * neither had been made. Across cycles, one downwards owes again what earlier ones put back, and
+ * one upwards first makes up for earlier drops. A drop nobody took out is never owed by itself.
+ */
 export function replayStabilityReload(
   opening: StabilityReloadOpening,
   openingBalance: number,
@@ -176,33 +250,33 @@ export function replayStabilityReload(
     target,
   }],
 ): StabilityReloadReplay {
-  const queue: { id?: string; date?: string; amount: number }[] = []
-  const obligations = new Map<string, StabilityReloadObligation>()
-  if (opening.obligations?.length) {
-    for (const obligation of opening.obligations) {
-      // A withdrawal settled in an earlier cycle has nothing left to repay or report.
-      if (obligation.remainingAmount <= 0) continue
-      queue.push({ id: obligation.transactionId, date: obligation.date, amount: obligation.remainingAmount })
-      obligations.set(obligation.transactionId, { ...obligation })
-    }
-    // The aggregate is authoritative for the amount, matching the server: detail that accounts for
-    // less of it keeps the rest as the oldest, anonymous entry instead of erasing it.
-    const unattributed = Math.round((opening.outstanding - queue.reduce((sum, entry) => sum + entry.amount, 0)) * 100) / 100
-    if (unattributed > 0) queue.unshift({ date: opening.oldestOutstandingDate, amount: unattributed })
-  } else if (opening.outstanding > 0) {
-    queue.push({ date: opening.oldestOutstandingDate, amount: opening.outstanding })
+  // A withdrawal settled in an earlier cycle has nothing left to repay or report.
+  const withdrawals: OpenWithdrawal[] = (opening.obligations ?? [])
+    .filter(obligation => obligation.remainingAmount > 0)
+    .map(obligation => ({
+      id: obligation.transactionId,
+      date: obligation.date,
+      original: obligation.originalAmount,
+      remaining: obligation.remainingAmount,
+      asked: Math.min(obligation.remainingAmount, stabilityIouShare(obligation.originalAmount, obligation.repaymentCycles)),
+      repaymentCycles: obligation.repaymentCycles,
+    }))
+  const outstandingNow = () => roundCents(withdrawals.reduce((sum, entry) => sum + entry.remaining, 0))
+  // The aggregate is authoritative for the amount, matching the server: detail that accounts for
+  // less of it keeps the rest as the oldest, anonymous entry instead of erasing it. It has no plan
+  // of its own to spread it over, so it is asked for first.
+  const unattributed = roundCents(opening.outstanding - outstandingNow())
+  if (unattributed > 0) {
+    withdrawals.unshift({ date: opening.oldestOutstandingDate, original: unattributed, remaining: unattributed, asked: unattributed })
   }
 
-  // Whole cents at every step, like the server's decimals: a float sum such as 9999.999999999998
-  // would miss a target of 10000 that the ledger has in fact reached.
-  const roundCents = (value: number) => Math.round(value * 100) / 100
-  const outstandingNow = () => roundCents(queue.reduce((sum, entry) => sum + entry.amount, 0))
-
+  let corrections = opening.corrections ?? 0
   let running = roundCents(openingBalance)
   let markedThisRun = 0
   let repaidThisRun = 0
   let clearedAtTarget = 0
   let reachedTargetThisRun = false
+  let unusedTopUp = 0
 
   const points = (planPoints?.length ? [...planPoints] : [{
     effectiveAt: '1970-01-01T00:00:00.000Z',
@@ -217,24 +291,53 @@ export function replayStabilityReload(
     return Number.isFinite(parsed) ? parsed : 0
   }
 
-  const sortedMovements = movements
-    .map((movement, index) => ({ movement, timestamp: timestampOf(movement), index }))
-    .sort((a, b) => a.timestamp !== b.timestamp ? a.timestamp - b.timestamp : a.index - b.index)
+  const sortedMovements = cancelOppositeCorrections([...movements].sort((a, b) => timestampOf(a) - timestampOf(b)))
 
   const isAtTarget = () => activeTarget > 0 && running >= activeTarget
 
   const clearAtTarget = (neverOwed = 0) => {
     reachedTargetThisRun = true
     clearedAtTarget = roundCents(clearedAtTarget + Math.max(0, outstandingNow() - neverOwed))
-    for (const entry of queue) {
-      if (!entry.id) continue
-      const obligation = obligations.get(entry.id)
-      if (obligation) obligations.set(entry.id, { ...obligation, remainingAmount: 0 })
-    }
-    queue.length = 0
+    for (const entry of withdrawals) entry.remaining = 0
     // Attainment settles everything: nothing is owed, so nothing is reported as owed. Only
     // markedThisRun survives, as an audit total of what left the fund during this run.
     repaidThisRun = 0
+  }
+
+  /** Repays what was asked for this cycle, then the oldest, and returns how much found something owed. */
+  const applyRepayment = (requested: number) => {
+    const repayment = roundCents(Math.min(outstandingNow(), Math.max(0, requested)))
+    let left = repayment
+    const pay = (entry: OpenWithdrawal, most: number) => {
+      const paid = roundCents(Math.min(left, entry.remaining, most))
+      entry.remaining = roundCents(entry.remaining - paid)
+      left = roundCents(left - paid)
+      return paid
+    }
+    for (const entry of withdrawals) entry.asked = roundCents(entry.asked - pay(entry, entry.asked))
+    for (const entry of withdrawals) pay(entry, entry.remaining)
+    repaidThisRun = roundCents(repaidThisRun + repayment)
+    return repayment
+  }
+
+  /** Newest first: paying it back again then follows the order the money first went back in. */
+  const oweAgain = (amount: number) => {
+    let left = amount
+    for (const entry of [...withdrawals].reverse()) {
+      const owed = roundCents(Math.min(left, Math.max(0, entry.original - entry.remaining)))
+      entry.remaining = roundCents(entry.remaining + owed)
+      left = roundCents(left - owed)
+    }
+  }
+
+  const applyCorrection = ({ change, repayment }: StabilityReloadMovement) => {
+    if (change > 0) {
+      const madeUp = Math.min(repayment, Math.max(0, -corrections))
+      corrections = roundCents(corrections + madeUp + applyRepayment(repayment - madeUp))
+    } else {
+      oweAgain(Math.min(-change, Math.max(0, corrections)))
+      corrections = roundCents(corrections + change)
+    }
   }
 
   const applyPlanPoint = (point: StabilityReloadPlanPoint) => {
@@ -251,88 +354,75 @@ export function replayStabilityReload(
     }
   }
 
-  if (sortedMovements.length === 0) {
-    while (pointIndex < points.length) {
-      applyPlanPoint(points[pointIndex])
-      pointIndex += 1
-    }
-  } else {
-    for (const { movement, timestamp } of sortedMovements) {
-      applyPlanPointsThrough(timestamp)
-      const wasAtTarget = isAtTarget()
-      running = roundCents(running + movement.change)
+  for (const movement of sortedMovements) {
+    applyPlanPointsThrough(timestampOf(movement))
+    const wasAtTarget = isAtTarget()
+    running = roundCents(running + movement.change)
 
-      if (movement.marked && movement.change < 0) {
-        const marked = roundCents(-movement.change)
-        markedThisRun = roundCents(markedThisRun + marked)
-        queue.push({ id: movement.id, date: movement.date, amount: marked })
-        if (movement.id) {
-          obligations.set(movement.id, {
-            transactionId: movement.id,
-            originalAmount: marked,
-            remainingAmount: marked,
-            date: movement.date,
-            repaymentCycles: movement.repaymentCycles,
-          })
-        }
-      }
-
-      const repayment = roundCents(Math.min(outstandingNow(), Math.max(0, movement.repayment)))
-      if (repayment > 0) {
-        let remaining = repayment
-        while (remaining > 0 && queue.length > 0) {
-          const oldest = queue.shift()!
-          const discharged = roundCents(Math.min(oldest.amount, remaining))
-          remaining = roundCents(Math.max(0, remaining - discharged))
-          const left = roundCents(Math.max(0, oldest.amount - discharged))
-          const obligation = oldest.id ? obligations.get(oldest.id) : undefined
-          if (obligation) obligations.set(obligation.transactionId, {
-            ...obligation,
-            remainingAmount: roundCents(Math.max(0, obligation.remainingAmount - discharged)),
-          })
-          if (left > 0) queue.unshift({ ...oldest, amount: left })
-        }
-        repaidThisRun = roundCents(repaidThisRun + repayment)
-      }
-
-      if (isAtTarget()) clearAtTarget(wasAtTarget && movement.marked ? Math.max(0, -movement.change) : 0)
+    if (movement.marked && movement.change < 0) {
+      const marked = roundCents(-movement.change)
+      markedThisRun = roundCents(markedThisRun + marked)
+      withdrawals.push({
+        id: movement.id, date: movement.date, original: marked, remaining: marked, asked: 0,
+        repaymentCycles: movement.repaymentCycles,
+      })
     }
 
-    while (pointIndex < points.length) {
-      applyPlanPoint(points[pointIndex])
-      pointIndex += 1
+    // The ordinary share goes first, so only a top-up larger than what it left owed has anything
+    // over.
+    unusedTopUp = roundCents(unusedTopUp + Math.min(
+      Math.max(0, movement.topUp ?? 0),
+      Math.max(0, movement.repayment - outstandingNow()),
+    ))
+    if (movement.correction) applyCorrection(movement)
+    else applyRepayment(movement.repayment)
+
+    if (isAtTarget()) {
+      clearAtTarget(wasAtTarget && movement.marked ? Math.max(0, -movement.change) : 0)
+    } else if (unusedTopUp > 0) {
+      unusedTopUp = roundCents(unusedTopUp - applyRepayment(unusedTopUp))
     }
+    if (outstandingNow() <= 0) corrections = 0
+  }
+
+  while (pointIndex < points.length) {
+    applyPlanPoint(points[pointIndex])
+    pointIndex += 1
   }
 
   // Only obligations that still owe money are reported. An anonymous carried entry has no original
   // amount to compare against, so its remaining amount is all it can contribute -- that entry
   // shrinks as it is discharged, which keeps the difference equal to what is outstanding.
+  const open = withdrawals.filter(entry => entry.remaining > 0)
   let openMarkedTotal = 0
   let openRepaidTotal = 0
-  for (const obligation of obligations.values()) {
-    if (obligation.remainingAmount <= 0) continue
+  for (const entry of open) {
     // Taking the larger of the two as the original keeps the difference equal to what is still owed
     // even for a malformed carried entry claiming more remaining than original.
-    const original = Math.max(obligation.originalAmount, obligation.remainingAmount)
+    const original = entry.id ? Math.max(entry.original, entry.remaining) : entry.remaining
     openMarkedTotal = roundCents(openMarkedTotal + original)
-    openRepaidTotal = roundCents(openRepaidTotal + original - obligation.remainingAmount)
-  }
-  for (const entry of queue) {
-    if (!entry.id) openMarkedTotal = roundCents(openMarkedTotal + entry.amount)
+    openRepaidTotal = roundCents(openRepaidTotal + original - entry.remaining)
   }
 
   return {
     outstanding: outstandingNow(),
-    oldestOutstandingDate: queue[0]?.date,
+    oldestOutstandingDate: open[0]?.date,
     markedThisRun,
     repaidThisRun,
     clearedAtTarget,
     reachedTargetThisRun,
-    // Map iteration is insertion/FIFO order. The server's cycle cache carries open entries in this
-    // exact order; sorting by id swaps same-day withdrawals and completes the wrong Ledger row.
-    obligations: [...obligations.values()],
+    // In replay order. The server's cycle cache carries open entries in this exact order; sorting
+    // by id swaps same-day withdrawals and completes the wrong Ledger row.
+    obligations: withdrawals.flatMap(entry => entry.id ? [{
+      transactionId: entry.id,
+      originalAmount: entry.original,
+      remainingAmount: entry.remaining,
+      date: entry.date,
+      repaymentCycles: entry.repaymentCycles,
+    }] : []),
     openMarkedTotal,
     openRepaidTotal,
+    corrections: outstandingNow() > 0 ? corrections : 0,
   }
 }
 

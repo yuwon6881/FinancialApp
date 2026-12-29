@@ -42,6 +42,17 @@ describe('recurring settlement account attribution', () => {
       optimisticNextOccurrenceDate: '2026-10-01', optimisticTransaction: { amount: -65 } })
   })
 
+  it('puts the put-back answer on the ledger row of a bill paid from the fund', () => {
+    const reload = { stabilityReloadIntent: 'Required', stabilityRepaymentCycles: 6 } as const
+    const { actions, queued } = createHarness([{ ...legacyBill, ledgerCategory: 'Stability' }])
+    actions.handleConfirmSubscription({ ...notification, ledgerCategory: 'Stability' }, '2026-09-01', undefined, false, reload)
+    actions.handlePayEarly('bill-1', undefined, 'fund', true, undefined, { stabilityReloadIntent: 'NotRequired' })
+    expect(queued.map(op => op.payload?.optimisticTransaction)).toEqual([
+      expect.objectContaining({ amount: -100, ...reload }),
+      expect.objectContaining({ amount: -100, stabilityReloadIntent: 'NotRequired' }),
+    ])
+  })
+
   function createHarness(payments: RecurringPayment[]) {
     const queued: QueuedOp[] = []
     const actions = createRecurringActions({

@@ -1,4 +1,4 @@
-import type { Loan, LoanRepaymentPreviewCycle, RecurringPayment } from '../../types'
+import type { Loan, LoanRepaymentPreviewCycle, RecurringPayment, StabilityReloadAnswer } from '../../types'
 import { createFinalId, type OutboxPayload } from '../../lib/outbox'
 import { triggerHaptic } from '../../lib/haptics'
 import type { UseOutboxResult } from '../../lib/useOutbox'
@@ -121,7 +121,7 @@ export function createLoanActions(deps: LoanActionDependencies) {
     })
   }
 
-  const handleAdvanceRepayment = async (id: string, cycles: number, accountId?: string, previewFingerprint?: string, previewOccurrences?: LoanRepaymentPreviewCycle[]) => {
+  const handleAdvanceRepayment = async (id: string, cycles: number, accountId?: string, previewFingerprint?: string, previewOccurrences?: LoanRepaymentPreviewCycle[], reload?: StabilityReloadAnswer) => {
     if (isServerAwakeRef && !isServerAwakeRef.current) {
       throw new Error('Loan repayments require a live connection. Try again when the server is available.')
     }
@@ -133,11 +133,12 @@ export function createLoanActions(deps: LoanActionDependencies) {
       accountId,
       previewFingerprint,
       previewOccurrences: previewOccurrences?.map(({ occurrenceDate, payment }) => ({ occurrenceDate, payment })),
+      ...reload,
       name: loan.name,
     }))
   }
 
-  const handleFullSettlement = async (id: string, lenderQuoteAmount: number, accountId?: string) => {
+  const handleFullSettlement = async (id: string, lenderQuoteAmount: number, accountId?: string, reload?: StabilityReloadAnswer) => {
     if (isServerAwakeRef && !isServerAwakeRef.current) {
       throw new Error('Loan repayments require a live connection. Try again when the server is available.')
     }
@@ -147,6 +148,7 @@ export function createLoanActions(deps: LoanActionDependencies) {
     mutateQueue(queue => enqueue(queue, 'loan', 'fullSettlement', id, {
       amount: lenderQuoteAmount,
       accountId,
+      ...reload,
       name: loan.name,
     }))
   }

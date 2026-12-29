@@ -154,7 +154,7 @@ export function EmergencyFundView({
                   </p>
                 </div>
 
-                <EmergencyFundSchedule cycles={schedule.cycles} cycleKey={recovery.cycleKey} owed={recovery.outstandingShortfall} formatSensitive={formatSensitive} />
+                <EmergencyFundSchedule cycles={schedule.cycles} cycleKey={recovery.cycleKey} owed={recovery.outstandingShortfall} endsAtTarget={fullAfter !== null} formatSensitive={formatSensitive} />
               </div>
             ) : (
               <p className="mt-3 flex items-start gap-2 text-body text-muted-foreground">

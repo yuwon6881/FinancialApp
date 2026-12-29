@@ -5,7 +5,7 @@ import { ChartNoAxesCombined } from 'lucide-react'
 import type { AppTab, DashboardData, RecurringPayment, SavingsGoal, Transaction, WishlistItem } from '../types'
 import { useAppPrefs } from '../contexts/AppContext'
 import type { InsightsSection } from '../lib/appLocation'
-import { getCycleProgress, MONTH_NAMES } from '../lib/cycle'
+import { getCurrentCycleYearAndMonth, getCycleProgress, getPreviousCycle, MONTH_NAMES } from '../lib/cycle'
 import { CycleSkeleton } from './ui/CycleSkeleton'
 import { useDashboardView } from './dashboard/useDashboardView'
 import { TrendLineChart } from './dashboard/TrendLineChart'
@@ -89,11 +89,18 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     isCurrentCycle,
   })
 
-  // The end-of-cycle summary only makes sense for a cycle that has actually closed. Offer the
-  // manual re-open button whenever the viewed cycle has ended.
+  // The end-of-cycle summary only makes sense for a cycle that has actually closed. A cycle still
+  // running offers the one that closed last, so the recap can be read again without leaving it.
   const selectedMonthIndex = MONTH_NAMES.indexOf(view.activeSettings.selectedMonth) + 1
   const selectedCycleEnded = selectedMonthIndex > 0 &&
     getCycleProgress(view.activeSettings.selectedYear, selectedMonthIndex, view.activeSettings.cycleDay).phase === 'ended'
+  const openCycleSummary = () => {
+    const current = getCurrentCycleYearAndMonth(view.activeSettings.cycleDay)
+    const target = selectedCycleEnded
+      ? { year: view.activeSettings.selectedYear, monthIndex: selectedMonthIndex }
+      : getPreviousCycle(current.year, current.monthIndex)
+    onViewCycleSummary?.(target.monthIndex, target.year)
+  }
   const reportTransactions = React.useMemo(
     () => transactions.filter(transaction => !transaction.isPendingDelete),
     [transactions],
@@ -140,24 +147,26 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       <PageHeader
         title="Insights"
         description={view.cycleLabel}
-        titleActions={onExplainWithAi && selectedMonthIndex > 0 && (
-          <AskAiButton
-            label="Explain this cycle"
-            ariaLabel="Explain this cycle with Ask AI"
-            onClick={() => onExplainWithAi(`${view.activeSettings.selectedYear}-${String(selectedMonthIndex).padStart(2, '0')}`)}
-          />
-        )}
-        actions={selectedCycleEnded && onViewCycleSummary && (
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => onViewCycleSummary(selectedMonthIndex, view.activeSettings.selectedYear)}
-            aria-label="View cycle summary"
-          >
-            <ChartNoAxesCombined className="size-3.5" />
-            Summary
-          </Button>
-        )}
+        titleActions={selectedMonthIndex > 0 && <>
+          {onViewCycleSummary && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={openCycleSummary}
+              aria-label={selectedCycleEnded ? 'View cycle summary' : 'View last cycle summary'}
+            >
+              <ChartNoAxesCombined className="size-3.5" aria-hidden="true" />
+              {selectedCycleEnded ? 'Summary' : 'Last cycle summary'}
+            </Button>
+          )}
+          {onExplainWithAi && (
+            <AskAiButton
+              label="Explain this cycle"
+              ariaLabel="Explain this cycle with Ask AI"
+              onClick={() => onExplainWithAi(`${view.activeSettings.selectedYear}-${String(selectedMonthIndex).padStart(2, '0')}`)}
+            />
+          )}
+        </>}
       />
 
       {section === 'overview' && <>

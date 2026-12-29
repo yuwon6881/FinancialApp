@@ -1,5 +1,6 @@
-import type { RecurringFrequency, RecurringPayment, RecurringPaymentMode, RecurringReminderMode, RecurringReminderSettings, Transaction } from '../types'
+import type { Loan, RecurringFrequency, RecurringPayment, RecurringPaymentMode, RecurringReminderMode, RecurringReminderSettings, Transaction } from '../types'
 import { financialCalendarDate } from './financialDate'
+import { loanBillSchedule } from './loanBillSchedule'
 
 /** The only fields the occurrence arithmetic below reads off a ledger row. */
 export type OccurrenceTransaction = Pick<
@@ -98,16 +99,30 @@ export interface RecurringYearProjection {
   bills: ProjectedBill[]
   total: number
   days: number
+  /** A bill in the total has an amount that varies, so its part is an estimate. */
+  includesEstimates: boolean
 }
 
-/** Scheduled charges from today through the day before the next anniversary. */
-export function buildRecurringYearProjection(payments: readonly RecurringPayment[], today: string): RecurringYearProjection {
+/**
+ * What the bills take from today through the day before the next anniversary.
+ *
+ * A bill that runs on keeps its full year of due dates, so paying one early never moves the average.
+ * A bill that ends within the year counts only the payments still to make: one already paid ahead
+ * or skipped is not coming again. A loan's bill stops when the loan does.
+ */
+export function buildRecurringYearProjection(
+  payments: readonly RecurringPayment[],
+  today: string,
+  loans: readonly Loan[] = [],
+): RecurringYearProjection {
   const start = parseDateOnly(today)
   const anniversary = new Date(start.getFullYear() + 1, start.getMonth(), start.getDate())
   const end = formatDateOnly(anniversary)
   const days = Math.round((anniversary.getTime() - start.getTime()) / 86_400_000)
   const bills: ProjectedBill[] = []
+  const loansByBill = new Map(loans.map(loan => [loan.recurringPaymentId, loan]))
   let total = 0
+  let includesEstimates = false
 
   for (const payment of payments) {
     if (!payment.active || payment.isPendingDelete) continue
@@ -119,20 +134,34 @@ export function buildRecurringYearProjection(payments: readonly RecurringPayment
       frequency,
       dueDate: Math.max(1, Math.min(31, payment.dueDate)),
     }
+    const loan = loansByBill.get(payment.id)
+    const loanSchedule = loan ? loanBillSchedule(loan) : null
+    if (loanSchedule?.repaid) continue
+    const lastInstalment = loanSchedule?.last
+    const lastDate = [payment.endDate?.slice(0, 10), lastInstalment?.date].filter(date => date !== undefined).sort()[0]
+
     let due = computeOccurrenceOnOrAfter(schedule, today)
+    if (lastDate && lastDate < end) {
+      const nextUnpaid = payment.nextDueDate?.slice(0, 10) ?? null
+      due = due && nextUnpaid ? (nextUnpaid > due ? nextUnpaid : due) : null
+    }
     let occurrences = 0
-    while (due && due < end && occurrences < maxOccurrences) {
+    let amount = 0
+    while (due && due < end && (!lastDate || due <= lastDate) && occurrences < maxOccurrences) {
       occurrences++
+      amount += due === lastInstalment?.date ? lastInstalment.payment : Math.abs(payment.amount)
       due = computeNextOccurrenceDate({ ...schedule, nextDueDate: due })
     }
     if (!occurrences) continue
 
-    const amount = Math.abs(payment.amount) * occurrences
+    amount = Math.round(amount * 100) / 100
     bills.push({ id: payment.id, name: payment.name, category: payment.category, occurrences, amount })
+    includesEstimates ||= Boolean(payment.amountMode && payment.amountMode !== 'Fixed')
     total += amount
   }
 
-  return { bills: bills.sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name)), total, days }
+  total = Math.round(total * 100) / 100
+  return { bills: bills.sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name)), total, days, includesEstimates }
 }
 
 /**

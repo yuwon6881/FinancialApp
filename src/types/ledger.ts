@@ -37,7 +37,7 @@ export interface Transaction {
   splitAccountIds?: Record<string, string> | null
   /** Server-derived marker for structural rows that must not seed description autocomplete. */
   excludeFromAutocomplete?: boolean
-  /** Server-derived marker for account balance/opening corrections, not real Stability movement. */
+  /** Server-derived marker for account balance/opening corrections: no move of its own, though one in Stability pays back what is owed. */
   isAccountBalanceAdjustment?: boolean
   /**
    * A card charge dated in a statement period that the bank posted after that period closed, so it

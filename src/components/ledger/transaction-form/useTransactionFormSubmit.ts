@@ -5,7 +5,7 @@ import { validateTransactionForm } from './transactionFormValidation'
 import { mapFormToTransaction } from './transactionFormMapping'
 import { focusFirstInvalidField } from '../../ui/formValidation'
 import { getErrorMessage } from '../../../lib/errors'
-import { isTransactionOutsideCycle } from '../../../lib/transactionCyclePlacement'
+import { getTransactionCyclePlacement, isTransactionOutsideCycle } from '../../../lib/transactionCyclePlacement'
 import type { TransactionDocumentsFieldRef } from './TransactionDocumentsField'
 import type { IncomeSplitPlan } from '../../../lib/incomeSplit'
 import type { RecoveryOffer } from '../../../lib/stabilityRecovery'
@@ -177,7 +177,13 @@ export function useTransactionFormSubmit(options: UseTransactionFormSubmitOption
       } else {
         await onAddTransaction(mapped, documentChanges, { addAnother })
       }
-      if (isTransactionOutsideCycle(mapped.date, selectedMonth, selectedYear, cycleDay)) {
+      // Everything else only reaches the review queue, and says where it went once it is confirmed.
+      // An edit that leaves the transaction in the cycle it was already in moved nothing.
+      const cycleOf = (date: string) => getTransactionCyclePlacement(date, cycleDay)?.label
+      const enteredCycle = state.mode === 'edit'
+        ? !state.originalTransaction || cycleOf(state.originalTransaction.date.slice(0, 10)) !== cycleOf(mapped.date)
+        : state.captureId != null
+      if (enteredCycle && isTransactionOutsideCycle(mapped.date, selectedMonth, selectedYear, cycleDay)) {
         onOutsideCycleSave?.(mapped.date)
       }
       dispatch({ type: 'RESET', todayDate, defaultCategory: '' })

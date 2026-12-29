@@ -6,6 +6,12 @@ interface StabilityRecoveryDraw {
 
 export type StabilityReloadIntent = 'Unanswered' | 'Required' | 'NotRequired'
 
+/** Whether money taken out of the fund goes back, and over how many cycles, as a payment carries it. */
+export interface StabilityReloadAnswer {
+  stabilityReloadIntent: Exclude<StabilityReloadIntent, 'Unanswered'>
+  stabilityRepaymentCycles?: number
+}
+
 export type StabilityReloadStatus = 'Outstanding' | 'PartlyRepaid' | 'Complete' | 'NotRequired'
 
 export type StabilityReloadFilter =
@@ -30,7 +36,7 @@ export interface StabilityReloadObligation {
 /** Where the IOU stands this cycle. */
 export type StabilityIouStatus = 'clear' | 'deferred' | 'covered' | 'due'
 
-/** One marked withdrawal on the IOU, oldest first. */
+/** One marked withdrawal on the IOU. */
 export interface StabilityIouWithdrawal {
   transactionId: string
   /** The withdrawal's own date, as `yyyy-MM-dd`. */
@@ -48,9 +54,9 @@ export interface StabilityIouWithdrawal {
 
 /**
  * The emergency-fund IOU: money taken out of Stability and marked to be put back. Every withdrawal
- * adds a share to one fixed payment per cycle from the cycle after it left, and every non-adjustment
- * inflow (the salary share included) puts money back, oldest withdrawal first. A missed payment is
- * never carried forward.
+ * adds a share to one fixed payment per cycle from the cycle after it left, and every inflow (the
+ * salary share and a balance correction upwards included) puts money back: each withdrawal's share
+ * for the cycle first, then the oldest. A missed payment is never carried forward.
  */
 export interface StabilityRecovery {
   isActive: boolean
@@ -69,6 +75,8 @@ export interface StabilityRecovery {
   openingOldestDate?: string
   /** The carried obligations themselves, so an optimistic replay starts from the server's queue. */
   openingObligations?: StabilityReloadObligation[]
+  /** The net balance corrections the cycle opened with, while money was owed. */
+  openingCorrections?: number
   /** The `yyyy-MM` cycle these figures describe. */
   cycleKey: string
   /** This cycle's fixed payment: each open withdrawal's share, from the cycle after it left. */
@@ -90,7 +98,7 @@ export interface StabilityRecovery {
   repaidTotal: number
   /** Exact date of the oldest marked withdrawal still owing, as `yyyy-MM-dd`. */
   recoveryFromDate?: string
-  /** The Stability targets the server's replay of this cycle used, oldest first. */
+  /** The Stability targets the server's replay of this cycle used, in the order they applied. */
   planPoints?: { effectiveAt: string; target: number }[]
   /** What the fund reaching its target dropped from the IOU during this cycle. */
   clearedAtTargetThisCycle?: number

@@ -412,6 +412,21 @@ describe('bulk transaction projection', () => {
     )
   })
 
+  it('sends the put-back answer of a bill or a loan repayment that came out of the fund', async () => {
+    const reload = { stabilityReloadIntent: 'Required', stabilityRepaymentCycles: 6 }
+    await DISPATCH['recurringOccurrence:settle'](makeOp({
+      id: 'op-fund', entity: 'recurringOccurrence', type: 'settle', targetId: 'rp-1:2026-08-01',
+      payload: {
+        recurringPaymentId: 'rp-1', occurrenceDate: '2026-08-01', status: 'Paid', paidDate: '2026-07-30', accountId: 'acct-fund',
+        optimisticTransaction: { id: 'tx-fund', postedAt: '2026-07-30T12:00:00.000Z', ...reload },
+      },
+    }))
+    expect(api.settleRecurringOccurrence).toHaveBeenLastCalledWith(
+      'rp-1', '2026-08-01', 'Paid', '2026-07-30', 'acct-fund', 'op-fund', 'tx-fund', '2026-07-30T12:00:00.000Z',
+      undefined, undefined, reload,
+    )
+  })
+
   // The server moves an income parent's generated split rows with it, so the projection has to
   // land them on the new date too -- it re-derives them from the parent rather than being told.
   it('moves an income parent and its generated split rows to the new date together', () => {

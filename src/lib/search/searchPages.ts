@@ -25,7 +25,7 @@ const KEYWORDS: Record<string, readonly string[]> = {
   accounts: ['bank balances', 'wallets'],
   investments: ['portfolio', 'shares', 'forecast'],
   vault: ['documents', 'receipts', 'tax relief', 'files'],
-  overview: ['insights', 'reports'],
+  overview: ['insights', 'reports', 'cycle summary', 'recap', 'wrapped up'],
   spending: ['insights', 'reports', 'categories'],
   trends: ['insights', 'reports'],
 }

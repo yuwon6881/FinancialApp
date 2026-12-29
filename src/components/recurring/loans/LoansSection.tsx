@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Landmark, Plus } from 'lucide-react'
-import type { LedgerAccount, Loan, LoanRepaymentPreviewCycle, RecurringPayment } from '../../../types'
+import type { LedgerAccount, Loan, LoanRepaymentPreviewCycle, RecurringPayment, StabilityReloadAnswer } from '../../../types'
 import { Button } from '../../ui/Button'
 import { CustomConfirmModal } from '../../ui/CustomConfirmModal'
 import { LoanCard } from './LoanCard'
@@ -23,6 +23,8 @@ interface LoansSectionProps {
   payments: RecurringPayment[]
   accounts?: LedgerAccount[]
   currency: string
+  /** Day the financial cycle starts, for a repayment that comes out of the Stability fund. */
+  cycleDay?: number
   hideSensitive: boolean
   formatSensitive: (value: number) => ReactNode
   activeSyncIds: string[]
@@ -32,8 +34,8 @@ interface LoansSectionProps {
   loadStatus: LoanLoadStatus
   onLoad: () => Promise<Loan[]>
   onExplain?: (loan: Loan) => void
-  onAdvanceRepayment?: (id: string, cycles: number, accountId?: string, previewFingerprint?: string, previewOccurrences?: LoanRepaymentPreviewCycle[]) => Promise<void>
-  onFullSettlement?: (id: string, quoteAmount: number, accountId?: string) => Promise<void>
+  onAdvanceRepayment?: (id: string, cycles: number, accountId?: string, previewFingerprint?: string, previewOccurrences?: LoanRepaymentPreviewCycle[], reload?: StabilityReloadAnswer) => Promise<void>
+  onFullSettlement?: (id: string, quoteAmount: number, accountId?: string, reload?: StabilityReloadAnswer) => Promise<void>
   onUndoRepayment?: (actionId: string, loanId?: string) => Promise<void>
   highlightedLoanId?: string | null
   onClearHighlightedLoan?: () => void
@@ -47,6 +49,7 @@ export function LoansSection({
   payments,
   accounts = [],
   currency,
+  cycleDay,
   hideSensitive,
   formatSensitive,
   activeSyncIds,
@@ -245,6 +248,7 @@ export function LoansSection({
         payment={repayingLoan ? payments.find(p => p.id === repayingLoan.recurringPaymentId) : null}
         accounts={accounts}
         currency={currency}
+        cycleDay={cycleDay}
         onClose={() => setRepayingLoan(null)}
         onAdvanceRepayment={onAdvanceRepayment ?? (async () => {})}
         onFullSettlement={onFullSettlement ?? (async () => {})}

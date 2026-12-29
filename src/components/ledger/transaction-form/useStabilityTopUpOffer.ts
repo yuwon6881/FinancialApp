@@ -1,7 +1,8 @@
 import { useMemo } from 'react'
 import type { Transaction } from '../../../types'
 import { bucketAmount } from '../../../lib/bucketAttribution'
-import { drawsFor, projectStabilityRecovery, proposeTopUp } from '../../../lib/stabilityRecovery'
+import { drawsFor, projectStabilityRecovery, proposeTopUp, stabilityPositionFor } from '../../../lib/stabilityRecovery'
+import { largestTopUp } from '../../../lib/stabilityTopUpLimit'
 import { getCycleYearAndMonthForDate } from '../../../lib/cycle'
 import { historicalIncomePlan } from '../../../lib/incomePlanHistory'
 import type { TransactionFormState } from './transactionFormReducer'
@@ -65,7 +66,8 @@ export function useStabilityTopUpOffer(options: UseStabilityTopUpOfferOptions) {
     { bucket: 'Rewards', alloc: shares.rewardsAlloc, balance: stabilityTopUpContext?.rewardsBalance ?? 0, committed: stabilityTopUpContext?.recovery.rewardsCommitted ?? 0 },
   ], [shares.essentialsAlloc, shares.growthAlloc, shares.rewardsAlloc, stabilityTopUpContext])
 
-  const { recoveryForOffer, bucketsForOffer } = useMemo(() => {
+  const { recoveryForOffer, bucketsForOffer, withoutSalary, heldTopUp } = useMemo(() => {
+    let withoutSalary: ReturnType<typeof stabilityPositionFor> | undefined
     let recoveryForOffer = isRecoveryCycleDate ? stabilityTopUpContext?.recovery : undefined
     let bucketsForOffer = topUpBuckets
     const originalIsIncome = Boolean(original && original.amount > 0 && (
@@ -105,10 +107,18 @@ export function useStabilityTopUpOffer(options: UseStabilityTopUpOfferOptions) {
         currentCycleKey: stabilityTopUpContext?.currentCycleKey,
         // Places each withdrawal in its cycle; without it the offer falls back to the server plan.
         cycleDay: stabilityTopUpContext?.cycleDay,
+        // What it repaid where it was is owed again until it repays it here.
+        withoutEarlierPutBack: originalIsEarlierCycle ? [original, stabilityChild].filter(row => row !== undefined) : undefined,
       })
+      withoutSalary = stabilityPositionFor(recoveryForOffer, withoutOriginal)
     }
 
-    return { recoveryForOffer, bucketsForOffer }
+    return {
+      recoveryForOffer,
+      bucketsForOffer,
+      withoutSalary,
+      heldTopUp: originalIsRecoveryCycleDate ? Math.max(0, original?.stabilityRecoveryTopUpAmount ?? 0) : 0,
+    }
   }, [isRecoveryCycleDate, original, stabilityTopUpContext, topUpBuckets, transactions, options.transactions])
 
   const topUpOffer = useMemo(() => {
@@ -120,6 +130,12 @@ export function useStabilityTopUpOffer(options: UseStabilityTopUpOfferOptions) {
       Math.abs(amount),
       bucketsForOffer,
       shares.stabilityAlloc,
+      original && withoutSalary && ((share, ceiling) => largestTopUp({
+        withoutSalary,
+        salary: { id: original.id, date: state.date, postedAt: original.postedAt, share },
+        ceiling,
+        held: heldTopUp,
+      })),
     )
     if (liveOffer) return liveOffer
 
@@ -137,7 +153,7 @@ export function useStabilityTopUpOffer(options: UseStabilityTopUpOfferOptions) {
       isDeferred: false,
       draws: drawsFor(saved, bucketsForOffer),
     }
-  }, [state, shares.stabilityAlloc, postedTarget, recoveryForOffer, bucketsForOffer])
+  }, [state, shares.stabilityAlloc, postedTarget, recoveryForOffer, bucketsForOffer, original, withoutSalary, heldTopUp])
 
   const resolveAcceptedTopUp = () => {
     if (!state.stabilityTopUpAccepted || !topUpOffer) return 0

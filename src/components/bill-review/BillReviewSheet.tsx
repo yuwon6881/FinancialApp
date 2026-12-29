@@ -2,7 +2,7 @@ import { useRef } from 'react'
 import { BellRing } from 'lucide-react'
 import { Z_LAYERS } from '../../lib/zLayers'
 import { formatCurrencyVal } from '../../lib/utils'
-import type { LedgerAccount, PendingNotification, RecurringPayment } from '../../types'
+import type { LedgerAccount, PendingNotification, RecurringPayment, StabilityReloadAnswer } from '../../types'
 import { BottomSheet } from '../ui/BottomSheet'
 import { SensitiveMask } from '../ui/SensitiveAmount'
 import { BillReviewEmpty } from './BillReviewEmpty'
@@ -14,19 +14,21 @@ interface BillReviewSheetProps {
   accounts?: LedgerAccount[]
   pendingNotifications: PendingNotification[]
   currency: string
+  /** Day the financial cycle starts; a bill paid from the fund schedules its put-back from it. */
+  cycleDay?: number
   hideSensitive: boolean
   onClose: () => void
   onViewBills: () => void
   onAddBill: () => void
   onRevealSensitive?: () => void
-  onConfirm: (notification: PendingNotification, paidDate: string, amount?: number, confirmVariable?: boolean) => void
+  onConfirm: (notification: PendingNotification, paidDate: string, amount?: number, confirmVariable?: boolean, reload?: StabilityReloadAnswer) => void
   onSkip: (notification: PendingNotification) => void
   onRemove: (recurringPaymentId: string) => void
 }
 
 /** Bills that have come due and wait for the user to say what happened to them. */
 export function BillReviewSheet({
-  isOpen, bills = [], accounts = [], pendingNotifications, currency, hideSensitive,
+  isOpen, bills = [], accounts = [], pendingNotifications, currency, cycleDay = 1, hideSensitive,
   onClose, onViewBills, onAddBill, onRevealSensitive, onConfirm, onSkip, onRemove,
 }: BillReviewSheetProps) {
   const headingRef = useRef<HTMLDivElement>(null)
@@ -75,6 +77,7 @@ export function BillReviewSheet({
             accounts={accounts}
             pendingNotifications={pendingNotifications}
             currency={currency}
+            cycleDay={cycleDay}
             hideSensitive={hideSensitive}
             headingRef={headingRef}
             onClose={onClose}

@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { LedgerAccount, Loan, LoanRepaymentPreviewCycle, LoanRepaymentPreviewResult, RecurringPayment } from '../../types'
+import type { LedgerAccount, Loan, LoanRepaymentPreviewCycle, LoanRepaymentPreviewResult, RecurringPayment, StabilityReloadAnswer } from '../../types'
+import { financialDate } from '../../lib/financialDate'
 import { previewAdvanceRepayment } from '../../lib/api/loans'
 import { evaluateMathString } from '../../lib/math'
 import { MAX_MONEY_AMOUNT, MAX_MONEY_AMOUNT_LABEL } from '../../lib/moneyLimits'
 import { formatCurrencyVal } from '../../lib/utils'
+import { StabilityReloadIntentCard } from '../ledger/transaction-form/StabilityReloadIntentCard'
 import { formatOccurrenceDate } from './formatters'
+import { useReloadQuestion } from './useReloadQuestion'
 import { BottomSheet } from '../ui/BottomSheet'
 import { Button } from '../ui/Button'
 import { CustomSelect } from '../ui/CustomSelect'
@@ -14,6 +17,7 @@ import { ModalActions } from '../ui/ModalActions'
 import { AlertBanner } from '../ui/AlertBanner'
 import { InfoHint } from '../ui/InfoHint'
 import { Input } from '../ui/Input'
+import { Tabs } from '../ui/Tabs'
 import { Loader2, Minus, Plus } from 'lucide-react'
 
 interface LoanRepaymentSheetProps {
@@ -22,12 +26,19 @@ interface LoanRepaymentSheetProps {
   payment?: RecurringPayment | null
   accounts: LedgerAccount[]
   currency: string
+  /** Day the financial cycle starts; a repayment out of the fund schedules its put-back from it. */
+  cycleDay?: number
   onClose: () => void
-  onAdvanceRepayment: (loanId: string, cycles: number, accountId?: string, previewFingerprint?: string, previewOccurrences?: LoanRepaymentPreviewCycle[]) => Promise<void>
-  onFullSettlement: (loanId: string, quoteAmount: number, accountId?: string) => Promise<void>
+  onAdvanceRepayment: (loanId: string, cycles: number, accountId?: string, previewFingerprint?: string, previewOccurrences?: LoanRepaymentPreviewCycle[], reload?: StabilityReloadAnswer) => Promise<void>
+  onFullSettlement: (loanId: string, quoteAmount: number, accountId?: string, reload?: StabilityReloadAnswer) => Promise<void>
 }
 
 type RepaymentTab = 'advance' | 'settlement'
+
+const REPAYMENT_TABS: ReadonlyArray<{ value: RepaymentTab; label: string }> = [
+  { value: 'advance', label: 'Advance cycles' },
+  { value: 'settlement', label: 'Full settlement' },
+]
 
 export function LoanRepaymentSheet({
   isOpen,
@@ -35,6 +46,7 @@ export function LoanRepaymentSheet({
   payment,
   accounts,
   currency,
+  cycleDay = 1,
   onClose,
   onAdvanceRepayment,
   onFullSettlement,
@@ -79,6 +91,10 @@ export function LoanRepaymentSheet({
     }))
   }, [eligibleAccounts])
 
+  // A repayment may come out of any bucket, and only money leaving the Stability fund can be put back.
+  const reload = useReloadQuestion(eligibleAccounts.find(account => account.id === selectedAccountId)?.bucket === 'Stability')
+  const { reset: resetReload } = reload
+
   useEffect(() => {
     if (!isOpen || !loan) {
       initializedLoanId.current = null
@@ -93,6 +109,7 @@ export function LoanRepaymentSheet({
       setCappedNote(null)
       setSubmitting(false)
       setActionError(null)
+      resetReload()
       return
     }
 
@@ -103,7 +120,7 @@ export function LoanRepaymentSheet({
       ?? ''
     setSelectedAccountId(defaultAccId)
     setQuoteAmount(loan.snapshot.outstandingBalance > 0 ? String(loan.snapshot.outstandingBalance) : '')
-  }, [isOpen, loan, payment, eligibleAccounts])
+  }, [isOpen, loan, payment, eligibleAccounts, resetReload])
 
   const cycles = useMemo(() => {
     const parsed = Number.parseInt(cyclesInput, 10)
@@ -170,13 +187,17 @@ export function LoanRepaymentSheet({
 
   const handleAdvanceSubmit = async () => {
     setActionError(null)
+    if (reload.isOpen) {
+      reload.demandAnswer()
+      return
+    }
     setSubmitting(true)
     try {
       if (!activePreview?.previewFingerprint) {
         setActionError('Wait for the repayment preview before confirming.')
         return
       }
-      await onAdvanceRepayment(loan.id, activePreview.cyclesCount, selectedAccountId || undefined, activePreview.previewFingerprint, activePreview.occurrences)
+      await onAdvanceRepayment(loan.id, activePreview.cyclesCount, selectedAccountId || undefined, activePreview.previewFingerprint, activePreview.occurrences, ...(reload.answer ? [reload.answer] : []))
       onClose()
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Failed to record advance repayment')
@@ -199,9 +220,13 @@ export function LoanRepaymentSheet({
       setActionError(`Settlement amount cannot exceed ${MAX_MONEY_AMOUNT_LABEL}.`)
       return
     }
+    if (reload.isOpen) {
+      reload.demandAnswer()
+      return
+    }
     setSubmitting(true)
     try {
-      await onFullSettlement(loan.id, settlementAmount, selectedAccountId || undefined)
+      await onFullSettlement(loan.id, settlementAmount, selectedAccountId || undefined, ...(reload.answer ? [reload.answer] : []))
       onClose()
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Failed to record full settlement')
@@ -226,6 +251,17 @@ export function LoanRepaymentSheet({
     </AlertBanner>
   )
 
+  const reloadQuestion = reload.asked && (
+    <StabilityReloadIntentCard
+      {...reload.card}
+      date={financialDate()}
+      amount={(tab === 'advance' ? activePreview?.totalAmount : settlementAmount) ?? 0}
+      cycleDay={cycleDay}
+      currency={currency}
+      hideSensitive={false}
+    />
+  )
+
   return (
     <BottomSheet
       isOpen={isOpen}
@@ -239,34 +275,15 @@ export function LoanRepaymentSheet({
       maxWidthClassName="max-w-xl"
     >
       <div className="space-y-5">
-        {/* Mode switcher tabs */}
-        <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted/60 p-1 text-xs font-semibold">
-          <Button
-            variant="tertiary"
-            type="button"
-            aria-pressed={tab === 'advance'}
-            onClick={() => { setTab('advance'); setActionError(null) }}
-            className={`rounded-lg py-2 transition-all cursor-pointer text-center ${
-              tab === 'advance'
-                ? 'bg-card hover:bg-card text-foreground shadow-xs font-semibold'
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            Advance cycles
-          </Button>
-          <Button
-            variant="tertiary"
-            type="button"
-            aria-pressed={tab === 'settlement'}
-            onClick={() => { setTab('settlement'); setActionError(null) }}
-            className={`rounded-lg py-2 transition-all cursor-pointer text-center ${
-              tab === 'settlement'
-                ? 'bg-card hover:bg-card text-foreground shadow-xs font-semibold'
-                : 'text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            Full settlement
-          </Button>
+        <div className="flex justify-center">
+          <Tabs
+            variant="segmented"
+            label="Kind of repayment"
+            idPrefix="loan-repayment"
+            value={tab}
+            onValueChange={next => { setTab(next); setActionError(null) }}
+            options={REPAYMENT_TABS}
+          />
         </div>
 
         {actionError && (
@@ -396,6 +413,7 @@ export function LoanRepaymentSheet({
                 ) : null}
 
                 {accountField}
+                {reloadQuestion}
 
                 <ModalActions className="pt-2">
                   <Button variant="secondary" type="button" onClick={onClose} disabled={submitting} className="rounded-xl">
@@ -453,6 +471,7 @@ export function LoanRepaymentSheet({
 
               {accountField}
             </div>
+            {reloadQuestion}
 
             <ModalActions className="pt-2">
               <Button variant="secondary" type="button" onClick={onClose} disabled={submitting} className="rounded-xl">

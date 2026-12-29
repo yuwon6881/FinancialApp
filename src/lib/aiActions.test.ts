@@ -62,6 +62,7 @@ function makeDeps(overrides: Partial<AiActionsDeps> = {}): AiActionsDeps {
     setConfirmModalData: vi.fn(),
     handleDiscardSubscription: vi.fn(),
     handleConfirmSubscription: vi.fn(),
+    openBillReview: vi.fn(),
     handlePurchaseWishlistItem: vi.fn(),
     handleUnpurchaseWishlistItem: vi.fn(),
     ...overrides,
@@ -257,6 +258,20 @@ describe('dispatchAiActions — record actions', () => {
     }
     const d = makeDeps({ getPendingNotifications: () => [pending] })
     await dispatchAiActions([{ type: 'requestConfirmRecurringBill', payload: { id: 'rp1' } }], d)
+    expect(d.setConfirmModalData).toHaveBeenCalledOnce()
+  })
+
+  it('opens the bills to review for one paid from the fund, so its put-back question gets asked', async () => {
+    const pending = { recurringPaymentId: 'rp1', name: 'Road tax', billingDate: '2026-08-04', ledgerCategory: 'Stability' }
+    const d = makeDeps({ getPendingNotifications: () => [pending as ReturnType<AiActionsDeps['getPendingNotifications']>[number]] })
+
+    await dispatchAiActions([{ type: 'requestConfirmRecurringBill', payload: { id: 'rp1' } }], d)
+    expect(d.openBillReview).toHaveBeenCalledOnce()
+    expect(d.setConfirmModalData).not.toHaveBeenCalled()
+
+    // Skipping it takes nothing out of the fund.
+    await dispatchAiActions([{ type: 'requestDiscardRecurringBill', payload: { id: 'rp1' } }], d)
+    expect(d.openBillReview).toHaveBeenCalledOnce()
     expect(d.setConfirmModalData).toHaveBeenCalledOnce()
   })
 

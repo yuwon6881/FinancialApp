@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { StabilityReloadObligation, Transaction } from '@/types'
-import { openingAfterEarlierChanges } from './stabilityCarriedChanges'
+import { openingAfterEarlierChanges, openingWithoutPutBack } from './stabilityCarriedChanges'
 
 const withdrawal = (overrides: Partial<Transaction> = {}): Transaction => ({
   id: 'roof', date: '2026-05-12', description: 'Roof repair', category: 'Home', ledgerCategory: 'Stability',
@@ -71,8 +71,31 @@ describe('openingAfterEarlierChanges', () => {
       expect(openingAfterEarlierChanges({ outstanding: 600 }, [], [putBack()], month)).toMatchObject({ outstanding: 350 })
     })
 
-    it('ignores a balance correction, which puts nothing back', () => {
-      expect(openingAfterEarlierChanges(opening, [], [putBack({ ledgerCategory: 'Stability', isAccountBalanceAdjustment: true })], month)).toBe(opening)
+    it('counts a balance correction upwards like any other put-back', () => {
+      const correction = putBack({ ledgerCategory: 'Stability', isAccountBalanceAdjustment: true })
+      expect(openingAfterEarlierChanges(opening, [], [correction], month).outstanding).toBe(350)
+      expect(openingAfterEarlierChanges(opening, [correction], [], month).outstanding).toBe(850)
+    })
+  })
+
+  describe('taking one put-back out altogether', () => {
+    const month = (date: string) => date.slice(0, 7)
+    const salary = (amount: number, date = '2026-05-28') => ({
+      id: 'salary-split-Stability', date, description: 'Salary', category: 'Transfer', ledgerCategory: 'Transfer:Income->Stability', amount,
+    } as Transaction)
+    const parent = { id: 'salary', date: '2026-05-28', description: 'Salary', category: 'Salary', ledgerCategory: 'Income', amount: 4000 } as Transaction
+
+    it('owes all of it again, a withdrawal it settled for good included', () => {
+      // The roof is still open and older than the salary, so all 500 of the share went against money
+      // owed: 300 to the roof, and 200 to one the queue no longer names.
+      expect(openingWithoutPutBack(opening, [parent, salary(500)], month)).toEqual({
+        outstanding: 1100, obligations: [owed({ remainingAmount: 900 })],
+      })
+    })
+
+    it('owes only what it can see when nothing older is open', () => {
+      expect(openingWithoutPutBack({ outstanding: 600, obligations: [owed({ date: '2026-05-30' })] }, [parent, salary(500)], month).outstanding).toBe(900)
+      expect(openingWithoutPutBack({ outstanding: 0, obligations: [] }, [parent, salary(500)], month).outstanding).toBe(0)
     })
   })
 

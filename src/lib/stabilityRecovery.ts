@@ -1,11 +1,11 @@
-// Emergency-fund IOU projection: replays the cycle with queued work against the same opening queue
+// Emergency-fund IOU projection: replays the cycle with queued work against the same opening state
 // the server used, then rebuilds the plan with `stabilityIou.ts`, so optimistic figures match what
 // the server will report once the work syncs.
 
 import type { StabilityIouWithdrawal, StabilityRecovery, StabilityReloadStatus, Transaction } from '@/types'
-import { openingAfterEarlierChanges } from './stabilityCarriedChanges'
+import { openingAfterEarlierChanges, openingWithoutPutBack } from './stabilityCarriedChanges'
 import { cycleKeyForDate } from './stabilityRecoveryConstants'
-import { computeStabilityIouPlan, type StabilityIouEntry } from './stabilityIou'
+import { computeStabilityIouPlan, roomToStabilityTarget, type StabilityIouEntry } from './stabilityIou'
 import {
   type StabilityReloadMovement,
   type StabilityReloadOpening,
@@ -16,6 +16,7 @@ import {
   normalizeReloadIntent,
   replayStabilityReload,
 } from './stabilityRecoveryReplay'
+import type { StabilityReloadPosition } from './stabilityTopUpLimit'
 
 export * from './stabilityRecoveryConstants'
 export * from './stabilityRecoveryReplay'
@@ -40,6 +41,7 @@ function openingStateFor(
       outstanding: detailedOutstanding,
       oldestOutstandingDate: recovery.openingOldestDate ?? open.find(obligation => obligation.remainingAmount > 0)?.date,
       obligations: open,
+      corrections: recovery.openingCorrections,
     }
   }
   const outstanding = recovery.openingOutstanding ?? Math.max(
@@ -49,6 +51,18 @@ function openingStateFor(
       baseMovements.reduce((sum, movement) => sum + (movement.marked ? Math.max(0, -movement.change) : 0), 0),
   )
   return { outstanding, oldestOutstandingDate: recovery.openingOldestDate ?? recovery.recoveryFromDate }
+}
+
+/** What the given figures were replayed from, for asking what other rows in the cycle would change. */
+export function stabilityPositionFor(recovery: StabilityRecovery, transactions: Transaction[]): StabilityReloadPosition {
+  const movements = describeStabilityReloadMovements(transactions)
+  return {
+    opening: openingStateFor(recovery, movements),
+    openingBalance: recovery.currentBalance - movements.reduce((sum, movement) => sum + movement.change, 0),
+    target: recovery.target,
+    movements,
+    planPoints: recovery.planPoints,
+  }
 }
 
 function statusInReplay(replay: StabilityReloadReplay, transaction: Transaction): StabilityReloadStatus | undefined {
@@ -140,14 +154,19 @@ export function projectStabilityRecovery(input: {
   cycleDay?: number
   /** Rows dated before the cycle, as the server has them and with queued work applied. */
   earlier?: { base: Transaction[]; projected: Transaction[] }
+  /** One put-back dated before the cycle, taken out as if it had never been recorded. */
+  withoutEarlierPutBack?: Transaction[]
 }): StabilityRecovery {
   const baseMovements = describeStabilityReloadMovements(input.baseTransactions)
   const projectedMovements = describeStabilityReloadMovements(input.projectedTransactions)
   const opening = openingStateFor(input.recovery, baseMovements)
+  const cycleOf = (date: string) =>
+    (input.cycleDay === undefined ? undefined : cycleKeyForDate(date, input.cycleDay)) ?? date
   const projectedOpening = input.earlier
-    ? openingAfterEarlierChanges(opening, input.earlier.base, input.earlier.projected, date =>
-        (input.cycleDay === undefined ? undefined : cycleKeyForDate(date, input.cycleDay)) ?? date)
-    : opening
+    ? openingAfterEarlierChanges(opening, input.earlier.base, input.earlier.projected, cycleOf)
+    : input.withoutEarlierPutBack
+      ? openingWithoutPutBack(opening, input.withoutEarlierPutBack, cycleOf)
+      : opening
   const baseNetChange = baseMovements.reduce((sum, movement) => sum + movement.change, 0)
   const projectedNetChange = projectedMovements.reduce((sum, movement) => sum + movement.change, 0)
   const baseReplay = replayStabilityReload(
@@ -203,6 +222,7 @@ export function projectStabilityRecovery(input: {
       openingObligations: projectedOpening.obligations,
       openingOutstanding: projectedOpening.outstanding,
       openingOldestDate: projectedOpening.obligations?.[0]?.date,
+      openingCorrections: projectedOpening.corrections,
     }),
   }
 
@@ -240,7 +260,12 @@ export function projectStabilityRecovery(input: {
     return outstandingShortfall > 0 ? common : { ...common, ...clearedPlan(input.recovery) }
   }
 
-  const plan = computeStabilityIouPlan({ currentCycleKey, putBackThisCycle, entries })
+  const plan = computeStabilityIouPlan({
+    currentCycleKey,
+    putBackThisCycle,
+    entries,
+    roomToTarget: roomToStabilityTarget(effectiveTarget, input.projectedBalance),
+  })
   return {
     ...common,
     cycleKey: currentCycleKey,

@@ -20,7 +20,7 @@ const payment = (overrides: Partial<RecurringPayment> = {}): RecurringPayment =>
 })
 
 describe('useRecurringPaymentsView', () => {
-  it('excludes an ended payment from the active count and committed total', () => {
+  it('leaves an ended payment out of the bills in the year ahead', () => {
     const { result } = renderHook(() => useRecurringPaymentsView({
       payments: [
         payment({ id: 'current' }),
@@ -36,7 +36,6 @@ describe('useRecurringPaymentsView', () => {
       onUpdatePayment: () => {},
     }))
 
-    expect(result.current.activeCount).toBe(1)
     expect(result.current.recurringYear.bills.map(bill => bill.id)).toEqual(['current'])
   })
 })

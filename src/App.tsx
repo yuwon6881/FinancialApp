@@ -183,6 +183,7 @@ function App() {
     optimisticDashboardData: financial.optimisticDashboardData,
     handleDiscardSubscription: financial.handleDiscardSubscription,
     handleConfirmSubscription: financial.handleConfirmSubscription,
+    openBillReview: () => dialogs.setShowLoginModal(true),
     handlePurchaseWishlistItem: financial.handlePurchaseWishlistItem,
     handleUnpurchaseWishlistItem: financial.handleUnpurchaseWishlistItem,
     requestDeletePayment: financial.requestDeletePayment,

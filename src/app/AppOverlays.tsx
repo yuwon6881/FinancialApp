@@ -151,6 +151,7 @@ export function AppOverlays({
         isOpen={dialogs.showLoginModal}
         pendingNotifications={currentPendingNotifications}
         currency={todayDashboardData?.setting.currency || financial.optimisticDashboardData?.setting?.currency || 'USD'}
+        cycleDay={todayDashboardData?.setting.cycleDay || financial.optimisticDashboardData?.setting?.cycleDay || 28}
         hideSensitive={prefs.hideSensitive}
         onClose={() => dialogs.setShowLoginModal(false)}
         onRevealSensitive={() => session.setShowPasswordPrompt(true)}

@@ -63,6 +63,19 @@ function wish(overrides: Partial<WishlistItem> = {}): WishlistItem {
 }
 
 describe('buildCycleSummary', () => {
+  it('names what moved in a bucket besides its income and its spending', () => {
+    const base = dashboard()
+    // Allocated 100 and spent nothing, yet the fund ended 200 lower: 300 was taken out by a correction.
+    const categories = base.categories.map(category => category.name === 'Stability'
+      ? { ...category, netChange: -200, remaining: 700 }
+      : category)
+    const summary = buildCycleSummary(dashboard({ categories }), null, [], 2026, 7, 1)
+
+    expect(summary.envelopes.map(envelope => [envelope.name, envelope.moves])).toEqual([
+      ['Essentials', 0], ['Growth', 0], ['Stability', -300], ['Rewards', 0],
+    ])
+  })
+
   it('describes savings rates and percentage-point changes without cryptic notation', () => {
     expect(formatRate(0.81)).toBe('81%')
     expect(formatRateChange(-0.8)).toBe('80 points lower')

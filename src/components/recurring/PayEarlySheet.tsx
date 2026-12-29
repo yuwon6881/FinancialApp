@@ -1,14 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { ActiveRecurringPayment, LedgerAccount, RecurringPayment } from '../../types'
+import type { ActiveRecurringPayment, LedgerAccount, RecurringPayment, StabilityReloadAnswer } from '../../types'
+import { financialDate } from '../../lib/financialDate'
 import { formatCurrencyVal } from '../../lib/utils'
 import { BottomSheet } from '../ui/BottomSheet'
 import { Button } from '../ui/Button'
 import { CustomSelect } from '../ui/CustomSelect'
 import { FormField } from '../ui/FormField'
 import { validPayment } from '../../lib/variableBills'
+import { StabilityReloadIntentCard } from '../ledger/transaction-form/StabilityReloadIntentCard'
+import { formatOccurrenceDate } from './formatters'
+import { useReloadQuestion } from './useReloadQuestion'
 import { VariableAmount } from './VariableAmount'
 import { SmartAmountInput } from '../ui/SmartAmountInput'
 import { AlertBanner } from '../ui/AlertBanner'
+import { ModalActions } from '../ui/ModalActions'
+import { Tabs } from '../ui/Tabs'
 import { InfoHint } from '../ui/InfoHint'
 import { Loader2 } from 'lucide-react'
 
@@ -18,11 +24,18 @@ interface PayEarlySheetProps {
   occurrence?: ActiveRecurringPayment | null
   accounts: LedgerAccount[]
   currency: string
+  /** Day the financial cycle starts; a bill paid from the fund schedules its put-back from it. */
+  cycleDay?: number
   onClose: () => void
-  onPayEarly: (id: string, amount?: number, accountId?: string, settlesOccurrence?: boolean, previousPaid?: number) => Promise<void> | void
+  onPayEarly: (id: string, amount?: number, accountId?: string, settlesOccurrence?: boolean, previousPaid?: number, reload?: StabilityReloadAnswer) => Promise<void> | void
 }
 
 type PayEarlyMode = 'full' | 'partial'
+
+const PAY_MODES: ReadonlyArray<{ value: PayEarlyMode; label: string }> = [
+  { value: 'full', label: 'Pay in full' },
+  { value: 'partial', label: 'Pay part amount' },
+]
 
 export function PayEarlySheet({
   isOpen,
@@ -30,6 +43,7 @@ export function PayEarlySheet({
   occurrence,
   accounts,
   currency,
+  cycleDay = 1,
   onClose,
   onPayEarly,
 }: PayEarlySheetProps) {
@@ -48,6 +62,8 @@ export function PayEarlySheet({
   const alreadyPaidAmount = Math.max(0, scheduledAmount - outstandingAmount)
   const isAutoDeduct = payment?.paymentMode !== 'Manual'
   const initializedPaymentIdRef = useRef<string | null>(null)
+  const reload = useReloadQuestion(payment?.ledgerCategory === 'Stability')
+  const { reset: resetReload } = reload
 
   useEffect(() => {
     if (!isOpen || !payment) {
@@ -64,7 +80,8 @@ export function PayEarlySheet({
     )
     setSelectedAccountId(isOpenBucketAccount ? payment.accountId : '')
     setError(null)
-  }, [isOpen, payment, accounts])
+    resetReload()
+  }, [isOpen, payment, accounts, resetReload])
 
   // Only open accounts in the bill's own bucket. Offering every account in every bucket made the
   // picker a trap: the server settles a bill in the bucket it is scheduled against, so any other
@@ -122,6 +139,16 @@ export function PayEarlySheet({
       }
     }
 
+    if (reload.isOpen) {
+      reload.demandAnswer()
+      return
+    }
+
+    const previousPaid = variable ? alreadyPaidAmount : undefined
+    const extras: [previousPaid?: number, reload?: StabilityReloadAnswer] = reload.answer
+      ? [previousPaid, reload.answer]
+      : previousPaid === undefined ? [] : [previousPaid]
+
     setSubmitting(true)
     try {
       await onPayEarly(
@@ -129,7 +156,7 @@ export function PayEarlySheet({
         mode === 'partial' ? parsedPartialAmount : finalAmount,
         (assignedAccount?.id ?? selectedAccountId) || undefined,
         mode === 'full',
-        ...(variable ? [alreadyPaidAmount] : []),
+        ...extras,
       )
       onClose()
     } catch (err: unknown) {
@@ -149,10 +176,32 @@ export function PayEarlySheet({
       title={
         <div className="min-w-0">
           <div className="text-sm font-semibold text-foreground">Pay {payment.name} early</div>
-          <p className="text-xs font-normal text-muted-foreground">Due on {payment.nextDueDate || 'upcoming date'}</p>
+          <p className="text-xs font-normal text-muted-foreground">{payment.nextDueDate ? `Due ${formatOccurrenceDate(payment.nextDueDate)}` : 'Not due yet'}</p>
         </div>
       }
       maxWidthClassName="max-w-lg"
+      stickyFooter
+      footer={isAutoDeduct ? undefined : (
+        <ModalActions>
+          <Button variant="secondary" type="button" onClick={onClose} disabled={submitting}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            type="button"
+            onClick={handleSubmit}
+            disabled={Boolean(variable && !validPayment(raw)) || submitting || isAccountMissing || (mode === 'partial' && (parsedPartialAmount == null || parsedPartialAmount <= 0))}
+          >
+            {submitting ? (
+              <span className="flex items-center gap-1.5"><Loader2 className="size-3.5 animate-spin" /> Recording…</span>
+            ) : (
+              <span>
+                Pay now ({formatCurrencyVal(mode === 'partial' ? (parsedPartialAmount ?? 0) : finalAmount, currency)})
+              </span>
+            )}
+          </Button>
+        </ModalActions>
+      )}
     >
       <div className="space-y-5">
         {isAutoDeduct ? (
@@ -161,34 +210,15 @@ export function PayEarlySheet({
           </AlertBanner>
         ) : (
           <>
-            {/* Full vs Partial switcher */}
-            <div className="grid grid-cols-2 gap-1 rounded-xl bg-muted/60 p-1 text-xs font-semibold">
-              <Button
-                variant="tertiary"
-                type="button"
-                aria-pressed={mode === 'full'}
-                onClick={() => { setMode('full'); setError(null) }}
-                className={`rounded-lg py-2 transition-all cursor-pointer text-center ${
-                  mode === 'full'
-                    ? 'bg-card hover:bg-card text-foreground shadow-xs font-semibold'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                Pay in full
-              </Button>
-              <Button
-                variant="tertiary"
-                type="button"
-                aria-pressed={mode === 'partial'}
-                onClick={() => { setMode('partial'); setError(null) }}
-                className={`rounded-lg py-2 transition-all cursor-pointer text-center ${
-                  mode === 'partial'
-                    ? 'bg-card hover:bg-card text-foreground shadow-xs font-semibold'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                Pay part amount
-              </Button>
+            <div className="flex justify-center">
+              <Tabs
+                variant="segmented"
+                label="How much to pay"
+                idPrefix="pay-early-mode"
+                value={mode}
+                onValueChange={next => { setMode(next); setError(null) }}
+                options={PAY_MODES}
+              />
             </div>
 
             {error && (
@@ -280,25 +310,16 @@ export function PayEarlySheet({
               </AlertBanner>
             )}
 
-            <div className="pt-2 flex items-center justify-end gap-2">
-              <Button variant="tertiary" type="button" onClick={onClose} disabled={submitting}>
-                Cancel
-              </Button>
-              <Button
-                variant="primary"
-                type="button"
-                onClick={handleSubmit}
-                disabled={Boolean(variable && !validPayment(raw)) || submitting || isAutoDeduct || isAccountMissing || (mode === 'partial' && (parsedPartialAmount == null || parsedPartialAmount <= 0))}
-              >
-                {submitting ? (
-                  <span className="flex items-center gap-1.5"><Loader2 className="size-3.5 animate-spin" /> Recording…</span>
-                ) : (
-                  <span>
-                    Pay now ({formatCurrencyVal(mode === 'partial' ? (parsedPartialAmount ?? 0) : finalAmount, currency)})
-                  </span>
-                )}
-              </Button>
-            </div>
+            {reload.asked && (
+              <StabilityReloadIntentCard
+                {...reload.card}
+                date={financialDate()}
+                amount={mode === 'partial' ? parsedPartialAmount ?? 0 : finalAmount}
+                cycleDay={cycleDay}
+                currency={currency}
+                hideSensitive={false}
+              />
+            )}
           </>
         )}
       </div>

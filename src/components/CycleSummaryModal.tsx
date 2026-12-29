@@ -222,6 +222,14 @@ export function CycleSummaryModal({
                       </span>
                     </div>
                   </div>
+                  {envelope.moves !== 0 && (
+                    <div className="mt-2.5 flex items-center justify-between gap-3 px-1 text-label">
+                      <span className="min-w-0 text-muted-foreground">Moves and adjustments</span>
+                      <span className="shrink-0 font-semibold tabular-nums text-foreground">
+                        {envelope.moves < 0 ? '−' : '+'}{formatSensitive(Math.abs(envelope.moves))}
+                      </span>
+                    </div>
+                  )}
                   {envelope.accounts.length > 0 && (
                     <div className="mt-3 border-t border-border/40 pt-3">
                       <div className="mb-2 flex items-center gap-1">
@@ -384,7 +392,7 @@ export function CycleSummaryModal({
                 )}
                 <div className="rounded-control inset-group p-3.5">
                   <p className="text-label font-medium text-muted-foreground">No-spend days</p>
-                  <p className="mt-1 text-caption font-semibold text-emerald-500">{summary.noSpendDays} days</p>
+                  <p className="mt-1 text-caption font-semibold text-emerald-500">{summary.noSpendDays} {summary.noSpendDays === 1 ? 'day' : 'days'}</p>
                 </div>
                 <div className="rounded-control inset-group p-3.5">
                   <p className="text-label font-medium text-muted-foreground">Expense entries</p>

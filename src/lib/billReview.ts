@@ -1,9 +1,13 @@
-import type { PendingNotification, RecurringPayment } from '../types'
+import type { PendingNotification, RecurringPayment, StabilityReloadAnswer, StabilityReloadIntent } from '../types'
+import { RELOAD_ANSWER_MISSING, reloadAnswer } from './stabilityReloadAnswer'
 import { formatCurrencyVal } from './utils'
 import { validPayment } from './variableBills'
 
 /** The amount field of one bill, so the list can put the cursor in the one that needs fixing. */
 export const billAmountFieldId = (notificationId: string) => `bill-amount-${notificationId}`
+
+/** The put-back question of one bill, for the same reason. */
+export const billReloadId = (notificationId: string) => `bill-reload-${notificationId}`
 
 /** What the user has changed about one bill before confirming it. */
 export interface BillDraft {
@@ -12,6 +16,9 @@ export interface BillDraft {
   partial?: boolean
   /** Typed amount: the part paid, or the actual total of a bill whose amount varies. */
   amount?: string
+  /** Asked of a bill paid from the Stability fund: does this money go back, and over how long. */
+  reloadIntent?: StabilityReloadIntent
+  repaymentCycles?: number
 }
 
 /** What confirming a bill as it stands would record. */
@@ -23,8 +30,10 @@ export interface BillPlan {
   paying: number
   /** Still owed afterwards. */
   remaining: number
-  /** Why it cannot be confirmed yet. */
+  reload?: StabilityReloadAnswer
+  /** Why it cannot be confirmed yet, and which question that leaves open. */
   error: string | null
+  errorField?: 'amount' | 'reload'
 }
 
 const cents = (value: number) => Math.round(value * 100) / 100
@@ -32,8 +41,24 @@ const cents = (value: number) => Math.round(value * 100) / 100
 export const isVariableBill = (bill: RecurringPayment | undefined): boolean =>
   Boolean(bill?.amountMode && bill.amountMode !== 'Fixed')
 
+/** Paying it takes money out of the Stability fund, so it has to say whether that goes back. */
+export const isPaidFromFund = (notification: PendingNotification): boolean => notification.ledgerCategory === 'Stability'
+
 /** Mirrors the server's settlement rules, so the review never offers a payment it would reject. */
 export function planBillPayment(
+  notification: PendingNotification,
+  bill: RecurringPayment | undefined,
+  draft: BillDraft,
+  options: { currency: string; defaultPaidDate?: string },
+): BillPlan {
+  const plan = planBillAmount(notification, bill, draft, options)
+  if (plan.error) return { ...plan, errorField: 'amount' }
+  if (!isPaidFromFund(notification)) return plan
+  const reload = reloadAnswer(draft.reloadIntent, draft.repaymentCycles)
+  return reload ? { ...plan, reload } : { ...plan, error: RELOAD_ANSWER_MISSING, errorField: 'reload' }
+}
+
+function planBillAmount(
   notification: PendingNotification,
   bill: RecurringPayment | undefined,
   draft: BillDraft,

@@ -1,5 +1,6 @@
 import * as api from './api'
-import type { CategoryFlowType, FinancialSetting, InvestmentCashFlow, InvestmentAllocationSleeve, LedgerAccount, RecurringPayment, SavingsGoal, Transaction, TransactionCategory, WishlistItem } from '../types'
+import type { CategoryFlowType, FinancialSetting, InvestmentCashFlow, InvestmentAllocationSleeve, LedgerAccount, RecurringPayment, SavingsGoal, StabilityReloadAnswer, Transaction, TransactionCategory, WishlistItem } from '../types'
+import { storedReloadAnswer } from './stabilityReloadAnswer'
 import { settingWrites, type DispatchResult, type OutboxPayload, type QueuedOp } from './outbox'
 import type { BulkTransactionMutationResult } from './api/transactionBulk'
 
@@ -21,6 +22,12 @@ const saveSharedCap = async ({ type, targetId, payload }: QueuedOp, method: 'POS
     limit: Number(payload?.limit),
     categoryIds: payload?.categoryIds as string[],
   })
+}
+
+const settlementExtras = ({ payload }: QueuedOp): [confirmVariable?: boolean, reload?: StabilityReloadAnswer] => {
+  const reload = storedReloadAnswer(payload?.optimisticTransaction)
+  if (reload) return [payload?.confirmVariable ? true : undefined, reload]
+  return payload?.confirmVariable ? [true] : []
 }
 
 const HANDLERS: Record<string, (op: QueuedOp) => Promise<DispatchResult>> = {
@@ -65,7 +72,7 @@ const HANDLERS: Record<string, (op: QueuedOp) => Promise<DispatchResult>> = {
       ? String(op.payload.optimisticTransaction.postedAt)
       : undefined,
     typeof op.payload?.amount === 'number' ? op.payload.amount : undefined,
-    ...(op.payload?.confirmVariable ? [true] : []),
+    ...settlementExtras(op),
   ),
 
   'wishlistItem:add': (op) => api.addWishlistItem(op.payload as Partial<WishlistItem>, op.id),
@@ -120,6 +127,7 @@ const HANDLERS: Record<string, (op: QueuedOp) => Promise<DispatchResult>> = {
       op.id,
       typeof op.payload?.previewFingerprint === 'string' ? op.payload.previewFingerprint : undefined,
       typeof op.payload?.postedAt === 'string' ? op.payload.postedAt : undefined,
+      storedReloadAnswer(op.payload),
     )
   },
   'loan:fullSettlement': async (op) => {
@@ -130,6 +138,7 @@ const HANDLERS: Record<string, (op: QueuedOp) => Promise<DispatchResult>> = {
       typeof op.payload?.accountId === 'string' ? op.payload.accountId : undefined,
       op.id,
       typeof op.payload?.postedAt === 'string' ? op.payload.postedAt : undefined,
+      storedReloadAnswer(op.payload),
     )
   },
   'loan:undoRepayment': async (op) => {

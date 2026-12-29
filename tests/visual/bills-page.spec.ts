@@ -97,6 +97,15 @@ test('Bills keeps its shape', async ({ page }) => {
   await expect(page).toHaveScreenshot('bills-page.png')
 })
 
+test('the next bill opens in a sheet at every width', async ({ page }) => {
+  await openBills(page)
+  await page.getByRole('button', { name: /Next.*Electricity/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Electricity' })
+  await expect(sheet).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(sheet).toBeHidden()
+})
+
 test('the averages stay one tap away', async ({ page }) => {
   await openBills(page)
   await page.getByRole('button', { name: 'Averages' }).click()

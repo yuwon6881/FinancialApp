@@ -74,6 +74,7 @@ export function BillCycleCard({
           {nextPayment && nextState && (
             <Button
               variant="tertiary"
+              aria-haspopup="dialog"
               onClick={() => onOpenBill(nextPayment.id)}
               className="w-full min-w-0 justify-start gap-2 rounded-control inset-group px-3 font-normal"
             >

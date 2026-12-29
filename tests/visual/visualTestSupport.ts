@@ -204,11 +204,11 @@ export const stabilityRecoveryFixture = {
   paymentThisCycle: 225.59,
   putBackThisCycle: 120,
   dueThisCycle: 105.59,
-  paymentNextCycle: 95,
+  paymentNextCycle: 170.59,
   isDeferred: false,
   status: 'due',
-  estimatedCyclesLeft: 4,
-  estimatedClearCycleKey: '2026-10',
+  estimatedCyclesLeft: 3,
+  estimatedClearCycleKey: '2026-09',
   withdrawals: [
     {
       transactionId: 'withdrawal-car', date: '2026-06-09', description: 'Car repair', originCycleKey: '2026-06',

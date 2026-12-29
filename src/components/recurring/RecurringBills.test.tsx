@@ -333,6 +333,26 @@ describe('RecurringBills list', () => {
   })
 })
 
+describe('RecurringBills opened from outside the list', () => {
+  const bills = [{ ...basePayment, id: 'a', name: 'Gym' }, { ...basePayment, id: 'b', name: 'Phone' }]
+
+  it('shows the bill in a sheet on wide screens, over the panel that already has one', () => {
+    const onCloseSheet = vi.fn()
+    renderCards(bills, { selectedId: 'a', sheetRequested: true, onCloseSheet })
+    const sheet = screen.getByRole('dialog', { name: 'Gym' })
+    expect(within(sheet).getByRole('button', { name: 'Edit Gym' })).toBeTruthy()
+
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(onCloseSheet).toHaveBeenCalled()
+  })
+
+  it('never puts another bill in the sheet once the one asked for is gone', () => {
+    renderCards([bills[1]], { selectedId: 'a', sheetRequested: true })
+    expect(screen.getByRole('complementary', { name: 'Phone details' })).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+})
+
 describe('RecurringBills below the wide tier', () => {
   beforeAll(() => {
     Element.prototype.scrollIntoView = vi.fn()

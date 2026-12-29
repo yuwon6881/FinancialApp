@@ -33,6 +33,18 @@ describe('planBillPayment', () => {
     expect(plan({ partial: true, amount })).toMatchObject({ paying: 0, remaining: 870, error: expect.any(String) })
   })
 
+  it('waits for the put-back answer of a bill paid from the fund, and carries it', () => {
+    const fund = { ledgerCategory: 'Stability' }
+    expect(plan({}, fund)).toMatchObject({ paying: 870, error: expect.any(String), errorField: 'reload' })
+    expect(plan({ reloadIntent: 'Required' }, fund))
+      .toMatchObject({ error: null, reload: { stabilityReloadIntent: 'Required', stabilityRepaymentCycles: 3 } })
+    expect(plan({ reloadIntent: 'Required', repaymentCycles: 6 }, fund).reload?.stabilityRepaymentCycles).toBe(6)
+    expect(plan({ reloadIntent: 'NotRequired', repaymentCycles: 6 }, fund).reload).toEqual({ stabilityReloadIntent: 'NotRequired' })
+    // The amount comes first: without one there is nothing to put back.
+    expect(plan({ partial: true, amount: '' }, fund).errorField).toBe('amount')
+    expect(plan({ reloadIntent: 'Required' }).reload).toBeUndefined()
+  })
+
   it('never part-pays an automatic deduction, which the server refuses', () => {
     expect(plan({ partial: true, amount: '100' }, { paymentMode: 'AutoDeduct' })).toMatchObject({ paying: 870, error: null })
   })

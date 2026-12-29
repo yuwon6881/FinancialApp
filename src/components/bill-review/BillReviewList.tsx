@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import {
-  billAmountFieldId, groupBillsByCycle, hasPartPayment, isVariableBill, planBillPayment, type BillDraft,
+  billAmountFieldId, billReloadId, groupBillsByCycle, hasPartPayment, isPaidFromFund, isVariableBill, planBillPayment, type BillDraft,
 } from '../../lib/billReview'
 import { financialDate } from '../../lib/financialDate'
 import { formatCurrencyVal } from '../../lib/utils'
-import type { LedgerAccount, PendingNotification, RecurringPayment } from '../../types'
+import type { LedgerAccount, PendingNotification, RecurringPayment, StabilityReloadAnswer } from '../../types'
 import { AlertBanner } from '../ui/AlertBanner'
 import { Button } from '../ui/Button'
 import { Checkbox } from '../ui/Checkbox'
@@ -16,11 +16,12 @@ interface BillReviewListProps {
   accounts: LedgerAccount[]
   pendingNotifications: PendingNotification[]
   currency: string
+  cycleDay: number
   hideSensitive: boolean
   headingRef: RefObject<HTMLElement | null>
   onClose: () => void
   onRevealSensitive?: () => void
-  onConfirm: (notification: PendingNotification, paidDate: string, amount?: number, confirmVariable?: boolean) => void
+  onConfirm: (notification: PendingNotification, paidDate: string, amount?: number, confirmVariable?: boolean, reload?: StabilityReloadAnswer) => void
   onSkip: (notification: PendingNotification) => void
   onRemove: (recurringPaymentId: string) => void
 }
@@ -39,7 +40,7 @@ const NO_DRAFT: Omit<StoredDraft, 'forAmount'> = {}
  * while they are ticked, so a long list can be worked through without it moving under the finger.
  */
 export function BillReviewList({
-  bills, accounts, pendingNotifications, currency, hideSensitive, headingRef,
+  bills, accounts, pendingNotifications, currency, cycleDay, hideSensitive, headingRef,
   onClose, onRevealSensitive, onConfirm, onSkip, onRemove,
 }: BillReviewListProps) {
   // Decided once: working a list down to its last bill must not turn that bill into one a repeated
@@ -94,8 +95,10 @@ export function BillReviewList({
       const kept = stored?.forAmount === notification.amount ? stored : undefined
       return { ...current, [notification.id]: { ...kept, ...patch, forAmount: notification.amount } }
     })
-    // The amount on a varying bill has to be checked, so ticking it brings the field up.
-    if (patch.selected && isVariableBill(billById.get(notification.recurringPaymentId))) setOpenId(notification.id)
+    // A varying amount has to be checked and money from the fund answered for, so ticking brings the row up.
+    if (patch.selected && (isVariableBill(billById.get(notification.recurringPaymentId)) || isPaidFromFund(notification))) {
+      setOpenId(notification.id)
+    }
   }
 
   const settle = (settled: typeof entries, send: (entry: typeof entries[number]) => void) => {
@@ -116,10 +119,12 @@ export function BillReviewList({
       setOpenId(id)
       setErrorId(id)
       // The field cannot take focus until its row has opened.
-      window.requestAnimationFrame(() => document.getElementById(billAmountFieldId(id))?.focus())
+      window.requestAnimationFrame(() => (blocked.plan.errorField === 'reload'
+        ? document.getElementById(billReloadId(id))?.querySelector<HTMLElement>('[role="radio"][tabindex="0"]')
+        : document.getElementById(billAmountFieldId(id)))?.focus())
       return
     }
-    settle(selected, ({ notification, plan }) => onConfirm(notification, plan.paidDate, plan.amount, plan.confirmVariable))
+    settle(selected, ({ notification, plan }) => onConfirm(notification, plan.paidDate, plan.amount, plan.confirmVariable, ...(plan.reload ? [plan.reload] : [])))
   }
 
   const canSkipSelected = selected.every(entry => !hasPartPayment(entry.notification))
@@ -180,6 +185,7 @@ export function BillReviewList({
                     draft={draft}
                     plan={plan}
                     currency={currency}
+                    cycleDay={cycleDay}
                     today={today}
                     hideSensitive={hideSensitive}
                     standalone={isStandalone}

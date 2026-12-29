@@ -137,7 +137,7 @@ describe('BucketsSection', () => {
     expect(essentials.getByText('RM 7.93')).toBeTruthy()
     // The rows read as a sum: carried over + income - spent + moves = the balance now.
     expect(essentials.getByText('+RM 1896.00').className).toContain('text-emerald-600')
-    expect(essentials.getByText('-RM 1539.51').className).toContain('text-foreground')
+    expect(essentials.getByText('−RM 1539.51').className).toContain('text-foreground')
     expect(essentials.getByText('Moves and adjustments')).toBeTruthy()
     expect(essentials.getByText('+RM 7.93').className).toContain('text-muted-foreground')
     expect(essentials.getByText('Balance now')).toBeTruthy()
@@ -170,7 +170,7 @@ describe('BucketsSection', () => {
     const essentials = within(screen.getByTestId('bucket-essentials'))
     expect(essentials.getByText('RM -1401.37')).toBeTruthy()
     expect(essentials.getByText('+RM 2070.62')).toBeTruthy()
-    expect(essentials.getByText('-RM 950.26')).toBeTruthy()
+    expect(essentials.getByText('−RM 950.26')).toBeTruthy()
     // Income less spending accounts for the whole change, so there is no moves row.
     expect(essentials.queryByText('Moves and adjustments')).toBeNull()
     expect(essentials.getAllByText('RM -281.01').length).toBeGreaterThan(0)
@@ -187,7 +187,7 @@ describe('BucketsSection', () => {
     })
     const essentials = within(screen.getByTestId('bucket-essentials'))
     expect(essentials.getByText('→ 14.3%')).toBeTruthy()
-    expect(essentials.getByText('-RM 100.00')).toBeTruthy()
+    expect(essentials.getByText('−RM 100.00')).toBeTruthy()
     expect(essentials.getByText('RM 272.35')).toBeTruthy()
   })
 
@@ -226,8 +226,31 @@ describe('BucketsSection', () => {
     expect(stability.queryByText(/reached/)).toBeNull()
   })
 
+  // The reported case: the salary share filled the fund, then money left it later in the cycle.
+  it('marks a bucket as down when it ends lower than it started, whatever income it received', () => {
+    renderBuckets({
+      categories: [{
+        name: 'Stability', allocation: 0.15, target: 600, incomeAllocated: 600,
+        budget: 9400, spent: 0, netChange: -1400, remaining: 8000, accounts: [],
+      }],
+    })
+    const change = screen.getByTestId('bucket-change-stability')
+    expect(change.textContent).toBe('Change this cycle −RM1,400.00')
+    expect(change.innerHTML).not.toContain('emerald')
+    expect(within(screen.getByTestId('bucket-stability')).getByText('−RM 2000.00')).toBeTruthy()
+  })
+
+  it('marks a bucket as up in green, and says when nothing changed', () => {
+    renderBuckets({ categories: [mockCategories[1], { ...rewardsCategory, netChange: 0 }] })
+    const growth = screen.getByTestId('bucket-change-growth')
+    expect(growth.textContent).toBe('Change this cycle +RM800.00')
+    expect(growth.innerHTML).toContain('emerald')
+    expect(screen.getByTestId('bucket-change-rewards').textContent).toBe('Change this cycle No change')
+  })
+
   it('masks the rolling balances while amounts are hidden', () => {
     const { container } = renderBuckets({ amountsMasked: true })
+    expect(screen.getByTestId('bucket-change-essentials').textContent).not.toMatch(/[+−]|364/)
     expect(container.textContent).not.toContain('372.35')
     expect(container.textContent).not.toContain('1896.00')
   })

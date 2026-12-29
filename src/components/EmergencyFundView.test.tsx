@@ -63,7 +63,7 @@ describe('EmergencyFundView', () => {
   it('folds a long plan and opens it on request', () => {
     renderView({
       recovery: {
-        ...owing, outstandingShortfall: 1200, putBackThisCycle: 0, paymentThisCycle: 100, dueThisCycle: 100,
+        ...owing, currentBalance: 8800, outstandingShortfall: 1200, putBackThisCycle: 0, paymentThisCycle: 100, dueThisCycle: 100,
         withdrawals: [stabilityWithdrawalFixture({ originalAmount: 1200, remainingAtStart: 1200, remainingAmount: 1200, repaymentCycles: 12, share: 100 })],
       },
     })
@@ -77,6 +77,12 @@ describe('EmergencyFundView', () => {
   it('says when filling the fund ends the plan early', () => {
     renderView({ recovery: { ...owing, target: 9600 } })
     expect(screen.getByText(paragraph(/The fund is full after \$500\.00 more, which clears the rest/))).toBeTruthy()
+    const rows = within(screen.getByRole('table', { name: 'Payments ahead' })).getAllByRole('row').slice(1)
+    expect(rows.map(row => row.textContent)).toEqual([
+      'Jul 2026Still due now$180.00$600.00',
+      'Aug 2026$300.00$300.00',
+      'Sep 2026$20.00Fund full',
+    ])
   })
 
   it('never rounds the fund up to its target', () => {
@@ -94,6 +100,19 @@ describe('EmergencyFundView', () => {
     expect(within(list).getByText(/back by Sep 2026/)).toBeTruthy()
     fireEvent.click(within(list).getByRole('button', { name: 'Open Car repair in Activity' }))
     expect(onOpenTransaction).toHaveBeenCalledWith(owing.withdrawals[0])
+  })
+
+  it('says how two withdrawals share what goes in, and says nothing about it for one', () => {
+    const order = /Anything extra goes to the oldest first/
+    const { unmount } = renderView()
+    expect(screen.queryByText(order)).toBeNull()
+    unmount()
+
+    renderView({ recovery: { ...owing, withdrawals: [
+      stabilityWithdrawalFixture({ transactionId: 'first', remainingAmount: 300 }),
+      stabilityWithdrawalFixture({ transactionId: 'second', remainingAmount: 480 }),
+    ] } })
+    expect(screen.getByText(order)).toBeTruthy()
   })
 
   it('leaves a withdrawal paid back this cycle off the list', () => {

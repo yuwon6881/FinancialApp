@@ -47,7 +47,14 @@ export function BillsPanel({
   const isExpanded = useIsExpanded()
   const [dayFilter, setDayFilter] = React.useState<string | null>(null)
   const [selectedId, setSelectedId] = React.useState<string | null>(null)
+  const [billSheetRequested, setBillSheetRequested] = React.useState(false)
   const [averagesOpen, setAveragesOpen] = React.useState(false)
+
+  // Picking a row uses the panel beside the list where there is one, so it drops any sheet request.
+  const selectBill = React.useCallback((id: string | null) => {
+    setSelectedId(id)
+    setBillSheetRequested(false)
+  }, [])
 
   // The cycle's occurrences with their paid state: the summary, the day strip and the list all read
   // this one model.
@@ -98,6 +105,7 @@ export function BillsPanel({
             view.clearCategoryFilters()
             setDayFilter(null)
             setSelectedId(id)
+            setBillSheetRequested(true)
           }}
           onOpenAverages={() => setAveragesOpen(true)}
         />
@@ -114,7 +122,9 @@ export function BillsPanel({
         // Changing what the list shows swaps it at once; only a bill that changes group moves.
         viewKey={[selectedMonth, selectedYear, dayFilter, view.sortOrder, ...view.selectedCategories].join('|')}
         selectedId={selectedId}
-        onSelect={setSelectedId}
+        onSelect={selectBill}
+        sheetRequested={billSheetRequested}
+        onCloseSheet={() => setBillSheetRequested(false)}
         dayFilter={dayFilter}
         onClearDayFilter={() => setDayFilter(null)}
         hideSensitive={hideSensitive}
@@ -132,9 +142,7 @@ export function BillsPanel({
         isOpen={averagesOpen}
         onClose={() => setAveragesOpen(false)}
         recurringYear={view.recurringYear}
-        activeCount={view.activeCount}
-        totalCount={payments.length}
-        includesEstimates={payments.some(payment => payment.active && payment.amountMode && payment.amountMode !== 'Fixed')}
+        totalCount={payments.filter(payment => !payment.isPendingDelete).length}
         isMasked={passiveMask}
         formatSensitive={formatSensitive}
       />

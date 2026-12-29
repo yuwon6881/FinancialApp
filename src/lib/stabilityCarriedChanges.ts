@@ -65,7 +65,7 @@ function applyRepaymentChange(
     const anonymous = cents(opening.outstanding - obligations.reduce((sum, item) => sum + item.remainingAmount, 0))
     if (anonymous > 0 && reaches(opening.oldestOutstandingDate)) left = cents(left - Math.min(anonymous, left))
   }
-  // Put-backs settle the oldest withdrawal first, so taking one away reopens the newest first.
+  // Close enough until the sync: the server knows which withdrawal each put-back really reached.
   const order = obligations.map((_, index) => index)
   for (const index of change > 0 ? order : order.reverse()) {
     const item = obligations[index]
@@ -104,6 +104,25 @@ export function openingAfterEarlierChanges(
   )
 }
 
+/**
+ * The opening queue as if one put-back from an earlier cycle had never been recorded.
+ *
+ * What it settled for good is no longer in the queue, but it can still be counted. While something
+ * is owed every put-back is used in full, so a withdrawal from before it that is still open proves
+ * that all of it went against money owed. The part the open withdrawals cannot account for went to
+ * ones settled since, and is owed again without a name.
+ */
+export function openingWithoutPutBack(
+  opening: StabilityReloadOpening,
+  rows: readonly Transaction[],
+  cycleOf: (date: string) => string,
+): StabilityReloadOpening {
+  const reopened = openingAfterEarlierChanges(opening, rows, [], cycleOf)
+  const [taken] = repaymentChanges(rows, [])
+  if (!taken || !opening.obligations?.some(item => item.date && item.date < taken.date)) return reopened
+  return { ...reopened, outstanding: Math.max(reopened.outstanding, cents(opening.outstanding - taken.change)) }
+}
+
 function openingAfterWithdrawalChanges(
   opening: StabilityReloadOpening,
   baseEarlier: readonly Transaction[],
@@ -129,7 +148,7 @@ function openingAfterWithdrawalChanges(
     changed = true
   }
   if (!changed) return opening
-  // Oldest first, as the queue repays; the sort is stable, so same-day order is kept.
+  // Oldest first, as the server lists them; the sort is stable, so same-day order is kept.
   obligations = [...obligations].sort((left, right) => (left.date ?? '').localeCompare(right.date ?? ''))
   return {
     ...opening,

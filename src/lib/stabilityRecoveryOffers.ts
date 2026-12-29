@@ -100,7 +100,12 @@ export function proposeTopUp(
   incomeAmount: number,
   buckets: RecoveryBucketState[],
   /** The fund's usual share of income, used to judge whether the remainder is worth spreading. */
-  stabilityAlloc = 0
+  stabilityAlloc = 0,
+  /**
+   * The most a top-up on an already recorded salary may be. A new salary is the last thing in the
+   * cycle, so its limit is simply what its own share leaves owed.
+   */
+  limitFor?: (share: number, ceiling: number) => { amount: number; clearsWhatIsOwed: boolean },
 ): RecoveryOffer | null {
   if (!isRecoveryActive(recovery)) return null
   if (!Number.isFinite(incomeAmount) || incomeAmount <= 0) return null
@@ -119,7 +124,9 @@ export function proposeTopUp(
   // The ledger posts whole cents, so a share of 99.995 can put back 99.99 and leave a cent owed.
   const postedContribution = floorToCent(normalStabilityContribution)
   const owedAfterShare = Math.max(0, roundCents(recovery.outstandingShortfall - postedContribution))
-  const reloadCapacity = Math.min(owedAfterShare, affordable, roomAfterNormal)
+  const ceiling = Math.min(affordable, roomAfterNormal)
+  const { amount: reloadCapacity, clearsWhatIsOwed } = limitFor?.(postedContribution, ceiling)
+    ?? { amount: Math.min(owedAfterShare, ceiling), clearsWhatIsOwed: owedAfterShare <= ceiling }
   if (reloadCapacity <= 0) return null
   const due = Math.max(0, recovery.dueThisCycle)
   const coveredBySalaryShare = due > 0 && postedContribution >= due ? postedContribution : 0
@@ -150,7 +157,7 @@ export function proposeTopUp(
   const trivialRemainder = incomeAmount * stabilityAlloc
   const wholeShortfallFits =
     requestedTopUp > 0 &&
-    reloadCapacity === owedAfterShare &&
+    clearsWhatIsOwed &&
     reloadCapacity <= safeCap && reloadCapacity <= trivialRemainder
   const proposedTopUp = wholeShortfallFits
     ? Math.max(0, floorToCent(reloadCapacity))

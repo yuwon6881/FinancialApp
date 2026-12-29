@@ -1,4 +1,4 @@
-import type { PayEarlyResult, RecurringPayment, RecurringReminderSettings, RecurringSettlementResult } from '../../types'
+import type { PayEarlyResult, RecurringPayment, RecurringReminderSettings, RecurringSettlementResult, StabilityReloadAnswer } from '../../types'
 import type { WirePayEarlyResult, WireRecurringPayment, WireRecurringSettlementResult } from '../apiTypes'
 import { deobfuscateActiveRecurringPayment, deobfuscateRecurringPayment, deobfuscateTransaction, obfuscateAmount } from './amounts'
 import { cachedGet, invalidateCache, jsonBody, request, requestVoid } from './client'
@@ -87,6 +87,7 @@ export async function settleRecurringOccurrence(
   postedAt?: string,
   amount?: number,
   confirmVariable?: boolean,
+  reload?: StabilityReloadAnswer,
 ): Promise<RecurringSettlementResult> {
   const data = await request<WireRecurringSettlementResult>(
     `/recurring-payments/${id}/occurrences/${occurrenceDate}/settle`,
@@ -101,6 +102,7 @@ export async function settleRecurringOccurrence(
         transactionId,
         postedAt,
         amount: amount != null ? obfuscateAmount(amount) : undefined,
+        ...reload,
       }),
       errorMessage: status === 'Paid' ? 'Failed to confirm this bill' : 'Failed to discard this bill',
     },

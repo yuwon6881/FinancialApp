@@ -133,8 +133,8 @@ test('Stability fund page lays out the IOU', async ({ page }) => {
 
   const iou = page.getByRole('region', { name: 'Putting money back' })
   await expect(iou.getByText('Payment due')).toBeVisible(FIRST_LOAD)
-  await expect(iou.getByText(/Clear by Oct 2026, about 4 cycles/)).toBeVisible()
-  await expect(iou.getByRole('table', { name: 'Payments ahead' }).getByRole('row')).toHaveCount(5)
+  await expect(iou.getByText(/Clear by Sep 2026, about 3 cycles/)).toBeVisible()
+  await expect(iou.getByRole('table', { name: 'Payments ahead' }).getByRole('row')).toHaveCount(4)
   await expect(page.getByRole('list', { name: 'Withdrawals being put back' }).getByText('Vet visit')).toBeVisible()
   await waitForStableLayout(page)
   await hideFloatingBars(page)

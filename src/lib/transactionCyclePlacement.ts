@@ -37,3 +37,33 @@ export function isTransactionOutsideCycle(
   const placement = getTransactionCyclePlacement(dateValue, cycleDay)
   return placement != null && (placement.month !== selectedMonth || placement.year !== selectedYear)
 }
+
+export interface OutsideCycleNotice {
+  message: string
+  /** The cycle every one of them is in; null when they are spread over more than one. */
+  target: { month: string; year: number } | null
+}
+
+/** What to say once transactions dated outside the cycle on screen have really been recorded. */
+export function outsideCycleNotice(
+  dates: readonly string[],
+  selectedMonth: string | undefined,
+  selectedYear: number | undefined,
+  cycleDay: number,
+): OutsideCycleNotice | null {
+  const placements = dates
+    .filter(date => isTransactionOutsideCycle(date, selectedMonth, selectedYear, cycleDay))
+    .flatMap(date => getTransactionCyclePlacement(date, cycleDay) ?? [])
+  const [first] = placements
+  if (!first) return null
+  const together = placements.every(placement => placement.label === first.label)
+  const place = together ? first.label : 'other cycles'
+  return {
+    message: placements.length > 1
+      ? `${placements.length} of these transactions belong to ${place}.`
+      : dates.length > 1
+        ? `One of these transactions belongs to ${place}.`
+        : `This transaction's posting date belongs to ${place}.`,
+    target: together ? { month: first.month, year: first.year } : null,
+  }
+}

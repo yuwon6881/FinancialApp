@@ -11,9 +11,9 @@ beforeAll(() => { window.innerWidth = 1440 })
 afterAll(() => { window.innerWidth = jsdomWidth })
 
 vi.mock('./ui/BottomSheet', () => ({
-  BottomSheet: ({ title, children }: { title: React.ReactNode; children: React.ReactNode }) => (
-    <div role="dialog">{title}{children}</div>
-  ),
+  BottomSheet: ({ isOpen, title, children, footer, onClose }: { isOpen: boolean; title: React.ReactNode; children: React.ReactNode; footer?: React.ReactNode; onClose: () => void }) => isOpen ? (
+    <div role="dialog">{title}{children}{footer}<span onClick={onClose}>dismiss sheet</span></div>
+  ) : null,
 }))
 vi.mock('./ui/DatePicker', () => ({
   DatePicker: ({ value, onChange }: { value: string; onChange: (value: string) => void }) => (
@@ -220,6 +220,53 @@ describe('RecurringPaymentsView form', () => {
     expect(screen.getByRole('button', { name: 'All' }).getAttribute('aria-pressed')).toBe('true')
     // A search result opens its bill beside the list.
     expect(screen.getByRole('complementary', { name: 'Insurance details' })).toBeTruthy()
+  })
+})
+
+// The reported fault: with the detail panel already showing the next bill, pressing Next on a wide
+// screen changed nothing anyone could see.
+describe('RecurringPaymentsView next bill', () => {
+  const bill = (id: string, name: string, dueDate: number) => ({
+    id, name, amount: -100, frequency: 'Monthly' as const, category: 'Bills', ledgerCategory: 'Essentials',
+    accountId: 'acct-essentials', nextDueDate: `2026-07-${dueDate}`, dueDate, startDate: `2026-01-${dueDate}`,
+    active: true, paymentMode: 'Manual' as const,
+  })
+  const due = (id: string, name: string, dueDate: string) => ({
+    id: `occ-${id}`, recurringPaymentId: id, name, amount: 100, category: 'Bills', ledgerCategory: 'Essentials',
+    dueDate, isPaid: false, isDiscarded: false, status: 'Pending' as const,
+  })
+
+  it.each([['wide', 1440], ['narrow', 1024]])('opens the bill on a %s screen, and again after closing it', (_label, width) => {
+    window.innerWidth = width
+    try {
+      render(
+        <RecurringPaymentsView
+          payments={[bill('gym', 'Gym', 10), bill('phone', 'Phone', 20)]}
+          accounts={accounts}
+          activeRecurringPayments={[due('gym', 'Gym', '2026-07-10'), due('phone', 'Phone', '2026-07-20')]}
+          selectedMonth="Jul"
+          selectedYear={2026}
+          cycleDay={1}
+          onAddPayment={vi.fn()}
+          onToggleActive={vi.fn()}
+          onDeletePayment={vi.fn()}
+          onUpdatePayment={vi.fn()}
+          categories={[{ id: 'bills', name: 'Bills' }]}
+        />,
+      )
+      const next = screen.getByRole('button', { name: /^Next\s*Gym/ })
+      for (let press = 0; press < 2; press += 1) {
+        expect(screen.queryByRole('dialog')).toBeNull()
+        fireEvent.click(next)
+        expect(screen.getByRole('dialog').textContent).toContain('Gym')
+        fireEvent.click(screen.getByText('dismiss sheet'))
+      }
+      // Picking a row on a wide screen still only fills the panel beside the list.
+      fireEvent.click(screen.getByRole('button', { name: 'Show details for Phone' }))
+      expect(Boolean(screen.queryByRole('dialog'))).toBe(width < 1280)
+    } finally {
+      window.innerWidth = 1440
+    }
   })
 })
 

@@ -211,8 +211,9 @@ export function useTransactionActions(deps: TransactionActionDependencies) {
     })
   }
 
-  const handleSyncDraftBatch = async () => {
-    if (draftTransactions.length === 0) return
+  /** Records the queue in the Ledger and answers with the dates that were recorded, none when nothing was. */
+  const handleSyncDraftBatch = async (): Promise<string[]> => {
+    if (draftTransactions.length === 0) return []
     const hasRestrictedDrafts = draftTransactions.some(draft => !isSessionSafeDraft(draft.id))
     const restrictedDraftsBlocked = hasRestrictedDrafts
       && (hideSensitiveRef.current || !guardSensitiveRef.current())
@@ -221,7 +222,7 @@ export function useTransactionActions(deps: TransactionActionDependencies) {
       : draftTransactions
     if (drafts.length === 0) {
       if (hideSensitiveRef.current) guardSensitiveRef.current()
-      return
+      return []
     }
     const { getDraftTransactionIssues } = await import('../../lib/draftTransactionValidation')
     const invalidDraft = drafts.find(draft => getDraftTransactionIssues(draft, allCategories).length > 0)
@@ -231,7 +232,7 @@ export function useTransactionActions(deps: TransactionActionDependencies) {
         'Draft needs review',
         'warning',
       )
-      return
+      return []
     }
     let documentChangesByDraft: Map<string, TransactionDocumentChanges>
     try {
@@ -242,12 +243,12 @@ export function useTransactionActions(deps: TransactionActionDependencies) {
       ] as const)))
     } catch (error) {
       showToast(getErrorMessage(error, 'Draft attachments could not be restored. Try again before adding these transactions.'), 'Draft files unavailable', 'error')
-      return
+      return []
     }
     const hasRestrictedDraftsAfterLoad = drafts.some(draft => !isSessionSafeDraft(draft.id))
     if (hasRestrictedDraftsAfterLoad && (hideSensitiveRef.current || !guardSensitiveRef.current())) {
       drafts = drafts.filter(draft => isSessionSafeDraft(draft.id))
-      if (drafts.length === 0) return
+      if (drafts.length === 0) return []
     }
     void triggerHaptic([25, 45, 25])
     const batchPostedAt = Date.now()
@@ -266,7 +267,7 @@ export function useTransactionActions(deps: TransactionActionDependencies) {
       }))
     } catch (error) {
       showToast(getErrorMessage(error, 'Draft attachments could not be saved for syncing. Try again before adding these transactions.'), 'Draft files unavailable', 'error')
-      return
+      return []
     }
     mutateQueue(prev => {
       let nextQueue = prev
@@ -293,6 +294,7 @@ export function useTransactionActions(deps: TransactionActionDependencies) {
     } catch {
       showToast('The transactions were queued, but obsolete local draft files could not be cleared.', 'Draft cleanup incomplete', 'warning')
     }
+    return drafts.map(draft => draft.date)
   }
 
   const handleDeleteTransaction = (

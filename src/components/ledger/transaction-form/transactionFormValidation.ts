@@ -1,6 +1,7 @@
 import type { LedgerAccount } from '../../../types'
 import { MAX_MONEY_AMOUNT, MAX_MONEY_AMOUNT_LABEL } from '../../../lib/moneyLimits'
 import { isStabilityReloadFormDrawdown } from '../../../lib/stabilityRecovery'
+import { RELOAD_ANSWER_MISSING } from '../../../lib/stabilityReloadAnswer'
 
 export function validateTransactionForm(state: {
   description: string
@@ -81,7 +82,7 @@ export function validateTransactionForm(state: {
     transferSource: state.transferSource ?? '',
     transferTarget: state.transferTarget ?? '',
   }) && state.stabilityReloadIntent !== 'Required' && state.stabilityReloadIntent !== 'NotRequired') {
-    errors.stabilityReloadIntent = 'Choose whether you will put this money back.'
+    errors.stabilityReloadIntent = RELOAD_ANSWER_MISSING
   }
   return errors
 }

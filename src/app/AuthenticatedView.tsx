@@ -19,7 +19,7 @@ import type { useReceiptSplitPolling } from '../lib/useReceiptSplitPolling'
 import { MONTH_NAMES } from '../lib/cycle'
 import { buildStabilityPlanPoints } from '../lib/stabilityRecovery'
 import { projectFinancialSetting } from '../lib/outbox'
-import { getTransactionCyclePlacement } from '../lib/transactionCyclePlacement'
+import { outsideCycleNotice } from '../lib/transactionCyclePlacement'
 import { openLedgerTransaction } from '../lib/openLedgerTransaction'
 import { reconcileInvestmentViews } from '../lib/investmentSync'
 import { withoutOpenedReviews } from '../lib/scanReviewAction'
@@ -118,21 +118,20 @@ export function AuthenticatedView({
   const showUiSpecimen = typeof navigator !== 'undefined'
     && navigator.webdriver
     && window.location.pathname === '/ui-specimen'
-  const handleOutsideCycleSave = (date: string) => {
+  // Only for transactions that have reached the Ledger; one waiting in review is not saved anywhere yet.
+  const handleOutsideCycleSave = (dates: string[]) => {
     const cycleDay = financial.optimisticDashboardData?.setting?.cycleDay || 28
-    const placement = getTransactionCyclePlacement(date, cycleDay)
-    if (!placement) return
+    const notice = outsideCycleNotice(dates, nav.selectedMonth, nav.selectedYear, cycleDay)
+    if (!notice) return
+    const { target } = notice
     dialogs.showToast(
-      `This transaction's posting date belongs to ${placement.label}.`,
+      notice.message,
       'Saved in another cycle',
       'info',
-      {
+      target ? {
         label: 'View cycle',
-        onAction: () => nav.handleNavigateToLedger({
-          targetMonth: placement.month,
-          targetYear: placement.year,
-        }),
-      },
+        onAction: () => nav.handleNavigateToLedger({ targetMonth: target.month, targetYear: target.year }),
+      } : undefined,
     )
   }
 

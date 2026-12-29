@@ -115,6 +115,30 @@ test('Save & new keeps the sheet open on a blank entry', async ({ page }) => {
   await expect(page.getByText('Afternoon coffee', { exact: true })).toBeVisible()
 })
 
+test('a transaction for another cycle says where it went only once it is in the Ledger', async ({ page }) => {
+  await establishSession(page)
+  await page.addInitScript(value => localStorage.setItem('draft_transactions', JSON.stringify(value)), [{
+    id: 'draft-last-cycle', date: '2026-01-05', description: 'Late receipt', category: 'Food',
+    ledgerCategory: 'Essentials', amount: -18, accountId: 'acct-essentials',
+  }])
+  await mockApi(page)
+  await page.goto('/drafts', { waitUntil: 'domcontentloaded' })
+  await expect(page.locator('main').getByText('Late receipt')).toBeVisible({ timeout: 25_000 })
+
+  const notice = page.getByText('Saved in another cycle', { exact: true })
+  if (test.info().project.name.startsWith('mobile')) await page.locator('main').getByText('Late receipt').click()
+  else await page.getByRole('button', { name: 'Edit Late receipt' }).click()
+  const editor = page.getByRole('dialog', { name: 'Edit Draft' })
+  await editor.getByLabel('Transaction description', { exact: false }).fill('Late lunch receipt')
+  await editor.getByRole('button', { name: /^Save/ }).click()
+  await expect(editor).toBeHidden()
+  await expect(page.locator('main').getByText('Late lunch receipt')).toBeVisible()
+  await expect(notice).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Add 1 draft to Ledger' }).click()
+  await expect(notice.first()).toBeVisible()
+})
+
 test('tapping a compact ledger row opens it for editing', async ({ page }) => {
   test.skip(!isCompact(), 'Tap-to-edit is the compact swipe row shortcut; wider tiers show inline actions.')
   await establishSession(page)

@@ -194,6 +194,7 @@ type WireStabilityIouWithdrawal = Omit<
 type WireStabilityRecovery = Omit<
   StabilityRecovery,
   | 'openingObligations'
+  | 'openingCorrections'
   | 'withdrawals'
   | 'planPoints'
   | 'target'
@@ -228,6 +229,7 @@ type WireStabilityRecovery = Omit<
   rewardsCommitted: WireAmount
   growthCommitted?: WireAmount
   openingObligations?: WireStabilityReloadObligation[]
+  openingCorrections?: WireAmount
   withdrawals?: WireStabilityIouWithdrawal[]
   planPoints?: { effectiveAt: string; target: WireAmount }[]
 }

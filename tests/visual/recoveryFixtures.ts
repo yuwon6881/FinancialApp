@@ -12,6 +12,7 @@ export const deferredRecovery = {
   dueThisCycle: 0,
   paymentNextCycle: 200.59,
   estimatedCyclesLeft: 3,
+  estimatedClearCycleKey: '2026-10',
   withdrawals: stabilityRecoveryFixture.withdrawals.map(withdrawal => ({
     ...withdrawal,
     originCycleKey: '2026-07',
@@ -27,4 +28,5 @@ export const coveredRecovery = {
   dueThisCycle: 0,
   paymentNextCycle: 200.59,
   estimatedCyclesLeft: 3,
+  estimatedClearCycleKey: '2026-10',
 } satisfies StabilityRecovery

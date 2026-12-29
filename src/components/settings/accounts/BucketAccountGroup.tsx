@@ -1,4 +1,4 @@
-import { Plus, Scale } from 'lucide-react'
+import { PencilLine, Plus } from 'lucide-react'
 import type { LedgerAccount } from '../../../types'
 import type { AccountBillRoster as AccountBillRosterType } from '../../../lib/accountBillRoster'
 import { cn, formatCurrencyVal } from '../../../lib/utils'
@@ -95,7 +95,7 @@ export function BucketAccountGroup({
             disabled={disabled || hideSensitive}
             items={[
               { label: 'Add account', icon: Plus, onSelect: () => onAdd(bucket) },
-              ...(openCount > 0 ? [{ label: 'Update balances', icon: Scale, onSelect: () => onUpdateBalances(bucket) }] : []),
+              ...(openCount > 0 ? [{ label: 'Update balances', icon: PencilLine, onSelect: () => onUpdateBalances(bucket) }] : []),
             ]}
             className="-mr-2 text-muted-foreground"
           />

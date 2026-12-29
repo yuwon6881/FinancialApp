@@ -1,4 +1,4 @@
-import type { Loan, LoanRepaymentActionResult, LoanRepaymentPreviewResult } from '../../types'
+import type { Loan, LoanRepaymentActionResult, LoanRepaymentPreviewResult, StabilityReloadAnswer } from '../../types'
 import type { WireLoan, WireLoanRepaymentActionResult, WireLoanRepaymentPreviewResult, WireLoanScheduleEntry } from '../apiTypes'
 import { deobfuscateLoan, deobfuscateLoanRepaymentAction, deobfuscateLoanRepaymentPreview, deobfuscateLoanSchedule, obfuscateAmount } from './amounts'
 import { cachedGet, invalidateCache, jsonBody, request, requestVoid } from './client'
@@ -79,6 +79,7 @@ export async function advanceCyclesRepayment(
   clientKey?: string,
   previewFingerprint?: string,
   postedAt?: string,
+  reload?: StabilityReloadAnswer,
 ): Promise<LoanRepaymentActionResult> {
   const data = await request<WireLoanRepaymentActionResult>(`/loans/${encodeURIComponent(id)}/repayments/advance-cycles`, {
     method: 'POST',
@@ -88,6 +89,7 @@ export async function advanceCyclesRepayment(
       clientKey,
       previewFingerprint,
       postedAt,
+      ...reload,
     }),
     errorMessage: 'Failed to record advance repayment',
   })
@@ -101,6 +103,7 @@ export async function fullSettlementRepayment(
   accountId?: string,
   clientKey?: string,
   postedAt?: string,
+  reload?: StabilityReloadAnswer,
 ): Promise<LoanRepaymentActionResult> {
   const data = await request<WireLoanRepaymentActionResult>(`/loans/${encodeURIComponent(id)}/repayments/full-settlement`, {
     method: 'POST',
@@ -109,6 +112,7 @@ export async function fullSettlementRepayment(
       accountId,
       clientKey,
       postedAt,
+      ...reload,
     }),
     errorMessage: 'Failed to record full loan settlement',
   })

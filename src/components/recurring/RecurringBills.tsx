@@ -29,6 +29,9 @@ interface RecurringBillsProps {
   viewKey: string
   selectedId: string | null
   onSelect: (id: string | null) => void
+  /** Asks for the selected bill in a sheet on wide screens too, where picking a row only fills the panel beside the list. */
+  sheetRequested?: boolean
+  onCloseSheet?: () => void
   /** A day picked on the day strip (yyyy-MM-dd): only the bills due that day are listed. */
   dayFilter?: string | null
   onClearDayFilter?: () => void
@@ -60,7 +63,9 @@ const ROW_MOTION = { closed: { height: 0, opacity: 0 }, open: { height: 'auto', 
 /**
  * Bills as one list, grouped by what needs doing: everything still to pay this cycle, then what is
  * paid, then the bills other cycles will ask for. Picking a bill opens its detail beside the list on
- * wide screens and in a sheet below that.
+ * wide screens and in a sheet below that. A bill asked for from outside the list opens the sheet at
+ * every width: it is often the one already beside the list, or one scrolled out of view, so filling
+ * the panel alone would look like nothing happened.
  */
 export const RecurringBills: React.FC<RecurringBillsProps> = ({
   payments,
@@ -70,6 +75,8 @@ export const RecurringBills: React.FC<RecurringBillsProps> = ({
   viewKey,
   selectedId,
   onSelect,
+  sheetRequested = false,
+  onCloseSheet,
   dayFilter = null,
   onClearDayFilter,
   highlightedId = null,
@@ -188,18 +195,21 @@ export const RecurringBills: React.FC<RecurringBillsProps> = ({
         </aside>
       )}
 
-      {!isWide && (
-        <BottomSheet
-          isOpen={Boolean(selectedRow)}
-          onClose={() => onSelect(null)}
-          title={selectedRow?.payment.name ?? ''}
-          maxWidthClassName="max-w-lg"
-        >
-          {selectedRow && (
-            <BillDetail payment={selectedRow.payment} state={selectedRow.state} showTitle={false} {...detailProps} />
-          )}
-        </BottomSheet>
-      )}
+      <BottomSheet
+        // On wide screens the panel falls back to the first bill; the sheet only ever shows the one asked for.
+        isOpen={Boolean(selectedRow) && (!isWide || (sheetRequested && effectiveId === selectedId))}
+        onClose={() => {
+          onCloseSheet?.()
+          // Beside the list the bill stays selected; without the panel, closing it lets go of it.
+          if (!isWide) onSelect(null)
+        }}
+        title={selectedRow?.payment.name ?? ''}
+        maxWidthClassName="max-w-lg"
+      >
+        {selectedRow && (
+          <BillDetail payment={selectedRow.payment} state={selectedRow.state} showTitle={false} {...detailProps} />
+        )}
+      </BottomSheet>
     </div>
   )
 }

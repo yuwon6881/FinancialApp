@@ -225,7 +225,7 @@ describe('useFinancialData', () => {
     await act(async () => {
       await result.current.handleUpdateDraftTransaction(draft.id, { ...draft, description: 'Changed' } as any)
       await result.current.handleDeleteDraftTransaction(draft.id)
-      await result.current.handleSyncDraftBatch()
+      await expect(result.current.handleSyncDraftBatch()).resolves.toEqual([])
     })
 
     expect(result.current.draftTransactions).toEqual([draft])
@@ -304,8 +304,9 @@ describe('useFinancialData', () => {
       expect(staged).toHaveLength(1)
     })
 
+    // The dates it answers with are what the app names the other cycle from, once they are recorded.
     await act(async () => {
-      await result.current.handleSyncDraftBatch()
+      await expect(result.current.handleSyncDraftBatch()).resolves.toEqual(['2026-07-13'])
     })
 
     expect(result.current.draftTransactions).toHaveLength(0)

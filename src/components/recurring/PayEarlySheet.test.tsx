@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
+import { formatOccurrenceDate } from './formatters'
 import { PayEarlySheet } from './PayEarlySheet'
 import type { LedgerAccount, RecurringPayment } from '../../types'
 
@@ -46,7 +47,7 @@ describe('PayEarlySheet', () => {
     )
 
     expect(screen.getByText('Pay Electricity early')).toBeDefined()
-    expect(screen.getByText('Due on 2026-09-01')).toBeDefined()
+    expect(screen.getByText(`Due ${formatOccurrenceDate('2026-09-01')}`)).toBeDefined()
     expect(screen.getByText('Pay now (RM 250.00)')).toBeDefined()
 
     const payButton = screen.getByRole('button', { name: /Pay now/i })
@@ -117,7 +118,7 @@ describe('PayEarlySheet', () => {
       />
     )
 
-    const partTab = screen.getByRole('button', { name: 'Pay part amount' })
+    const partTab = screen.getByRole('tab', { name: 'Pay part amount' })
     fireEvent.click(partTab)
 
     const input = screen.getByPlaceholderText('0.00')
@@ -184,7 +185,7 @@ describe('PayEarlySheet', () => {
       />,
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'Pay part amount' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Pay part amount' }))
     const input = screen.getByPlaceholderText('0.00') as HTMLInputElement
     fireEvent.change(input, { target: { value: '75' } })
 
@@ -226,5 +227,30 @@ describe('PayEarlySheet', () => {
     expect(screen.getByText(/40\.00 lower/)).toBeDefined()
     expect(screen.getByText(/30\.00 lower/)).toBeDefined()
     expect((screen.getByRole('button', { name: /Pay now.*170/ }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('asks whether money paid out of the Stability fund goes back', async () => {
+    const onPayEarly = vi.fn()
+    render(
+      <PayEarlySheet
+        isOpen={true}
+        payment={{ ...samplePayment, id: 'rp-road-tax', name: 'Road tax', ledgerCategory: 'Stability', accountId: 'acc-savings' }}
+        accounts={sampleAccounts}
+        currency="MYR"
+        cycleDay={28}
+        onClose={vi.fn()}
+        onPayEarly={onPayEarly}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: /Pay now/ }))
+    expect(onPayEarly).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert').textContent).toBe('Choose whether you will put this money back.')
+
+    fireEvent.click(screen.getByRole('radio', { name: "I'll put this back" }))
+    fireEvent.click(screen.getByRole('button', { name: /Pay now/ }))
+    expect(onPayEarly).toHaveBeenCalledExactlyOnceWith(
+      'rp-road-tax', 250, 'acc-savings', true, undefined, { stabilityReloadIntent: 'Required', stabilityRepaymentCycles: 3 },
+    )
   })
 })

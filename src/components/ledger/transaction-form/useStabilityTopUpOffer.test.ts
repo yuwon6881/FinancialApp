@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { renderHook } from '@testing-library/react'
-import type { StabilityRecovery } from '../../../types'
+import type { StabilityRecovery, StabilityReloadObligation, Transaction } from '../../../types'
 import { stabilityRecoveryFixture } from '../../../test/fixtures/stabilityRecovery'
 import { getInitialState } from './transactionFormReducer'
 import {
@@ -277,5 +277,60 @@ describe('useStabilityTopUpOffer', () => {
     expect(result.current.topUpOffer?.requestedTopUp).toBe(0)
     expect(result.current.topUpOffer?.proposedTopUp).toBe(0)
     expect(result.current.topUpOffer?.isDeferred).toBe(false)
+  })
+
+  // One withdrawal of 1,000 and a 2,000 salary whose ordinary share is 300. The fund holds 4,300.
+  describe('on a salary already recorded', () => {
+    const salary = (date: string, topUp = 0) => ({
+      id: 'salary', date, postedAt: `${date}T03:00:00.000Z`, description: 'Salary', category: 'Salary',
+      ledgerCategory: 'Income', amount: 2000, stabilityRecoveryTopUpAmount: topUp,
+    })
+    const share = (date: string, amount = 300) => ({
+      ...salary(date), id: 'salary-split-Stability', category: 'Transfer', ledgerCategory: 'Transfer:Income->Stability', amount,
+    })
+    const taken = (date: string) => ({
+      id: 'car', date, postedAt: `${date}T03:00:00.000Z`, description: 'Car', category: 'Transfer',
+      ledgerCategory: 'Transfer:Stability->Essentials', amount: 1000, stabilityReloadIntent: 'Required' as const, stabilityRepaymentCycles: 10,
+    })
+    const offer = (original: ReturnType<typeof salary>, rows: Transaction[], earlier: Transaction[], owed: number, opening: StabilityReloadObligation[], date = '2026-09-05') =>
+      renderHook(() => useStabilityTopUpOffer({
+        state: {
+          ...getInitialState(date, 'Salary'), mode: 'edit', originalTransaction: original, originalDate: original.date,
+          transactionType: 'inflow', ledgerCategory: 'Income', amount: '2000',
+        },
+        transactions: earlier,
+        cycleDay: 28,
+        stabilityTopUpContext: {
+          ...context, currentCycleKey: '2026-08', transactions: rows,
+          recovery: {
+            ...recovery, cycleKey: '2026-08', currentBalance: 4300, outstandingShortfall: owed,
+            openingOutstanding: opening.reduce((sum, item) => sum + item.remainingAmount, 0), openingObligations: opening,
+          },
+        },
+      })).result.current.topUpOffer
+
+    it('lets one moved in from an earlier cycle cover all that is left owed', () => {
+      const carried = [{ transactionId: 'car', originalAmount: 1000, remainingAmount: 700, date: '2026-07-05', repaymentCycles: 10 }]
+      expect(offer(salary('2026-08-20'), [], [salary('2026-08-20'), share('2026-08-20')], 700, carried)?.maxTopUp).toBe(700)
+    })
+
+    it('counts what it repaid on a withdrawal that is settled by now', () => {
+      // 200 of the share finished an older withdrawal, so only 100 of it shows on this one.
+      const carried = [{ transactionId: 'car', originalAmount: 1000, remainingAmount: 900, date: '2026-07-05', repaymentCycles: 10 }]
+      expect(offer(salary('2026-08-20'), [], [salary('2026-08-20'), share('2026-08-20')], 900, carried)?.maxTopUp).toBe(900)
+    })
+
+    it('may cover the whole of a withdrawal recorded after it', () => {
+      const rows = [salary('2026-08-30'), share('2026-08-30'), taken('2026-09-02')]
+      expect(offer(salary('2026-08-30'), rows, [], 1000, [], '2026-08-30')?.maxTopUp).toBe(1000)
+    })
+
+    it('keeps the top-up it was saved with, however much came in since', () => {
+      const saved = salary('2026-08-30', 250)
+      const later = { ...share('2026-09-03', 600), id: 'later', ledgerCategory: 'Transfer:Growth->Stability' }
+      const carried = [{ transactionId: 'car', originalAmount: 1000, remainingAmount: 1000, date: '2026-07-05', repaymentCycles: 10 }]
+      // 600 since then left 100 of the salary's 550 with nothing to repay.
+      expect(offer(saved, [saved, share('2026-08-30', 550), later], [], 0, carried, '2026-08-30')?.maxTopUp).toBe(250)
+    })
   })
 })

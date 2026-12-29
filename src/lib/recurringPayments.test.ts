@@ -14,7 +14,7 @@ import {
   occurrenceRemaining,
   REMINDER_LEAD_DAY_OPTIONS,
 } from './recurringPayments'
-import type { RecurringPayment } from '../types'
+import type { Loan, RecurringPayment } from '../types'
 
 describe('normalizeRecurringFrequency', () => {
   it('coerces a legacy Weekly value to Monthly', () => {
@@ -110,7 +110,7 @@ describe('computeOccurrenceOnOrAfter', () => {
 describe('buildRecurringYearProjection', () => {
   const bill = (id: string, overrides: Partial<RecurringPayment> = {}): RecurringPayment => ({
     id, name: id, amount: -100, frequency: 'Monthly', category: 'Bills', ledgerCategory: 'Essentials',
-    accountId: 'acct-1', startDate: '2026-01-31', dueDate: 31, nextDueDate: null, active: true,
+    accountId: 'acct-1', startDate: '2026-01-31', dueDate: 31, nextDueDate: '2026-12-31', active: true,
     paymentMode: 'Manual', ...overrides,
   })
 
@@ -140,6 +140,76 @@ describe('buildRecurringYearProjection', () => {
 
     expect(projection.bills.map(({ id, occurrences }) => [id, occurrences])).toEqual([['last date before due day', 1]])
     expect(projection.total).toBe(100)
+  })
+
+  it('counts only the payments left on a bill that ends within the year', () => {
+    const projection = buildRecurringYearProjection([
+      bill('two paid ahead', { endDate: '2027-05-31', nextDueDate: '2027-02-28' }),
+      bill('all paid ahead', { endDate: '2027-02-28', nextDueDate: null }),
+      // Paying a bill that runs on early must not lower its average.
+      bill('ongoing paid ahead', { nextDueDate: '2027-01-31' }),
+      bill('ends after the window', { endDate: '2028-06-30', nextDueDate: '2027-01-31' }),
+    ], '2026-12-31')
+
+    expect(Object.fromEntries(projection.bills.map(({ id, occurrences }) => [id, occurrences]))).toEqual({
+      'two paid ahead': 4, 'ongoing paid ahead': 12, 'ends after the window': 12,
+    })
+  })
+
+  it('says whether the total rests on an estimate', () => {
+    const variable = bill('power', { amountMode: 'Average' })
+    expect(buildRecurringYearProjection([variable], '2026-12-31').includesEstimates).toBe(true)
+    // A variable bill that has ended is not part of the total.
+    expect(buildRecurringYearProjection([bill('rent'), { ...variable, endDate: '2026-11-30', nextDueDate: null }], '2026-12-31').includesEstimates).toBe(false)
+  })
+
+  describe('with the loan a bill repays', () => {
+    const loan = (snapshot: Partial<Loan['snapshot']>, overrides: Partial<Loan> = {}): Loan => ({
+      id: 'loan', name: 'Car', recurringPaymentId: 'car', openingPrincipal: 1000, trackingStartDate: '2026-01-31',
+      annualRatePercent: 0, termPeriods: 10, interestMethod: 'Flat', scheduleFrequency: 'Monthly', scheduleDueDay: 31,
+      scheduleStartDate: '2026-01-31', scheduleStatus: 'Complete', ...overrides,
+      snapshot: {
+        outstandingBalance: 0, scheduledPayment: 100, totalScheduledInterest: 0, totalInterestPaid: 0,
+        payoffDate: null, nextPayment: null, payments: [], futureSchedule: [], ...snapshot,
+      },
+    })
+    const paid = (occurrenceDate: string, payment: number, balanceBefore: number) => ({
+      occurrenceDate, payment, interest: 0, principal: payment, balanceBefore,
+      balanceAfter: balanceBefore - payment, surplus: 0, paymentDidNotCoverInterest: false,
+    })
+    const upcoming = (occurrenceDate: string, payment: number, balanceAfter: number) =>
+      ({ occurrenceDate, payment, interest: 0, principal: payment, balanceAfter })
+    const car = bill('car')
+    const count = (value: Loan) => buildRecurringYearProjection([car], '2026-12-31', [value]).bills[0]
+
+    it('stops at the payoff and counts the smaller last instalment', () => {
+      const result = count(loan({
+        outstandingBalance: 250, payoffDate: '2027-02-28', payments: [paid('2026-11-30', 750, 1000)],
+        futureSchedule: [upcoming('2026-12-31', 100, 150), upcoming('2027-01-31', 100, 50), upcoming('2027-02-28', 50, 0)],
+      }))
+      expect(result).toMatchObject({ occurrences: 3, amount: 250 })
+    })
+
+    it('finds a last instalment that lies beyond the few the list carries', () => {
+      // 250 went back in the first payment, so 750 is left: seven of 100 and one of 50.
+      const result = count(loan({
+        outstandingBalance: 750, payoffDate: '2027-07-31', payments: [paid('2026-11-30', 250, 1000)],
+        futureSchedule: [upcoming('2026-12-31', 100, 650), upcoming('2027-01-31', 100, 550)],
+      }, { trackingStartDate: '2026-11-30' }))
+      expect(result).toMatchObject({ occurrences: 8, amount: 750 })
+    })
+
+    it('leaves out a bill whose loan is repaid', () => {
+      expect(count(loan({ outstandingBalance: 0, payments: [paid('2026-11-30', 1000, 1000)] }))).toBeUndefined()
+      expect(count(loan({ outstandingBalance: 0, futureSchedule: [] }, { settlementActionId: 'settled' }))).toBeUndefined()
+    })
+
+    it('keeps the bill as it is when the loan cannot say', () => {
+      const full = { occurrences: 12, amount: 1200 }
+      expect(count(loan({ outstandingBalance: 500 }, { scheduleStatus: 'Incomplete' }))).toMatchObject(full)
+      expect(count(loan({ outstandingBalance: 0, payments: [] }))).toMatchObject(full)
+      expect(count(loan({ outstandingBalance: 1000, futureSchedule: [upcoming('2026-12-31', 100, 1000)] }, { interestMethod: 'InterestOnly' }))).toMatchObject(full)
+    })
   })
 
   it('projects leap-year schedules into non-leap anniversary years without dropping February 28', () => {

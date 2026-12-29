@@ -58,9 +58,11 @@ interface PlanMeter {
 }
 
 /**
- * The four buckets as one object: each bucket's rolling balance is the figure, its plan measure is
- * the bar, and the ledger behind the balance -- income added, carried over, the net change and
- * whatever is still pending -- is detail that a row opens in place, at every width.
+ * The four buckets as one object: each bucket's rolling balance is the figure with its change this
+ * cycle under it, its plan measure is the bar, and the ledger behind the balance -- income added,
+ * carried over, moves and whatever is still pending -- is detail that a row opens in place, at
+ * every width. The change counts every row, adjustments included: a bucket that got its income and
+ * was then drawn down further reads as down, however green the income is.
  */
 export function BucketsSection({
   categories,
@@ -89,7 +91,7 @@ export function BucketsSection({
     ? SENSITIVE_AMOUNT_MASK
     : Math.abs(value) < 0.005
       ? formatCurrency(0)
-      : `${value < 0 ? '-' : '+'}${formatCurrency(Math.abs(value))}`
+      : `${value < 0 ? '−' : '+'}${formatCurrency(Math.abs(value))}`
 
   const toggle = (name: string) => setOpenBuckets(current => {
     const next = new Set(current)
@@ -118,7 +120,7 @@ export function BucketsSection({
       <SectionHeader
         titleId="report-buckets-heading"
         title="Buckets"
-        description="Rolling balances: this cycle's income plus what carried over."
+        description="What each bucket holds, and how much it went up or down this cycle."
       />
       <ul className={cn(panelClass, 'divide-y divide-border/60 overflow-hidden')}>
         {categories.map(bucket => {
@@ -141,6 +143,7 @@ export function BucketsSection({
           const income = bucket.incomeAllocated ?? bucket.target
           // Whatever income and spending do not explain: transfers between buckets, adjustments, refunds.
           const moves = bucket.netChange - income + (bucket.spent ?? 0)
+          const hasChanged = Math.abs(bucket.netChange) >= 0.005
 
           return (
             <li key={bucket.name} data-testid={`bucket-${key}`} className="min-w-0">
@@ -167,6 +170,19 @@ export function BucketsSection({
                       isMasked={amountsMasked}
                       className={cn('text-subsection text-foreground', balanceTone(bucket.remaining))}
                     />
+                    <p data-testid={`bucket-change-${key}`} className="text-caption text-muted-foreground tabular-nums">
+                      <span className="sr-only">Change this cycle </span>
+                      {amountsMasked || hasChanged ? (
+                        <AmountText
+                          value={bucket.netChange}
+                          currency={currency}
+                          isMasked={amountsMasked}
+                          signDisplay="always"
+                          tone="positive"
+                          className={cn('font-medium', !amountsMasked && bucket.netChange < 0 && 'text-foreground')}
+                        />
+                      ) : 'No change'}
+                    </p>
                   </div>
                   <ChevronDown
                     aria-hidden="true"

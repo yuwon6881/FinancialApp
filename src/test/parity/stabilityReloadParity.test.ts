@@ -15,6 +15,7 @@ interface StabilityReloadCase {
       outstanding: number
       oldestOutstandingDate: string | null
       obligations: StabilityReloadObligation[]
+      corrections?: number
     }
     openingBalance: number
     target: number
@@ -31,6 +32,8 @@ interface StabilityReloadCase {
     openRepaidTotal: number
     /** Present only where the target is reached with money still owed. */
     clearedAtTarget?: number
+    /** Present only where corrections are carried on. */
+    corrections?: number
     obligations: StabilityReloadObligation[]
   }
 }
@@ -45,6 +48,7 @@ describe('stability reload parity', () => {
           outstanding: input.opening.outstanding,
           oldestOutstandingDate: input.opening.oldestOutstandingDate ?? undefined,
           obligations: input.opening.obligations,
+          corrections: input.opening.corrections,
         },
         input.openingBalance,
         input.target,
@@ -61,6 +65,7 @@ describe('stability reload parity', () => {
       // The reported totals must always account for exactly what is owed.
       expect(actual.openMarkedTotal - actual.openRepaidTotal).toBeCloseTo(actual.outstanding, 2)
       expect(actual.clearedAtTarget).toBeCloseTo(expected.clearedAtTarget ?? 0, 2)
+      expect(actual.corrections).toBeCloseTo(expected.corrections ?? 0, 2)
 
       expect(actual.obligations.length).toBe(expected.obligations.length)
       for (let i = 0; i < expected.obligations.length; i++) {

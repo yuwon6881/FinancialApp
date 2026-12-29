@@ -9,6 +9,7 @@
 import type { Dispatch, ReactNode } from 'react'
 import type { AiUiAction } from './api/ai'
 import { fetchTransactionById } from './api/transactions'
+import { isPaidFromFund } from './billReview'
 import { capitalizeWords } from './utils'
 import { dispatchAiRecurringSettingAction } from './aiRecurringActions'
 import type { LedgerAccount, PendingNotification, RecurringPayment, Transaction, TransactionCategory, WishlistItem } from '../types'
@@ -130,6 +131,7 @@ export function dispatchAiActionsForApp(
     setConfirmModalData: options.setConfirmModalData,
     handleDiscardSubscription: options.handleDiscardSubscription,
     handleConfirmSubscription: options.handleConfirmSubscription,
+    openBillReview: options.openBillReview,
     handlePurchaseWishlistItem: options.handlePurchaseWishlistItem,
     handleUnpurchaseWishlistItem: options.handleUnpurchaseWishlistItem,
   })
@@ -201,6 +203,8 @@ export interface AiActionsDeps {
   }) => void
   handleDiscardSubscription: (noti: PendingNotification) => void
   handleConfirmSubscription: (noti: PendingNotification, paidDate: string) => void
+  /** Opens the bills waiting to be confirmed, where a bill paid from the fund is asked about. */
+  openBillReview: () => void
   handlePurchaseWishlistItem: (id: number, customDate?: string, accountId?: string) => void
   handleUnpurchaseWishlistItem: (id: number) => void
 }
@@ -450,6 +454,12 @@ export async function dispatchAiActions(actions: AiUiAction[], deps: AiActionsDe
         continue
       }
       const isDiscard = action.type === 'requestDiscardRecurringBill'
+      // A plain yes would leave the put-back question unanswered, and the money counted as owed.
+      if (!isDiscard && isPaidFromFund(pending)) {
+        deps.openBillReview()
+        setDestination({ tab: 'recurring', recurringId: pending.recurringPaymentId })
+        continue
+      }
       deps.setConfirmModalData({
         title: isDiscard ? 'Discard Scheduled Bill' : 'Confirm Bill Paid',
         message: isDiscard

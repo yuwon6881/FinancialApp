@@ -156,6 +156,17 @@ describe('AccountsSection', () => {
       expect(screen.queryByRole('dialog')).toBeNull()
     })
 
+    it('says that raising the Stability fund counts towards what is owed back, only when it is raised', () => {
+      render(<AccountsSection {...props()} />)
+      const sheet = openAll()
+      const note = () => sheet.queryByText(/also counts towards anything you still have to put back/)
+      expect(note()).toBeNull()
+      fireEvent.change(sheet.getByLabelText('Current balance for Fund'), { target: { value: '4900.00' } })
+      expect(note()).toBeNull()
+      fireEvent.change(sheet.getByLabelText('Current balance for Fund'), { target: { value: '5200.00' } })
+      expect(note()).toBeTruthy()
+    })
+
     it('puts a cleared field back to the recorded balance instead of saving zero', () => {
       render(<AccountsSection {...props()} />)
       const sheet = openAll()

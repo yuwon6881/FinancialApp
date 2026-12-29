@@ -1,4 +1,4 @@
-import type { PendingNotification, RecurringPayment, RecurringReminderSettings, Transaction } from '../../types'
+import type { PendingNotification, RecurringPayment, RecurringReminderSettings, StabilityReloadAnswer, Transaction } from '../../types'
 import { createFinalId, enqueue as rawEnqueue, type OutboxPayload } from '../../lib/outbox'
 import { triggerHaptic } from '../../lib/haptics'
 import { financialDate } from '../../lib/financialDate'
@@ -44,7 +44,7 @@ export function createRecurringActions(deps: RecurringActionDependencies) {
     return computeNextOccurrenceDate(payment) ?? undefined
   }
 
-  const handleConfirmSubscription = (noti: PendingNotification, paidDate: string, amount?: number, confirmVariable = false) => {
+  const handleConfirmSubscription = (noti: PendingNotification, paidDate: string, amount?: number, confirmVariable = false, reload?: StabilityReloadAnswer) => {
     if (!guardSensitive()) return
     const transactionId = createFinalId('transaction')
     const postedAt = new Date().toISOString()
@@ -79,6 +79,7 @@ export function createRecurringActions(deps: RecurringActionDependencies) {
         amount: -Math.abs(settleAmount),
         category: noti.category,
         ledgerCategory: noti.ledgerCategory,
+        ...reload,
         accountId: settlementAccountId,
         recurringPaymentId: noti.recurringPaymentId,
         recurringOccurrenceDate: noti.billingDate,
@@ -197,7 +198,7 @@ export function createRecurringActions(deps: RecurringActionDependencies) {
     }))
   }
 
-  const handlePayEarly = (id: string, amount?: number, accountId?: string, settlesOccurrence?: boolean, previousPaid?: number) => {
+  const handlePayEarly = (id: string, amount?: number, accountId?: string, settlesOccurrence?: boolean, previousPaid?: number, reload?: StabilityReloadAnswer) => {
     if (!guardSensitive()) return
     const payment = allRecurringPayments.find(p => p.id === id)
     if (!payment?.nextDueDate) return
@@ -216,6 +217,7 @@ export function createRecurringActions(deps: RecurringActionDependencies) {
       description: payment.name,
       category: payment.category,
       ledgerCategory: payment.ledgerCategory,
+      ...reload,
       amount: -paidAmount,
       accountId: targetAccountId,
       recurringPaymentId: payment.id,
