@@ -121,8 +121,11 @@ function describeReloadMovement(
   change = bucketAmount(transaction, 'Stability'),
 ): StabilityReloadMovement | null {
   if (change === 0) return null
-  const correction = transaction.isAccountBalanceAdjustment === true
-  const repayment = change > 0 ? Math.round(change * 100) / 100 : 0
+  // Interest a commitment earns lands already set aside for that commitment, so it pays nothing
+  // back; the server's StabilityReloadLedger reads it the same way.
+  const commitmentInterest = transaction.isAccountBalanceAdjustment === true && String(transaction.id).startsWith('goal-interest-')
+  const correction = transaction.isAccountBalanceAdjustment === true && !commitmentInterest
+  const repayment = change > 0 && !commitmentInterest ? Math.round(change * 100) / 100 : 0
   return {
     id: String(transaction.id),
     date: transaction.date,

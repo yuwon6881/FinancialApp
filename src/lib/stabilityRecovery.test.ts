@@ -940,6 +940,17 @@ describe('stability reload projection', () => {
     expect(cycleEndOnly.outstanding).toBe(50)
   })
 
+  // Interest on a commitment funded from Stability is set aside for that commitment as it lands.
+  it('raises the fund for commitment interest but repays nothing with it', () => {
+    const interest = transaction({
+      id: 'goal-interest-7-op-1', date: '2026-06-02', postedAt: '2026-06-02T08:00:00.000Z', amount: 12.5,
+      ledgerCategory: 'Stability', isAccountBalanceAdjustment: true,
+    })
+
+    expect(describeStabilityReloadMovements([interest])).toMatchObject([{ change: 12.5, repayment: 0, marked: false }])
+    expect(describeStabilityReloadMovements([interest])[0].correction).toBeUndefined()
+  })
+
   it('keeps an anonymous carry the obligation detail does not account for, like the server', () => {
     const result = replayStabilityReload(
       {
