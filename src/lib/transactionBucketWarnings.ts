@@ -29,6 +29,8 @@ export interface BucketOutflowWarning {
   shortfall: number
   /** What the bucket has to cover. `target` is the Stability target, and zero for every other bucket. */
   needs: { bills: number; goals: number; target: number }
+  /** The open commitments funded from this bucket, the largest earmark first, so the warning can name them. */
+  commitments?: string[]
 }
 
 export interface BucketImpact {
@@ -73,21 +75,40 @@ export function getBucketOutflowWarning({
 
   const reservedBills = context.reservedBills?.[bucket] ?? pendingRecurringAmount(context.activeRecurringPayments, bucket)
   const bills = roundMoney(Math.max(0, reservedBills - settledReserve))
-  const goals = roundMoney((context.savingsGoals ?? []).reduce((sum, goal) =>
-    isActiveGoal(goal) && goal.fundingBucket.toLowerCase() === bucket.toLowerCase()
-      ? sum + Math.max(0, goal.earmarkedAmount)
-      : sum, 0))
+  const held = (context.savingsGoals ?? []).filter(goal =>
+    isActiveGoal(goal) && goal.fundingBucket.toLowerCase() === bucket.toLowerCase() && goal.earmarkedAmount > 0)
+  const goals = roundMoney(held.reduce((sum, goal) => sum + goal.earmarkedAmount, 0))
+  const commitments = [...held].sort((left, right) => right.earmarkedAmount - left.earmarkedAmount).map(goal => goal.name)
   const target = bucket === 'Stability' ? roundMoney(Math.max(0, context.targetStabilityFund ?? 0)) : 0
   const after = roundMoney(category.remaining - previousBucketDelta - amount)
   const shortfall = roundMoney(bills + Math.max(target, goals) - after)
-  return shortfall > 0 ? { bucket, shortfall, needs: { bills, goals, target } } : null
+  return shortfall > 0 ? { bucket, shortfall, needs: { bills, goals, target }, commitments } : null
+}
+
+/** "Holiday", "Holiday and Car service", or "Holiday and 2 other commitments". */
+export function nameCommitments(names: readonly string[] | undefined): string {
+  const named = (names ?? []).map(name => name.trim()).filter(Boolean)
+  if (named.length === 0) return 'commitments'
+  if (named.length === 1) return named[0]
+  if (named.length === 2) return `${named[0]} and ${named[1]}`
+  return `${named[0]} and ${named.length - 1} other commitments`
+}
+
+/** True when the outflow reaches money set aside for commitments, not only bills or the Stability target. */
+export function outflowUsesCommitments({ shortfall, needs: { goals, target } }: BucketOutflowWarning): boolean {
+  if (goals <= 0) return false
+  // Bills are held first, then the larger of the target and the earmarks. Whatever the shortfall
+  // reaches beyond the bills' share and the target's own excess comes out of the commitments.
+  const coveredBeforeCommitments = target > goals ? roundMoney(target - goals) : 0
+  return shortfall > coveredBeforeCommitments
 }
 
 /** The warning in words. The amount leads, because how short it is decides whether to go ahead. */
 export function describeOutflowWarning(
-  { bucket, shortfall, needs: { bills, goals, target } }: BucketOutflowWarning,
+  { bucket, shortfall, needs: { bills, goals, target }, commitments }: BucketOutflowWarning,
   money: (value: number) => string,
 ): { title: string; detail: string } {
+  const setAside = `${money(goals)} set aside for ${nameCommitments(commitments)}`
   if (bills <= 0 && goals <= 0 && target <= 0) {
     return { title: `${money(shortfall)} more than ${bucket} has left`, detail: 'You can still save it. The bucket will go below zero.' }
   }
@@ -98,14 +119,14 @@ export function describeOutflowWarning(
       title: `${money(shortfall)} below your Stability target`,
       detail: [
         `Your target is ${money(target)}${bills > 0 ? `, and ${money(bills)} in bills still has to come out` : ''}.`,
-        reachesGoals ? `This also uses some of the ${money(goals)} set aside for goals.` : '',
+        reachesGoals ? `This also uses some of the ${setAside}.` : '',
         'You can still save it.',
       ].filter(Boolean).join(' '),
     }
   }
-  const covers = [bills > 0 ? `${money(bills)} in bills` : '', goals > 0 ? `${money(goals)} set aside for goals` : ''].filter(Boolean)
+  const covers = [bills > 0 ? `${money(bills)} in bills` : '', goals > 0 ? setAside : ''].filter(Boolean)
   return {
-    title: `${money(shortfall)} short for ${bills > 0 && goals > 0 ? 'bills and goals' : bills > 0 ? 'bills' : 'goals'}`,
+    title: `${money(shortfall)} short for ${bills > 0 && goals > 0 ? 'bills and commitments' : bills > 0 ? 'bills' : 'commitments'}`,
     detail: `${bucket} still has to cover ${covers.join(' and ')}. You can still save it.`,
   }
 }

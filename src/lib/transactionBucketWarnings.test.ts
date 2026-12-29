@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { describeOutflowWarning, getBucketImpact, getBucketOutflowWarning, type BucketOutflowWarning } from './transactionBucketWarnings'
+import { describeOutflowWarning, getBucketImpact, getBucketOutflowWarning, nameCommitments, outflowUsesCommitments, type BucketOutflowWarning } from './transactionBucketWarnings'
 import type { ActiveRecurringPayment, CategorySummary, SavingsGoal } from '../types'
 
 const words = (warning: BucketOutflowWarning | null) => warning && describeOutflowWarning(warning, value => `RM ${value}`)
@@ -106,7 +106,7 @@ describe('getBucketOutflowWarning', () => {
     const warning = getBucketOutflowWarning({ bucket: 'Essentials', amount: 700, context })
     expect(warning).not.toBeNull()
     expect(warning?.shortfall).toBe(200)
-    expect(words(warning)).toEqual({ title: 'RM 200 short for bills and goals', detail: 'Essentials still has to cover RM 300 in bills and RM 200 set aside for goals. You can still save it.' })
+    expect(words(warning)).toEqual({ title: 'RM 200 short for bills and commitments', detail: 'Essentials still has to cover RM 300 in bills and RM 200 set aside for Goal. You can still save it.' })
   })
 
   it('warns when Rewards outflow dips into commitment earmarks', () => {
@@ -119,7 +119,7 @@ describe('getBucketOutflowWarning', () => {
     expect(warning).not.toBeNull()
     expect(warning?.bucket).toBe('Rewards')
     expect(warning?.shortfall).toBe(150)
-    expect(words(warning)).toEqual({ title: 'RM 150 short for goals', detail: 'Rewards still has to cover RM 500 set aside for goals. You can still save it.' })
+    expect(words(warning)).toEqual({ title: 'RM 150 short for commitments', detail: 'Rewards still has to cover RM 500 set aside for Goal. You can still save it.' })
   })
 
   it('warns when Stability outflow drops below Stability fund target', () => {
@@ -143,7 +143,7 @@ describe('getBucketOutflowWarning', () => {
     const earmarkWarning = getBucketOutflowWarning({ bucket: 'Growth', amount: 750, context: earmarksOnly })
     expect(earmarkWarning?.bucket).toBe('Growth')
     expect(earmarkWarning?.shortfall).toBe(150)
-    expect(words(earmarkWarning)?.title).toBe('RM 150 short for goals')
+    expect(words(earmarkWarning)?.title).toBe('RM 150 short for commitments')
 
     const withBills = {
       categories: [cat('Growth', 1000)],
@@ -152,7 +152,7 @@ describe('getBucketOutflowWarning', () => {
     }
     const combinedWarning = getBucketOutflowWarning({ bucket: 'Growth', amount: 500, context: withBills })
     expect(combinedWarning?.shortfall).toBe(150)
-    expect(words(combinedWarning)?.title).toBe('RM 150 short for bills and goals')
+    expect(words(combinedWarning)?.title).toBe('RM 150 short for bills and commitments')
 
     const billsOnly = {
       categories: [cat('Growth', 1000)],
@@ -170,7 +170,7 @@ describe('getBucketOutflowWarning', () => {
     }
     const earmarkOnly = getBucketOutflowWarning({ bucket: 'Stability', amount: 500, context: withoutTarget })
     expect(earmarkOnly?.shortfall).toBe(100)
-    expect(words(earmarkOnly)?.title).toBe('RM 100 short for goals')
+    expect(words(earmarkOnly)?.title).toBe('RM 100 short for commitments')
 
     const withTarget = {
       categories: [cat('Stability', 1000)],
@@ -179,7 +179,7 @@ describe('getBucketOutflowWarning', () => {
     }
     const both = getBucketOutflowWarning({ bucket: 'Stability', amount: 500, context: withTarget })
     expect(both?.shortfall).toBe(300)
-    expect(words(both)).toEqual({ title: 'RM 300 below your Stability target', detail: 'Your target is RM 800. This also uses some of the RM 600 set aside for goals. You can still save it.' })
+    expect(words(both)).toEqual({ title: 'RM 300 below your Stability target', detail: 'Your target is RM 800. This also uses some of the RM 600 set aside for Goal. You can still save it.' })
 
     const targetOnly = getBucketOutflowWarning({ bucket: 'Stability', amount: 300, context: withTarget })
     expect(targetOnly?.shortfall).toBe(100)
@@ -252,4 +252,40 @@ describe('getBucketImpact', () => {
 it.each(['Essentials', 'Growth', 'Rewards', 'Stability'] as const)('includes an existing %s deficit', bucket => {
   const context = { categories: [cat(bucket, -100)] }
   expect(getBucketOutflowWarning({ bucket, amount: 50, context })?.shortfall).toBe(150)
+})
+
+describe('naming commitments', () => {
+  it('names the commitments an outflow reaches, the largest first', () => {
+    const context = {
+      categories: [cat('Rewards', 800)],
+      savingsGoals: [
+        goal({ id: 1, name: 'Car service', earmarkedAmount: 100 }),
+        goal({ id: 2, name: 'Holiday', earmarkedAmount: 400 }),
+      ],
+    }
+    const warning = getBucketOutflowWarning({ bucket: 'Rewards', amount: 450, context })
+
+    expect(warning?.commitments).toEqual(['Holiday', 'Car service'])
+    expect(words(warning)?.detail).toBe('Rewards still has to cover RM 500 set aside for Holiday and Car service. You can still save it.')
+  })
+
+  it('counts the rest once there are more than two', () => {
+    expect(nameCommitments(['A', 'B', 'C'])).toBe('A and 2 other commitments')
+    expect(nameCommitments([])).toBe('commitments')
+  })
+
+  it('tells a reach into commitments apart from one that only crosses bills or the target', () => {
+    const withTarget = {
+      categories: [cat('Stability', 1000)],
+      targetStabilityFund: 800,
+      savingsGoals: [goal({ fundingBucket: 'Stability', earmarkedAmount: 600 })],
+    }
+    const targetOnly = getBucketOutflowWarning({ bucket: 'Stability', amount: 300, context: withTarget })!
+    const intoCommitments = getBucketOutflowWarning({ bucket: 'Stability', amount: 500, context: withTarget })!
+    const billsOnly = getBucketOutflowWarning({ bucket: 'Essentials', amount: 750, context: { categories: [cat('Essentials', 1000)], reservedBills: { Essentials: 300 } } })!
+
+    expect(outflowUsesCommitments(targetOnly)).toBe(false)
+    expect(outflowUsesCommitments(intoCommitments)).toBe(true)
+    expect(outflowUsesCommitments(billsOnly)).toBe(false)
+  })
 })

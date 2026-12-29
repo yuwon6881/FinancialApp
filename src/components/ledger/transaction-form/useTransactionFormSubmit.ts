@@ -40,6 +40,8 @@ export interface UseTransactionFormSubmitOptions extends Pick<
   scanner: { clearScan: () => void }
   /** Reopens a blank entry after a "Save & new" create, keeping the type and date. */
   reopenForAnother?: (date: string, transactionType: TransactionFormState['transactionType']) => void
+  /** A transfer takes money set aside for commitments and has not been confirmed yet. */
+  commitmentTransferUnconfirmed?: boolean
 }
 
 /** The submit control that asks to keep the sheet open for the next entry carries this attribute. */
@@ -70,6 +72,7 @@ export function useTransactionFormSubmit(options: UseTransactionFormSubmitOption
     clearFormDraft,
     scanner,
     reopenForAnother,
+    commitmentTransferUnconfirmed = false,
   } = options
 
   // Saving is not always instant — attached documents upload before the transaction resolves — and
@@ -118,6 +121,14 @@ export function useTransactionFormSubmit(options: UseTransactionFormSubmitOption
     if (Object.keys(validationErrors).length > 0) {
       dispatch({ type: 'SET_ERRORS', errors: validationErrors })
       focusFirstInvalidField(e.currentTarget)
+      return
+    }
+
+    if (commitmentTransferUnconfirmed) {
+      dispatch({
+        type: 'SET_ERRORS',
+        errors: { submit: 'This transfer takes money set aside for commitments. Tick "Move it anyway" to go ahead, or move less.' },
+      })
       return
     }
 

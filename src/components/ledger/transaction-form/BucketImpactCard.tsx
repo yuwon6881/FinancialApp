@@ -4,6 +4,7 @@ import { getCategoryChartColor } from '../../../lib/categoryColors'
 import { cn, formatCurrencyVal } from '../../../lib/utils'
 import { AmountText } from '../../ui/AmountText'
 import { BeforeAfter } from '../../ui/BeforeAfter'
+import { Checkbox } from '../../ui/Checkbox'
 
 /**
  * The effect before the commit: what the bucket this comes out of has left this cycle, what it will
@@ -11,11 +12,16 @@ import { BeforeAfter } from '../../ui/BeforeAfter'
  * has to cover. One object, so the figure and the reason for the caution are read together. The
  * amber stays in the icon's well; red is kept for a bucket this takes below zero.
  */
-export function BucketImpactCard({ impact, warning, currency, masked }: {
+export function BucketImpactCard({ impact, warning, currency, masked, commitmentTransfer }: {
   impact: BucketImpact
   warning?: BucketOutflowWarning | null
   currency: string
   masked: boolean
+  /**
+   * A transfer that takes money set aside for commitments. It is a choice rather than a record of
+   * money already spent, so it waits for this tick; an expense only warns.
+   */
+  commitmentTransfer?: { required: boolean; confirmed: boolean; setConfirmed: (confirmed: boolean) => void }
 }) {
   const overdrawn = !masked && impact.after < 0
   const notice = !masked && warning ? describeOutflowWarning(warning, value => formatCurrencyVal(value, currency)) : null
@@ -41,6 +47,15 @@ export function BucketImpactCard({ impact, warning, currency, masked }: {
           <div className="min-w-0 flex-1">
             <p className="text-body font-semibold tabular-nums text-foreground">{notice.title}</p>
             <p className="mt-0.5 text-caption text-muted-foreground">{notice.detail}</p>
+            {commitmentTransfer?.required && (
+              <label className="mt-2 flex min-h-11 cursor-pointer items-center gap-2.5 text-label text-foreground lg:min-h-9">
+                <Checkbox
+                  checked={commitmentTransfer.confirmed}
+                  onChange={event => commitmentTransfer.setConfirmed(event.target.checked)}
+                />
+                Move it anyway
+              </label>
+            )}
           </div>
         </div>
       )}

@@ -299,7 +299,7 @@ export const TransactionFormSheet = forwardRef<TransactionFormSheetRef, Transact
         </div>
 
         {form.bucketImpact && (
-          <BucketImpactCard impact={form.bucketImpact} warning={form.bucketOutflowWarning} currency={props.currency} masked={Boolean(props.hideSensitive)} />
+          <BucketImpactCard impact={form.bucketImpact} warning={form.bucketOutflowWarning} currency={props.currency} masked={Boolean(props.hideSensitive)} commitmentTransfer={form.commitmentTransfer} />
         )}
         {!props.ledgerSummaries && props.ledgerSummariesLoading && !props.hideSensitive &&
           form.state.transactionType !== 'inflow' && Number(form.state.amount) > 0 && (

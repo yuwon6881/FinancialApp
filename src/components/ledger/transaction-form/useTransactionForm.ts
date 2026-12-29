@@ -28,6 +28,7 @@ import { useCapturedPurchaseForm } from './useCapturedPurchaseForm'
 import { usePurchaseCaptureActions } from '../../../contexts/PurchaseCaptureContext'
 import { rememberedAccountForDescription } from '../../../lib/transactionAccountMemory'
 import { reviewReceiptScan } from '../../../lib/receiptScanReview'
+import { outflowUsesCommitments } from '../../../lib/transactionBucketWarnings'
 
 export type { UseTransactionFormOptions } from './useTransactionFormOptions'
 
@@ -449,6 +450,22 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
   // Without that cycle's balance no target can be applied; the server caps the split on save.
   const incomeSplitPlan = datedSplit.required && !datedSplit.plan ? { ...postedPlan, stabilityTarget: 0 } : postedPlan
 
+  const { bucketOutflowWarning, bucketImpact } = useTransactionOutflowWarning(state, transactions, options)
+  // A transfer between buckets is a choice, not a record of money already spent, so one that takes
+  // money set aside for commitments waits for a tick. The tick holds only for the transfer it was
+  // given for: changing the source or the amount asks again.
+  const transferUsesCommitments = state.transactionType === 'transfer'
+    && bucketOutflowWarning !== null && outflowUsesCommitments(bucketOutflowWarning)
+  const commitmentTransferKey = transferUsesCommitments
+    ? `${state.transferSource}:${state.amount}:${bucketOutflowWarning?.shortfall}`
+    : null
+  const [confirmedCommitmentTransfer, setConfirmedCommitmentTransfer] = useState<string | null>(null)
+  const commitmentTransfer = {
+    required: transferUsesCommitments,
+    confirmed: commitmentTransferKey !== null && confirmedCommitmentTransfer === commitmentTransferKey,
+    setConfirmed: (confirmed: boolean) => setConfirmedCommitmentTransfer(confirmed ? commitmentTransferKey : null),
+  }
+
   const { handleSubmit, isSubmitting } = useTransactionFormSubmit({
     state,
     dispatch,
@@ -472,6 +489,7 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
     clearFormDraft,
     scanner,
     reopenForAnother,
+    commitmentTransferUnconfirmed: commitmentTransfer.required && !commitmentTransfer.confirmed,
   })
 
   const canDiscardCapture = state.mode === 'create' && Boolean(state.captureId && capture?.discard)
@@ -496,8 +514,6 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
       setIsDiscarding(false)
     }
   }, [capture, clearFormDraft, isDiscarding, isSubmitting, suggestions, state.captureId])
-
-  const { bucketOutflowWarning, bucketImpact } = useTransactionOutflowWarning(state, transactions, options)
 
   return {
     state,
@@ -531,6 +547,7 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
     incomeSplitPlan: datedSplit.required && !datedSplit.plan ? undefined : incomeSplitPlan,
     bucketOutflowWarning,
     bucketImpact,
+    commitmentTransfer,
     stabilityTopUpError: savedTopUpMovedAcrossCycles
       ? 'Remove this Stability fund put-back before moving the salary to another cycle.'
       : undefined,

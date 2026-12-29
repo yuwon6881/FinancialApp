@@ -9,8 +9,8 @@ describe('BucketImpactCard', () => {
   it('says how short the amount leaves the bucket, what for, and that it can still be saved', () => {
     render(<BucketImpactCard impact={impact} warning={warning} currency="MYR" masked={false} />)
     const alert = screen.getByRole('alert')
-    expect(alert.textContent).toMatch(/604\.48 short for bills and goals/)
-    expect(alert.textContent).toMatch(/980\.00 in bills and .*350\.00 set aside for goals\. You can still save it\./)
+    expect(alert.textContent).toMatch(/604\.48 short for bills and commitments/)
+    expect(alert.textContent).toMatch(/980\.00 in bills and .*350\.00 set aside for commitments\. You can still save it\./)
     expect(screen.getByRole('status').textContent).toMatch(/Essentials left this cycle/)
   })
 

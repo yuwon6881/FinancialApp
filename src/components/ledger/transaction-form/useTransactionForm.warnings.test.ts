@@ -120,6 +120,59 @@ describe('useTransactionForm bucket outflow warnings', () => {
     expect(result.current.bucketOutflowWarning?.needs.goals).toBeGreaterThan(0)
   })
 
+  // A transfer is a choice, not a record of money already spent: taking money set aside for
+  // commitments waits for a tick, and a new amount asks again.
+  it('asks for a tick before a transfer takes money set aside for commitments', async () => {
+    const onAddTransaction = vi.fn()
+    const options = createOptions({
+      onAddTransaction,
+      ledgerSummaries: [cat('Rewards', 800)],
+      savingsGoals: [goal({ fundingBucket: 'Rewards', earmarkedAmount: 500 })],
+      accounts: [
+        { id: 'rewards-1', name: 'Fun', bucket: 'Rewards', remaining: 800, isArchived: false },
+        { id: 'essentials-1', name: 'Main', bucket: 'Essentials', remaining: 1000, isArchived: false },
+      ] as UseTransactionFormOptions['accounts'],
+    })
+    const { result } = renderHook(() => useTransactionForm(options))
+    act(() => {
+      result.current.openFresh('transfer')
+      result.current.dispatch({ type: 'SET_FIELD', field: 'description', value: 'Move to Essentials' })
+      result.current.dispatch({ type: 'SET_FIELD', field: 'amount', value: '450' })
+      result.current.dispatch({ type: 'SET_FIELD', field: 'transferSource', value: 'Rewards' })
+      result.current.dispatch({ type: 'SET_FIELD', field: 'transferTarget', value: 'Essentials' })
+      result.current.dispatch({ type: 'SET_FIELD', field: 'accountId', value: 'rewards-1' })
+      result.current.dispatch({ type: 'SET_FIELD', field: 'counterAccountId', value: 'essentials-1' })
+    })
+    expect(result.current.commitmentTransfer).toMatchObject({ required: true, confirmed: false })
+
+    const fakeEvent = { preventDefault: vi.fn(), currentTarget: document.createElement('form') } as unknown as React.FormEvent<HTMLFormElement>
+    await act(async () => { await result.current.handleSubmit(fakeEvent) })
+    expect(result.current.state.errors.submit).toMatch(/Move it anyway/)
+    expect(onAddTransaction).not.toHaveBeenCalled()
+
+    act(() => result.current.commitmentTransfer.setConfirmed(true))
+    expect(result.current.commitmentTransfer.confirmed).toBe(true)
+
+    act(() => result.current.dispatch({ type: 'SET_FIELD', field: 'amount', value: '460' }))
+    expect(result.current.commitmentTransfer.confirmed).toBe(false)
+  })
+
+  it('only warns for an expense that crosses commitments, since it already happened', () => {
+    const options = createOptions({
+      ledgerSummaries: [cat('Rewards', 800)],
+      savingsGoals: [goal({ fundingBucket: 'Rewards', earmarkedAmount: 500 })],
+    })
+    const { result } = renderHook(() => useTransactionForm(options))
+    act(() => {
+      result.current.openFresh('outflow')
+      result.current.dispatch({ type: 'SET_FIELD', field: 'amount', value: '450' })
+      result.current.dispatch({ type: 'SET_FIELD', field: 'ledgerCategory', value: 'Rewards' })
+    })
+
+    expect(result.current.bucketOutflowWarning).not.toBeNull()
+    expect(result.current.commitmentTransfer.required).toBe(false)
+  })
+
   it.each(['', 'AccountMove'] as const)('omits bucket impact and warnings for a same-bucket move (%s)', ledgerCategory => {
     const options = createOptions({
       ledgerSummaries: [cat('Essentials', -657.25)],
