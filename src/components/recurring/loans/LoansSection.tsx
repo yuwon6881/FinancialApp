@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Landmark, Plus } from 'lucide-react'
 import type { LedgerAccount, Loan, LoanRepaymentPreviewCycle, RecurringPayment, StabilityReloadAnswer } from '../../../types'
+import type { PaymentBucketContext } from '../../../lib/transactionBucketWarnings'
 import { Button } from '../../ui/Button'
 import { CustomConfirmModal } from '../../ui/CustomConfirmModal'
 import { LoanCard } from './LoanCard'
@@ -25,6 +26,8 @@ interface LoansSectionProps {
   currency: string
   /** Day the financial cycle starts, for a repayment that comes out of the Stability fund. */
   cycleDay?: number
+  /** Today's bucket balances, bills and commitments, for the repayment sheet's bucket warning. */
+  bucketContext?: PaymentBucketContext
   hideSensitive: boolean
   formatSensitive: (value: number) => ReactNode
   activeSyncIds: string[]
@@ -50,6 +53,7 @@ export function LoansSection({
   accounts = [],
   currency,
   cycleDay,
+  bucketContext,
   hideSensitive,
   formatSensitive,
   activeSyncIds,
@@ -249,6 +253,7 @@ export function LoansSection({
         accounts={accounts}
         currency={currency}
         cycleDay={cycleDay}
+        bucketContext={bucketContext}
         onClose={() => setRepayingLoan(null)}
         onAdvanceRepayment={onAdvanceRepayment ?? (async () => {})}
         onFullSettlement={onFullSettlement ?? (async () => {})}

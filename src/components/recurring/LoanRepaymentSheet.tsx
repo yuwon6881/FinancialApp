@@ -19,6 +19,8 @@ import { InfoHint } from '../ui/InfoHint'
 import { Input } from '../ui/Input'
 import { Tabs } from '../ui/Tabs'
 import { Loader2, Minus, Plus } from 'lucide-react'
+import { getPaymentBucketPreview, type PaymentBucketContext } from '../../lib/transactionBucketWarnings'
+import { BucketImpactCard } from '../ledger/transaction-form/BucketImpactCard'
 
 interface LoanRepaymentSheetProps {
   isOpen: boolean
@@ -28,6 +30,8 @@ interface LoanRepaymentSheetProps {
   currency: string
   /** Day the financial cycle starts; a repayment out of the fund schedules its put-back from it. */
   cycleDay?: number
+  /** Today's bucket balances, bills and commitments, so a repayment warns when it reaches money set aside. */
+  bucketContext?: PaymentBucketContext
   onClose: () => void
   onAdvanceRepayment: (loanId: string, cycles: number, accountId?: string, previewFingerprint?: string, previewOccurrences?: LoanRepaymentPreviewCycle[], reload?: StabilityReloadAnswer) => Promise<void>
   onFullSettlement: (loanId: string, quoteAmount: number, accountId?: string, reload?: StabilityReloadAnswer) => Promise<void>
@@ -47,6 +51,7 @@ export function LoanRepaymentSheet({
   accounts,
   currency,
   cycleDay = 1,
+  bucketContext,
   onClose,
   onAdvanceRepayment,
   onFullSettlement,
@@ -251,6 +256,22 @@ export function LoanRepaymentSheet({
     </AlertBanner>
   )
 
+  // A repayment can come out of any bucket. This cycle's instalment is already held back there, so
+  // the part of the repayment that settles it is not weighed against the commitments a second time.
+  const repaymentAmount = (tab === 'advance' ? activePreview?.totalAmount : settlementAmount) ?? 0
+  const repaidDates = new Set((activePreview?.occurrences ?? []).map(occurrence => occurrence.occurrenceDate.slice(0, 10)))
+  const settledBills = (bucketContext?.activeRecurringPayments ?? []).filter(bill => bill.recurringPaymentId === loan?.recurringPaymentId
+    && (tab === 'settlement' || repaidDates.has(bill.dueDate.slice(0, 10))))
+  const bucketPreview = getPaymentBucketPreview(
+    eligibleAccounts.find(account => account.id === selectedAccountId)?.bucket,
+    repaymentAmount,
+    bucketContext,
+    settledBills,
+  )
+  const bucketCard = bucketPreview && (
+    <BucketImpactCard impact={bucketPreview.impact} warning={bucketPreview.warning} currency={currency} masked={false} />
+  )
+
   const reloadQuestion = reload.asked && (
     <StabilityReloadIntentCard
       {...reload.card}
@@ -413,6 +434,7 @@ export function LoanRepaymentSheet({
                 ) : null}
 
                 {accountField}
+                {bucketCard}
                 {reloadQuestion}
 
                 <ModalActions className="pt-2">
@@ -471,6 +493,7 @@ export function LoanRepaymentSheet({
 
               {accountField}
             </div>
+            {bucketCard}
             {reloadQuestion}
 
             <ModalActions className="pt-2">

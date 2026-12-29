@@ -171,4 +171,31 @@ describe('LoanRepaymentSheet', () => {
     await waitFor(() => expect(input.value).toBe('48'))
     expect(screen.getByRole('button', { name: /Pay 48 cycles/ })).toBeTruthy()
   })
+  it('warns when a repayment from another bucket reaches money set aside for a commitment', async () => {
+    render(
+      <LoanRepaymentSheet
+        isOpen loan={loan} payment={payment} accounts={accounts} currency="MYR"
+        bucketContext={{
+          categories: [{ name: 'Essentials', remaining: 2000 }, { name: 'Growth', remaining: 500 }],
+          savingsGoals: [{
+            id: 1, name: 'Laptop', targetAmount: 1000, earmarkedAmount: 450, targetDate: '2026-12-31', priority: 'Medium',
+            status: 'active', isRecurring: false, recurrenceMonths: 12, cycleFundedAmount: 0, createdAt: '2026-01-01', fundingBucket: 'Growth',
+          }],
+          activeRecurringPayments: [],
+        }}
+        onClose={vi.fn()} onAdvanceRepayment={vi.fn()} onFullSettlement={vi.fn()}
+      />,
+    )
+
+    await waitFor(() => expect(previewAdvanceRepayment).toHaveBeenCalledTimes(1))
+    // Essentials has room for one instalment, so nothing is flagged.
+    await waitFor(() => expect(screen.getByText('Essentials')).toBeTruthy())
+    expect(screen.queryByText(/short for commitments/)).toBeNull()
+
+    fireEvent.click(screen.getByRole('combobox', { name: 'Pay from account' }))
+    fireEvent.click(screen.getByRole('option', { name: 'Growth account (Growth)' }))
+    expect(await screen.findByText(/short for commitments/)).toBeTruthy()
+    expect(screen.getByText(/set aside for Laptop/)).toBeTruthy()
+  })
+
 })

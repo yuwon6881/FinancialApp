@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { describeOutflowWarning, getBucketImpact, getBucketOutflowWarning, nameCommitments, outflowUsesCommitments, type BucketOutflowWarning } from './transactionBucketWarnings'
+import { describeOutflowWarning, getBucketImpact, getBucketOutflowWarning, getPaymentBucketPreview, nameCommitments, outflowUsesCommitments, type BucketOutflowWarning } from './transactionBucketWarnings'
 import type { ActiveRecurringPayment, CategorySummary, SavingsGoal } from '../types'
 
 const words = (warning: BucketOutflowWarning | null) => warning && describeOutflowWarning(warning, value => `RM ${value}`)
@@ -287,5 +287,40 @@ describe('naming commitments', () => {
     expect(outflowUsesCommitments(targetOnly)).toBe(false)
     expect(outflowUsesCommitments(intoCommitments)).toBe(true)
     expect(outflowUsesCommitments(billsOnly)).toBe(false)
+  })
+})
+
+describe('paying a bill early or repaying a loan', () => {
+  it.each(['Essentials', 'Growth', 'Stability', 'Rewards'] as const)('warns when a %s payment reaches money set aside for a commitment', bucket => {
+    const preview = getPaymentBucketPreview(bucket, 400, {
+      categories: [cat(bucket, 1000)],
+      savingsGoals: [goal({ name: 'Holiday', earmarkedAmount: 700, fundingBucket: bucket })],
+      targetStabilityFund: 0,
+    })
+    expect(preview?.impact).toEqual({ bucket, before: 1000, after: 600 })
+    expect(preview?.warning).toMatchObject({ shortfall: 100, commitments: ['Holiday'] })
+    expect(outflowUsesCommitments(preview!.warning!)).toBe(true)
+  })
+
+  it('does not count a bill the bucket already holds back as spending free money', () => {
+    const due = bill('Essentials', 300)
+    const context = {
+      categories: [cat('Essentials', 1000)],
+      reservedBills: { Essentials: 300 },
+      activeRecurringPayments: [due],
+      savingsGoals: [goal({ earmarkedAmount: 700, fundingBucket: 'Essentials' })],
+    }
+    // 1000 holds 300 for the bill and 700 for the commitment. Paying that bill spends its own reserve.
+    expect(getPaymentBucketPreview('Essentials', 300, context, [due])?.warning).toBeNull()
+    // A later bill paid early has no reserve, so the same 300 comes out of the commitment.
+    expect(getPaymentBucketPreview('Essentials', 300, context)?.warning).toMatchObject({ shortfall: 300 })
+  })
+
+  it('previews nothing without today\'s figures, a bucket or an amount', () => {
+    const context = { categories: [cat('Growth', 1000)] }
+    expect(getPaymentBucketPreview('Growth', 100, undefined)).toBeNull()
+    expect(getPaymentBucketPreview(undefined, 100, context)).toBeNull()
+    expect(getPaymentBucketPreview('Income', 100, context)).toBeNull()
+    expect(getPaymentBucketPreview('Growth', 0, context)).toBeNull()
   })
 })

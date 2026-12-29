@@ -253,4 +253,30 @@ describe('PayEarlySheet', () => {
       'rp-road-tax', 250, 'acc-savings', true, undefined, { stabilityReloadIntent: 'Required', stabilityRepaymentCycles: 3 },
     )
   })
+  it('warns when paying a later bill early reaches money set aside for a commitment, and still lets it go', () => {
+    const onPayEarly = vi.fn()
+    render(
+      <PayEarlySheet
+        isOpen={true}
+        payment={samplePayment}
+        accounts={sampleAccounts}
+        currency="MYR"
+        bucketContext={{
+          categories: [{ name: 'Essentials', remaining: 1000 }],
+          savingsGoals: [{
+            id: 1, name: 'Holiday', targetAmount: 2000, earmarkedAmount: 900, targetDate: '2026-12-31', priority: 'Medium',
+            status: 'active', isRecurring: false, recurrenceMonths: 12, cycleFundedAmount: 0, createdAt: '2026-01-01', fundingBucket: 'Essentials',
+          }],
+          activeRecurringPayments: [],
+        }}
+        onClose={vi.fn()}
+        onPayEarly={onPayEarly}
+      />,
+    )
+
+    expect(screen.getByText(/short for commitments/)).toBeTruthy()
+    expect(screen.getByText(/set aside for Holiday/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /Pay now/i }))
+    expect(onPayEarly).toHaveBeenCalledWith('rp-electricity', 250, 'acc-main', true)
+  })
 })

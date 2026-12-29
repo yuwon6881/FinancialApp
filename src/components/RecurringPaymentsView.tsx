@@ -10,6 +10,7 @@ import { useRecurringPaymentsView } from './recurring/useRecurringPaymentsView'
 import { APP_LOCATION_CHANGED_EVENT, isLoansLocation } from '../lib/appLocation'
 import type { LoanLoadStatus } from '../app/financialData/useLoanData'
 import { formatSensitiveAmount } from './recurring/formatters'
+import type { PaymentBucketContext } from '../lib/transactionBucketWarnings'
 import { occurrencePaidSoFar, occurrenceRemaining } from '../lib/recurringPayments'
 
 const LoansSection = React.lazy(() => import('./recurring/loans/LoansSection').then(module => ({ default: module.LoansSection })))
@@ -34,6 +35,8 @@ interface RecurringPaymentsViewProps {
   selectedMonth: string
   selectedYear: number
   cycleDay: number
+  /** Today's bucket balances, bills and commitments, so paying early or repaying a loan warns when it reaches money set aside. */
+  bucketContext?: PaymentBucketContext
   onAddPayment: (payment: Omit<RecurringPayment, 'id'>) => void
   onToggleActive: (id: string) => void
   onDeletePayment: (id: string) => void
@@ -81,6 +84,7 @@ export const RecurringPaymentsView: React.FC<RecurringPaymentsViewProps> = ({
   selectedMonth,
   selectedYear,
   cycleDay,
+  bucketContext,
   onAddPayment,
   onToggleActive,
   onDeletePayment,
@@ -318,6 +322,7 @@ export const RecurringPaymentsView: React.FC<RecurringPaymentsViewProps> = ({
               accounts={accounts}
               currency={currency}
               cycleDay={cycleDay}
+              bucketContext={bucketContext}
               hideSensitive={hideSensitive}
               formatSensitive={formatPassive}
               activeSyncIds={activeSyncIds}
@@ -384,6 +389,7 @@ export const RecurringPaymentsView: React.FC<RecurringPaymentsViewProps> = ({
             accounts={accounts}
             currency={currency}
             cycleDay={cycleDay}
+            bucketContext={bucketContext}
             onPayEarly={onPayEarly}
           />
         )}

@@ -307,6 +307,13 @@ export function AuthenticatedTabContent({
           selectedMonth={nav.selectedMonth}
           selectedYear={nav.selectedYear}
           cycleDay={financial.optimisticDashboardData?.setting?.cycleDay || 28}
+          bucketContext={todayDashboardData?.categories && todayDashboardData.activeRecurringPayments ? {
+            categories: todayDashboardData.categories,
+            savingsGoals: financial.allSavingsGoals,
+            reservedBills: pendingBucketDeductions,
+            activeRecurringPayments: todayDashboardData.activeRecurringPayments,
+            targetStabilityFund: financial.optimisticDashboardData?.setting?.targetStabilityFund ?? 10000,
+          } : undefined}
           onAddPayment={financial.handleAddPayment}
           onToggleActive={financial.handleToggleActive}
           onDeletePayment={financial.requestDeletePayment}

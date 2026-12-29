@@ -17,6 +17,8 @@ import { ModalActions } from '../ui/ModalActions'
 import { Tabs } from '../ui/Tabs'
 import { InfoHint } from '../ui/InfoHint'
 import { Loader2 } from 'lucide-react'
+import { getPaymentBucketPreview, type PaymentBucketContext } from '../../lib/transactionBucketWarnings'
+import { BucketImpactCard } from '../ledger/transaction-form/BucketImpactCard'
 
 interface PayEarlySheetProps {
   isOpen: boolean
@@ -26,6 +28,8 @@ interface PayEarlySheetProps {
   currency: string
   /** Day the financial cycle starts; a bill paid from the fund schedules its put-back from it. */
   cycleDay?: number
+  /** Today's bucket balances, bills and commitments, so paying early warns when it reaches money set aside. */
+  bucketContext?: PaymentBucketContext
   onClose: () => void
   onPayEarly: (id: string, amount?: number, accountId?: string, settlesOccurrence?: boolean, previousPaid?: number, reload?: StabilityReloadAnswer) => Promise<void> | void
 }
@@ -44,6 +48,7 @@ export function PayEarlySheet({
   accounts,
   currency,
   cycleDay = 1,
+  bucketContext,
   onClose,
   onPayEarly,
 }: PayEarlySheetProps) {
@@ -118,6 +123,14 @@ export function PayEarlySheet({
     if (parsedPartialAmount == null) return 0
     return Math.max(0, outstandingAmount - parsedPartialAmount)
   }, [outstandingAmount, parsedPartialAmount])
+
+  // Paying this cycle's bill spends what the bucket already holds back for it; paying a later one
+  // early spends free money, and may reach what commitments hold.
+  const payingAmount = mode === 'partial' ? parsedPartialAmount ?? 0 : finalAmount
+  const settledBills = (bucketContext?.activeRecurringPayments ?? []).filter(bill => occurrence
+    && bill.recurringPaymentId === occurrence.recurringPaymentId
+    && bill.dueDate.slice(0, 10) === occurrence.dueDate.slice(0, 10))
+  const bucketPreview = getPaymentBucketPreview(payment?.ledgerCategory, payingAmount, bucketContext, settledBills)
 
   const handleSubmit = async () => {
     if (!payment) return
@@ -308,6 +321,10 @@ export function PayEarlySheet({
               <AlertBanner variant="warning" className="text-xs">
                 This bill has no account in its {payment.ledgerCategory} bucket yet. Open an account for that bucket first, then record the payment.
               </AlertBanner>
+            )}
+
+            {bucketPreview && (
+              <BucketImpactCard impact={bucketPreview.impact} warning={bucketPreview.warning} currency={currency} masked={false} />
             )}
 
             {reload.asked && (

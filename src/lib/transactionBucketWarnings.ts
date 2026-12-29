@@ -13,6 +13,11 @@ export interface BucketWarningContext {
   targetStabilityFund?: number
 }
 
+/** The same context with this cycle's bills in full, so a payment can tell which of them it settles. */
+export interface PaymentBucketContext extends BucketWarningContext {
+  activeRecurringPayments?: readonly ActiveRecurringPayment[]
+}
+
 export interface BucketOutflowWarningOptions {
   bucket: OutflowBucket
   amount: number
@@ -83,6 +88,29 @@ export function getBucketOutflowWarning({
   const after = roundMoney(category.remaining - previousBucketDelta - amount)
   const shortfall = roundMoney(bills + Math.max(target, goals) - after)
   return shortfall > 0 ? { bucket, shortfall, needs: { bills, goals, target }, commitments } : null
+}
+
+const OUTFLOW_BUCKETS: readonly OutflowBucket[] = ['Essentials', 'Growth', 'Stability', 'Rewards']
+
+/**
+ * The bucket preview for a bill paid early or a loan repaid from the Recurring page: what the bucket
+ * has left before and after, and the same shortfall warning the transaction form gives. Paying a bill
+ * the bucket already holds back for spends that reserve rather than free money, so `settledBills`
+ * names the bills the payment settles and only the rest of it is weighed against the commitments.
+ */
+export function getPaymentBucketPreview(
+  bucket: string | undefined,
+  amount: number,
+  context: BucketWarningContext | undefined,
+  settledBills: Parameters<typeof pendingRecurringAmount>[0] = [],
+): { impact: BucketImpact; warning: BucketOutflowWarning | null } | null {
+  const outflowBucket = OUTFLOW_BUCKETS.find(candidate => candidate === bucket)
+  if (!context || !outflowBucket || !Number.isFinite(amount) || amount <= 0) return null
+  const rounded = roundMoney(amount)
+  const impact = getBucketImpact({ bucket: outflowBucket, amount: rounded, context })
+  if (!impact) return null
+  const settledReserve = Math.min(rounded, pendingRecurringAmount(settledBills, outflowBucket))
+  return { impact, warning: getBucketOutflowWarning({ bucket: outflowBucket, amount: rounded, context, settledReserve }) }
 }
 
 /** "Holiday", "Holiday and Car service", or "Holiday and 2 other commitments". */
