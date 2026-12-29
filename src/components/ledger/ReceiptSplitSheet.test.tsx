@@ -80,10 +80,23 @@ function renderSheet(scanResult = result(), currency = 'MYR') {
   return { onUseResult, onClear, onClose }
 }
 
+const mine = (index: number) => fireEvent.click(screen.getAllByRole('button', { name: 'Mine' })[index])
+const useButton = () => screen.getByRole('button', { name: /^(Use|Enter the rate)/ }) as HTMLButtonElement
+
 describe('ReceiptSplitSheet', () => {
-  it('starts with every scanned item selected and saves only calculated ledger fields', () => {
+  // Starting from the whole bill made the first figure on a split sheet "100% of the receipt".
+  it('starts with nothing marked, so the first figure is never the whole bill', () => {
+    renderSheet()
+
+    expect(screen.getByTestId('receipt-share-total').textContent).toBe('Pick your items')
+    expect(useButton().disabled).toBe(true)
+    expect(screen.getAllByText('Not yours')).toHaveLength(2)
+  })
+
+  it('saves only the calculated ledger fields for what was marked', () => {
     const { onUseResult, onClear } = renderSheet()
-    fireEvent.click(screen.getByRole('button', { name: /^Use / }))
+    fireEvent.click(screen.getByRole('button', { name: 'All mine' }))
+    fireEvent.click(useButton())
 
     expect(onUseResult).toHaveBeenCalledWith({
       description: 'Shared Dinner',
@@ -103,61 +116,97 @@ describe('ReceiptSplitSheet', () => {
     expect(screen.queryByRole('textbox', { name: 'Item 1 name' })).toBeNull()
   })
 
-  it('keeps prices locked until the matching settings-style lock button is used', () => {
+  it('shows a readable price as printed until Edit is pressed', () => {
     renderSheet()
-    fireEvent.click(screen.getAllByRole('button', { name: 'Price details' })[0])
-    const price = screen.getByLabelText('Item 1 price') as HTMLInputElement
-    expect(price.disabled).toBe(true)
+    expect(screen.queryByLabelText('Item 1 price')).toBeNull()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Unlock price for item 1' }))
-    expect(price.disabled).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: 'Edit price for item 1' }))
+    const price = screen.getByLabelText('Item 1 price') as HTMLInputElement
     fireEvent.change(price, { target: { value: '1.' } })
     expect(price.value).toBe('1.')
-    fireEvent.change(price, { target: { value: '1.0' } })
-    expect(price.value).toBe('1.0')
     fireEvent.change(price, { target: { value: '20' } })
+    mine(0)
 
-    expect(screen.getByRole('button', { name: 'Lock price for item 1' })).toBeTruthy()
-    expect(screen.getAllByText('27.84', { exact: false }).length).toBeGreaterThan(0)
+    // 20 plus 10% tax and 6% service.
+    expect(useButton().textContent).toMatch(/23\.20$/)
   })
 
-  it('shows the result first and keeps secondary AI details collapsed initially', () => {
-    renderSheet()
+  it('asks for a missing price right on the line', () => {
+    renderSheet({
+      ...result(),
+      items: [
+        { name: 'Mine', quantity: 1, unitPrice: 16, lineTotal: 16, confidence: 1 },
+        { name: 'Unreadable', quantity: 1, unitPrice: null, lineTotal: null, confidence: 0.2 },
+      ],
+      charges: [],
+    })
 
-    expect(screen.getByText('Your share')).toBeTruthy()
-    expect(screen.getAllByText('23.20', { exact: false }).length).toBeGreaterThan(0)
-    // The action names the amount it will use, so it never has to be read back from the hero.
-    expect(screen.getByRole('button', { name: /^Use .*23\.20$/ })).toBeTruthy()
-    expect((screen.getByText('Receipt details').closest('details') as HTMLDetailsElement).open).toBe(false)
-    expect(screen.getAllByRole('button', { name: 'Price details' })[0].getAttribute('aria-expanded')).toBe('false')
-    expect((screen.getByText('How your total was calculated').closest('details') as HTMLDetailsElement).open).toBe(false)
+    expect(screen.getByLabelText('Item 2 price')).toBeTruthy()
+    mine(1)
+    expect(screen.getAllByText('Price needed')).toHaveLength(2)
+    expect(screen.getByTestId('receipt-share-total').textContent).toBe('Price needed')
+    expect(useButton().disabled).toBe(true)
   })
 
-  it('uses integer quantity controls capped by the scanned receipt quantity', () => {
+  it('counts how many of a grouped line are yours, up to what the receipt shows', () => {
     const scanResult = result()
     scanResult.items[0].quantity = 3
     scanResult.items[0].lineTotal = 48
     renderSheet(scanResult)
 
+    mine(0)
+    expect(screen.getByLabelText('Quantity for item 1').textContent).toBe('1')
+    fireEvent.click(screen.getByRole('button', { name: 'Increase quantity for item 1' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Increase quantity for item 1' }))
     expect(screen.getByLabelText('Quantity for item 1').textContent).toBe('3')
     expect((screen.getByRole('button', { name: 'Increase quantity for item 1' }) as HTMLButtonElement).disabled).toBe(true)
-    fireEvent.click(screen.getByRole('button', { name: 'Decrease quantity for item 1' }))
-    expect(screen.getByLabelText('Quantity for item 1').textContent).toBe('2')
   })
 
-  // 0 has to be reachable, and it has to mean something different from deleting the line: the line
-  // stays on the receipt, so the printed charges keep being spread over the whole bill.
-  it('lets an item go down to nobody-of-mine without dropping it from the receipt', () => {
+  // "Not mine" keeps the line on the receipt, so the printed charges keep being spread over the
+  // whole bill rather than piling onto what is left.
+  it('charges a single line only its own tax and service', () => {
     const { onUseResult } = renderSheet()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Decrease quantity for item 1' }))
-    expect(screen.getByLabelText('Quantity for item 1').textContent).toBe('0')
-    expect((screen.getByRole('button', { name: 'Decrease quantity for item 1' }) as HTMLButtonElement).disabled).toBe(true)
-    expect(screen.getByText('Not yours')).toBeTruthy()
+    mine(1)
+    fireEvent.click(useButton())
 
-    // Water alone: 4.00 plus its own 10% tax and 6% service, not the whole bill's charges.
-    fireEvent.click(screen.getByRole('button', { name: /^Use / }))
+    // Water alone: 4.00 plus its own 10% tax and 6% service.
     expect(onUseResult).toHaveBeenCalledWith(expect.objectContaining({ amount: 4.64 }))
+  })
+
+  it('splits a shared dish between the people who ate it', () => {
+    const { onUseResult } = renderSheet()
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Shared' })[0])
+    expect(screen.getByLabelText('People sharing item 1').textContent).toBe('2')
+    expect(useButton().textContent).toMatch(/9\.28$/)
+
+    fireEvent.click(screen.getByRole('button', { name: 'More people sharing item 1' }))
+    fireEvent.click(useButton())
+
+    // A third of 16, plus a third of its 16% in charges.
+    expect(onUseResult).toHaveBeenCalledWith(expect.objectContaining({ amount: 6.19 }))
+  })
+
+  it('splits the whole bill evenly, tax and service included', () => {
+    const { onUseResult } = renderSheet()
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Split evenly' }))
+    expect(screen.getByTestId('receipt-share-total').textContent).toMatch(/11\.60$/)
+
+    fireEvent.click(screen.getByRole('button', { name: 'More people' }))
+    expect(screen.getByText(/left over from rounding/)).toBeTruthy()
+    fireEvent.click(useButton())
+
+    expect(onUseResult).toHaveBeenCalledWith(expect.objectContaining({ amount: 7.73 }))
+  })
+
+  it('says what the others owe if you paid the bill', () => {
+    renderSheet()
+
+    mine(1)
+
+    expect(screen.getByTestId('receipt-split-settle').textContent).toMatch(/owe you RM.18\.56/)
   })
 
   it('says so when the scanned lines do not add up to the printed total', () => {
@@ -179,39 +228,9 @@ describe('ReceiptSplitSheet', () => {
       ],
     })
 
-    // Item 2 starts selected but has no price, so the sheet asks for it as an invalid line;
-    // deselecting it leaves the charge silently landing entirely on item 1.
-    fireEvent.click(screen.getByRole('button', { name: 'Decrease quantity for item 2' }))
+    mine(0)
 
     expect(screen.getByText(/overstates your\s+share of it/)).toBeTruthy()
-  })
-
-  it('cannot save a receipt where nothing is yours', () => {
-    renderSheet()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Decrease quantity for item 1' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Decrease quantity for item 2' }))
-
-    expect((screen.getByRole('button', { name: /^Use / }) as HTMLButtonElement).disabled).toBe(true)
-  })
-
-  it('calculates the per-row share using the chosen quantity', () => {
-    const scanResult = result()
-    scanResult.items = [
-      { name: 'Food', quantity: 3, unitPrice: 10, lineTotal: 30, confidence: 1 },
-    ]
-    scanResult.charges = [
-      { label: 'Tax', kind: 'tax', operation: 'add', basis: 'subtotal', amount: null, ratePercent: 10, sequence: 0, eligibleItemIndexes: [], confidence: 1 },
-    ]
-    renderSheet(scanResult)
-
-    // Initial: 3 of 3 -> share is 30 + 3 = 33.00
-    expect(screen.getAllByText('RM 33.00').length).toBeGreaterThanOrEqual(1)
-
-    // Decrease to 2 of 3 -> share should be 20 + 2 = 22.00
-    fireEvent.click(screen.getByRole('button', { name: 'Decrease quantity for item 1' }))
-    expect(screen.getByLabelText('Quantity for item 1').textContent).toBe('2')
-    expect(screen.getAllByText('RM 22.00').length).toBeGreaterThanOrEqual(1)
   })
 
   it('drops item-exclusive charges and remaps indexes when an item is deleted', () => {
@@ -227,19 +246,12 @@ describe('ReceiptSplitSheet', () => {
     ]
     const { onUseResult } = renderSheet(scanResult)
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Price details' })[1])
-
-    // Delete Water (index 1)
     fireEvent.click(screen.getByRole('button', { name: 'Delete Water' }))
+    fireEvent.click(screen.getByRole('button', { name: 'All mine' }))
 
     expect(screen.queryByRole('heading', { name: 'Water' })).toBeNull()
-    expect(screen.getByRole('heading', { name: 'Food' })).toBeTruthy()
-    expect(screen.getByRole('heading', { name: 'Coffee' })).toBeTruthy()
-    expect(screen.getAllByRole('button', { name: 'Price details' })[1].getAttribute('aria-expanded')).toBe('false')
-
-    // Food (16) + Coffee (5) + Coffee Fee (20% of 5 = 1) = 22.00.
-    // Water Tax was exclusive to Water, so it was dropped and NOT applied globally.
-    fireEvent.click(screen.getByRole('button', { name: /^Use / }))
+    // Food (16) + Coffee (5) + Coffee Fee (20% of 5 = 1) = 22.00. Water Tax was Water's alone.
+    fireEvent.click(useButton())
     expect(onUseResult).toHaveBeenCalledWith(expect.objectContaining({ amount: 22 }))
   })
 
@@ -263,12 +275,19 @@ describe('ReceiptSplitSheet', () => {
     expect(onClose).toHaveBeenCalled()
   })
 
-  // Nothing here converts, so a foreign receipt read as local money would overstate or understate
-  // every figure on the sheet without ever saying so.
-  it('says when the receipt is printed in another currency', () => {
-    renderSheet({ ...result(), currency: 'THB' }, 'MYR')
-
+  // A THB 23.20 share is not RM 23.20. The sheet asks for the rate and records the converted figure.
+  it('records a foreign receipt only once a rate is entered', () => {
+    const { onUseResult } = renderSheet({ ...result(), currency: 'THB' }, 'MYR')
     expect(screen.getByText(/printed in THB/)).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'All mine' }))
+    expect(useButton().disabled).toBe(true)
+    expect(useButton().textContent).toBe('Enter the rate first')
+
+    fireEvent.change(screen.getByLabelText('MYR for 1 THB'), { target: { value: '0.13' } })
+    fireEvent.click(useButton())
+
+    expect(onUseResult).toHaveBeenCalledWith(expect.objectContaining({ amount: 3.02 }))
   })
 
   it('stays quiet when the receipt currency matches the account', () => {
@@ -277,30 +296,14 @@ describe('ReceiptSplitSheet', () => {
     expect(screen.queryByText(/printed in/)).toBeNull()
   })
 
-  it('does not present an unreadable price as a zero share', () => {
-    renderSheet({
-      ...result(),
-      items: [
-        { name: 'Mine', quantity: 1, unitPrice: 16, lineTotal: 16, confidence: 1 },
-        { name: 'Unreadable', quantity: 1, unitPrice: null, lineTotal: null, confidence: 0.2 },
-      ],
-      charges: [],
-    })
-
-    expect(screen.getAllByText('Price needed')).toHaveLength(2)
-    expect(screen.getByTestId('receipt-share-total').textContent).toBe('Price needed')
-  })
-
-  it('takes or leaves every line at once', () => {
+  it('marks or clears every line at once', () => {
     renderSheet()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Clear all' }))
-    expect(screen.getByLabelText('Quantity for item 1').textContent).toBe('0')
-    expect(screen.getByLabelText('Quantity for item 2').textContent).toBe('0')
+    fireEvent.click(screen.getByRole('button', { name: 'All mine' }))
+    expect(screen.getAllByRole('button', { name: 'Mine' }).every(button => button.getAttribute('aria-pressed') === 'true')).toBe(true)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Select all' }))
-    expect(screen.getByLabelText('Quantity for item 1').textContent).toBe('1')
-    expect(screen.getByLabelText('Quantity for item 2').textContent).toBe('1')
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
+    expect(screen.getAllByText('Not yours')).toHaveLength(2)
   })
 
   it('shows the printed receipt total beside your share for context', () => {
