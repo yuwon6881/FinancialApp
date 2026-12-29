@@ -45,6 +45,26 @@ describe('compressImageFile', () => {
     expect(result.name).toBe('photo.webp')
   })
 
+  // Safari cannot encode WebP and returns a PNG. The file has to say PNG, or the scanner and the
+  // vault receive bytes whose name and type disagree with their contents.
+  it('names the file after the format the browser really produced', async () => {
+    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue({ width: 4000, height: 2000, close: vi.fn() }))
+    const canvas = {
+      width: 0,
+      height: 0,
+      getContext: () => ({ drawImage: vi.fn() }),
+      toBlob: (callback: BlobCallback) => callback(new Blob([new Uint8Array(50)], { type: 'image/png' })),
+    } as unknown as HTMLCanvasElement
+    const realCreateElement = document.createElement.bind(document)
+    vi.spyOn(document, 'createElement').mockImplementation(((tagName: string) =>
+      tagName === 'canvas' ? canvas : realCreateElement(tagName)) as typeof document.createElement)
+    const jpeg = new File([new Uint8Array(400 * 1024)], 'receipt.jpg', { type: 'image/jpeg' })
+
+    const result = await compressImageFile(jpeg)
+
+    expect([result.name, result.type]).toEqual(['receipt.png', 'image/png'])
+  })
+
   it('passes through small images under 300KB', async () => {
     const smallImage = new File([new Uint8Array(100 * 1024)], 'small.jpg', { type: 'image/jpeg' })
     const result = await compressImageFile(smallImage)

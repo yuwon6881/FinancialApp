@@ -1,3 +1,14 @@
+function extensionFor(type: string): string {
+  if (type === 'image/png') return '.png'
+  if (type === 'image/jpeg') return '.jpg'
+  return '.webp'
+}
+
+/** True for an iPhone photo in Apple's own format, by its type or, when the browser gives none, its name. */
+export function isHeicFile(file: File): boolean {
+  return HEIC_TYPE.test(file.type) || HEIC_NAME.test(file.name)
+}
+
 export interface CompressOptions {
   maxEdge?: number
   quality?: number
@@ -12,7 +23,7 @@ const HEIC_NAME = /\.hei[cf]$/i
  * could not be shown or read. A browser that cannot open it either uploads the original.
  */
 export async function prepareUploadFile(file: File): Promise<File> {
-  if (!HEIC_TYPE.test(file.type) && !HEIC_NAME.test(file.name)) return file
+  if (!isHeicFile(file)) return file
   try {
     const bitmap = await createImageBitmap(file)
     try {
@@ -74,9 +85,13 @@ export async function compressImageFile(file: File, options: CompressOptions = {
       canvas.toBlob(
         (blob) => {
           if (!blob) return resolve(file)
-          
-          const compressedFile = new File([blob], file.name.replace(/\.[^/.]+$/, "") + ".webp", {
-            type: 'image/webp',
+
+          // Safari cannot encode WebP and hands back a PNG instead. Labelling those bytes WebP
+          // sent the scanner and the vault a file whose name and type said one thing and whose
+          // contents said another, so the file is named after what it really is.
+          const type = blob.type || 'image/webp'
+          const compressedFile = new File([blob], file.name.replace(/\.[^/.]+$/, '') + extensionFor(type), {
+            type,
             lastModified: Date.now(),
           })
           

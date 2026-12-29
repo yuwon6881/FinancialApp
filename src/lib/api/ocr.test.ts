@@ -8,7 +8,12 @@ import {
 } from './ocr'
 
 const compressionMocks = vi.hoisted(() => ({ compressImageFile: vi.fn() }))
-vi.mock('../imageCompression', () => ({ compressImageFile: compressionMocks.compressImageFile }))
+vi.mock('../imageCompression', () => ({
+  compressImageFile: compressionMocks.compressImageFile,
+  // A browser that can't convert HEIC hands the file back unchanged; these tests send JPEG and PNG.
+  prepareUploadFile: async (file: File) => file,
+  isHeicFile: (file: File) => /hei[cf]/i.test(file.type),
+}))
 
 const jsonResponse = (payload: unknown) => ({
   ok: true,

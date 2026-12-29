@@ -3,7 +3,11 @@ import { drainPendingScanUploads, startScanUpload } from './scanUploadQueue'
 import type { PendingScanUpload } from '../scanUploadStore'
 
 const compressionMocks = vi.hoisted(() => ({ compressImageFile: vi.fn() }))
-vi.mock('../imageCompression', () => ({ compressImageFile: compressionMocks.compressImageFile }))
+vi.mock('../imageCompression', () => ({
+  compressImageFile: compressionMocks.compressImageFile,
+  prepareUploadFile: async (file: File) => file,
+  isHeicFile: (file: File) => /^image\/hei[cf]$/i.test(file.type) || /\.hei[cf]$/i.test(file.name),
+}))
 
 const storeMocks = vi.hoisted(() => ({
   savePendingScanUpload: vi.fn(),
@@ -115,6 +119,19 @@ describe('scan upload queue', () => {
     await expect(startScanUpload('receipt', file)).rejects.toThrow('Receipt image is too large.')
 
     expect(storeMocks.deletePendingScanUpload).toHaveBeenCalledWith(expect.any(String))
+  })
+
+  // The scanner reads JPEG, PNG and WebP. A HEIC this browser could not convert would only fail
+  // later on the server, so it is refused before anything is stored or sent.
+  it('refuses a HEIC photo the browser could not convert, before storing or sending it', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const file = new File(['heic'], 'IMG_0001.HEIC', { type: 'image/heic' })
+
+    await expect(startScanUpload('receipt', file)).rejects.toThrow(/HEIC/)
+
+    expect(storeMocks.savePendingScanUpload).not.toHaveBeenCalled()
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('finishes what the queue still owes, oldest first', async () => {

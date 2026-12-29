@@ -28,6 +28,18 @@ const START_FAILURE_MESSAGES: Record<ScanUploadKind, string> = {
   investment: 'Could not start investment scan. Please try again.',
 }
 
+const TOO_LARGE_MESSAGES: Record<ScanUploadKind, string> = {
+  receipt: 'Receipt image is too large. Please use an image under 10 MB.',
+  'receipt-split': 'Receipt image is too large. Please use an image under 10 MB.',
+  investment: 'Statement image is too large. Please use an image under 10 MB.',
+}
+
+const HEIC_MESSAGES: Record<ScanUploadKind, string> = {
+  receipt: 'This photo is saved as HEIC, which this browser can\'t convert for the scanner. Take the photo with Take Photo, or save it as a JPEG and upload that.',
+  'receipt-split': 'This photo is saved as HEIC, which this browser can\'t convert for the scanner. Take the photo with Take Photo, or save it as a JPEG and upload that.',
+  investment: 'This image is saved as HEIC, which this browser can\'t convert for the scanner. Save it as a JPEG or PNG and upload that.',
+}
+
 const QUEUED_MESSAGES: Record<ScanUploadKind, string> = {
   receipt: 'No connection. This receipt is saved and will scan itself once you are back online.',
   'receipt-split': 'No connection. This receipt is saved and will scan itself once you are back online.',
@@ -45,12 +57,15 @@ const QUEUED_MESSAGES: Record<ScanUploadKind, string> = {
  * the request cap the server answers 413 with a non-JSON body, and the generic start-scan
  * fallback would tell the user to try a clearer photo when the problem is the file size.
  */
-async function prepareScanImage(imageFile: File): Promise<File> {
-  const { compressImageFile } = await import('../imageCompression')
-  const compressed = await compressImageFile(imageFile, { maxEdge: 2400, quality: 0.85 })
-  if (compressed.size > MAX_SCAN_IMAGE_BYTES) {
-    throw new Error('Receipt image is too large. Please use an image under 10 MB.')
-  }
+async function prepareScanImage(kind: ScanUploadKind, imageFile: File): Promise<File> {
+  const { compressImageFile, isHeicFile, prepareUploadFile } = await import('../imageCompression')
+  // The scanner reads JPEG, PNG and WebP. An iPhone photo in HEIC is turned into a JPEG first, where
+  // this browser can open it (Safari can). One it cannot open is refused here, before the upload,
+  // rather than sent to fail on the server.
+  const readable = await prepareUploadFile(imageFile)
+  if (isHeicFile(readable)) throw new Error(HEIC_MESSAGES[kind])
+  const compressed = await compressImageFile(readable, { maxEdge: 2400, quality: 0.85 })
+  if (compressed.size > MAX_SCAN_IMAGE_BYTES) throw new Error(TOO_LARGE_MESSAGES[kind])
   return compressed
 }
 
@@ -113,7 +128,7 @@ export async function startScanUpload(
 ): Promise<{ scanId: string; status: string }> {
   const owner = normalizeScanUploadOwner(ownerId)
   if (!owner) throw new Error('Sign in again before scanning so the saved image stays with your account.')
-  const image = await prepareScanImage(imageFile)
+  const image = await prepareScanImage(kind, imageFile)
   const record: PendingScanUpload = {
     uploadId: newUploadId(),
     ownerId: owner,
