@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SavingsGoal } from '../types'
-import { calculateFreeRewardsBalance, getBucketAvailability, pendingRewardsAmount, pendingBucketBills, priorCycleUnpaidAmount, rewardFundingProgress } from './freeRewards'
+import { calculateFreeRewardsBalance, getBucketAvailability, getBucketTiedMoney, pendingRewardsAmount, pendingBucketBills, priorCycleUnpaidAmount, rewardFundingProgress } from './freeRewards'
 
 function goal(overrides: Partial<SavingsGoal> = {}): SavingsGoal {
   return {
@@ -102,5 +102,23 @@ describe('pendingBucketBills', () => {
     expect(pendingBucketBills(dashboard, 'Growth')).toBe(350)
     expect(pendingBucketBills(dashboard, 'Stability')).toBe(0)
     expect(pendingBucketBills(undefined, 'Growth')).toBe(0)
+  })
+})
+
+describe('getBucketTiedMoney', () => {
+  it('splits a bucket into commitments, bills and free money, naming the largest commitment first', () => {
+    const goals = [
+      goal({ id: 1, name: 'Holiday', earmarkedAmount: 100, fundingBucket: 'Stability' }),
+      goal({ id: 2, name: 'Car service', earmarkedAmount: 300, fundingBucket: 'Stability' }),
+      goal({ id: 3, name: 'Rewards goal', earmarkedAmount: 50, fundingBucket: 'Rewards' }),
+    ]
+    expect(getBucketTiedMoney(1000, goals, 150, 'Stability')).toEqual({
+      goals: 400, bills: 150, free: 450, short: 0, commitments: ['Car service', 'Holiday'],
+    })
+  })
+
+  it('says how short a bucket is when it has spent money its commitments hold', () => {
+    const goals = [goal({ name: 'Holiday', earmarkedAmount: 500, fundingBucket: 'Stability' })]
+    expect(getBucketTiedMoney(320.1, goals, 0, 'Stability')).toMatchObject({ free: 0, short: 179.9 })
   })
 })

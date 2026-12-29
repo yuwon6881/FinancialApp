@@ -4,7 +4,7 @@ import type { LedgerAccount, RecurringPayment, SavingsGoal, SavingsGoalFundingBu
 import type { LedgerAccountInput } from '../../../app/financialData/accountActions'
 import type { LedgerAccountReconcileInput } from '../../../lib/api/accounts'
 import type { BucketHold } from '../../../lib/balanceUpdate'
-import { bucketEarmarked, getBucketAvailability, getCommittedBreakdown } from '../../../lib/freeRewards'
+import { bucketEarmarked, getBucketTiedMoney, getCommittedBreakdown } from '../../../lib/freeRewards'
 import { createFinalId } from '../../../lib/outboxIds'
 import { Button } from '../../ui/Button'
 import { Input } from '../../ui/Input'
@@ -296,7 +296,7 @@ export function AccountsSection({
               onClearCard={onSettleCard ? openClearCard : undefined}
               searchQuery={searchQuery}
               availability={holds[group.bucket] && bucketPending
-                ? getBucketAvailability(group.balance, savingsGoals, bucketPending[group.bucket], group.bucket)
+                ? getBucketTiedMoney(group.balance, savingsGoals, bucketPending[group.bucket], group.bucket)
                 : undefined}
             />
           ))}

@@ -3,6 +3,7 @@ import type { LedgerAccount } from '../../../types'
 import type { AccountBillRoster as AccountBillRosterType } from '../../../lib/accountBillRoster'
 import { cn, formatCurrencyVal } from '../../../lib/utils'
 import { splitBucketCards } from '../../../lib/creditCards'
+import type { BucketTiedMoney } from '../../../lib/freeRewards'
 import { getCategoryChartColor } from '../../../lib/categoryColors'
 import { panelClass } from '../../ui/panelStyles'
 import { Button } from '../../ui/Button'
@@ -35,7 +36,8 @@ export interface BucketAccountGroupProps {
   onClearCard?: (card: LedgerAccount) => void
   searchQuery?: string
   highlightedAccountId?: string | null
-  availability?: { committed: number; freeToSpend: number }
+  /** How the bucket's balance is tied up; left out when nothing holds part of it. */
+  availability?: BucketTiedMoney
 }
 
 export function BucketAccountGroup({
@@ -67,6 +69,7 @@ export function BucketAccountGroup({
   const totalBalance = allBucketAccounts.reduce((sum, account) => sum + account.remaining, 0)
   const hasAnyAccounts = allBucketAccounts.length > 0
   const cardSplit = splitBucketCards(allBucketAccounts)
+  const tied = !!availability && availability.goals + availability.bills > 0
   const amount = (value: number) => (
     <SensitiveAmount value={value} isMasked={hideSensitive} formatFn={money => formatCurrencyVal(money, currency)} className="font-semibold text-foreground tabular-nums" />
   )
@@ -156,13 +159,28 @@ export function BucketAccountGroup({
       )}
 
       {/* Kept at the foot so every bucket's first account lines up horizontally across the grid. */}
-      {hasAnyAccounts && (cardSplit || (availability && availability.committed > 0)) && (
+      {hasAnyAccounts && (cardSplit || tied) && (
         <div className="-mx-4 space-y-1 border-t border-border/60 px-4 py-3 text-caption text-muted-foreground sm:-mx-5 sm:px-5">
-          {availability && availability.committed > 0 && (
-            <dl className="flex flex-wrap gap-x-4 gap-y-1">
-              <div className="flex gap-1.5"><dt>Reserved for bills and goals</dt><dd>{amount(availability.committed)}</dd></div>
-              <div className="flex gap-1.5"><dt>Free to spend</dt><dd>{amount(availability.freeToSpend)}</dd></div>
-            </dl>
+          {tied && availability && (
+            <>
+              <dl className="flex flex-wrap gap-x-4 gap-y-1">
+                {availability.goals > 0 && (
+                  <div className="flex min-w-0 gap-1.5">
+                    <dt className="min-w-0">
+                      Set aside for {hideSensitive ? 'commitments' : nameList(availability.commitments)}
+                    </dt>
+                    <dd>{amount(availability.goals)}</dd>
+                  </div>
+                )}
+                {availability.bills > 0 && <div className="flex gap-1.5"><dt>Bills still due</dt><dd>{amount(availability.bills)}</dd></div>}
+                <div className="flex gap-1.5"><dt>Free to spend</dt><dd>{amount(availability.free)}</dd></div>
+              </dl>
+              {availability.short > 0 && !hideSensitive && (
+                <p className="font-medium text-amber-700 dark:text-amber-300">
+                  {bucket} is {formatCurrencyVal(availability.short, currency)} short of what it holds back. Add money here, or move some in from another bucket.
+                </p>
+              )}
+            </>
           )}
           {/* The total already counts card debt; this line shows the two halves so the total is
               never mistaken for cash in hand. */}
@@ -176,4 +194,13 @@ export function BucketAccountGroup({
       )}
     </div>
   )
+}
+
+/** "Holiday", "Holiday and Car service", "Holiday, Car service and 2 more". */
+function nameList(names: readonly string[]): string {
+  if (names.length === 0) return 'commitments'
+  if (names.length === 1) return names[0]
+  if (names.length === 2) return `${names[0]} and ${names[1]}`
+  if (names.length === 3) return `${names[0]}, ${names[1]} and ${names[2]}`
+  return `${names[0]}, ${names[1]} and ${names.length - 2} more`
 }

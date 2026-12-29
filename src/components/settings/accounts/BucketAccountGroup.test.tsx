@@ -80,17 +80,46 @@ describe('BucketAccountGroup', () => {
     expect(screen.getByRole('menuitem', { name: 'Update balances' })).toBeDefined()
   })
 
-  it('shows the Rewards split only when money is committed and masks its values', () => {
+  it('shows what a bucket holds back only when something does, and masks its values', () => {
     const account = makeAccount({ bucket: 'Rewards', remaining: 1000 })
     const props = { bucket: 'Rewards' as const, description: 'Plans and treats', accounts: [account], allBucketAccounts: [account], currency: 'MYR', isDeleting: () => false, isSyncing: () => false, onAdd: vi.fn(), onEdit: vi.fn(), onDelete: vi.fn(), onUpdateBalances: vi.fn(), openAccountIds: openIds, onToggleAccount: vi.fn() }
-    const { rerender } = render(<BucketAccountGroup {...props} hideSensitive={false} availability={{ committed: 300, freeToSpend: 700 }} />)
-    expect(screen.getByText('Reserved for bills and goals')).toBeTruthy()
+    const tied = { goals: 200, bills: 100, free: 700, short: 0, commitments: ['Holiday'] }
+    const { rerender } = render(<BucketAccountGroup {...props} hideSensitive={false} availability={tied} />)
+    expect(screen.getByText('Set aside for Holiday')).toBeTruthy()
+    expect(screen.getByText('Bills still due')).toBeTruthy()
     expect(screen.getByText('Free to spend')).toBeTruthy()
-    expect(screen.getByText(/300.00/)).toBeTruthy()
-    rerender(<BucketAccountGroup {...props} hideSensitive availability={{ committed: 300, freeToSpend: 700 }} />)
-    expect(screen.queryByText(/300.00/)).toBeNull()
-    rerender(<BucketAccountGroup {...props} hideSensitive={false} availability={{ committed: 0, freeToSpend: 1000 }} />)
-    expect(screen.queryByText('Reserved for bills and goals')).toBeNull()
+    expect(screen.getByText(/200.00/)).toBeTruthy()
+    rerender(<BucketAccountGroup {...props} hideSensitive availability={tied} />)
+    expect(screen.queryByText(/200.00/)).toBeNull()
+    expect(screen.getByText('Set aside for commitments')).toBeTruthy()
+    rerender(<BucketAccountGroup {...props} hideSensitive={false} availability={{ goals: 0, bills: 0, free: 1000, short: 0, commitments: [] }} />)
+    expect(screen.queryByText('Free to spend')).toBeNull()
+  })
+
+  it('names the commitments of any bucket and says when its balance falls short of them', () => {
+    const account = makeAccount({ bucket: 'Stability', remaining: 300 })
+    render(
+      <BucketAccountGroup
+        bucket="Stability"
+        description="Safety net"
+        accounts={[account]}
+        allBucketAccounts={[account]}
+        currency="MYR"
+        hideSensitive={false}
+        isDeleting={() => false}
+        isSyncing={() => false}
+        onAdd={vi.fn()}
+        onEdit={vi.fn()}
+        onDelete={vi.fn()}
+        onUpdateBalances={vi.fn()}
+        openAccountIds={openIds}
+        onToggleAccount={vi.fn()}
+        availability={{ goals: 500, bills: 0, free: 0, short: 200, commitments: ['Car service', 'Holiday', 'Laptop', 'Phone'] }}
+      />,
+    )
+    expect(screen.getByText('Set aside for Car service, Holiday and 2 more')).toBeTruthy()
+    expect(screen.queryByText('Bills still due')).toBeNull()
+    expect(screen.getByText(/Stability is .*200\.00 short of what it holds back/)).toBeTruthy()
   })
 
   it('renders empty dashed state when bucket has no accounts', () => {

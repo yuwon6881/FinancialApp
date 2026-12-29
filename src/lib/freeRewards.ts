@@ -55,6 +55,45 @@ export function getBucketAvailability(
   }
 }
 
+export interface BucketTiedMoney {
+  /** What open commitments funded from the bucket hold. */
+  goals: number
+  /** Its bills still due, earlier cycles included. */
+  bills: number
+  /** What is left once both are held back, never below zero. */
+  free: number
+  /** How far the bucket's balance falls short of what it holds back; zero when it covers it all. */
+  short: number
+  /** The commitments holding money here, the largest first. */
+  commitments: string[]
+}
+
+/**
+ * How a bucket's balance is tied up, for the Accounts page: what its commitments hold, its bills
+ * still due, what is free, and how short the balance is when it cannot cover them. "Free to spend:
+ * 0" alone hid a bucket that had already spent money set aside for its commitments.
+ */
+export function getBucketTiedMoney(
+  balance: number,
+  goals: readonly SavingsGoal[],
+  pendingBills: number,
+  fundingBucket: string,
+): BucketTiedMoney {
+  const { goals: held, bills, committed } = getCommittedBreakdown(goals, pendingBills, fundingBucket)
+  const commitments = goals
+    .filter(goal => isActiveGoal(goal) && goal.fundingBucket === fundingBucket && goal.earmarkedAmount > 0)
+    .sort((left, right) => right.earmarkedAmount - left.earmarkedAmount)
+    .map(goal => goal.name)
+  const roundedBalance = Math.round(balance * 100) / 100
+  return {
+    goals: held,
+    bills,
+    free: Math.round(Math.max(0, roundedBalance - committed) * 100) / 100,
+    short: Math.round(Math.max(0, committed - roundedBalance) * 100) / 100,
+    commitments,
+  }
+}
+
 /**
  * How far free Rewards money goes towards a reward's price, as a 0–100 percentage, and whether it
  * already covers it. A reward with no usable price (missing, zero or not a number) has no progress
