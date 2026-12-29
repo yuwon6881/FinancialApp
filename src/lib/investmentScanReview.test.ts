@@ -112,3 +112,17 @@ describe('noticing a repeat', () => {
     expect(findRecordedCashFlow({ ...flow, amount: 51 }, [flow])).toBeUndefined()
   })
 })
+
+describe('scanNotes on a hard-to-read image', () => {
+  it('asks for every figure to be checked when the reader was unsure', () => {
+    const notes = scanNotes(scan({ type: 'Dividend', confidence: 0.4, tradeDate: '2026-01-02' }), { kind: 'cash', accountId: 'acc-1' })
+
+    expect(notes.map(note => note.id)).toContain('unclear')
+  })
+
+  it('says nothing extra for a clear image', () => {
+    const notes = scanNotes(scan({ type: 'Dividend', confidence: 0.9, tradeDate: '2026-01-02' }), { kind: 'cash', accountId: 'acc-1' })
+
+    expect(notes.map(note => note.id)).not.toContain('unclear')
+  })
+})

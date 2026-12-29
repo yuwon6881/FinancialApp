@@ -136,6 +136,11 @@ export function scanNotes(result: InvestmentActivityScanResult, form: {
   }
   if (!result.tradeDate) notes.push({ id: 'date', text: 'The date could not be read. Check the one below.' })
   else if (checks.includes('dateUnclear')) notes.push({ id: 'date', text: 'The date could be read another way. Check it.' })
+  // The reader's own doubt about the image as a whole. Without it a blurry screenshot looked as
+  // settled as a crisp contract note whenever the figures happened to agree.
+  if (Number.isFinite(result.confidence) && result.confidence < 0.6) {
+    notes.push({ id: 'unclear', text: 'Parts of this image were hard to read. Check every figure against your record.' })
+  }
   if ((result.activityCount ?? 1) > 1) {
     notes.push({ id: 'several', text: `The image shows ${result.activityCount} activities and only this one was read. Record the others separately.` })
   }
