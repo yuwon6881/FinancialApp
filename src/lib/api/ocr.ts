@@ -10,6 +10,8 @@ export interface ReceiptScanResult {
   ledgerCategory: string
   txType: 'inflow' | 'outflow'
   confidence: number
+  /** ISO code the total is printed in; null or missing when the receipt shows none. */
+  currency?: string | null
 }
 
 export interface ReceiptScanJob {

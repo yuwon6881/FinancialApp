@@ -276,6 +276,7 @@ export const TransactionFormSheet = forwardRef<TransactionFormSheetRef, Transact
               setShowScanBanner={form.scanner.setShowScanBanner}
               scanError={form.scanner.scanError}
               setScanError={form.scanner.setScanError}
+              notes={form.receiptScanNotes}
             />
               </>
             )}

@@ -27,6 +27,7 @@ import { useTransactionFormSubmit } from './useTransactionFormSubmit'
 import { useCapturedPurchaseForm } from './useCapturedPurchaseForm'
 import { usePurchaseCaptureActions } from '../../../contexts/PurchaseCaptureContext'
 import { rememberedAccountForDescription } from '../../../lib/transactionAccountMemory'
+import { reviewReceiptScan } from '../../../lib/receiptScanReview'
 
 export type { UseTransactionFormOptions } from './useTransactionFormOptions'
 
@@ -71,8 +72,11 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
     transactions,
     hideSensitive,
     sensitivePreferenceStatus,
+    currency,
   } = options
   const accounts = accountsInput ?? []
+  /** What the last applied receipt scan asks the person to check; shown in its banner. */
+  const [receiptScanNotes, setReceiptScanNotes] = useState<string[]>([])
 
   const deriveIncomeSplitAccountIds = useCallback((transaction: Transaction) => {
     if (transaction.ledgerCategory !== 'Income') return transaction.splitAccountIds
@@ -215,9 +219,12 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
       candidate.name.trim().toLowerCase() === result.category?.trim().toLowerCase())?.name
       // A receipt that names no known category leaves the field for the user rather than guessing.
       ?? ''
+    // A foreign total, or one the reader could not see, leaves the amount for the person to fill.
+    const review = reviewReceiptScan(result, currency)
+    setReceiptScanNotes(review.notes)
     dispatch({
       type: 'APPLY_RECEIPT',
-      payload: { ...result, category, ledgerCategory, txType: 'outflow' },
+      payload: { ...result, amount: review.amount, category, ledgerCategory, txType: 'outflow' },
       todayDate,
     })
     window.clearTimeout(focusTimerRef.current ?? undefined)
@@ -226,7 +233,7 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
       firstInputRef.current?.focus()
       firstInputRef.current?.select()
     }, 450)
-  }, [categories, todayDate])
+  }, [categories, currency, todayDate])
 
   const scanner = useReceiptScanDraft({
     autoOpenAddForm,
@@ -511,6 +518,7 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
     isSubmitting,
     changeTransactionType,
     scanner,
+    receiptScanNotes,
     suggestions,
     filteredSuggestions,
     quickSuggestionEntries,
