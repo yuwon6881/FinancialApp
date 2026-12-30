@@ -365,6 +365,7 @@ function App() {
       financial.mutateQueueDurably(previous => financial.enqueue(previous, 'transaction', 'add', id, { ...transaction, id, postedAt: transaction.postedAt ?? new Date().toISOString() }))
     },
     categories: financial.allCategories,
+    recorded: { transactions: financial.allTransactions, bills: financial.optimisticDashboardData?.activeRecurringPayments },
   }
 
   const appContextValue = useAppRootContext({

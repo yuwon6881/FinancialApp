@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { PurchaseCapturePlugin, supportsPurchaseCapture, type CaptureApplication, type CaptureState, type PurchaseCapture } from '../lib/native/purchaseCapture'
 import { saveCapturedPurchase } from '../lib/native/saveCapturedPurchase'
-import { capturePrefill, sortCaptures } from '../lib/native/capturePrefill'
+import { capturePrefill, sortCaptures, type CaptureRecordedContext } from '../lib/native/capturePrefill'
 import { getDraftTransactionIssues } from '../lib/draftTransactionValidation'
 import type { LedgerAddPrefill } from './useCycleNavigation'
 import type { Transaction } from '../types'
@@ -17,6 +17,8 @@ export interface PurchaseCaptureOptions {
   reveal: () => void
   open: (prefill: LedgerAddPrefill) => void
   enqueue: (id: string, transaction: Omit<Transaction, 'id'>) => void
+  /** The Ledger and bills, so a capture that is already recorded says so on its review form. */
+  recorded?: CaptureRecordedContext
 }
 
 export function usePurchaseCapture(options: PurchaseCaptureOptions) {
@@ -81,7 +83,7 @@ export function usePurchaseCapture(options: PurchaseCaptureOptions) {
       }
       const candidate = snapshot.tapId ? snapshot.candidates.find(item => item.id === snapshot.tapId && !item.prepared) : undefined
       if (candidate && !current.current.formOpen && current.current.owner === owner) {
-        current.current.open(capturePrefill(candidate, current.current.currency))
+        current.current.open(capturePrefill(candidate, current.current.currency, current.current.recorded))
         await PurchaseCapturePlugin.consumeTap({ owner })
       } else if (snapshot.tapId && !candidate) {
         await PurchaseCapturePlugin.consumeTap({ owner })
@@ -187,7 +189,7 @@ export function usePurchaseCapture(options: PurchaseCaptureOptions) {
     batterySettings: () => perform(() => PurchaseCapturePlugin.openBatterySettings()),
     review: (candidate: PurchaseCapture) => {
       if (!current.current.eligible || current.current.formOpen) return
-      current.current.open(capturePrefill(candidate, current.current.currency))
+      current.current.open(capturePrefill(candidate, current.current.currency, current.current.recorded))
     },
     discard,
   }

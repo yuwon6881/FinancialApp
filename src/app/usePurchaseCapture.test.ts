@@ -111,6 +111,23 @@ describe('purchase capture routing', () => {
       counterAccountId: 'destination',
     })
   })
+  it('says when the Ledger already holds the same payment, or a bill will record it', () => {
+    const dated = { ...candidate, date: '2026-09-20' }
+    const ledger = capturePrefill(dated, 'MYR', { transactions: [
+      { amount: -12.5, date: '2026-09-19', description: 'Tealive' },
+      { amount: 12.5, date: '2026-09-20', description: 'Refund' },
+    ] })
+    expect(ledger.captureNotices?.[0]).toMatch(/recorded this already: Tealive, RM\s?12\.50/)
+    const bill = capturePrefill(dated, 'MYR', { bills: [
+      { name: 'Unifi', amount: 12.5, dueDate: '2026-09-22', status: 'Pending', isActiveSchedule: true },
+    ] })
+    expect(bill.captureNotices?.[0]).toMatch(/matches your Unifi bill/)
+    // A different amount, a date further off, a paid bill or another currency is no match.
+    expect(capturePrefill(dated, 'MYR', { transactions: [{ amount: -12.4, date: '2026-09-20', description: 'X' }, { amount: -12.5, date: '2026-09-25', description: 'Y' }],
+      bills: [{ name: 'Paid', amount: 12.5, dueDate: '2026-09-20', status: 'Paid', isActiveSchedule: true }] }).captureNotices).toEqual([])
+    expect((capturePrefill(dated, 'USD', { transactions: [{ amount: -12.5, date: '2026-09-20', description: 'X' }] }).captureNotices ?? [])
+      .some(notice => notice.includes('recorded this already'))).toBe(false)
+  })
   it('dates an undated alert by its arrival in the financial time zone and says so', () => {
     const capturedAt = Date.UTC(2026, 8, 26, 17, 0) // 01:00 on 27 September in Kuala Lumpur
     const prefill = capturePrefill({ ...candidate, capturedAt }, 'MYR')
