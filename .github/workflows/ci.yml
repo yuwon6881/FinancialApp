@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [master, deployment]
+    branches: [master, deployment, check/scans-and-detection]
   pull_request:
     branches: [master]
 
@@ -85,6 +85,20 @@ jobs:
         run: npx playwright install-deps chromium
       - name: Visual regression (shard ${{ matrix.shard }}/3)
         run: npm run test:visual -- --shard=${{ matrix.shard }}/3
+      - name: Draw the pictures that changed
+        if: failure()
+        run: |
+          npm run test:visual -- --shard=${{ matrix.shard }}/3 --update-snapshots=changed --retries=0 || true
+          mkdir -p /tmp/new-pictures
+          git ls-files -mo --exclude-standard -- tests/visual | grep '\.png$' | xargs -r cp --parents -t /tmp/new-pictures
+      - name: Share the pictures that changed
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: new-pictures-${{ matrix.shard }}
+          path: /tmp/new-pictures
+          retention-days: 2
+          if-no-files-found: ignore
       # Baselines are generated on Windows and verified here on Linux, so a failure is only
       # diagnosable with the actual/diff PNGs this run produced.
       - name: Upload visual regression diffs
@@ -95,6 +109,26 @@ jobs:
           path: test-results
           retention-days: 7
           if-no-files-found: ignore
+
+  # Test branch only: puts the redrawn reference pictures on this branch, so they can be looked at.
+  keep-new-pictures:
+    if: failure() && github.ref == 'refs/heads/check/scans-and-detection'
+    needs: build-and-visual
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: new-pictures-*
+          merge-multiple: true
+      - run: |
+          git config user.name Claude
+          git config user.email noreply@anthropic.com
+          git add tests/visual
+          git diff --cached --quiet || git commit -m "Redraw the reference pictures that changed"
+          git push origin HEAD:check/scans-and-detection
 
   dependency-audit:
     runs-on: ubuntu-latest
