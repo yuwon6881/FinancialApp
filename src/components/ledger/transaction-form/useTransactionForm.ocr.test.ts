@@ -12,6 +12,12 @@ vi.mock('../../../lib/api', () => ({
   suggestTransactionNotes: vi.fn(),
 }))
 
+vi.mock('../../../lib/api/documents', () => ({
+  listAllDocumentsForTransaction: vi.fn().mockResolvedValue([]),
+  getTaxReliefCategories: vi.fn().mockResolvedValue([]),
+  downloadDocument: vi.fn(),
+}))
+
 function createOptions(overrides: Partial<UseTransactionFormOptions> = {}): UseTransactionFormOptions {
   return {
     categories: [{ id: 'food', name: 'Food' }],
@@ -277,5 +283,163 @@ describe('useTransactionForm receipt cleanup', () => {
     expect(result.current.state.showAddForm).toBe(true)
     expect(result.current.state.transactionType).toBe('outflow')
     expect(result.current.state.description).toBe('')
+  })
+})
+
+describe('a receipt scan and the entry it belongs to', () => {
+  const accounts = [
+    { id: 'essentials-main', name: 'Main', bucket: 'Essentials', remaining: 0, isArchived: false },
+    { id: 'essentials-card', name: 'Card', bucket: 'Essentials', remaining: 0, isArchived: false },
+    { id: 'rewards-main', name: 'Fun', bucket: 'Rewards', remaining: 0, isArchived: false },
+    { id: 'rewards-card', name: 'Fun card', bucket: 'Rewards', remaining: 0, isArchived: false },
+  ] as UseTransactionFormOptions['accounts']
+  const saved = {
+    id: 'saved-1', date: '2026-07-03', description: 'Petrol', category: 'Transport',
+    ledgerCategory: 'Essentials', amount: -80, accountId: 'essentials-card',
+  }
+  const scanOptions = (overrides: Partial<UseTransactionFormOptions> = {}) => createOptions({
+    accounts,
+    categories: [
+      { id: 'food', name: 'Food' },
+      { id: 'transport', name: 'Transport' },
+      { id: 'salary', name: 'Salary', type: 'inflow' },
+    ],
+    ...overrides,
+  })
+  const receipt = (overrides: Record<string, unknown> = {}) => ({
+    description: 'Corner Cafe', amount: 42.5, date: '2026-07-28', category: 'Food',
+    ledgerCategory: 'Essentials' as const, txType: 'outflow' as const, confidence: 0.9, ...overrides,
+  })
+  const pickFile = () => new File(['receipt'], 'receipt.jpg', { type: 'image/jpeg' })
+
+  beforeEach(() => {
+    apiMocks.startReceiptScan.mockReset()
+    apiMocks.startReceiptScan.mockResolvedValue({ scanId: 'scan-1', status: 'queued' })
+  })
+
+  it('opens a finished receipt as a new entry after an edit was closed, never as that old entry', async () => {
+    const options = scanOptions()
+    const { result, rerender } = renderHook(props => useTransactionForm(props), { initialProps: options })
+    await act(async () => { result.current.handleStartEdit(saved) })
+    await act(async () => { await result.current.handleCloseForm() })
+
+    rerender({
+      ...options,
+      autoOpenAddForm: true,
+      receiptScanDraft: { jobId: 'toast-scan', result: receipt() },
+    })
+    await waitFor(() => expect(result.current.state.showAddForm).toBe(true))
+
+    expect(result.current.state.mode).toBe('create')
+    expect(result.current.state.editingId).toBeNull()
+    expect(result.current.state.description).toBe('Corner Cafe')
+  })
+
+  it('fills the entry being edited when the scan was started from it, keeping what the receipt does not say', async () => {
+    const options = scanOptions()
+    const { result, rerender } = renderHook(props => useTransactionForm(props), { initialProps: options })
+    await act(async () => { result.current.handleStartEdit(saved) })
+    await act(async () => { await result.current.scanner.handleScanReceipt(pickFile()) })
+    expect(result.current.scanner.isScanning).toBe(true)
+
+    rerender({
+      ...options,
+      activeScanJobIds: ['scan-1'],
+      receiptScanDraft: { jobId: 'scan-1', result: receipt({ date: null, category: null, ledgerCategory: null }) as any },
+    })
+    await waitFor(() => expect(result.current.state.description).toBe('Corner Cafe'))
+
+    expect(result.current.scanner.isScanning).toBe(false)
+    expect(result.current.state.mode).toBe('edit')
+    expect(result.current.state.editingId).toBe('saved-1')
+    expect(result.current.state.amount).toBe('42.50')
+    expect(result.current.state.date).toBe('2026-07-03')
+    expect(result.current.state.category).toBe('Transport')
+    expect(result.current.state.accountId).toBe('essentials-card')
+  })
+
+  it('drops the scan of an edit that is closed before the receipt is read', async () => {
+    const onReceiptScanCleared = vi.fn()
+    const options = scanOptions({ onReceiptScanCleared })
+    const { result } = renderHook(props => useTransactionForm(props), { initialProps: options })
+    await act(async () => { result.current.handleStartEdit(saved) })
+    await act(async () => { await result.current.scanner.handleScanReceipt(pickFile()) })
+    await act(async () => { await result.current.handleCloseForm() })
+
+    expect(onReceiptScanCleared).toHaveBeenCalledWith('scan-1')
+  })
+
+  it('never turns money received into a spend when its receipt is scanned', async () => {
+    const options = scanOptions()
+    const { result, rerender } = renderHook(props => useTransactionForm(props), { initialProps: options })
+    await act(async () => {
+      result.current.handleStartEdit({
+        ...saved, id: 'refund', description: 'Refund', category: 'Salary', amount: 80, ledgerCategory: 'Rewards', accountId: 'rewards-card',
+      })
+    })
+    await act(async () => { await result.current.scanner.handleScanReceipt(pickFile()) })
+    rerender({
+      ...options,
+      activeScanJobIds: ['scan-1'],
+      receiptScanDraft: { jobId: 'scan-1', result: receipt() },
+    })
+    await waitFor(() => expect(result.current.state.description).toBe('Corner Cafe'))
+
+    expect(result.current.state.transactionType).toBe('inflow')
+    expect(result.current.state.category).toBe('Salary')
+    expect(result.current.state.ledgerCategory).toBe('Rewards')
+    expect(result.current.state.accountId).toBe('rewards-card')
+  })
+
+  it('leaves another open edit alone when an older scan finishes', async () => {
+    const options = scanOptions()
+    const { result, rerender } = renderHook(props => useTransactionForm(props), { initialProps: options })
+    await act(async () => { result.current.handleStartEdit(saved) })
+
+    rerender({
+      ...options,
+      autoOpenAddForm: true,
+      receiptScanDraft: { jobId: 'older-scan', result: receipt() },
+    })
+    await act(async () => { await new Promise(resolve => requestAnimationFrame(() => resolve(null))) })
+
+    expect(result.current.state.editingId).toBe('saved-1')
+    expect(result.current.state.description).toBe('Petrol')
+  })
+
+  it('keeps the category, date and account picked before the scan when the receipt names none', async () => {
+    const options = scanOptions()
+    const { result, rerender } = renderHook(props => useTransactionForm(props), { initialProps: options })
+    act(() => result.current.openFresh('outflow'))
+    act(() => {
+      result.current.dispatch({ type: 'SET_FIELD', field: 'category', value: 'Transport' })
+      result.current.dispatch({ type: 'SET_FIELD', field: 'date', value: '2026-07-10' })
+      result.current.dispatch({ type: 'SET_FIELD', field: 'ledgerCategory', value: 'Essentials' })
+      result.current.dispatch({ type: 'SET_FIELD', field: 'accountId', value: 'essentials-card' })
+      result.current.dispatch({ type: 'SET_FIELD', field: 'amount', value: '12.00' })
+    })
+    await act(async () => { await result.current.scanner.handleScanReceipt(pickFile()) })
+    rerender({
+      ...options,
+      activeScanJobIds: ['scan-1'],
+      receiptScanDraft: { jobId: 'scan-1', result: receipt({ date: null, category: 'Unknown', amount: null, ledgerCategory: null }) as any },
+    })
+    await waitFor(() => expect(result.current.state.description).toBe('Corner Cafe'))
+
+    expect(result.current.state).toMatchObject({
+      category: 'Transport', date: '2026-07-10', ledgerCategory: 'Essentials', accountId: 'essentials-card', amount: '12.00',
+    })
+  })
+
+  it('does not carry the last receipt into the next one', () => {
+    const { result } = renderHook(props => useTransactionForm(props), { initialProps: scanOptions() })
+    act(() => result.current.openFresh('outflow'))
+    const apply = (payload: Record<string, unknown>) => act(() => result.current.dispatch({
+      type: 'APPLY_RECEIPT', payload: { txType: 'outflow', ...payload }, todayDate: '2026-07-28',
+    }))
+    apply({ description: 'First', amount: 42.5, category: 'Food', date: '2026-07-01' })
+    apply({ description: 'Second', amount: null, category: '', date: null })
+
+    expect(result.current.state).toMatchObject({ description: 'Second', amount: '', category: '', date: '2026-07-28' })
   })
 })

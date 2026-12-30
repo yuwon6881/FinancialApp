@@ -11,13 +11,17 @@ vi.mock('../../../contexts/AppContext', () => ({
 let categories: TaxReliefCategoryDefinition[] = []
 let categoriesByYear: Record<number, TaxReliefCategoryDefinition[]> = {}
 let hideSensitive = false
+let isOffline = false
 vi.mock('../../../lib/api/documents', () => ({
   getDocumentConstraints: async () => ({
     maxDocumentBytes: 20 * 1024 * 1024,
     maxBulkDocuments: 10,
     maxTotalBytesPerUser: 2 * 1024 * 1024 * 1024,
   }),
-  getTaxReliefCategories: async (year: number) => categoriesByYear[year] ?? categories,
+  getTaxReliefCategories: async (year: number) => {
+    if (isOffline) throw new Error('offline')
+    return categoriesByYear[year] ?? categories
+  },
   createDocumentUploadKey: () => 'key-new',
 }))
 vi.mock('../../../lib/financialDate', async importOriginal => ({
@@ -69,6 +73,7 @@ describe('TransactionDocumentsField', () => {
   beforeEach(() => {
     categoriesByYear = {}
     hideSensitive = false
+    isOffline = false
     categories = [
       { id: 'dental', name: 'Dental examination', limit: 1000 },
       { id: 'medical', name: 'Medical', limit: 1000 },
@@ -149,6 +154,22 @@ describe('TransactionDocumentsField', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Remove waiting\.jpg/ }))
     expect(ref.current!.getChanges()).toMatchObject({ replacesStaged: true, pending: [] })
+  })
+
+  it('lets a draft with a filed receipt be saved offline, but not moved to a year it cannot check', async () => {
+    isOffline = true
+    const file = new File(['x'], 'waiting.jpg', { type: 'image/jpeg' })
+    const initialChanges = {
+      pending: [{ file, taxYear: 2026, reliefCategory: 'dental', amount: 10, uploadKey: 'key-1' }],
+      unlinkIds: [],
+    }
+    const sameYear = renderField([], { initialChanges })
+    await screen.findByText('waiting.jpg')
+    await vi.waitFor(() => expect(sameYear.current!.getValidationError()).toBeNull())
+    expect(sameYear.current!.getChanges().pending[0]).toMatchObject({ reliefCategory: 'dental', taxYear: 2026 })
+
+    const otherYear = renderField([], { initialChanges, defaultTaxYear: 2025 })
+    await vi.waitFor(() => expect(otherYear.current!.getValidationError()).toMatch(/could not be loaded/))
   })
 
   it('hides limits and pictures in privacy mode', async () => {

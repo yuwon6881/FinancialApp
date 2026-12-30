@@ -1,4 +1,5 @@
 import type { StabilityReloadIntent, Transaction } from '../../../types'
+import { isCalendarDate } from '../../../lib/financialDate'
 
 export type TransactionType = 'inflow' | 'outflow' | 'transfer'
 export type TransferBucket = 'Essentials' | 'Growth' | 'Stability' | 'Rewards'
@@ -51,16 +52,22 @@ export interface TransactionFormState {
   postsNextStatement: boolean
   /** True when category was explicitly supplied by an OCR scan or AI draft. */
   categoryFromReceipt: boolean
+  /** True while the amount is the one a scan filled in, so the next scan does not mistake it for a typed one. */
+  amountFromReceipt: boolean
+  dateFromReceipt: boolean
   sessionNonce: number
   errors: Record<string, string>
 }
 
 export type TransactionFormAction =
   | { type: 'OPEN_CREATE'; payload?: { defaultCategory: string; todayDate: string } }
+  | { type: 'RESUME_ENTRY'; entry: Partial<TransactionFormState>; todayDate: string }
   | { type: 'OPEN_EDIT'; payload: { originalTransaction?: Transaction; id: string; description: string; amount: string; date: string; category: string; ledgerCategory: string; txType: TransactionType; transferSource?: TransferBucket | ''; transferTarget?: TransferBucket | ''; accountId?: string | null; counterAccountId?: string | null; splitAccountIds?: Record<string, string> | null; stabilityRecoveryTopUpAmount?: number | null; stabilityRepaymentCycles?: number | null; stabilityReloadIntent?: StabilityReloadIntent; postsNextStatement?: boolean } }
   | { type: 'OPEN_DRAFT'; payload: { id: string; description: string; amount: string; date: string; category: string; ledgerCategory: string; txType: TransactionType; transferSource?: TransferBucket | ''; transferTarget?: TransferBucket | ''; accountId?: string | null; counterAccountId?: string | null; splitAccountIds?: Record<string, string> | null; stabilityRecoveryTopUpAmount?: number | null; stabilityRepaymentCycles?: number | null; stabilityReloadIntent?: StabilityReloadIntent; postsNextStatement?: boolean } }
   | { type: 'SET_FIELD'; field: keyof TransactionFormState; value: any }
   | { type: 'SET_SPLIT_ACCOUNT'; bucket: TransferBucket; accountId: string }
+  /** The account on record for a part of a saved salary; it never replaces one already chosen. */
+  | { type: 'FILL_SPLIT_ACCOUNT'; bucket: TransferBucket; accountId: string }
   | { type: 'SWAP_TRANSFER' }
   | { type: 'APPLY_RECEIPT'; payload: { description?: string; amount?: string | number | null; date?: string | null; txType?: TransactionType; ledgerCategory?: SelectableLedgerCategory; category?: string }; todayDate: string }
   | { type: 'APPLY_AI_DRAFT'; payload: Record<string, any>; todayDate: string }
@@ -79,6 +86,8 @@ export const getInitialState = (todayDate: string, defaultCategory: string): Tra
   transactionType: 'outflow',
   category: defaultCategory,
   categoryFromReceipt: false,
+  amountFromReceipt: false,
+  dateFromReceipt: false,
   ledgerCategory: '',
   transferSource: 'Essentials',
   transferTarget: 'Rewards',
@@ -138,6 +147,8 @@ export function transactionFormReducer(state: TransactionFormState, action: Tran
         date: action.payload?.todayDate ?? state.date,
         category: action.payload?.defaultCategory ?? state.category,
         categoryFromReceipt: false,
+        amountFromReceipt: false,
+        dateFromReceipt: false,
         stabilityTopUpAccepted: false,
         stabilityTopUpAmount: '',
         stabilityRepaymentCycles: undefined,
@@ -146,6 +157,13 @@ export function transactionFormReducer(state: TransactionFormState, action: Tran
         sessionNonce: state.sessionNonce + 1,
         errors: {},
       }
+    case 'RESUME_ENTRY': {
+      const blank = transactionFormReducer(state, {
+        type: 'OPEN_CREATE',
+        payload: { defaultCategory: '', todayDate: action.todayDate },
+      })
+      return { ...blank, ...action.entry, date: action.entry.date || blank.date }
+    }
     case 'OPEN_EDIT':
     case 'OPEN_DRAFT':
       return {
@@ -166,16 +184,19 @@ export function transactionFormReducer(state: TransactionFormState, action: Tran
         transactionType: action.payload.txType,
         category: action.payload.category,
         categoryFromReceipt: false,
+        amountFromReceipt: false,
+        dateFromReceipt: false,
         ledgerCategory: normalizeIncomeLedgerCategory(action.payload.ledgerCategory),
         transferSource: action.payload.transferSource ?? state.transferSource,
         transferTarget: action.payload.transferTarget ?? state.transferTarget,
         accountId: action.payload.accountId ?? null,
         counterAccountId: action.payload.counterAccountId ?? null,
+        // Only the row's own placements: the ones left in the form belong to the last salary opened.
         splitAccountIds: {
-          Essentials: action.payload.splitAccountIds?.Essentials ?? state.splitAccountIds.Essentials,
-          Growth: action.payload.splitAccountIds?.Growth ?? state.splitAccountIds.Growth,
-          Stability: action.payload.splitAccountIds?.Stability ?? state.splitAccountIds.Stability,
-          Rewards: action.payload.splitAccountIds?.Rewards ?? state.splitAccountIds.Rewards,
+          Essentials: action.payload.splitAccountIds?.Essentials ?? '',
+          Growth: action.payload.splitAccountIds?.Growth ?? '',
+          Stability: action.payload.splitAccountIds?.Stability ?? '',
+          Rewards: action.payload.splitAccountIds?.Rewards ?? '',
         },
         stabilityTopUpAccepted: (action.payload.stabilityRecoveryTopUpAmount ?? 0) > 0,
         stabilityTopUpAmount: (action.payload.stabilityRecoveryTopUpAmount ?? 0) > 0
@@ -198,6 +219,8 @@ export function transactionFormReducer(state: TransactionFormState, action: Tran
         } : {}),
         [action.field]: action.value,
         categoryFromReceipt: action.field === 'category' || action.field === 'transactionType' ? false : state.categoryFromReceipt,
+        amountFromReceipt: action.field === 'amount' ? false : state.amountFromReceipt,
+        dateFromReceipt: action.field === 'date' ? false : state.dateFromReceipt,
         errors: { ...state.errors, [action.field]: '' }, // clear error when typing
       }
     }
@@ -209,6 +232,10 @@ export function transactionFormReducer(state: TransactionFormState, action: Tran
           [action.bucket]: action.accountId,
         },
       }
+    case 'FILL_SPLIT_ACCOUNT':
+      return state.splitAccountIds[action.bucket]
+        ? state
+        : { ...state, splitAccountIds: { ...state.splitAccountIds, [action.bucket]: action.accountId } }
     case 'SWAP_TRANSFER':
       return {
         ...state,
@@ -226,26 +253,40 @@ export function transactionFormReducer(state: TransactionFormState, action: Tran
     case 'APPLY_RECEIPT': {
       if (state.mode === 'edit' && state.transactionType === 'transfer') return state
       const { description, amount, date, txType, ledgerCategory, category } = action.payload
-      const normalizedAmount = typeof amount === 'number'
-        ? Number.isFinite(amount) ? Math.abs(amount).toFixed(2) : state.amount
-        : amount ?? state.amount
+      const readAmount = typeof amount === 'number'
+        ? Number.isFinite(amount) ? Math.abs(amount).toFixed(2) : ''
+        : amount?.trim() ?? ''
+      // A saved row's direction is fixed for its lifetime, so a receipt never retypes it. Its
+      // category and bucket describe a spend, and mean nothing on money that came in.
+      const isOtherDirection = state.mode === 'edit' && txType !== undefined && txType !== state.transactionType
+      const transactionType = isOtherDirection ? state.transactionType : txType ?? state.transactionType
+      const bucket = (isOtherDirection ? undefined : ledgerCategory) ?? state.ledgerCategory
+      const readCategory = isOtherDirection ? undefined : category?.trim() || undefined
+      const isSameLeg = transactionType === state.transactionType && bucket === state.ledgerCategory
       return {
         ...state,
-        description: description ?? state.description,
-        amount: normalizedAmount,
-        date: date ?? action.todayDate,
-        transactionType: txType ?? state.transactionType,
-        ledgerCategory: ledgerCategory ?? state.ledgerCategory,
-        category: category ?? state.category,
-        categoryFromReceipt: Boolean(category),
-        accountId: null,
-        counterAccountId: null,
-        stabilityTopUpAccepted: false,
-        stabilityTopUpAmount: '',
-        stabilityRepaymentCycles: undefined,
-        stabilityReloadIntent: 'Unanswered',
-        postsNextStatement: false,
+        description: description?.trim() || state.description,
+        // What the receipt does not say stays as the person had it. A value the last receipt filled
+        // in is not theirs, so it is cleared rather than carried into this one.
+        amount: readAmount || (state.amountFromReceipt ? '' : state.amount),
+        amountFromReceipt: Boolean(readAmount),
+        date: date || (state.dateFromReceipt ? state.originalDate : state.date) || action.todayDate,
+        dateFromReceipt: Boolean(date),
+        transactionType,
+        ledgerCategory: bucket,
+        category: readCategory ?? (state.categoryFromReceipt ? '' : state.category),
+        categoryFromReceipt: Boolean(readCategory),
         errors: {},
+        // Putting money back is agreed per salary: only a saved one keeps it through a receipt.
+        ...(state.mode === 'edit' ? {} : { stabilityTopUpAccepted: false, stabilityTopUpAmount: '' }),
+        // The account and the fund answer belong to the bucket and direction they were given for.
+        ...(isSameLeg ? {} : {
+          accountId: null,
+          counterAccountId: null,
+          stabilityRepaymentCycles: undefined,
+          stabilityReloadIntent: 'Unanswered' as const,
+          postsNextStatement: false,
+        }),
       }
     }
     case 'APPLY_AI_DRAFT': {
@@ -272,36 +313,47 @@ export function transactionFormReducer(state: TransactionFormState, action: Tran
       const nextTxType = getString('txType')
       const nextTransferSource = getString('transferSource')
       const nextTransferTarget = getString('transferTarget')
+      const isBucket = (value: string | null): value is TransferBucket =>
+        value !== null && ['Essentials', 'Growth', 'Stability', 'Rewards'].includes(value)
+      const ledgerCategory = nextLedgerCategory === 'Income' || isBucket(nextLedgerCategory)
+        ? nextLedgerCategory
+        : state.ledgerCategory
+      const transactionType = nextTxType === 'inflow' || nextTxType === 'outflow' || nextTxType === 'transfer'
+        ? nextTxType
+        : state.transactionType
+      const transferSource = isBucket(nextTransferSource) ? nextTransferSource : state.transferSource
+      const transferTarget = isBucket(nextTransferTarget) ? nextTransferTarget : state.transferTarget
+      // Renaming a saved row, or correcting its amount, says nothing about the account it used or
+      // the answers already given for it. They only go when the money itself moves elsewhere.
+      const keepsLeg = state.mode === 'edit'
+        && transactionType === state.transactionType && ledgerCategory === state.ledgerCategory
+        && transferSource === state.transferSource && transferTarget === state.transferTarget
 
       return {
         ...state,
         description: nextDescription !== null ? nextDescription : state.description,
         amount: nextAmount !== null ? Math.abs(nextAmount).toFixed(2) : state.amount,
-        date: nextDate !== null ? nextDate : state.date,
+        date: nextDate !== null && isCalendarDate(nextDate) ? nextDate : state.date,
         category: nextCategory !== null ? nextCategory : state.category,
         categoryFromReceipt: Boolean(nextCategory),
-        ledgerCategory: (nextLedgerCategory && ['Income', 'Essentials', 'Growth', 'Stability', 'Rewards'].includes(nextLedgerCategory))
-          ? (nextLedgerCategory as SelectableLedgerCategory)
-          : state.ledgerCategory,
-        transactionType: (nextTxType === 'inflow' || nextTxType === 'outflow' || nextTxType === 'transfer')
-          ? nextTxType
-          : state.transactionType,
-        transferSource: (nextTransferSource && ['Essentials', 'Growth', 'Stability', 'Rewards'].includes(nextTransferSource))
-          ? (nextTransferSource as TransferBucket)
-          : state.transferSource,
-        transferTarget: (nextTransferTarget && ['Essentials', 'Growth', 'Stability', 'Rewards'].includes(nextTransferTarget))
-          ? (nextTransferTarget as TransferBucket)
-          : state.transferTarget,
-        accountId: null,
-        counterAccountId: null,
-        // The assistant does not know how much the user can spare this cycle, so a draft never
-        // arrives pre-accepted.
-        stabilityTopUpAccepted: false,
-        stabilityTopUpAmount: '',
-        stabilityRepaymentCycles: undefined,
-        stabilityReloadIntent: 'Unanswered',
-        postsNextStatement: false,
+        amountFromReceipt: false,
+        dateFromReceipt: false,
+        ledgerCategory,
+        transactionType,
+        transferSource,
+        transferTarget,
         errors: {},
+        ...(keepsLeg ? {} : {
+          accountId: null,
+          counterAccountId: null,
+          // The assistant does not know how much the user can spare this cycle, so a draft never
+          // arrives pre-accepted.
+          stabilityTopUpAccepted: false,
+          stabilityTopUpAmount: '',
+          stabilityRepaymentCycles: undefined,
+          stabilityReloadIntent: 'Unanswered' as const,
+          postsNextStatement: false,
+        }),
       }
     }
     case 'CHANGE_TYPE': {

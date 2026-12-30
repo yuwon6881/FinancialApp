@@ -9,6 +9,11 @@ export interface UseReceiptScanDraftOptions {
   hasExplicitOpenTarget?: boolean
   /** True while a detected-purchase review or edit sheet owns the form so background scans wait to apply. */
   isBlockedByActiveForm?: boolean
+  /**
+   * The opening of the form a scan would be started from. A scan started from an open edit or draft
+   * belongs to that entry, so it is applied there instead of waiting for the sheet to close.
+   */
+  formSession?: number
   /** Whether a blank create form may be opened at all; see the draft effect below. */
   canOpenForm?: boolean
   receiptScanDraft?: { jobId: string; result: ReceiptScanResult } | null
@@ -25,7 +30,8 @@ export function useReceiptScanDraft(options: UseReceiptScanDraftOptions) {
   const {
     autoOpenAddForm,
     hasExplicitOpenTarget = false,
-    isBlockedByActiveForm = false,
+    isBlockedByActiveForm: isAnotherEntryOpen = false,
+    formSession = 0,
     canOpenForm = true,
     receiptScanDraft,
     activeScanJobIds = [],
@@ -47,6 +53,7 @@ export function useReceiptScanDraft(options: UseReceiptScanDraftOptions) {
   const scanGalleryInputRef = useRef<HTMLInputElement>(null)
   const appliedReceiptScanJobRef = useRef<string | null>(null)
   const locallyStartedReceiptScanJobsRef = useRef<Set<string>>(new Set<string>())
+  const scanFormSessionsRef = useRef<Map<string, number>>(new Map<string, number>())
   const activeReceiptScanJobIdRef = useRef<string | null>(null)
 
   const setActiveReceiptScanJobId = useCallback((scanId: string | null) => {
@@ -54,23 +61,28 @@ export function useReceiptScanDraft(options: UseReceiptScanDraftOptions) {
     setActiveReceiptScanJobIdState(scanId)
   }, [])
 
+  const isBlockedFor = useCallback((scanId: string) =>
+    isAnotherEntryOpen && scanFormSessionsRef.current.get(scanId) !== formSession,
+  [formSession, isAnotherEntryOpen])
+
   const clearScan = useCallback(() => {
     setScanError(null)
     setShowScanBanner(false)
     setIsScanning(false)
     const scanJobToClear = activeReceiptScanJobIdRef.current
-    const isUnappliedBlockedScan = Boolean(scanJobToClear)
+    const isUnappliedBlockedScan = scanJobToClear !== null
       && appliedReceiptScanJobRef.current !== scanJobToClear
-      && (isBlockedByActiveForm || Boolean(autoOpenAddForm && hasExplicitOpenTarget))
+      && (isBlockedFor(scanJobToClear) || Boolean(autoOpenAddForm && hasExplicitOpenTarget))
     if (isUnappliedBlockedScan) return
     // Clear the ref synchronously so repeated close/submit events cannot issue
     // duplicate delete requests before React commits the state update.
     setActiveReceiptScanJobId(null)
     if (scanJobToClear) {
       locallyStartedReceiptScanJobsRef.current.delete(scanJobToClear)
+      scanFormSessionsRef.current.delete(scanJobToClear)
       void onReceiptScanCleared?.(scanJobToClear)
     }
-  }, [autoOpenAddForm, hasExplicitOpenTarget, isBlockedByActiveForm, onReceiptScanCleared, setActiveReceiptScanJobId])
+  }, [autoOpenAddForm, hasExplicitOpenTarget, isBlockedFor, onReceiptScanCleared, setActiveReceiptScanJobId])
 
   const handleScanReceipt = useCallback(async (file: File) => {
     setIsScanning(true)
@@ -80,6 +92,7 @@ export function useReceiptScanDraft(options: UseReceiptScanDraftOptions) {
     try {
       const started = await startReceiptScan(file)
       locallyStartedReceiptScanJobsRef.current.add(started.scanId)
+      scanFormSessionsRef.current.set(started.scanId, formSession)
       onReceiptScanStarted?.(started.scanId)
       setActiveReceiptScanJobId(started.scanId)
       setShowScanBanner(false)
@@ -90,7 +103,7 @@ export function useReceiptScanDraft(options: UseReceiptScanDraftOptions) {
       if (scanFileInputRef.current) scanFileInputRef.current.value = ''
       if (scanGalleryInputRef.current) scanGalleryInputRef.current.value = ''
     }
-  }, [onReceiptScanStarted, setActiveReceiptScanJobId])
+  }, [formSession, onReceiptScanStarted, setActiveReceiptScanJobId])
 
   useEffect(() => {
     if (!receiptScanDraft) return
@@ -102,7 +115,7 @@ export function useReceiptScanDraft(options: UseReceiptScanDraftOptions) {
     // Explicit quick-add types and notification prefills own the form when autoOpenAddForm fires,
     // even if a locally started scan finished in the background; otherwise this effect would claim
     // the scan and the next close would delete it unreviewed. Active capture/edit reviews also wait.
-    if ((autoOpenAddForm && hasExplicitOpenTarget) || isBlockedByActiveForm) return
+    if ((autoOpenAddForm && hasExplicitOpenTarget) || isBlockedFor(receiptScanDraft.jobId)) return
 
     // A draft only opens the form for the tab that started the scan, or when the app was
     // explicitly asked to open it (the completion toast's review action).
@@ -117,13 +130,12 @@ export function useReceiptScanDraft(options: UseReceiptScanDraftOptions) {
     // consuming the draft also clears backend and persisted tracking state.
     setActiveReceiptScanJobId(receiptScanDraft.jobId)
     setIsScanning(false)
-    if (onStartEditPending) {
-      onStartEditPending(null)
-    }
+    // Applied inside the entry it was scanned from, that entry is still being edited.
+    if (!isAnotherEntryOpen) onStartEditPending?.(null)
     openTransactionForm()
     applyReceiptScanResult(receiptScanDraft.result)
     setShowScanBanner(true)
-  }, [receiptScanDraft, autoOpenAddForm, hasExplicitOpenTarget, isBlockedByActiveForm, canOpenForm, openTransactionForm, applyReceiptScanResult, onStartEditPending, setActiveReceiptScanJobId])
+  }, [receiptScanDraft, autoOpenAddForm, hasExplicitOpenTarget, isAnotherEntryOpen, isBlockedFor, canOpenForm, openTransactionForm, applyReceiptScanResult, onStartEditPending, setActiveReceiptScanJobId])
 
   useEffect(() => {
     if (failedScanJob && (

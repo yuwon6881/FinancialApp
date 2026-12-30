@@ -16,3 +16,12 @@ export function financialCalendarDate(value?: Date): Date {
   const [year, month, day] = financialDate(value).split('-').map(Number)
   return new Date(year, month - 1, day)
 }
+
+/** True for a yyyy-mm-dd that is really on the calendar: 2026-02-30 has the shape and is not a day. */
+export function isCalendarDate(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+  if (!match) return false
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])]
+  const date = new Date(Date.UTC(year, month - 1, day))
+  return year > 0 && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+}

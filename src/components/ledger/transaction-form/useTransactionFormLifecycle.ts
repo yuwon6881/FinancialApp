@@ -12,7 +12,17 @@ export interface UseTransactionFormLifecycleOptions {
   dispatch: Dispatch<TransactionFormAction>
   accounts: LedgerAccount[]
   transactions: Transaction[]
-  defaultCategory: string
+  /** The person's own name for a category a receipt or split names, when money going out can use it. */
+  matchSpendingCategory: (name: string | null | undefined) => string | undefined
+  /**
+   * Invalidation token for the attached-document lookup.
+   *
+   * Detach unlinks by document id, so a response that arrives after the sheet has moved on is not
+   * merely stale: listing transaction A's documents under transaction B lets Save detach a file
+   * from A while the user is looking at B. Every entry point that repoints the sheet bumps this,
+   * and only the newest lookup may write.
+   */
+  documentLookupRef: MutableRefObject<number>
   todayDate: string
   hideSensitive?: boolean
   autoOpenTxType?: 'inflow' | 'outflow' | 'transfer' | null
@@ -36,7 +46,7 @@ export interface UseTransactionFormLifecycleOptions {
   setExistingDocuments: Dispatch<SetStateAction<VaultDocument[]>>
   setInitialDocumentChanges: Dispatch<SetStateAction<TransactionDocumentChanges>>
   setDocumentFieldRevision: Dispatch<SetStateAction<number>>
-  deriveIncomeSplitAccountIds: (t: Transaction) => any
+  deriveIncomeSplitAccountIds: (t: Transaction) => Partial<Record<TransferBucket, string>> | null | undefined
 }
 
 export function useTransactionFormLifecycle(options: UseTransactionFormLifecycleOptions) {
@@ -46,7 +56,8 @@ export function useTransactionFormLifecycle(options: UseTransactionFormLifecycle
     dispatch,
     accounts,
     transactions,
-    defaultCategory,
+    matchSpendingCategory,
+    documentLookupRef,
     todayDate,
     hideSensitive,
     autoOpenTxType,
@@ -73,16 +84,6 @@ export function useTransactionFormLifecycle(options: UseTransactionFormLifecycle
   } = options
   const hideSensitiveRef = useRef(hideSensitive)
   useLayoutEffect(() => { hideSensitiveRef.current = hideSensitive }, [hideSensitive])
-
-  /**
-   * Invalidation token for the attached-document lookup.
-   *
-   * Detach unlinks by document id, so a response that arrives after the sheet has moved on is not
-   * merely stale: listing transaction A's documents under transaction B lets Save detach a file
-   * from A while the user is looking at B. Every entry point that repoints the sheet bumps this,
-   * and only the newest lookup may write.
-   */
-  const documentLookupRef = useRef(0)
 
   const handleStartEdit = useCallback((t: Transaction) => {
     if (hideSensitive) return
@@ -137,6 +138,22 @@ export function useTransactionFormLifecycle(options: UseTransactionFormLifecycle
         // Without them the form adds to what is staged instead of replacing it, so nothing is lost.
         .catch(() => undefined)
     }
+    const isIncome = t.amount > 0 && /^income(split:|$)/i.test(t.ledgerCategory)
+    if (isIncome && onFetchTransactionById) {
+      // A salary found in another cycle comes without its four parts, so their accounts would
+      // open blank although they are on record.
+      const known = deriveIncomeSplitAccountIds(t)
+      for (const bucket of ['Essentials', 'Growth', 'Stability', 'Rewards'] as const) {
+        if (known?.[bucket]) continue
+        void onFetchTransactionById(`${t.id}-split-${bucket}`)
+          .then(part => {
+            if (documentLookupRef.current !== lookupId || !part?.accountId) return
+            dispatch({ type: 'FILL_SPLIT_ACCOUNT', bucket, accountId: part.accountId })
+          })
+          // The field then stays for the person to choose, as it already does.
+          .catch(() => undefined)
+      }
+    }
     void import('../../../lib/api/documents')
       .then(({ listAllDocumentsForTransaction }) => listAllDocumentsForTransaction(t.id))
       .then(documents => {
@@ -148,16 +165,19 @@ export function useTransactionFormLifecycle(options: UseTransactionFormLifecycle
         }
       })
     openTransactionForm()
-  }, [accounts, deriveIncomeSplitAccountIds, hideSensitive, suggestions, onLoadStagedDocumentChanges, onStartEditPending, onShowAlert, openTransactionForm, setExistingDocuments, setInitialDocumentChanges, setDocumentFieldRevision, dispatch, descriptionRef, autocompletedDescriptionRef])
+  }, [accounts, deriveIncomeSplitAccountIds, hideSensitive, suggestions, documentLookupRef, onFetchTransactionById, onLoadStagedDocumentChanges, onStartEditPending, onShowAlert, openTransactionForm, setExistingDocuments, setInitialDocumentChanges, setDocumentFieldRevision, dispatch, descriptionRef, autocompletedDescriptionRef])
 
   const handleStartDraft = useCallback(async (draft: Transaction) => {
     if (hideSensitiveRef.current && !isSessionSafeDraft(draft.id)) return
+    const lookupId = ++documentLookupRef.current
     let changes: TransactionDocumentChanges = { pending: [], unlinkIds: [] }
     if (onLoadDraftDocumentChanges) {
+      // Rejects when the files cannot be read: opened without them, Save would replace them with
+      // nothing. The staged view says so.
       changes = await onLoadDraftDocumentChanges(draft.id)
     }
+    if (documentLookupRef.current !== lookupId) return
     if (hideSensitiveRef.current && !isSessionSafeDraft(draft.id)) return
-    documentLookupRef.current += 1
     setExistingDocuments([])
     setInitialDocumentChanges(changes)
     setDocumentFieldRevision(revision => revision + 1)
@@ -196,7 +216,7 @@ export function useTransactionFormLifecycle(options: UseTransactionFormLifecycle
     if (generatedTransferDescriptionRef) generatedTransferDescriptionRef.current = ''
     suggestions.clearSuggestions()
     openTransactionForm()
-  }, [accounts, deriveIncomeSplitAccountIds, hideSensitive, onLoadDraftDocumentChanges, openTransactionForm, suggestions, setExistingDocuments, setInitialDocumentChanges, setDocumentFieldRevision, dispatch, descriptionRef, autocompletedDescriptionRef])
+  }, [accounts, deriveIncomeSplitAccountIds, documentLookupRef, onLoadDraftDocumentChanges, openTransactionForm, suggestions, setExistingDocuments, setInitialDocumentChanges, setDocumentFieldRevision, dispatch, descriptionRef, autocompletedDescriptionRef])
 
   useEffect(() => {
     if (!aiEditDraft) return
@@ -308,10 +328,12 @@ export function useTransactionFormLifecycle(options: UseTransactionFormLifecycle
     setInitialDocumentChanges({ pending: [], unlinkIds: [] })
     setDocumentFieldRevision(revision => revision + 1)
     documentsFieldRef.current?.reset()
+    // A split made inside a new entry keeps the date that entry was already given.
+    const openDate = state.showAddForm && state.mode === 'create' ? state.date : undefined
     dispatch({
       type: 'OPEN_CREATE',
       payload: {
-        defaultCategory,
+        defaultCategory: '',
         todayDate,
       },
     })
@@ -320,8 +342,8 @@ export function useTransactionFormLifecycle(options: UseTransactionFormLifecycle
       payload: {
         description: draft.description,
         amount: Math.abs(draft.amount).toFixed(2),
-        date: draft.date ?? todayDate,
-        category: draft.category || defaultCategory,
+        date: draft.date || openDate,
+        category: matchSpendingCategory(draft.category),
         ledgerCategory: draft.ledgerCategory && ['Essentials', 'Growth', 'Stability', 'Rewards'].includes(draft.ledgerCategory)
           ? draft.ledgerCategory as SelectableLedgerCategory
           : undefined,
@@ -358,15 +380,12 @@ export function useTransactionFormLifecycle(options: UseTransactionFormLifecycle
       payload: {
         description: draft.description,
         amount: Math.abs(draft.amount).toFixed(2),
-        date: draft.date ?? todayDate,
-        category: draft.category || defaultCategory,
+        date: draft.date,
+        category: matchSpendingCategory(draft.category),
         ledgerCategory: draft.ledgerCategory && ['Essentials', 'Growth', 'Stability', 'Rewards'].includes(draft.ledgerCategory)
           ? draft.ledgerCategory as SelectableLedgerCategory
           : undefined,
-        // A saved row's direction is fixed for its lifetime — the type control is disabled in edit
-        // mode for the same reason — so the split's outflow must not retype it. The amount is a
-        // magnitude; the sign comes from the type that is already there.
-        txType: state.mode === 'edit' ? undefined : draft.txType,
+        txType: draft.txType,
       },
       todayDate,
     })

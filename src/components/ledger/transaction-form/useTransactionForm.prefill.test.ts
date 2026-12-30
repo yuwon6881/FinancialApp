@@ -171,6 +171,90 @@ describe('applying a computed share to the transaction sheet', () => {
     expect(result.current.state.editingId).toBe('tx-in')
   })
 
+  it('leaves the category to the person when the split names none', async () => {
+    const { result } = renderHook(() => useTransactionForm(createOptions({
+      categories: [{ id: 'food', name: 'Food' }, { id: 'transport', name: 'Transport' }],
+    })))
+
+    act(() => result.current.applyPrefill({ ...share }))
+    expect(result.current.state.category).toBe('')
+
+    await act(async () => { result.current.handleStartEdit({ ...transaction('tx-a'), category: 'Transport' }) })
+    act(() => result.current.applyPrefill({ ...share, date: undefined }))
+    expect(result.current.state.category).toBe('Transport')
+    expect(result.current.state.date).toBe('2026-08-20')
+  })
+
+  it('opens the draft tapped last when an earlier one is still loading its files', async () => {
+    let releaseFirst: () => void = () => undefined
+    const none = { pending: [], unlinkIds: [] }
+    const { result } = renderHook(() => useTransactionForm(createOptions({
+      onLoadDraftDocumentChanges: id => id === 'draft-1'
+        ? new Promise(resolve => { releaseFirst = () => resolve(none) })
+        : Promise.resolve(none),
+    })))
+    let first: Promise<void> = Promise.resolve()
+    act(() => { first = result.current.handleStartDraft(transaction('draft-1')) })
+    await act(async () => { await result.current.handleStartDraft(transaction('draft-2')) })
+    await act(async () => { releaseFirst(); await first })
+
+    expect(result.current.state.editingId).toBe('draft-2')
+  })
+
+  it('does not show the accounts of the last salary on the next one', async () => {
+    const accounts = (['Essentials', 'Growth', 'Stability', 'Rewards'] as const).flatMap(bucket => [1, 2].map(number => ({
+      id: `${bucket}-${number}`, name: `${bucket} ${number}`, bucket, remaining: 0, isArchived: false,
+    }))) as unknown as UseTransactionFormOptions['accounts']
+    const { result } = renderHook(() => useTransactionForm(createOptions({ accounts })))
+    act(() => result.current.openFresh('inflow'))
+    act(() => {
+      result.current.dispatch({ type: 'SET_FIELD', field: 'ledgerCategory', value: 'Income' })
+      for (const bucket of ['Essentials', 'Growth', 'Stability', 'Rewards'] as const) {
+        result.current.dispatch({ type: 'SET_SPLIT_ACCOUNT', bucket, accountId: `${bucket}-2` })
+      }
+    })
+    await act(async () => { await result.current.handleCloseForm() })
+    await act(async () => { result.current.handleStartEdit({ ...transaction('salary', 5000), ledgerCategory: 'Income' }) })
+
+    expect(result.current.state.splitAccountIds).toEqual({ Essentials: '', Growth: '', Stability: '', Rewards: '' })
+  })
+
+  it('reads the accounts of a salary whose parts are in another cycle', async () => {
+    const accounts = (['Essentials', 'Growth', 'Stability', 'Rewards'] as const).flatMap(bucket => [1, 2].map(number => ({
+      id: `${bucket}-${number}`, name: `${bucket} ${number}`, bucket, remaining: 0, isArchived: false,
+    }))) as unknown as UseTransactionFormOptions['accounts']
+    const onFetchTransactionById = vi.fn(async (id: string) => {
+      const bucket = id.split('-split-')[1]
+      if (bucket === 'Growth') throw new Error('not found')
+      return { ...transaction(id, 100), ledgerCategory: bucket, accountId: `${bucket}-2` }
+    })
+    const { result } = renderHook(() => useTransactionForm(createOptions({ accounts, onFetchTransactionById })))
+    await act(async () => { result.current.handleStartEdit({ ...transaction('salary', 5000), ledgerCategory: 'Income' }) })
+
+    expect(result.current.state.splitAccountIds).toEqual({
+      Essentials: 'Essentials-2', Growth: '', Stability: 'Stability-2', Rewards: 'Rewards-2',
+    })
+  })
+
+  it('saves an entry once when its form is submitted twice at the same moment', async () => {
+    const onAddTransaction = vi.fn().mockResolvedValue(undefined)
+    const accounts = [{ id: 'bank', name: 'Bank', bucket: 'Essentials', remaining: 0, isArchived: false }] as unknown as UseTransactionFormOptions['accounts']
+    const { result } = renderHook(() => useTransactionForm(createOptions({ onAddTransaction, accounts })))
+    act(() => result.current.openFresh('outflow'))
+    act(() => {
+      result.current.dispatch({ type: 'SET_FIELD', field: 'description', value: '  Lunch ' })
+      result.current.dispatch({ type: 'SET_FIELD', field: 'amount', value: '12.00' })
+      result.current.dispatch({ type: 'SET_FIELD', field: 'category', value: 'Food' })
+      result.current.dispatch({ type: 'SET_FIELD', field: 'ledgerCategory', value: 'Essentials' })
+    })
+    const submit = result.current.handleSubmit
+    const event = () => ({ preventDefault: vi.fn(), currentTarget: document.createElement('form'), nativeEvent: {} }) as never
+    await act(async () => { await Promise.all([submit(event()), submit(event())]) })
+
+    expect(onAddTransaction).toHaveBeenCalledTimes(1)
+    expect(onAddTransaction.mock.calls[0][0].description).toBe('Lunch')
+  })
+
   it('opens a fresh create when no edit is on screen', () => {
     const { result } = renderHook(() => useTransactionForm(createOptions()))
 

@@ -116,4 +116,13 @@ describe('validateTransactionForm', () => {
     expect(validateTransactionForm({ ...base, stabilityReloadIntent: 'NotRequired' })).toEqual({})
     expect(validateTransactionForm({ ...base, transferSource: 'Essentials' })).toEqual({})
   })
+
+  it('refuses a day that is not on the calendar', () => {
+    const base = {
+      description: 'Lunch', amount: '12.00', transactionType: 'outflow', category: 'Food',
+      ledgerCategory: 'Essentials', accountId: 'acc-essentials-1',
+    }
+    expect(validateTransactionForm({ ...base, date: '2026-02-30' })).toEqual({ date: 'Choose a date that exists.' })
+    expect(validateTransactionForm({ ...base, date: '2028-02-29' })).toEqual({})
+  })
 })

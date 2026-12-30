@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useState, type Dispatch, type RefObject } from 'react'
+import { useRef, useState, type Dispatch, type RefObject } from 'react'
 import type { TransactionFormAction, TransactionFormState } from './transactionFormReducer'
 import { validateTransactionForm } from './transactionFormValidation'
 import { mapFormToTransaction } from './transactionFormMapping'
@@ -78,10 +78,12 @@ export function useTransactionFormSubmit(options: UseTransactionFormSubmitOption
   // Saving is not always instant — attached documents upload before the transaction resolves — and
   // the submit button carried no busy state, so a second tap posted the whole transaction again.
   const [isSubmitting, setIsSubmitting] = useState(false)
+  // The state above only reads true on the next render; two submits inside one would both pass it.
+  const submittingRef = useRef(false)
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    if (isSubmitting) return
+    if (submittingRef.current) return
     const submitter = (e.nativeEvent as SubmitEvent | undefined)?.submitter
     const addAnother = state.mode === 'create' && !state.captureId && Boolean(reopenForAnother)
       && submitter?.getAttribute(ADD_ANOTHER_ATTRIBUTE) === 'true'
@@ -176,6 +178,7 @@ export function useTransactionFormSubmit(options: UseTransactionFormSubmitOption
 
     const documentChanges = documentsFieldRef.current?.getChanges() ?? { pending: [], unlinkIds: [] }
 
+    submittingRef.current = true
     setIsSubmitting(true)
     try {
       if (state.mode === 'edit' && state.editingId) {
@@ -208,6 +211,7 @@ export function useTransactionFormSubmit(options: UseTransactionFormSubmitOption
       })
       return
     } finally {
+      submittingRef.current = false
       setIsSubmitting(false)
     }
 

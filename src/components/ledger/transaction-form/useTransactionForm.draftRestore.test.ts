@@ -70,6 +70,68 @@ describe('useTransactionForm stored draft', () => {
     expect(result.current.state.description).toBe('')
   })
 
+  it('offers an entry that was cut off on the next new one, and fills it in only when asked', async () => {
+    const onAddTransaction = vi.fn()
+    const first = renderHook(() => useTransactionForm(createOptions()))
+    act(() => first.result.current.openFresh('outflow'))
+    act(() => {
+      first.result.current.dispatch({ type: 'SET_FIELD', field: 'description', value: 'Half typed coffee' })
+      first.result.current.dispatch({ type: 'SET_FIELD', field: 'amount', value: '12.00' })
+      first.result.current.dispatch({ type: 'SET_FIELD', field: 'date', value: '2026-08-20' })
+    })
+    // The phone closes the app: nothing gets to tidy up.
+    first.unmount()
+
+    const { result } = renderHook(() => useTransactionForm(createOptions({ onAddTransaction })))
+    act(() => result.current.openFresh('outflow'))
+    expect(result.current.state.description).toBe('')
+    expect(result.current.unfinishedEntry).toMatchObject({ description: 'Half typed coffee', amount: '12.00' })
+
+    act(() => result.current.resumeUnfinishedEntry())
+    expect(result.current.state).toMatchObject({
+      mode: 'create', editingId: null, description: 'Half typed coffee', amount: '12.00', date: '2026-08-20',
+    })
+    expect(result.current.unfinishedEntry).toBeNull()
+
+    await act(async () => { await result.current.handleCloseForm() })
+    act(() => result.current.openFresh('outflow'))
+    expect(result.current.unfinishedEntry).toBeNull()
+  })
+
+  it('keeps an offered entry safe until something new is typed, then lets it go', () => {
+    const first = renderHook(() => useTransactionForm(createOptions()))
+    act(() => first.result.current.openFresh('outflow'))
+    act(() => first.result.current.dispatch({ type: 'SET_FIELD', field: 'amount', value: '12.00' }))
+    first.unmount()
+
+    const second = renderHook(() => useTransactionForm(createOptions()))
+    act(() => second.result.current.openFresh('outflow'))
+    second.unmount()
+
+    const { result } = renderHook(() => useTransactionForm(createOptions()))
+    act(() => result.current.openFresh('outflow'))
+    expect(result.current.unfinishedEntry).toMatchObject({ amount: '12.00' })
+    act(() => result.current.dispatch({ type: 'SET_FIELD', field: 'description', value: 'Tea' }))
+    expect(result.current.unfinishedEntry).toBeNull()
+  })
+
+  it('never offers what was left in an edit, a blank form or a hidden one', () => {
+    setModalDraft('ledger-tx-form', { editorMode: 'edit', transactionType: 'outflow', description: 'Old', amount: '5.00' })
+    const { result } = renderHook(() => useTransactionForm(createOptions()))
+    act(() => result.current.openFresh('outflow'))
+    expect(result.current.unfinishedEntry).toBeNull()
+
+    setModalDraft('ledger-tx-form', { editorMode: 'create', transactionType: 'transfer', description: 'Transfer from Essentials to Rewards', amount: '' })
+    const other = renderHook(() => useTransactionForm(createOptions()))
+    act(() => other.result.current.openFresh('transfer'))
+    expect(other.result.current.unfinishedEntry).toBeNull()
+
+    setModalDraft('ledger-tx-form', { editorMode: 'create', transactionType: 'outflow', description: 'Lunch', amount: '5.00' })
+    const hidden = renderHook(() => useTransactionForm(createOptions({ hideSensitive: true, sensitivePreferenceStatus: 'pending' })))
+    act(() => hidden.result.current.openFresh('outflow'))
+    expect(hidden.result.current.unfinishedEntry).toBeNull()
+  })
+
   it('does not open a session-safe draft if authorization is cleared while attachments load', async () => {
     const draftId = 'draft-authorization-revoked'
     const draft = {

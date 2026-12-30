@@ -49,7 +49,7 @@ export function mapFormToTransaction(
 
   const reloadIntent = isStabilityReloadFormDrawdown(state) ? state.stabilityReloadIntent : undefined
   return {
-    description: state.description,
+    description: state.description.trim(),
     amount: finalAmount,
     category: state.transactionType === 'transfer' || state.ledgerCategory === 'AccountMove' ? 'Transfer' : state.category,
     ledgerCategory: finalLedgerCategory,

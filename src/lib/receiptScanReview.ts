@@ -36,7 +36,7 @@ export function reviewReceiptScan(result: ReceiptScanResult, ledgerCurrency: str
   } else if (read == null) {
     notes.push("The total couldn't be read. Enter the amount yourself.")
   }
-  if (!result.date) notes.push('No date could be read, so today is used.')
+  if (!result.date) notes.push('No date could be read. Check the date before saving.')
   if (Number.isFinite(result.confidence) && result.confidence < LOW_CONFIDENCE) {
     notes.push('Parts of this receipt were hard to read. Check every field before saving.')
   }

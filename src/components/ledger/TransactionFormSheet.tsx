@@ -4,6 +4,7 @@ import type { LedgerAddPrefill } from '../../app/useCycleNavigation'
 import { BottomSheet } from '../ui/BottomSheet'
 import { ReceiptScanPicker } from './transaction-form/ReceiptScanPicker'
 import { ReceiptScanStatus } from './transaction-form/ReceiptScanStatus'
+import { UnfinishedEntryOffer } from './transaction-form/UnfinishedEntryOffer'
 import { TransactionTypeFields } from './transaction-form/TransactionTypeFields'
 import { TransactionFormFields } from './transaction-form/TransactionFormFields'
 import { useTransactionForm } from './transaction-form/useTransactionForm'
@@ -218,6 +219,9 @@ export const TransactionFormSheet = forwardRef<TransactionFormSheetRef, Transact
           <p className="rounded-control inset-group px-3.5 py-2.5 text-body text-muted-foreground" role="status">
             Loading accounts… This form will be ready to save when account data arrives.
           </p>
+        )}
+        {form.unfinishedEntry && (
+          <UnfinishedEntryOffer entry={form.unfinishedEntry} currency={props.currency} onResume={form.resumeUnfinishedEntry} />
         )}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <TransactionTypeFields

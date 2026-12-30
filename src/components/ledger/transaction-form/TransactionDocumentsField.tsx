@@ -184,7 +184,10 @@ export const TransactionDocumentsField = React.forwardRef<
           setShowCategoryErrors(true)
           return `Choose a tax relief category for ${missingCategory.file.name}.`
         }
-        if (pendingDocs.length > 0 && (!categoriesLoaded || categoryLoadFailed)) {
+        // A file already filed under this year was checked when it was attached. Only one that has
+        // moved to another year needs that year's categories, which offline may not be readable.
+        const needsCategories = pendingDocs.some(document => document.taxYear !== defaultTaxYear)
+        if (needsCategories && (!categoriesLoaded || categoryLoadFailed)) {
           return 'Tax relief categories could not be loaded. Try again before saving the transaction.'
         }
         return null

@@ -96,6 +96,30 @@ describe('transactionFormReducer stabilityTopUpAccepted', () => {
     })).toBe(transfer)
   })
 
+  it('keeps the account, the put-back and the answers when Ask AI only corrects the wording or amount', () => {
+    const salary = {
+      ...transactionFormReducer(getInitialState('2026-07-09', ''), {
+        type: 'OPEN_EDIT',
+        payload: {
+          id: 'spend', description: 'Clinic', amount: '125.00', date: '2026-07-09', category: 'Health',
+          ledgerCategory: 'Stability', txType: 'outflow', accountId: 'fund-2', stabilityReloadIntent: 'Required',
+          stabilityRepaymentCycles: 4, stabilityRecoveryTopUpAmount: 50, postsNextStatement: true,
+        },
+      }),
+    }
+    const apply = (fields: Record<string, unknown>) => transactionFormReducer(salary, {
+      type: 'APPLY_AI_DRAFT', payload: { fields }, todayDate: '2026-07-20',
+    })
+
+    expect(apply({ description: 'Dentist', amount: 130, date: '2026-02-30' })).toMatchObject({
+      description: 'Dentist', amount: '130.00', date: '2026-07-09', accountId: 'fund-2',
+      stabilityReloadIntent: 'Required', stabilityRepaymentCycles: 4, stabilityTopUpAccepted: true, postsNextStatement: true,
+    })
+    expect(apply({ ledgerCategory: 'Essentials' })).toMatchObject({
+      ledgerCategory: 'Essentials', accountId: null, stabilityReloadIntent: 'Unanswered', stabilityTopUpAccepted: false,
+    })
+  })
+
   it('opens a local draft without treating it as a persisted edit', () => {
     const next = transactionFormReducer(getInitialState('2026-07-09', 'Other'), {
       type: 'OPEN_DRAFT',

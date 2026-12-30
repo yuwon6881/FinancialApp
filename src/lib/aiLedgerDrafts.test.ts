@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { buildAiLedgerDraftTransactions } from './aiLedgerDrafts'
 import type { LedgerAccount, TransactionCategory } from '../types'
 
@@ -198,5 +198,27 @@ describe('buildAiLedgerDraftTransactions category flow', () => {
       '2026-08-01',
     )
     expect(draft.category).toBe('Salary')
+  })
+
+  it('rounds a worked-out amount to sen and drops one that comes to nothing', () => {
+    const build = (amount: number) => buildAiLedgerDraftTransactions(
+      { description: 'share', amount, txType: 'outflow', category: 'Food' }, flowCategories, [], '2026-08-01',
+    )
+    expect(build(100 / 3)[0].amount).toBe(-33.33)
+    expect(build(0.004)).toEqual([])
+  })
+
+  it('dates a draft by the day in Malaysia, and ignores a day that does not exist', () => {
+    vi.useFakeTimers({ now: new Date('2026-08-01T17:30:00Z') })
+    try {
+      const build = (date?: string) => buildAiLedgerDraftTransactions(
+        { description: 'lunch', amount: 12, txType: 'outflow', category: 'Food', date }, flowCategories,
+      )[0].date
+      expect(build()).toBe('2026-08-02')
+      expect(build('2026-02-30')).toBe('2026-08-02')
+      expect(build('2026-02-28')).toBe('2026-02-28')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

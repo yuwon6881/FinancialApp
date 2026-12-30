@@ -1,4 +1,5 @@
 import type { LedgerAccount } from '../../../types'
+import { isCalendarDate } from '../../../lib/financialDate'
 import { MAX_MONEY_AMOUNT, MAX_MONEY_AMOUNT_LABEL } from '../../../lib/moneyLimits'
 import { isStabilityReloadFormDrawdown } from '../../../lib/stabilityRecovery'
 import { RELOAD_ANSWER_MISSING } from '../../../lib/stabilityReloadAnswer'
@@ -32,6 +33,8 @@ export function validateTransactionForm(state: {
   }
   if (!state.date) {
     errors.date = 'Posting date is required.'
+  } else if (!isCalendarDate(state.date.slice(0, 10))) {
+    errors.date = 'Choose a date that exists.'
   }
   // A new entry opens with neither picked, so both must be chosen before it saves. `category` is
   // only checked when the caller passes it; a transfer carries neither.

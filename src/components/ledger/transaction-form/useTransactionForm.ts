@@ -3,7 +3,6 @@ import { transactionFormReducer, getInitialState, type SelectableLedgerCategory,
 import { getTodayDateString } from './transactionFormMapping'
 import { useTransactionSuggestions } from './useTransactionSuggestions'
 import { useReceiptScanDraft } from './useReceiptScanDraft'
-import { useFormDraft } from '../../../lib/useFormDraft'
 import { useAutoOpenModal } from '../../../lib/useAutoOpenModal'
 import type {
   AutocompleteSuggestion,
@@ -25,6 +24,7 @@ import { useTransactionOutflowWarning } from './useTransactionOutflowWarning'
 import { useTransactionFormLifecycle } from './useTransactionFormLifecycle'
 import { useTransactionFormSubmit } from './useTransactionFormSubmit'
 import { useCapturedPurchaseForm } from './useCapturedPurchaseForm'
+import { useUnfinishedEntry } from './useUnfinishedEntry'
 import { usePurchaseCaptureActions } from '../../../contexts/PurchaseCaptureContext'
 import { rememberedAccountForDescription } from '../../../lib/transactionAccountMemory'
 import { reviewReceiptScan } from '../../../lib/receiptScanReview'
@@ -81,7 +81,7 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
 
   const deriveIncomeSplitAccountIds = useCallback((transaction: Transaction) => {
     if (transaction.ledgerCategory !== 'Income') return transaction.splitAccountIds
-    const derived: Partial<Record<TransferBucket, string>> = {}
+    const derived: Partial<Record<TransferBucket, string>> = { ...transaction.splitAccountIds }
     for (const bucket of ['Essentials', 'Growth', 'Stability', 'Rewards'] as const) {
       const splitId = `${transaction.id}-split-${bucket}`
       const split = transactions.find(candidate => candidate.id === splitId) ??
@@ -91,7 +91,6 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
     return derived
   }, [transactions, stabilityTopUpContext?.transactions])
 
-  const defaultCategory = categories.find(category => isSelectableTransactionCategory(category))?.name ?? ''
   const todayDate = getTodayDateString()
 
   const [state, dispatch] = useReducer(transactionFormReducer, getInitialState(todayDate, ''))
@@ -135,6 +134,19 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
     dispatch({ type: 'SET_FIELD', field: 'showAddForm', value: true })
   }, [])
 
+  const documentLookupRef = useRef(0)
+  /** A closed form still holds the entry it last showed, so a scan opens a blank one rather than that. */
+  const openFormForScan = useCallback(() => {
+    if (state.showAddForm) return
+    documentLookupRef.current += 1
+    setExistingDocuments([])
+    setInitialDocumentChanges({ pending: [], unlinkIds: [] })
+    setDocumentFieldRevision(revision => revision + 1)
+    autocompletedDescriptionRef.current = null
+    generatedTransferDescription.current = ''
+    dispatch({ type: 'OPEN_CREATE', payload: { defaultCategory: '', todayDate } })
+  }, [state.showAddForm, todayDate])
+
   const {
     resolveAcceptedTopUp,
     topUpOffer,
@@ -154,72 +166,26 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
     dispatch({ type: 'SET_FIELD', field: 'stabilityTopUpAmount', value: '' })
   }, [hideSensitive, state.mode, state.stabilityTopUpAccepted, topUpOffer])
 
-  const { clearDraft: clearFormDraft } = useFormDraft(
-    'ledger-tx-form',
-    state.showAddForm && !state.captureId,
-    {
-      editorMode: state.mode,
-      editingTxId: state.editingId,
-      description: state.description,
-      amount: state.amount,
-      txType: state.transactionType,
-      category: state.category,
-      ledgerCategory: state.ledgerCategory,
-      transferSource: state.transferSource,
-      transferTarget: state.transferTarget,
-      date: state.date,
-      accountId: state.accountId,
-      counterAccountId: state.counterAccountId,
-      splitAccountIds: state.splitAccountIds,
-      stabilityTopUpAccepted: state.stabilityTopUpAccepted,
-      stabilityTopUpAmount: state.stabilityTopUpAmount,
-      stabilityReloadIntent: state.stabilityReloadIntent,
-      stabilityRepaymentCycles: state.stabilityRepaymentCycles,
-      postsNextStatement: state.postsNextStatement,
-    },
-    (saved) => {
-      dispatch({
-        type: 'OPEN_DRAFT',
-        payload: {
-          id: saved.editingTxId || '',
-          description: saved.description,
-          amount: saved.amount,
-          txType: saved.txType,
-          category: saved.category,
-          ledgerCategory: saved.ledgerCategory,
-          transferSource: saved.transferSource,
-          transferTarget: saved.transferTarget,
-          date: saved.date,
-          accountId: saved.accountId,
-          counterAccountId: saved.counterAccountId,
-          splitAccountIds: saved.splitAccountIds,
-          stabilityReloadIntent: saved.stabilityReloadIntent,
-          stabilityRepaymentCycles: saved.stabilityRepaymentCycles,
-          postsNextStatement: saved.postsNextStatement,
-        }
-      })
-      descriptionRef.current = saved.description
-      autocompletedDescriptionRef.current = null
-    },
-    // The sheet is route-mounted: the Ledger tab remounts it on every navigation into the page,
-    // so restoring on mount reopened a stale sheet ("Edit Draft") each time the user came back.
-    // The draft is still written while the sheet is open, and only an explicit action opens it.
-    { restoreOnMount: false },
-  )
+  const { unfinishedEntry, offerUnfinishedEntry, resumeUnfinishedEntry, clearFormDraft } =
+    useUnfinishedEntry(state, dispatch, todayDate)
 
   useEffect(() => {
     onAddFormOpenChange?.(state.showAddForm)
   }, [onAddFormOpenChange, state.showAddForm])
 
+  const matchSpendingCategory = useCallback((name: string | null | undefined): string | undefined => {
+    const wanted = name?.trim().toLowerCase()
+    if (!wanted) return undefined
+    return categories.find(category => isSelectableTransactionCategory(category, 'outflow')
+      && category.name.trim().toLowerCase() === wanted)?.name
+  }, [categories])
+
   const applyReceiptScanResult = useCallback((result: ReceiptScanResult) => {
     const ledgerCategory = result.ledgerCategory && ['Essentials', 'Growth', 'Stability', 'Rewards'].includes(result.ledgerCategory)
       ? result.ledgerCategory as SelectableLedgerCategory
       : undefined
-    const selectableCategories = categories.filter(category => isSelectableTransactionCategory(category, 'outflow'))
-    const category = selectableCategories.find(candidate =>
-      candidate.name.trim().toLowerCase() === result.category?.trim().toLowerCase())?.name
-      // A receipt that names no known category leaves the field for the user rather than guessing.
-      ?? ''
+    // A receipt that names no known category leaves the field for the user rather than guessing.
+    const category = matchSpendingCategory(result.category)
     // A foreign total, or one the reader could not see, leaves the amount for the person to fill.
     const review = reviewReceiptScan(result, currency)
     setReceiptScanNotes(review.notes)
@@ -234,12 +200,13 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
       firstInputRef.current?.focus()
       firstInputRef.current?.select()
     }, 450)
-  }, [categories, currency, todayDate])
+  }, [currency, matchSpendingCategory, todayDate])
 
   const scanner = useReceiptScanDraft({
     autoOpenAddForm,
     hasExplicitOpenTarget: Boolean(autoOpenTxType || autoOpenPrefill),
-    isBlockedByActiveForm: Boolean(state.showAddForm && (state.captureId || state.mode === 'edit')),
+    isBlockedByActiveForm: Boolean(state.showAddForm && (state.captureId || state.mode !== 'create')),
+    formSession: state.sessionNonce,
     canOpenForm: canOpenBlankMutationForm(Boolean(hideSensitive), sensitivePreferenceStatus),
     receiptScanDraft,
     activeScanJobIds,
@@ -247,7 +214,7 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
     onReceiptScanStarted,
     onReceiptScanCleared,
     applyReceiptScanResult,
-    openTransactionForm,
+    openTransactionForm: openFormForScan,
     onStartEditPending,
   })
 
@@ -348,7 +315,8 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
     dispatch,
     accounts,
     transactions,
-    defaultCategory,
+    matchSpendingCategory,
+    documentLookupRef,
     todayDate,
     hideSensitive,
     autoOpenTxType,
@@ -374,6 +342,11 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
     deriveIncomeSplitAccountIds,
   })
 
+  const openFresh = (initialTxType?: 'inflow' | 'outflow' | 'transfer') => {
+    if (!state.showAddForm && !autoOpenPrefill) offerUnfinishedEntry()
+    lifecycle.openFresh(initialTxType)
+  }
+
   // The scan-completion toast's review action raises autoOpenAddForm, which is also what
   // lets a scan started on another tab (or before the app was closed) populate the form.
   // openFresh is deferred by a frame, so without this guard the blank create would land on
@@ -382,7 +355,7 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
     autoOpenAddForm,
     () => {
       if (receiptScanDraft && !autoOpenTxType && !autoOpenPrefill) return
-      lifecycle.openFresh(autoOpenTxType || undefined)
+      openFresh(autoOpenTxType || undefined)
     },
     onResetAutoOpen,
   )
@@ -521,7 +494,9 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
     firstInputRef,
     descriptionRef,
     autocompletedDescriptionRef,
-    openFresh: lifecycle.openFresh,
+    openFresh,
+    unfinishedEntry: hideSensitive ? null : unfinishedEntry,
+    resumeUnfinishedEntry,
     openWithDraft: lifecycle.openWithDraft,
     applyPrefill: lifecycle.applyPrefill,
     handleCloseForm: lifecycle.handleCloseForm,

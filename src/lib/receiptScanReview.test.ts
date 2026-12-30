@@ -45,7 +45,7 @@ describe('reviewReceiptScan', () => {
     expect(review.amount).toBeNull()
     expect(review.notes).toEqual([
       "The total couldn't be read. Enter the amount yourself.",
-      'No date could be read, so today is used.',
+      'No date could be read. Check the date before saving.',
       'Parts of this receipt were hard to read. Check every field before saving.',
     ])
   })
