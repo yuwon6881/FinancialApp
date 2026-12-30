@@ -11,6 +11,7 @@ import { Button } from '../ui/Button'
 import { ModalActions } from '../ui/ModalActions'
 import { cn } from '../../lib/utils'
 import { COMMITMENT_FUNDING_BUCKETS } from '../../lib/ledgerCategories'
+import { MAX_NAME_LENGTH } from '../../lib/nameLimits'
 import type { SavingsGoalFundingBucket } from '../../types'
 
 interface SavingsGoalFormProps {
@@ -70,7 +71,7 @@ export function SavingsGoalForm(props: SavingsGoalFormProps) {
             props.onNameChange(event.target.value)
             props.onClearError('name')
           }}
-         
+          maxLength={MAX_NAME_LENGTH}
           className="font-medium"
         />
       </FormField>

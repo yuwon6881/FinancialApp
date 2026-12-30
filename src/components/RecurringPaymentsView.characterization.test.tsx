@@ -279,7 +279,7 @@ describe('RecurringPaymentsView characterization', () => {
         dueDate: 15,
         startDate: '2026-07-15',
         active: true,
-      }))
+      }), payments[0])
     })
 
     it('normalizes an out-of-enum ledger category to Essentials when editing', () => {
@@ -291,7 +291,7 @@ describe('RecurringPaymentsView characterization', () => {
       // bill has to be re-placed before it can be saved.
       chooseAccount()
       fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }))
-      expect(onUpdatePayment).toHaveBeenCalledWith('rp-1', expect.objectContaining({ ledgerCategory: 'Essentials' }))
+      expect(onUpdatePayment).toHaveBeenCalledWith('rp-1', expect.objectContaining({ ledgerCategory: 'Essentials' }), legacy[0])
     })
   })
 

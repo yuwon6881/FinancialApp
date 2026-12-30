@@ -1,7 +1,7 @@
 import type { Loan, LoanRepaymentActionResult, LoanRepaymentPreviewResult, StabilityReloadAnswer } from '../../types'
 import type { WireLoan, WireLoanRepaymentActionResult, WireLoanRepaymentPreviewResult, WireLoanScheduleEntry } from '../apiTypes'
 import { deobfuscateLoan, deobfuscateLoanRepaymentAction, deobfuscateLoanRepaymentPreview, deobfuscateLoanSchedule, obfuscateAmount } from './amounts'
-import { cachedGet, invalidateCache, jsonBody, request, requestVoid } from './client'
+import { cachedGet, invalidateCache, jsonBody, request } from './client'
 
 export function fetchLoans(signal?: AbortSignal): Promise<Loan[]> {
   return cachedGet('loans', async () => {
@@ -44,22 +44,37 @@ export async function addLoan(loan: Partial<Loan>): Promise<Loan> {
   return deobfuscateLoan(data)
 }
 
-export async function updateLoan(id: string, loan: Loan): Promise<Loan> {
+interface LoanUndoOptions {
+  /** Undo only: the bill had no end of its own before this loan gave it one, so take it off again. */
+  reopenBill?: boolean
+}
+
+/**
+ * `seen` is the loan as it was when this edit was made. With it the server keeps what another device
+ * changed since.
+ */
+export async function updateLoan(id: string, loan: Loan, seen?: Loan, { reopenBill }: LoanUndoOptions = {}): Promise<Loan> {
   const data = await request<WireLoan>(`/loans/${encodeURIComponent(id)}`, {
     method: 'PUT',
-    ...jsonBody(toMutationBody(loan)),
+    ...jsonBody({
+      ...toMutationBody({ ...loan, id }),
+      ...(seen ? { seen: toMutationBody(seen) } : {}),
+      ...(reopenBill ? { reopenBill } : {}),
+    }),
     errorMessage: 'Failed to update loan',
   })
   invalidateCache()
   return deobfuscateLoan(data)
 }
 
-export async function deleteLoan(id: string): Promise<void> {
-  await requestVoid(`/loans/${encodeURIComponent(id)}`, {
+/** Answers with the loan as the server held it, or nothing when it was already gone. */
+export async function deleteLoan(id: string, { reopenBill }: LoanUndoOptions = {}): Promise<Loan | undefined> {
+  const deleted = await request<WireLoan | undefined>(`/loans/${encodeURIComponent(id)}${reopenBill ? '?reopenBill=true' : ''}`, {
     method: 'DELETE',
     errorMessage: 'Failed to delete loan',
   })
   invalidateCache()
+  return deleted ? deobfuscateLoan(deleted) : undefined
 }
 
 export async function previewAdvanceRepayment(id: string, cycles: number, signal?: AbortSignal): Promise<LoanRepaymentPreviewResult> {

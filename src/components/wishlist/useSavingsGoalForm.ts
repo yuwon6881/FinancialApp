@@ -6,6 +6,7 @@ import { focusFirstInvalidField } from '../ui/formValidation'
 import { financialCalendarDate, financialDate } from '../../lib/financialDate'
 import { MAX_MONEY_AMOUNT, MAX_MONEY_AMOUNT_LABEL } from '../../lib/moneyLimits'
 import { previewRequiredPerCycle } from '../../lib/savingsGoals'
+import { typedAmount } from '../../lib/math'
 
 interface UseSavingsGoalFormOptions {
   goals: SavingsGoal[]
@@ -14,7 +15,7 @@ interface UseSavingsGoalFormOptions {
   /** Free money in a bucket: what a commitment moving into it has to fit inside. */
   freeInBucket: (bucket: SavingsGoalFundingBucket) => number
   onAddGoal: (goal: Partial<SavingsGoal>) => Promise<void> | void
-  onUpdateGoal: (id: number, goal: SavingsGoal) => Promise<void> | void
+  onUpdateGoal: (id: number, goal: SavingsGoal, opened?: SavingsGoal) => Promise<void> | void
   onStartEditPending?: (id: string | null) => void
   aiDraft?: { nonce: number; fields: Record<string, unknown> } | null
   aiEditDraft?: { nonce: number; id: number; changes: Record<string, unknown> } | null
@@ -217,7 +218,7 @@ export function useSavingsGoalForm(options: UseSavingsGoalFormOptions) {
     const nextErrors: Record<string, string> = {}
     if (!nameInput.trim()) nextErrors.name = 'Goal name is required.'
 
-    const target = Number.parseFloat(targetInput)
+    const target = typedAmount(targetInput)
     if (!targetInput.trim()) nextErrors.target = 'Target amount is required.'
     else if (!Number.isFinite(target) || target <= 0) nextErrors.target = 'Please enter a valid amount greater than 0.'
     else if (target > MAX_MONEY_AMOUNT) nextErrors.target = `Target amount cannot exceed ${MAX_MONEY_AMOUNT_LABEL}.`
@@ -296,9 +297,8 @@ export function useSavingsGoalForm(options: UseSavingsGoalFormOptions) {
       ...(isRecurringInput && dateInput === editingGoal.targetDate ? {} : { recurrenceDayOfMonth: null }),
     }
     delete goal.isPendingSync
-    const id = editingGoal.id
     closeEdit()
-    await options.onUpdateGoal(id, goal)
+    await options.onUpdateGoal(editingGoal.id, goal, editingGoal)
   }
 
   const handleTargetChange = (event: ChangeEvent<HTMLInputElement>) => {
@@ -310,7 +310,7 @@ export function useSavingsGoalForm(options: UseSavingsGoalFormOptions) {
   // tally). It is a consequence to state, never a reason to refuse the save: as a validation error
   // it blocked the only path to the behaviour its own message described, so a goal's target could
   // never be lowered once money had gone in.
-  const target = Number.parseFloat(targetInput)
+  const target = typedAmount(targetInput)
   const releasedByLowerTarget = editingGoal && Number.isFinite(target) && target < editingGoal.earmarkedAmount
     ? editingGoal.earmarkedAmount - target
     : 0

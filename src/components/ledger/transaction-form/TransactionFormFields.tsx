@@ -22,6 +22,7 @@ import { formCardStatementClose } from './cardStatementForm'
 import { CategoryTiles, ChipPicker } from './TransactionPickers'
 import { getCategoryChartColor } from '../../../lib/categoryColors'
 import { cn } from '../../../lib/utils'
+import { typedAmount } from '../../../lib/math'
 
 interface TransactionFormFieldsProps {
   state: TransactionFormState
@@ -372,7 +373,7 @@ export function TransactionFormFields({
               onToggle={value => onSetField('stabilityTopUpAccepted', value)}
               amount={state.stabilityTopUpAmount}
               onAmountChange={value => onSetField('stabilityTopUpAmount', value)}
-              income={{ ...incomeSplitPlan, amount: parseFloat(state.amount) }}
+              income={{ ...incomeSplitPlan, amount: typedAmount(state.amount) }}
               currency={currency}
               hideSensitive={hideSensitive}
               error={errors.stabilityTopUpAmount || stabilityTopUpError}

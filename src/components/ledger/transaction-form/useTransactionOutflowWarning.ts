@@ -7,6 +7,7 @@ import { getBucketImpact, getBucketOutflowWarning, type OutflowBucket } from '..
 import { useFinancialToday } from '../../../lib/useFinancialToday'
 import type { TransactionFormState } from './transactionFormReducer'
 import type { UseTransactionFormOptions } from './useTransactionFormOptions'
+import { typedAmount } from '../../../lib/math'
 
 function getOutflowBucket(state: TransactionFormState): OutflowBucket | null {
   if (state.ledgerCategory === 'AccountMove') return null
@@ -46,7 +47,7 @@ export function useTransactionOutflowWarning(
   const { originalTransaction, editingId, mode, date, transactionType, transferSource, transferTarget } = state
   const { cycleDay, ledgerSummaries, savingsGoals, reservedBills, activeRecurringPayments, stabilityTarget, hideSensitive } = options
   const currentCycle = getCurrentCycleYearAndMonth(cycleDay, useFinancialToday())
-  const amount = parseFloat(state.amount)
+  const amount = typedAmount(state.amount)
   return useMemo(() => {
     const noPreview = { bucketOutflowWarning: null, bucketImpact: null }
     if (!ledgerSummaries?.length || !date || !Number.isFinite(amount) || amount <= 0) return noPreview

@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Loan, LoanInterestMethod, LoanRateBasis, RecurringPayment } from '../../../types'
 import { formatCurrencyVal } from '../../../lib/utils'
 import { evaluateMathString } from '../../../lib/math'
 import { MAX_MONEY_AMOUNT, MAX_MONEY_AMOUNT_LABEL } from '../../../lib/moneyLimits'
+import { MAX_NAME_LENGTH } from '../../../lib/nameLimits'
+import { formatOccurrenceDate } from '../../../lib/formatOccurrenceDate'
 import { financialDate } from '../../../lib/financialDate'
 import { scheduledPayment } from '../../../lib/loanAmortization'
 import {
@@ -45,13 +47,19 @@ export function LoanFormSheet({ isOpen, editingLoan, payments, currency = 'MYR',
   const [trackingStartDate, setTrackingStartDate] = useState(financialDate())
   const [rateEntry, setRateEntry] = useState('')
   const [rateBasis, setRateBasis] = useState<LoanRateBasis>('Yearly')
+  // The yearly rate behind what is shown, until another is typed: 5% a year reads 0.4167% a month,
+  // which worked back is 5.0004%.
+  const [exactAnnualRate, setExactAnnualRate] = useState<number | null>(null)
   const [termLength, setTermLength] = useState('')
   const [termUnit, setTermUnit] = useState<LoanDurationUnit>('Months')
   const [interestMethod, setInterestMethod] = useState<LoanInterestMethod>('ReducingBalance')
   const [error, setError] = useState<string | null>(null)
+  // The sheet stays on screen while it closes, long enough for a second tap to save the loan again.
+  const savedRef = useRef(false)
 
   useEffect(() => {
     if (!isOpen) return
+    savedRef.current = false
     setName(editingLoan?.name ?? '')
     setRecurringPaymentId(editingLoan?.recurringPaymentId ?? '')
     setOpeningPrincipal(editingLoan ? String(editingLoan.openingPrincipal) : '')
@@ -59,6 +67,7 @@ export function LoanFormSheet({ isOpen, editingLoan, payments, currency = 'MYR',
     const nextRateBasis = editingLoan?.rateBasis ?? 'Yearly'
     setRateBasis(nextRateBasis)
     setRateEntry(editingLoan ? String(entryRateFromAnnual(editingLoan.annualRatePercent, nextRateBasis)) : '')
+    setExactAnnualRate(editingLoan?.annualRatePercent ?? null)
     const duration = durationFromTermPeriods(editingLoan?.termPeriods ?? 0, editingLoan?.scheduleFrequency)
     setTermLength(editingLoan ? String(duration.value) : '')
     setTermUnit(duration.unit)
@@ -80,7 +89,7 @@ export function LoanFormSheet({ isOpen, editingLoan, payments, currency = 'MYR',
 
   const principal = evaluateMathString(openingPrincipal) ?? Number.NaN
   const enteredRate = Number(rateEntry)
-  const annualRatePercent = annualRateFromEntry(enteredRate, rateBasis)
+  const annualRatePercent = exactAnnualRate ?? annualRateFromEntry(enteredRate, rateBasis)
   const selectedPayment = payments.find(payment => payment.id === recurringPaymentId)
   const previewFrequency = recurringPaymentId === editingLoan?.recurringPaymentId
     ? editingLoan.scheduleFrequency
@@ -103,22 +112,23 @@ export function LoanFormSheet({ isOpen, editingLoan, payments, currency = 'MYR',
     ? scheduledPayment({ openingPrincipal: principal, annualRatePercent, termPeriods: term, interestMethod }, previewFrequency)
     : null
 
+  // A bill that already ends decides how long a loan newly linked to it runs, as it does once saved.
+  // Editing the length of a loan that is linked moves the bill's end instead.
+  const isNewLink = recurringPaymentId !== editingLoan?.recurringPaymentId
+  const billEnd = isNewLink && previewFrequency ? selectedPayment?.endDate || null : null
+  const billPayments = useMemo(() => billEnd && selectedPayment ? countLoanPaymentsThrough({
+    trackingStartDate,
+    scheduleFrequency: previewFrequency,
+    scheduleDueDay: selectedPayment.dueDate,
+    scheduleStartDate: selectedPayment.startDate,
+    scheduleStatus: 'Complete',
+  }, billEnd) : null, [billEnd, previewFrequency, selectedPayment, trackingStartDate])
   useEffect(() => {
-    if (!selectedPayment?.endDate || !previewFrequency) return
-    const linkChanged = recurringPaymentId !== editingLoan?.recurringPaymentId
-    if (editingLoan && !linkChanged) return
-    const count = countLoanPaymentsThrough({
-      trackingStartDate,
-      scheduleFrequency: previewFrequency,
-      scheduleDueDay: selectedPayment.dueDate,
-      scheduleStartDate: selectedPayment.startDate,
-      scheduleStatus: 'Complete',
-    }, selectedPayment.endDate)
-    if (count == null) return
-    const duration = durationFromTermPeriods(count, previewFrequency)
+    if (billPayments == null) return
+    const duration = durationFromTermPeriods(billPayments, previewFrequency)
     setTermLength(String(duration.value))
     setTermUnit(duration.unit)
-  }, [editingLoan, previewFrequency, recurringPaymentId, selectedPayment, trackingStartDate])
+  }, [billPayments, previewFrequency])
 
   const handleTermUnitChange = (nextUnit: LoanDurationUnit) => {
     const serialized = termPeriodsFromDuration(Number(termLength), termUnit, previewFrequency)
@@ -134,14 +144,15 @@ export function LoanFormSheet({ isOpen, editingLoan, payments, currency = 'MYR',
   const handleRateBasisChange = (nextBasis: LoanRateBasis) => {
     // Number('') is 0, so a blank entry would come back as "0": a rate nobody typed.
     if (rateEntry.trim() !== '' && Number.isFinite(enteredRate)) {
-      const annual = annualRateFromEntry(enteredRate, rateBasis)
-      setRateEntry(String(entryRateFromAnnual(annual, nextBasis)))
+      setExactAnnualRate(annualRatePercent)
+      setRateEntry(String(entryRateFromAnnual(annualRatePercent, nextBasis)))
     }
     setRateBasis(nextBasis)
   }
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault()
+    if (savedRef.current) return
     if (principalTooLarge) {
       setError(null)
       document.getElementById('loan-opening-principal')?.focus()
@@ -158,6 +169,10 @@ export function LoanFormSheet({ isOpen, editingLoan, payments, currency = 'MYR',
         : 'Interest rate must be between 0% and 100% a year.')
       return
     }
+    if (billEnd && billPayments == null) {
+      setError(`This bill ends on ${formatOccurrenceDate(billEnd)}, before the first payment this loan would count. Change that end on the bill, or choose an earlier date here.`)
+      return
+    }
     if (!name.trim() || !recurringPaymentId || !selectedPayment || !(principal > 0) || !trackingStartDate
       || term == null) {
       setError(!selectedPayment && recurringPaymentId
@@ -165,6 +180,7 @@ export function LoanFormSheet({ isOpen, editingLoan, payments, currency = 'MYR',
         : 'Enter a name, link a bill, and complete the loan terms.')
       return
     }
+    savedRef.current = true
     onSave({
       id: editingLoan?.id,
       name: name.trim(),
@@ -197,7 +213,7 @@ export function LoanFormSheet({ isOpen, editingLoan, payments, currency = 'MYR',
         {error && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-xs font-semibold text-destructive">{error}</p>}
         <div className="grid gap-3.5 sm:grid-cols-2 sm:gap-4">
           <FormField label="Loan name" required>
-            <Input value={name} onChange={event => setName(event.target.value)} autoComplete="off" className="w-full" />
+            <Input value={name} onChange={event => setName(event.target.value)} maxLength={MAX_NAME_LENGTH} autoComplete="off" className="w-full" />
           </FormField>
           <FormField label="Linked recurring bill" required>
             <CustomSelect
@@ -232,7 +248,10 @@ export function LoanFormSheet({ isOpen, editingLoan, payments, currency = 'MYR',
                   max={rateBasis === 'Monthly' ? '8.3333' : '100'}
                   step={rateBasis === 'Monthly' ? '0.0001' : '0.01'}
                   value={rateEntry}
-                  onChange={event => setRateEntry(event.target.value)}
+                  onChange={event => {
+                    setRateEntry(event.target.value)
+                    setExactAnnualRate(null)
+                  }}
                  
                   className="w-full pr-8"
                 />
@@ -248,7 +267,12 @@ export function LoanFormSheet({ isOpen, editingLoan, payments, currency = 'MYR',
               />
             </div>
           </FormField>
-          <FormField id="loan-term-length" label="Loan length" required>
+          <FormField
+            id="loan-term-length"
+            label="Loan length"
+            hint={billEnd && billPayments != null ? `Follows the bill, which ends on ${formatOccurrenceDate(billEnd)}.` : undefined}
+            required
+          >
             <div className="flex min-w-0 gap-2">
               <Input
                 id="loan-term-length"
@@ -259,6 +283,7 @@ export function LoanFormSheet({ isOpen, editingLoan, payments, currency = 'MYR',
                 step={termUnit === 'Years' && previewFrequency === 'Monthly' ? 1 / 12 : 1}
                 value={termLength}
                 onChange={event => setTermLength(event.target.value)}
+                disabled={billPayments != null}
                
                 className="w-full"
               />
@@ -268,6 +293,7 @@ export function LoanFormSheet({ isOpen, editingLoan, payments, currency = 'MYR',
                 onChange={handleTermUnitChange}
                 options={[{ value: 'Years' as const, label: 'years' }, { value: 'Months' as const, label: 'months' }]}
                 ariaLabel="Loan length unit"
+                disabled={billPayments != null}
                 className="w-[7.5rem] shrink-0"
               />
             </div>

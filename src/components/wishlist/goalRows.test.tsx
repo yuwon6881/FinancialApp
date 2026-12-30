@@ -73,10 +73,10 @@ function renderCard(
   )
 }
 
-function renderRewardCard(freeAfterGoalPace = 100, claimableBalance = 100) {
+function renderRewardCard(freeAfterGoalPace = 100, claimableBalance = 100, over: Partial<WishlistItem> = {}) {
   render(
     <RewardCard
-      item={reward}
+      item={{ ...reward, ...over }}
       isFocused={false}
       claimableBalance={claimableBalance}
       freeAfterGoalPace={freeAfterGoalPace}
@@ -191,6 +191,18 @@ describe('SavingsGoalCard cycle share', () => {
     expect(onAddInterest).toHaveBeenCalledTimes(1)
   })
 
+  it('lets a commitment that has not synced yet be corrected, but moves no money on it', async () => {
+    renderCard({}, {}, { goal: { isPendingSync: true } })
+    expect(screen.getByRole('button', { name: 'Add money to Car Maintenance' })).toHaveProperty('disabled', true)
+    fireEvent.click(screen.getByRole('button', { name: 'More actions for Car Maintenance' }))
+
+    expect((await screen.findByRole('menuitem', { name: 'Edit' })).getAttribute('aria-disabled')).not.toBe('true')
+    expect(screen.getByRole('menuitem', { name: 'Delete' }).getAttribute('aria-disabled')).not.toBe('true')
+    const release = screen.getByRole('menuitem', { name: 'Release money' })
+    expect(release.getAttribute('aria-disabled')).toBe('true')
+    expect(release.getAttribute('title')).toBe('Your last change has to sync first')
+  })
+
   it('disables Add interest at target', () => {
     const onAddInterest = vi.fn()
     renderCard({}, { onAddInterest }, { goal: { id: 8, name: 'Funded Pocket', earmarkedAmount: 200, targetAmount: 200 } })
@@ -215,6 +227,13 @@ describe('SavingsGoalCard cycle share', () => {
 })
 
 describe('RewardCard management actions', () => {
+  it('lets a reward that has not synced yet be corrected, but not claimed', async () => {
+    renderRewardCard(500, 500, { isPendingSync: true })
+    expect(screen.getByRole('button', { name: /^Claim/ })).toHaveProperty('disabled', true)
+    fireEvent.click(screen.getByRole('button', { name: /^More actions for/ }))
+    expect((await screen.findByRole('menuitem', { name: 'Edit' })).getAttribute('aria-disabled')).not.toBe('true')
+  })
+
   it('warns when a claimable reward would consume this cycle\'s goal pace', () => {
     renderRewardCard(200, 300)
     expect(screen.getByText(/Leaves commitments/)).toBeTruthy()

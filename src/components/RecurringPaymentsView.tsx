@@ -41,7 +41,7 @@ interface RecurringPaymentsViewProps {
   onAddPayment: (payment: Omit<RecurringPayment, 'id'>) => void
   onToggleActive: (id: string) => void
   onDeletePayment: (id: string) => void
-  onUpdatePayment: (id: string, payment: RecurringPayment) => void
+  onUpdatePayment: (id: string, payment: RecurringPayment, opened?: RecurringPayment) => void
   hideSensitive?: boolean
   categories: TransactionCategory[]
   currency?: string
@@ -66,7 +66,7 @@ interface RecurringPaymentsViewProps {
   loans?: Loan[]
   onNavigateToLoan?: (loanId: string) => void
   onAddLoan?: (loan: Partial<Loan>) => void
-  onUpdateLoan?: (id: string, loan: Loan) => void
+  onUpdateLoan?: (id: string, loan: Loan, opened?: Loan) => void
   onRequestDeleteLoan?: (id: string) => void
   loanLoadStatus?: LoanLoadStatus
   hasLoadedLoans?: boolean

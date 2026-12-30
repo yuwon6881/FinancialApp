@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { evaluateMathString } from './math'
+import { evaluateMathString, typedAmount } from './math'
 
 describe('evaluateMathString', () => {
   it('evaluates calculator multiplication and division glyphs', () => {
@@ -58,5 +58,18 @@ describe('evaluateMathString', () => {
 
   it('returns null for division by zero', () => {
     expect(evaluateMathString('5÷0')).toBeNull()
+  })
+})
+
+describe('typedAmount', () => {
+  it('reads the whole of a sum, not its first number', () => {
+    expect(typedAmount('100+20')).toBe(120)
+    expect(typedAmount('12.50×2')).toBe(25)
+    expect(typedAmount('45.90')).toBe(45.9)
+  })
+
+  it('takes nothing from a blank field or a sum left unfinished', () => {
+    expect(typedAmount('')).toBeNaN()
+    expect(typedAmount('12+')).toBeNaN()
   })
 })

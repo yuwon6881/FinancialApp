@@ -8,6 +8,7 @@ import { focusFirstInvalidField } from '../ui/formValidation'
 import { ModalActions } from '../ui/ModalActions'
 import { SmartAmountInput } from '../ui/SmartAmountInput'
 import { roundMoney } from '../../lib/money'
+import { typedAmount } from '../../lib/math'
 
 export interface SavingsGoalInterestSheetProps {
   goal: SavingsGoal
@@ -47,7 +48,7 @@ export const SavingsGoalInterestSheet: React.FC<SavingsGoalInterestSheetProps> =
     operationIdRef.current = createOperationId()
   }
 
-  const parsed = Number.parseFloat(amountInput)
+  const parsed = typedAmount(amountInput)
   const isFinite = Number.isFinite(parsed)
   const delta = isFinite ? roundMoney(parsed - goal.earmarkedAmount) : 0
 

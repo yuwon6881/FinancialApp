@@ -2,6 +2,7 @@ import { Input } from '../ui/Input'
 import { Target } from 'lucide-react'
 import { SwitchTrack } from '../ui/PillSwitch'
 import { cn } from '../../lib/utils'
+import { MAX_NAME_LENGTH } from '../../lib/nameLimits'
 import type { ChangeEvent, FormEvent } from 'react'
 import { CustomSelect } from '../ui/CustomSelect'
 import { SmartAmountInput } from '../ui/SmartAmountInput'
@@ -46,7 +47,7 @@ export function WishlistItemForm(props: WishlistItemFormProps) {
             props.onNameChange(event.target.value)
             props.onClearError('name')
           }}
-         
+          maxLength={MAX_NAME_LENGTH}
           className="font-medium"
         />
       </FormField>

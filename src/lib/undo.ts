@@ -61,6 +61,15 @@ const isTransactionResult = (result: DispatchResult): result is Transaction =>
 const isBillResult = (result: DispatchResult): result is RecurringPayment =>
   Boolean(result && typeof result === 'object' && 'frequency' in result && 'startDate' in result && 'id' in result)
 
+const isLoanResult = (result: DispatchResult): result is Loan =>
+  Boolean(result && typeof result === 'object' && 'openingPrincipal' in result && 'id' in result)
+
+const isCommitmentResult = (result: DispatchResult): result is SavingsGoal =>
+  Boolean(result && typeof result === 'object' && 'earmarkedAmount' in result && 'id' in result)
+
+const isRewardResult = (result: DispatchResult): result is WishlistItem =>
+  Boolean(result && typeof result === 'object' && 'isPurchased' in result && 'id' in result)
+
 /**
  * What an edit made of a record, for its Undo to send along: only what the edit changed is then
  * taken back, and something another device changed since stays.
@@ -227,8 +236,11 @@ export function buildUndoAction(
         return action('recurringPayment', 'add', String(op.targetId), { ...toPayload(result), ...loaded, nextDueDate })
       }
       return before ? action('recurringPayment', 'add', String(before.id), toPayload(before)) : undefined
+    case 'loan:delete': {
+      const deleted = isLoanResult(result) ? result : before
+      return deleted ? action('loan', 'add', String(op.targetId), toPayload(deleted)) : undefined
+    }
     case 'ledgerAccount:delete':
-    case 'loan:delete':
     case 'investmentAccount:delete':
     case 'investmentInstrument:delete':
       return before ? action(op.entity, 'add', String(before.id), toPayload(before)) : undefined
@@ -243,17 +255,18 @@ export function buildUndoAction(
       return action('taxReliefCategory', 'add', createFinalId('taxReliefCategory'), payload)
     }
     case 'wishlistItem:delete': {
-      if (!before) return undefined
-      const payload = toPayload(before)
+      const deleted = isRewardResult(result) ? result : before
+      if (!deleted) return undefined
+      const payload = toPayload(deleted)
       delete payload.id
       return action('wishlistItem', 'add', String(createLocalNumericId()), payload)
     }
     case 'savingsGoal:delete': {
       // The dedicated restore endpoint preserves the deleted row's cycle tally and revalidates its
       // earmark under the server's shared-pool lock. A normal add deliberately resets that tally.
-      if (!before) return undefined
-      const payload = toPayload(before)
-      return action('savingsGoal', 'restore', String(createLocalNumericId()), payload)
+      const deleted = isCommitmentResult(result) ? result : before
+      if (!deleted) return undefined
+      return action('savingsGoal', 'restore', String(createLocalNumericId()), toPayload(deleted))
     }
     case 'investmentActivity:delete':
       return result && typeof result === 'object' && 'transactions' in result
@@ -296,13 +309,17 @@ export function buildUndoAction(
     case 'transaction:add':
     case 'recurringPayment:add':
     case 'ledgerAccount:add':
-    case 'loan:add':
     case 'category:add':
     case 'investmentAccount:add':
     case 'investmentInstrument:add':
     case 'investmentActivity:add':
     case 'investmentCashFlow:add':
       return action(op.entity, 'delete', String(op.targetId), op.payload)
+    case 'loan:add':
+      return action('loan', 'delete', String(op.targetId), {
+        ...op.payload,
+        ...(op.payload?.billHadNoEnd === true ? { reopenBill: true } : {}),
+      })
     case 'taxReliefSharedCap:delete':
     case 'taxReliefSharedCap:update':
     case 'taxReliefCategory:update':
@@ -319,6 +336,7 @@ export function buildUndoAction(
       return action('savingsGoal', 'update', String(op.targetId), {
         ...toPayload(before),
         ...(released ? { earmarkedAmount: held, leavesReleasedMoneyFree: true } : {}),
+        undoSnapshot: editedState(before, op.payload),
       })
     }
     case 'transaction:update': {
@@ -333,10 +351,27 @@ export function buildUndoAction(
       return before
         ? action('recurringPayment', 'update', String(op.targetId), { ...toPayload(before), undoSnapshot: editedState(before, op.payload) })
         : undefined
+    case 'loan:update': {
+      if (!before) return undefined
+      const leavesBill = 'recurringPaymentId' in before && op.payload?.recurringPaymentId !== undefined
+        && op.payload.recurringPaymentId !== before.recurringPaymentId
+      return action('loan', 'update', String(op.targetId), {
+        ...toPayload(before),
+        ...(leavesBill && op.payload?.billHadNoEnd === true ? { reopenBill: true } : {}),
+        undoSnapshot: editedState(before, op.payload),
+      })
+    }
+    case 'wishlistItem:update': {
+      if (!before) return undefined
+      const takesFocusOff = 'isPurchased' in before && !before.isActive && op.payload?.focusTakenFrom != null
+      return action('wishlistItem', 'update', String(op.targetId), {
+        ...toPayload(before),
+        ...(takesFocusOff ? { focusReturnsTo: op.payload?.focusTakenFrom } : {}),
+        undoSnapshot: editedState(before, op.payload),
+      })
+    }
     case 'ledgerAccount:update':
-    case 'loan:update':
     case 'category:update':
-    case 'wishlistItem:update':
     case 'investmentAccount:update':
     case 'investmentInstrument:update':
     case 'investmentActivity:update':

@@ -14,6 +14,7 @@ import { focusFirstInvalidField } from '../ui/formValidation'
 import type { SensitivePreferenceStatus } from '../../app/useAppPreferences'
 import { isRecurringLedgerCategory, type RecurringLedgerCategory } from '../../lib/ledgerCategories'
 import { isSelectableTransactionCategory } from '../../lib/categoryFlow'
+import { typedAmount } from '../../lib/math'
 
 export type { RecurringLedgerCategory } from '../../lib/ledgerCategories'
 
@@ -44,7 +45,7 @@ export interface UseRecurringPaymentsViewOptions {
   activeSyncIds?: ReadonlyArray<string>
   deletingId: string | null
   onAddPayment: (payment: Omit<RecurringPayment, 'id'>) => void
-  onUpdatePayment: (id: string, payment: RecurringPayment) => void
+  onUpdatePayment: (id: string, payment: RecurringPayment, opened?: RecurringPayment) => void
   autoOpenAddForm?: boolean
   onResetAutoOpen?: () => void
   aiDraft?: { nonce: number; fields: Record<string, unknown> } | null
@@ -273,7 +274,7 @@ export function useRecurringPaymentsView(options: UseRecurringPaymentsViewOption
     if (!name.trim()) {
       newErrors.name = 'Bill name is required.'
     }
-    const parsedAmount = parseFloat(amount)
+    const parsedAmount = typedAmount(amount)
     if (!amount.trim()) {
       newErrors.amount = 'Billing amount is required.'
     } else if (isNaN(parsedAmount) || parsedAmount <= 0) {
@@ -356,7 +357,7 @@ export function useRecurringPaymentsView(options: UseRecurringPaymentsViewOption
         ...editingPayment,
         ...paymentData,
         active: editingPayment.active
-      })
+      }, editingPayment)
     } else {
       onAddPayment({
         ...paymentData,

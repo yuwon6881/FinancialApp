@@ -6,6 +6,7 @@ import { focusFirstInvalidField } from '../ui/formValidation'
 import type { SensitivePreferenceStatus } from '../../app/useAppPreferences'
 import { canOpenBlankMutationForm } from '../../lib/quickAddAvailability'
 import { MAX_MONEY_AMOUNT, MAX_MONEY_AMOUNT_LABEL } from '../../lib/moneyLimits'
+import { typedAmount } from '../../lib/math'
 
 interface UseWishlistFormOptions {
   wishlist: WishlistItem[]
@@ -14,7 +15,7 @@ interface UseWishlistFormOptions {
   autoOpenAddModal?: boolean
   onResetAutoOpen?: () => void
   onAddItem: (item: Partial<WishlistItem>) => Promise<void> | void
-  onUpdateItem: (id: number, item: WishlistItem) => Promise<void> | void
+  onUpdateItem: (id: number, item: WishlistItem, opened?: WishlistItem) => Promise<void> | void
   onStartEditPending?: (id: string | null) => void
   aiDraft?: { nonce: number; fields: Record<string, unknown> } | null
   aiEditDraft?: { nonce: number; id: number; changes: Record<string, unknown> } | null
@@ -136,7 +137,7 @@ export function useWishlistForm(options: UseWishlistFormOptions) {
   const validate = () => {
     const nextErrors: Record<string, string> = {}
     if (!nameInput.trim()) nextErrors.name = 'Reward name is required.'
-    const price = Number.parseFloat(priceInput)
+    const price = typedAmount(priceInput)
     if (!priceInput.trim()) nextErrors.price = 'Price is required.'
     else if (!Number.isFinite(price) || price <= 0) nextErrors.price = 'Please enter a valid price greater than 0.'
     else if (price > MAX_MONEY_AMOUNT) nextErrors.price = `Price cannot exceed ${MAX_MONEY_AMOUNT_LABEL}.`
@@ -168,9 +169,8 @@ export function useWishlistForm(options: UseWishlistFormOptions) {
     }
     const item = { ...editingItem, name: nameInput.trim(), price, priority: priorityInput, isActive: isActiveInput }
     delete item.isPendingSync
-    const id = editingItem.id
     closeEdit()
-    await options.onUpdateItem(id, item)
+    await options.onUpdateItem(editingItem.id, item, editingItem)
   }
 
   const handlePriceChange = (event: ChangeEvent<HTMLInputElement>) => {

@@ -1,7 +1,7 @@
 import type { SavingsGoal } from '../../types'
 import type { WireSavingsGoal, WireSavingsGoalCompletionResult, WireSavingsGoalFundingResult, WireSavingsGoalFundingUndoResult } from '../apiTypes'
 import { deobfuscateAmount, deobfuscateSavingsGoal, deobfuscateTransaction, obfuscateAmount } from './amounts'
-import { cachedGet, invalidateCache, jsonBody, request, requestVoid } from './client'
+import { cachedGet, invalidateCache, jsonBody, request } from './client'
 
 export function fetchSavingsGoals(signal?: AbortSignal): Promise<SavingsGoal[]> {
   return cachedGet('savings-goals', async () => {
@@ -32,22 +32,28 @@ export async function addSavingsGoal(goal: Partial<SavingsGoal>, clientKey?: str
   return deobfuscateSavingsGoal(data)
 }
 
-export async function updateSavingsGoal(id: number, goal: SavingsGoal): Promise<SavingsGoal> {
+/**
+ * `seen` is the commitment as it was when this edit was made. With it the server keeps what another
+ * device changed since, such as a round completed there.
+ */
+export async function updateSavingsGoal(id: number, goal: SavingsGoal, seen?: SavingsGoal): Promise<SavingsGoal> {
   const data = await request<WireSavingsGoal>(`/savings-goals/${id}`, {
     method: 'PUT',
-    ...jsonBody(toMutationBody(goal)),
+    ...jsonBody({ ...toMutationBody({ ...goal, id }), ...(seen ? { seen: toMutationBody(seen) } : {}) }),
     errorMessage: 'Failed to update savings goal',
   })
   invalidateCache()
   return deobfuscateSavingsGoal(data)
 }
 
-export async function deleteSavingsGoal(id: number): Promise<void> {
-  await requestVoid(`/savings-goals/${id}`, {
+/** Answers with the commitment as the server held it, or nothing when it was already gone. */
+export async function deleteSavingsGoal(id: number): Promise<SavingsGoal | undefined> {
+  const deleted = await request<WireSavingsGoal | undefined>(`/savings-goals/${id}`, {
     method: 'DELETE',
     errorMessage: 'Failed to delete savings goal',
   })
   invalidateCache()
+  return deleted ? deobfuscateSavingsGoal(deleted) : undefined
 }
 
 export interface ContributionOptions {

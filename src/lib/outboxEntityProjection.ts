@@ -7,6 +7,13 @@ import { getOptimisticTransactionPostedAt } from './outboxTypes'
 import { OPTIMISTIC_LIST_ORDER_POLICIES } from './outboxItemOrder'
 import { splitRowState, type ApplyOpsOptions, type ProjectionRow, type ProjectionRows } from './outboxProjectionRows'
 
+/** A reward claimed today for an earlier day was bought on that day, whenever it was recorded. */
+function claimedAt(payload: QueuedOp['payload']): string {
+  const { postedAt, date } = payload ?? {}
+  if (postedAt && (!date || financialDate(new Date(postedAt)) === date)) return postedAt
+  return date || payload?.purchasedAt || new Date().toISOString()
+}
+
 /** Projection for an op acting on the list it belongs to, plus the wishlist-to-ledger casts. */
 export function applyEntityOp<T extends ProjectionRow>(
   rows: ProjectionRows<T>,
@@ -67,6 +74,13 @@ export function applyEntityOp<T extends ProjectionRow>(
         } as unknown as T,
       ]
     } else if (existingIndex >= 0) {
+      // Undoing a focus hands it back to the reward that had it, as long as that one is still open.
+      const focusReturnsTo = entity === 'wishlistItem' && op.payload?.focusReturnsTo != null
+        ? rows.findIndex(String(op.payload.focusReturnsTo))
+        : -1
+      if (focusReturnsTo >= 0 && !(rows.rows[focusReturnsTo] as T & { isPurchased?: boolean }).isPurchased) {
+        rows.rows = rows.rows.map((item, index) => index === focusReturnsTo ? { ...item, isActive: true } : item)
+      }
       if (entity === 'wishlistItem' && op.payload && op.payload.isActive === true) {
         rows.rows = rows.rows.map((item, idx) => {
           if (idx === existingIndex) {
@@ -273,7 +287,7 @@ export function applyEntityOp<T extends ProjectionRow>(
         ...item,
         isPurchased: true,
         isActive: false,
-        purchasedAt: op.payload?.postedAt || op.payload?.date || op.payload?.purchasedAt || new Date().toISOString(),
+        purchasedAt: claimedAt(op.payload),
         purchaseTransactionId: op.payload?.purchaseTransactionId ?? item.purchaseTransactionId ?? null,
         isPendingSync: !op.isCompleted,
         pendingSyncOperationId: op.isCompleted ? undefined : op.id,

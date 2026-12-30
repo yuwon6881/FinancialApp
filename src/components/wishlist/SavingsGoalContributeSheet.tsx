@@ -7,6 +7,7 @@ import { FormField } from '../ui/FormField'
 import { focusFirstInvalidField } from '../ui/formValidation'
 import { MAX_MONEY_AMOUNT, MAX_MONEY_AMOUNT_LABEL } from '../../lib/moneyLimits'
 import { ModalActions } from '../ui/ModalActions'
+import { typedAmount } from '../../lib/math'
 
 export type ContributeMode = 'topUp' | 'release'
 
@@ -70,7 +71,7 @@ export const SavingsGoalContributeSheet: React.FC<SavingsGoalContributeSheetProp
   const [error, setError] = React.useState('')
   const [busy, setBusy] = React.useState(false)
 
-  const parsed = Number.parseFloat(amountInput)
+  const parsed = typedAmount(amountInput)
 
   const handleConfirm = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()

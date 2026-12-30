@@ -66,7 +66,6 @@ export interface UseFinancialDomainActionsOptions {
   setDeletingTxId: (id: string | null) => void
   setEditingPendingId: (id: string | null) => void
   toOutboxPayload: (value: object) => OutboxPayload
-  wishlist: WishlistItem[]
   savingsGoals: SavingsGoal[]
   allWishlist: WishlistItem[]
   currency: string
@@ -129,7 +128,6 @@ export function useFinancialDomainActions(options: UseFinancialDomainActionsOpti
     setDeletingTxId,
     setEditingPendingId,
     toOutboxPayload,
-    wishlist,
     savingsGoals,
     allWishlist,
     currency,
@@ -212,7 +210,6 @@ export function useFinancialDomainActions(options: UseFinancialDomainActionsOpti
   })
 
   const wishlistSavingsActions = createWishlistSavingsActions({
-    wishlist,
     savingsGoals,
     allWishlist,
     allSavingsGoals,

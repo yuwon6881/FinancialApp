@@ -24,21 +24,42 @@ export async function addWishlistItem(item: Partial<WishlistItem>, clientKey?: s
   return deobfuscateWishlistItem(data)
 }
 
-export async function updateWishlistItem(id: number, item: WishlistItem): Promise<void> {
+const toMutationBody = (item: Partial<WishlistItem>) => ({
+  id: item.id,
+  name: item.name ?? '',
+  price: obfuscateAmount(item.price ?? 0),
+  priority: item.priority ?? 'Medium',
+  isActive: item.isActive ?? false,
+})
+
+/**
+ * `seen` is the reward as it was when this edit was made. With it the server keeps what another
+ * device changed since. `focusReturnsTo` is for the Undo of an edit that moved the focus here.
+ */
+export async function updateWishlistItem(id: number, item: WishlistItem, seen?: WishlistItem, focusReturnsTo?: number): Promise<void> {
   await requestVoid(`/wishlist/${id}`, {
     method: 'PUT',
-    ...jsonBody({ ...item, price: obfuscateAmount(item.price) }),
+    ...jsonBody({
+      ...toMutationBody({ ...item, id }),
+      ...(seen ? { seen: toMutationBody(seen) } : {}),
+      ...(focusReturnsTo === undefined ? {} : { focusReturnsTo }),
+    }),
     errorMessage: 'Failed to update wishlist item',
   })
   invalidateCache()
 }
 
-export async function deleteWishlistItem(id: number): Promise<void> {
-  await requestVoid(`/wishlist/${id}`, {
+/**
+ * Answers with the reward as the server held it, or nothing when it was already gone. `onlyIfOpen`
+ * keeps one that was claimed on another device since, because its ledger entry would go with it.
+ */
+export async function deleteWishlistItem(id: number, onlyIfOpen = false): Promise<WishlistItem | undefined> {
+  const deleted = await request<WireWishlistItem | undefined>(`/wishlist/${id}${onlyIfOpen ? '?onlyIfOpen=true' : ''}`, {
     method: 'DELETE',
     errorMessage: 'Failed to delete wishlist item',
   })
   invalidateCache()
+  return deleted ? deobfuscateWishlistItem(deleted) : undefined
 }
 
 export async function purchaseWishlistItem(id: number, date?: string, transactionId?: string, postedAt?: string, accountId?: string): Promise<{ item: WishlistItem; transaction: Transaction }> {

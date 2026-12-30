@@ -1,6 +1,7 @@
 import type { Loan, LoanRepaymentPreviewCycle, RecurringPayment, StabilityReloadAnswer } from '../../types'
 import { createFinalId, type OutboxPayload } from '../../lib/outbox'
 import { triggerHaptic } from '../../lib/haptics'
+import { LOAN_FIELD_GROUPS, withNewestCopy } from '../../lib/newestCopy'
 import type { UseOutboxResult } from '../../lib/useOutbox'
 import type { AppDialogs } from '../useAppDialogs'
 import type { ToastAction, ToastTone } from '../../components/ui/ToastViewport'
@@ -66,13 +67,16 @@ export function createLoanActions(deps: LoanActionDependencies) {
       scheduleStartDate: payment?.startDate ?? null,
       scheduleStatus,
       snapshot: emptySnapshot,
+      // The loan's last payment becomes the end of an open-ended bill, so Undo has to take it off again.
+      billHadNoEnd: Boolean(payment && !payment.endDate),
     }
     mutateQueue(previous => enqueue(previous, 'loan', 'add', id, payload))
   }
 
-  const handleUpdateLoan = (id: string, value: Loan) => {
+  const handleUpdateLoan = (id: string, saved: Loan, opened?: Loan) => {
     if (!guardSensitive()) return
     const previous = loans.find(loan => loan.id === id)
+    const value = withNewestCopy(saved, opened, previous, LOAN_FIELD_GROUPS)
     snapshotForUndo('loan', id, previous)
     const selectedPayment = recurringPayments.find(payment => payment.id === value.recurringPaymentId)
     const linkChanged = previous?.recurringPaymentId !== value.recurringPaymentId
@@ -84,6 +88,7 @@ export function createLoanActions(deps: LoanActionDependencies) {
       scheduleStartDate: linkChanged ? selectedPayment?.startDate ?? null : previous?.scheduleStartDate,
       scheduleStatus: linkChanged ? 'Complete' : previous?.scheduleStatus,
       isRecalculating: linkChanged,
+      ...(linkChanged ? { billHadNoEnd: Boolean(selectedPayment && !selectedPayment.endDate) } : {}),
       undoSnapshot: previous,
     }))
   }

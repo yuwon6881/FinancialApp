@@ -54,12 +54,12 @@ interface CommitmentsRewardsViewProps {
   currency?: string
   hideSensitive?: boolean
   onAddItem: (item: Partial<WishlistItem>) => Promise<void> | void
-  onUpdateItem: (id: number, item: WishlistItem) => Promise<void> | void
+  onUpdateItem: (id: number, item: WishlistItem, opened?: WishlistItem) => Promise<void> | void
   onDeleteItem: (id: number) => Promise<void> | void
   accounts: LedgerAccount[]
   onPurchaseItem: (id: number, customDate?: string, accountId?: string) => Promise<void> | void
   onAddGoal: (goal: Partial<SavingsGoal>) => Promise<void> | void
-  onUpdateGoal: (id: number, goal: SavingsGoal) => Promise<void> | void
+  onUpdateGoal: (id: number, goal: SavingsGoal, opened?: SavingsGoal) => Promise<void> | void
   onDeleteGoal: (id: number) => Promise<void> | void
   onCompleteGoal: (id: number, accountId?: string) => Promise<void> | void
   /** Resolves to the server's rejection message, or null when the move stuck. */

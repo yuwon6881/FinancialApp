@@ -7,6 +7,7 @@ import { getCycleYearAndMonthForDate } from '../../../lib/cycle'
 import { historicalIncomePlan } from '../../../lib/incomePlanHistory'
 import type { TransactionFormState } from './transactionFormReducer'
 import type { StabilityTopUpContext } from './useTransactionFormOptions'
+import { typedAmount } from '../../../lib/math'
 
 interface UseStabilityTopUpOfferOptions {
   state: TransactionFormState
@@ -123,7 +124,7 @@ export function useStabilityTopUpOffer(options: UseStabilityTopUpOfferOptions) {
 
   const topUpOffer = useMemo(() => {
     if (state.transactionType !== 'inflow' || state.ledgerCategory !== 'Income') return null
-    const amount = parseFloat(state.amount)
+    const amount = typedAmount(state.amount)
     if (!Number.isFinite(amount) || amount <= 0) return null
     const liveOffer = proposeTopUp(
       recoveryForOffer && { ...recoveryForOffer, target: postedTarget ?? recoveryForOffer.target },
@@ -157,7 +158,7 @@ export function useStabilityTopUpOffer(options: UseStabilityTopUpOfferOptions) {
 
   const resolveAcceptedTopUp = () => {
     if (!state.stabilityTopUpAccepted || !topUpOffer) return 0
-    const typed = parseFloat(state.stabilityTopUpAmount)
+    const typed = typedAmount(state.stabilityTopUpAmount)
     return state.stabilityTopUpAmount.trim() === '' ? topUpOffer.proposedTopUp : typed
   }
 

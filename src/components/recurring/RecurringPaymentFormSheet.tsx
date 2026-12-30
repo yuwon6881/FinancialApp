@@ -6,6 +6,7 @@ import type { LedgerAccount, RecurringFrequency, RecurringPayment, TransactionCa
 // transaction form's select: money-out categories only, and never an app-owned name.
 import { isSelectableTransactionCategory } from '../../lib/categoryFlow'
 import { RECURRING_PAYMENT_MODE_LABELS } from '../../lib/recurringPayments'
+import { MAX_NAME_LENGTH } from '../../lib/nameLimits'
 import { getCurrencySymbol } from '../../lib/utils'
 import { CustomSelect } from '../ui/CustomSelect'
 import { DatePicker } from '../ui/DatePicker'
@@ -112,7 +113,7 @@ export const RecurringPaymentFormSheet: React.FC<RecurringPaymentFormSheetProps>
           <Input
             ref={firstInputRef}
             type="text"
-            maxLength={200}
+            maxLength={MAX_NAME_LENGTH}
             value={name}
             onChange={onNameChange}
           />

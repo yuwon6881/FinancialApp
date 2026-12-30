@@ -222,6 +222,90 @@ describe('LoanFormSheet', () => {
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ recurringPaymentId: 'bill-b', termPeriods: 6 }))
   })
 
+  it('lets the end of a newly linked bill set the length, and says so', () => {
+    const replacement = { ...bill('bill-b', 'Replacement bill'), dueDate: 1, startDate: '2026-01-01', endDate: '2026-06-01' }
+    render(
+      <LoanFormSheet
+        isOpen
+        editingLoan={editingLoan}
+        payments={[bill('bill-a', 'Old bill'), replacement]}
+        linkedPaymentIds={new Set(['bill-a'])}
+        onClose={vi.fn()}
+        onSave={vi.fn()}
+      />,
+    )
+    expect((screen.getByRole('spinbutton', { name: /^Loan length/ }) as HTMLInputElement).disabled).toBe(false)
+
+    fireEvent.click(screen.getByRole('combobox', { name: /^Linked recurring bill/ }))
+    fireEvent.click(screen.getByRole('option', { name: /Replacement bill/ }))
+
+    expect((screen.getByRole('spinbutton', { name: /^Loan length/ }) as HTMLInputElement).disabled).toBe(true)
+    expect(screen.getByText(/^Follows the bill, which ends on/)).not.toBeNull()
+  })
+
+  it('says when the bill ends before the loan has a payment to count', () => {
+    const onSave = vi.fn()
+    render(
+      <LoanFormSheet
+        isOpen
+        editingLoan={editingLoan}
+        payments={[bill('bill-a', 'Old bill'), { ...bill('bill-b', 'Replacement bill'), startDate: '2025-01-15', endDate: '2025-06-15' }]}
+        linkedPaymentIds={new Set(['bill-a'])}
+        onClose={vi.fn()}
+        onSave={onSave}
+      />,
+    )
+    fireEvent.click(screen.getByRole('combobox', { name: /^Linked recurring bill/ }))
+    fireEvent.click(screen.getByRole('option', { name: /Replacement bill/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    expect(screen.getByRole('alert').textContent).toContain('This bill ends on')
+    expect(onSave).not.toHaveBeenCalled()
+  })
+
+  it('saves once however often the button is tapped while the sheet closes', () => {
+    const onSave = vi.fn()
+    render(
+      <LoanFormSheet
+        isOpen
+        editingLoan={editingLoan}
+        payments={[bill('bill-a', 'Old bill')]}
+        linkedPaymentIds={new Set(['bill-a'])}
+        onClose={vi.fn()}
+        onSave={onSave}
+      />,
+    )
+    const save = screen.getByRole('button', { name: 'Save changes' })
+    fireEvent.click(save)
+    fireEvent.click(save)
+
+    expect(onSave).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves a yearly rate exact after a look at it by the month', () => {
+    const onSave = vi.fn()
+    render(
+      <LoanFormSheet
+        isOpen
+        editingLoan={editingLoan}
+        payments={[bill('bill-a', 'Old bill')]}
+        linkedPaymentIds={new Set(['bill-a'])}
+        onClose={vi.fn()}
+        onSave={onSave}
+      />,
+    )
+    const choose = (name: string) => {
+      fireEvent.click(screen.getByRole('combobox', { name: /^Interest rate/ }))
+      fireEvent.click(screen.getByRole('option', { name }))
+    }
+    choose('per month')
+    expect((screen.getByRole('spinbutton', { name: /^Interest rate/ }) as HTMLInputElement).value).toBe('0.4167')
+    choose('per year')
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ annualRatePercent: 5, rateBasis: 'Yearly' }))
+  })
+
   it('hides estimated payment and flags negative interest rates or over-limit principal immediately', () => {
     render(
       <LoanFormSheet

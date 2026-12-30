@@ -64,7 +64,9 @@ export const RewardCard: React.FC<RewardCardProps> = ({
   const canAfford = claimableBalance >= item.price
   const goalPaceShortfall = Math.max(0, item.price - freeAfterGoalPace)
   const cutsIntoCommitments = canAfford && item.price > freeAfterGoalPace
-  const isBusy = isSyncing || isDeleting || item.isPendingSync === true
+  // A change that waits for a connection can still be corrected; one on its way cannot.
+  const isInFlight = isSyncing || isDeleting
+  const isBusy = isInFlight || item.isPendingSync === true
   // The date in brackets is for the tooltip; the row only has room for the span.
   // A timeline is the hidden balance divided by its pace, so masking hides it too.
   const visibleTimeline = hideSensitive ? null : timeline
@@ -159,7 +161,7 @@ export const RewardCard: React.FC<RewardCardProps> = ({
           </span>
           <OverflowMenu
             entityLabel={item.name}
-            disabled={isBusy}
+            disabled={isInFlight}
             items={[
               ...(isFocused ? [] : [{
                 label: 'Save toward this next',

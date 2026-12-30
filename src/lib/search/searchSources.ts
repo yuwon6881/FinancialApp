@@ -16,6 +16,7 @@ import type {
   WishlistItem,
 } from '../../types'
 import { amountFields, dateFields, scoreSearchFields, tokenizeQuery, transactionSearchFields, type SearchField } from './searchMatch'
+import { financialDate } from '../financialDate'
 import { formatOccurrenceDate } from '../formatOccurrenceDate'
 import { hasBillingEnded } from '../recurringPayments'
 import { SEARCH_PAGES, pageMatches } from './searchPages'
@@ -285,7 +286,7 @@ export const buildSearchResults = (
           ? {
               to: 'transaction' as const,
               transactionId: String(item.purchaseTransactionId),
-              transactionDate: item.purchasedAt?.slice(0, 10),
+              transactionDate: item.purchasedAt ? financialDate(new Date(item.purchasedAt)) : undefined,
             }
           : { to: 'reward' as const, wishlistItemId: String(item.id) },
       },

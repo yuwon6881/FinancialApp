@@ -11,6 +11,7 @@ import type { ToastAction, ToastTone } from '../../components/ui/ToastViewport'
 import { collectRefreshHints } from '../../lib/refreshSlices'
 import { isSessionSafeDraft, markSessionSafeDrafts } from '../../lib/sessionSafeDrafts'
 import { withSplitAccounts } from '../../lib/incomeSplitProjection'
+import { TRANSACTION_FIELD_GROUPS, withNewestCopy } from '../../lib/newestCopy'
 
 interface TransactionActionDependencies {
   username: string
@@ -445,6 +446,8 @@ export function useTransactionActions(deps: TransactionActionDependencies) {
     void triggerHaptic(15)
     const saved = allTransactions.find(t => String(t.id) === String(id)) ?? original
     const previousTransaction = saved && withSplitAccounts(saved, allTransactions, allAccounts)
+    // Turned from money out into money in elsewhere, the entry is another one: the edit stands whole.
+    const opened = original && saved && Math.sign(original.amount) === Math.sign(saved.amount) ? original : undefined
     snapshotForUndo('transaction', String(id), previousTransaction)
     if (documentChanges && (documentChanges.replacesStaged || documentChanges.pending.length > 0 || documentChanges.unlinkIds.length > 0)) {
       const staged = stageTransactionDocumentChanges(id, documentChanges)
@@ -454,7 +457,7 @@ export function useTransactionActions(deps: TransactionActionDependencies) {
         .catch(() => undefined)
     }
     mutateQueue(prev => enqueue(prev, 'transaction', 'update', id, {
-      ...updatedTx,
+      ...withNewestCopy(updatedTx, opened, previousTransaction, TRANSACTION_FIELD_GROUPS),
       undoSnapshot: previousTransaction,
     }))
     if (id === editingPendingId) setEditingPendingId(null)

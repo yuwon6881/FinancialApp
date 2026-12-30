@@ -47,6 +47,26 @@ const typeAmount = (
 }
 
 describe('useSavingsGoalForm', () => {
+  it('saves the whole of a sum typed as the target, and passes on what the form was opened with', async () => {
+    const { result, onAddGoal, onUpdateGoal } = setup(() => 10_000)
+    act(() => { result.current.handleOpenAddModal() })
+    act(() => {
+      result.current.setNameInput('Trip')
+      typeAmount(result.current, '1000+250')
+    })
+    await act(async () => { await result.current.handleSaveAdd(submitEvent()) })
+    expect(onAddGoal).toHaveBeenCalledWith(expect.objectContaining({ targetAmount: 1250 }))
+
+    act(() => { result.current.handleOpenEditModal(goal) })
+    act(() => { typeAmount(result.current, '1200+') })
+    await act(async () => { await result.current.handleSaveEdit(submitEvent()) })
+    expect(onUpdateGoal).not.toHaveBeenCalled()
+    expect(result.current.errors.target).toBeTruthy()
+    act(() => { typeAmount(result.current, '1300') })
+    await act(async () => { await result.current.handleSaveEdit(submitEvent()) })
+    expect(onUpdateGoal).toHaveBeenCalledWith(7, expect.objectContaining({ targetAmount: 1300 }), goal)
+  })
+
   it('keeps the day a commitment repeats on until its deadline is changed', async () => {
     const recurring = { ...goal, isRecurring: true, recurrenceMonths: 1, targetDate: '2027-02-28', recurrenceDayOfMonth: 31 }
     const { result, onUpdateGoal } = setup(() => 10_000)
@@ -72,7 +92,7 @@ describe('useSavingsGoalForm', () => {
     // Lowering the target shrinks what has to move with it.
     act(() => { typeAmount(result.current, '390') })
     await act(async () => { await result.current.handleSaveEdit(submitEvent()) })
-    expect(onUpdateGoal).toHaveBeenCalledWith(7, expect.objectContaining({ fundingBucket: 'Essentials', targetAmount: 390 }))
+    expect(onUpdateGoal).toHaveBeenCalledWith(7, expect.objectContaining({ fundingBucket: 'Essentials', targetAmount: 390 }), goal)
   })
 
   it('opens an Ask AI draft that names Stability on Rewards instead', () => {
@@ -96,7 +116,7 @@ describe('useSavingsGoalForm', () => {
 
     act(() => { result.current.setFundingBucketInput('Rewards') })
     await act(async () => { await result.current.handleSaveEdit(submitEvent()) })
-    expect(onUpdateGoal).toHaveBeenCalledWith(7, expect.objectContaining({ fundingBucket: 'Rewards' }))
+    expect(onUpdateGoal).toHaveBeenCalledWith(7, expect.objectContaining({ fundingBucket: 'Rewards' }), expect.objectContaining({ fundingBucket: 'Growth' }))
   })
 
   // Lowering the target releases the surplus — SavingsGoalService.UpdateGoalAsync clamps the
@@ -113,7 +133,7 @@ describe('useSavingsGoalForm', () => {
     await act(async () => { await result.current.handleSaveEdit(submitEvent()) })
 
     expect(result.current.errors.target).toBeFalsy()
-    expect(onUpdateGoal).toHaveBeenCalledWith(7, expect.objectContaining({ targetAmount: 250 }))
+    expect(onUpdateGoal).toHaveBeenCalledWith(7, expect.objectContaining({ targetAmount: 250 }), goal)
   })
 
   // The server keeps the clamped earmark and moves it; the surplus stays in the bucket it came from.

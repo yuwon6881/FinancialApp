@@ -4,6 +4,10 @@ import { describe, it, expect, vi } from 'vitest'
 // without loading the API client in this unit test.
 vi.mock('./api', () => ({
   toggleRecurringPayment: vi.fn(async () => ({})),
+  updateTransaction: vi.fn(async () => undefined),
+  updateRecurringPayment: vi.fn(async () => ({})),
+  updateWishlistItem: vi.fn(async () => undefined),
+  deleteWishlistItem: vi.fn(async () => undefined),
   addWishlistItem: vi.fn(async () => ({ id: 1 })),
   updateRecurringPaymentReminder: vi.fn(async () => undefined),
   payRecurringPaymentEarly: vi.fn(async () => ({
@@ -29,6 +33,10 @@ vi.mock('./api/savingsGoals', () => ({
   deleteSavingsGoal: vi.fn(async () => undefined),
 }))
 
+vi.mock('./api/loans', () => ({
+  updateLoan: vi.fn(async () => ({})),
+}))
+
 vi.mock('./api/documents', () => ({
   addTaxReliefCategory: vi.fn(async () => ({ id: 'server-relief', name: 'Education', limit: 1000 })),
   updateTaxReliefCategory: vi.fn(async () => ({ id: 'education', name: 'Learning', limit: 1200 })),
@@ -41,6 +49,7 @@ import { DISPATCH } from './outboxDispatch'
 import * as api from './api'
 import * as transactionBulkApi from './api/transactionBulk'
 import * as savingsGoalsApi from './api/savingsGoals'
+import * as loansApi from './api/loans'
 import * as documentsApi from './api/documents'
 import { buildUndoAction } from './undo'
 
@@ -147,7 +156,7 @@ describe('DISPATCH idempotency wiring', () => {
     await DISPATCH['savingsGoal:delete'](makeOp({
       entity: 'savingsGoal', type: 'delete', targetId: '7',
     }))
-    expect(savingsGoalsApi.updateSavingsGoal).toHaveBeenCalledWith(7, { name: 'Car service' })
+    expect(savingsGoalsApi.updateSavingsGoal).toHaveBeenCalledWith(7, { name: 'Car service' }, undefined)
     expect(savingsGoalsApi.deleteSavingsGoal).toHaveBeenCalledWith(7)
   })
 
@@ -159,8 +168,30 @@ describe('DISPATCH idempotency wiring', () => {
       payload: { name: 'Car service', undoSnapshot: { id: 7, name: 'Old name' } },
     }))
     // undoSnapshot is local bookkeeping for the Undo toast; sending it would put a nested copy of
-    // the goal into the request body.
-    expect(savingsGoalsApi.updateSavingsGoal).toHaveBeenCalledWith(7, { name: 'Car service' })
+    // the goal into the request body. It goes along on its own, as what the edit was made from.
+    expect(savingsGoalsApi.updateSavingsGoal).toHaveBeenCalledWith(7, { name: 'Car service' }, { id: 7, name: 'Old name' })
+  })
+
+  // The server compares an edit with what this device had, to keep what another device changed.
+  // Sending the edit without it reads as "everything on this form was changed here".
+  it.each([
+    ['transaction', 'tx-1', api.updateTransaction],
+    ['recurringPayment', 'rp-1', api.updateRecurringPayment],
+    ['loan', 'loan-1', loansApi.updateLoan],
+    ['wishlistItem', '7', api.updateWishlistItem],
+    ['savingsGoal', '7', savingsGoalsApi.updateSavingsGoal],
+  ])('sends an edited %s with what it looked like before the edit, beside the body', async (entity, targetId, send) => {
+    const before = { name: 'Before' }
+    await DISPATCH[`${entity}:update`](makeOp({ entity, type: 'update', targetId, payload: { name: 'After', undoSnapshot: before } } as Partial<QueuedOp>))
+    const call = vi.mocked(send as (...args: unknown[]) => unknown).mock.calls.at(-1)
+    expect(call?.slice(1, 3)).toEqual([{ name: 'After' }, before])
+  })
+
+  it('lets the server keep a reward that was claimed elsewhere when an open one is deleted', async () => {
+    await DISPATCH['wishlistItem:delete'](makeOp({ entity: 'wishlistItem', type: 'delete', targetId: '7', payload: { undoSnapshot: { id: 7, isPurchased: false } } }))
+    expect(api.deleteWishlistItem).toHaveBeenLastCalledWith(7, true)
+    await DISPATCH['wishlistItem:delete'](makeOp({ entity: 'wishlistItem', type: 'delete', targetId: '7', payload: { undoSnapshot: { id: 7, isPurchased: true } } }))
+    expect(api.deleteWishlistItem).toHaveBeenLastCalledWith(7, false)
   })
 
   it('registers a dispatch handler for every savings goal op the UI can queue', () => {

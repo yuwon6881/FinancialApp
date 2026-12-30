@@ -32,7 +32,7 @@ interface LoansSectionProps {
   formatSensitive: (value: number) => ReactNode
   activeSyncIds: string[]
   onAddLoan: (loan: Partial<Loan>) => void
-  onUpdateLoan: (id: string, loan: Loan) => void
+  onUpdateLoan: (id: string, loan: Loan, opened?: Loan) => void
   onRequestDeleteLoan: (id: string) => void
   loadStatus: LoanLoadStatus
   onLoad: () => Promise<Loan[]>
@@ -90,7 +90,7 @@ export function LoansSection({
   }
   const handleSave = (loan: Partial<Loan>) => {
     if (editingLoan) {
-      onUpdateLoan(editingLoan.id, { ...editingLoan, ...loan } as Loan)
+      onUpdateLoan(editingLoan.id, { ...editingLoan, ...loan } as Loan, editingLoan)
     } else {
       onAddLoan(loan)
     }

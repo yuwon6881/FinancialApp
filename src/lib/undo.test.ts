@@ -41,6 +41,49 @@ describe('undoing a change to a bill', () => {
   })
 })
 
+describe('undoing a change to a loan, a commitment or a reward', () => {
+  const undo = (entity: QueuedOp['entity'], type: QueuedOp['type'], payload: QueuedOp['payload'], result?: DispatchResult) => {
+    const enqueue = vi.fn()
+    buildUndoAction(new Map(), op(entity, type, '5', payload), result, enqueue)?.onAction()
+    return enqueue.mock.calls[0]
+  }
+  const loan = { id: '5', name: 'Car loan', recurringPaymentId: 'bill-a', openingPrincipal: 1000, termPeriods: 12 }
+  const goal = { id: 5, name: 'Laptop', targetAmount: 900, earmarkedAmount: 200, targetDate: '2027-01-01', isRecurring: false }
+  const reward = { id: 5, name: 'Camera', price: 250, priority: 'Medium', isPurchased: false, isActive: false, createdAt: '2026-01-01T00:00:00.000Z' }
+
+  it.each([
+    ['loan', loan, { name: 'Car' }],
+    ['savingsGoal', goal, { name: 'Notebook' }],
+    ['wishlistItem', reward, { name: 'Lens' }],
+  ] as const)('says what the edit made of a %s, so only that is taken back', (entity, before, change) => {
+    expect(undo(entity, 'update', { ...before, ...change, undoSnapshot: before })?.[3])
+      .toEqual({ ...before, undoSnapshot: { ...before, ...change } })
+  })
+
+  it('restores a deleted one as the server held it, not as this device last saw it', () => {
+    expect(undo('loan', 'delete', { undoSnapshot: loan }, { ...loan, termPeriods: 24 } as unknown as DispatchResult))
+      .toEqual(['loan', 'add', '5', { ...loan, termPeriods: 24 }])
+    expect(undo('savingsGoal', 'delete', { undoSnapshot: goal }, { ...goal, earmarkedAmount: 350 } as unknown as DispatchResult)?.[3])
+      .toMatchObject({ earmarkedAmount: 350 })
+    expect(undo('wishlistItem', 'delete', { undoSnapshot: reward }, { ...reward, price: 199 } as unknown as DispatchResult)?.[3])
+      .toMatchObject({ price: 199, createdAt: reward.createdAt })
+    expect(undo('loan', 'delete', { undoSnapshot: loan })).toEqual(['loan', 'add', '5', loan])
+  })
+
+  it('takes the end a loan gave an open-ended bill off that bill again', () => {
+    expect(undo('loan', 'add', { ...loan, billHadNoEnd: true })?.[3]).toMatchObject({ reopenBill: true })
+    expect(undo('loan', 'add', { ...loan, billHadNoEnd: false })?.[3]).not.toHaveProperty('reopenBill')
+    expect(undo('loan', 'update', { ...loan, recurringPaymentId: 'bill-b', billHadNoEnd: true, undoSnapshot: loan })?.[3])
+      .toMatchObject({ recurringPaymentId: 'bill-a', reopenBill: true })
+    expect(undo('loan', 'update', { ...loan, name: 'Car', undoSnapshot: loan })?.[3]).not.toHaveProperty('reopenBill')
+  })
+
+  it('hands the focus back to the reward it was taken from', () => {
+    expect(undo('wishlistItem', 'update', { ...reward, isActive: true, focusTakenFrom: 9, undoSnapshot: reward })?.[3])
+      .toMatchObject({ isActive: false, focusReturnsTo: 9 })
+  })
+})
+
 describe('undo helpers', () => {
   it('undoes only what a document edit changed, so a link made since then survives', () => {
     const enqueue = vi.fn()

@@ -3,6 +3,7 @@ import { isCalendarDate } from '../../../lib/financialDate'
 import { MAX_MONEY_AMOUNT, MAX_MONEY_AMOUNT_LABEL } from '../../../lib/moneyLimits'
 import { isStabilityReloadFormDrawdown } from '../../../lib/stabilityRecovery'
 import { RELOAD_ANSWER_MISSING } from '../../../lib/stabilityReloadAnswer'
+import { typedAmount } from '../../../lib/math'
 
 export function validateTransactionForm(state: {
   description: string
@@ -23,7 +24,7 @@ export function validateTransactionForm(state: {
   if (!state.description.trim()) {
     errors.description = 'Description is required.'
   }
-  const parsedAmount = parseFloat(state.amount)
+  const parsedAmount = typedAmount(state.amount)
   if (!state.amount.trim()) {
     errors.amount = 'Amount is required.'
   } else if (isNaN(parsedAmount) || parsedAmount <= 0) {

@@ -428,7 +428,6 @@ export function useFinancialData(options: Omit<UseFinancialDataOptions, 'usernam
     setDeletingTxId,
     setEditingPendingId,
     toOutboxPayload,
-    wishlist,
     savingsGoals,
     allWishlist,
     currency: optimisticDashboardWithAccounts?.setting?.currency || 'USD',

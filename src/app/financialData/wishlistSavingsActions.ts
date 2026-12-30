@@ -3,13 +3,13 @@ import type { SavingsGoal, Transaction, WishlistItem } from '../../types'
 import { CACHE_KEYS, setCachedJSON } from '../../lib/cache'
 import { financialDate } from '../../lib/financialDate'
 import { createFinalId, createLocalNumericId, type OutboxPayload } from '../../lib/outbox'
+import { COMMITMENT_FIELD_GROUPS, withNewestCopy } from '../../lib/newestCopy'
 import { triggerHaptic } from '../../lib/haptics'
 import type { UseOutboxResult } from '../../lib/useOutbox'
 import type { AppDialogs } from '../useAppDialogs'
 import type { RefreshSlice } from '../../lib/refreshSlices'
 
 interface WishlistSavingsActionDependencies {
-  wishlist: WishlistItem[]
   savingsGoals: SavingsGoal[]
   allWishlist: WishlistItem[]
   allSavingsGoals: SavingsGoal[]
@@ -34,11 +34,15 @@ interface WishlistSavingsActionDependencies {
   refreshAll: (refreshSlices?: readonly RefreshSlice[]) => Promise<void>
 }
 
-const toOutboxPayload = (value: object): OutboxPayload => ({ ...value })
+/** An edit is what the record says, without the marks the list puts on one that is still waiting. */
+const toOutboxPayload = (value: object): OutboxPayload => {
+  const payload: OutboxPayload = { ...value }
+  for (const marker of ['isPendingSync', 'isPendingDelete', 'pendingSyncOperationId']) delete payload[marker]
+  return payload
+}
 
 export function createWishlistSavingsActions(deps: WishlistSavingsActionDependencies) {
   const {
-    wishlist,
     savingsGoals,
     allWishlist,
     allSavingsGoals,
@@ -77,12 +81,16 @@ export function createWishlistSavingsActions(deps: WishlistSavingsActionDependen
     mutateQueue(previous => enqueue(previous, 'wishlistItem', 'add', placeholderId, payload))
   }
 
-  const handleUpdateWishlistItem = (id: number, updatedWish: WishlistItem) => {
+  const handleUpdateWishlistItem = (id: number, updatedWish: WishlistItem, opened?: WishlistItem) => {
     if (!guardSensitive()) return
     const previousItem = allWishlist.find(item => String(item.id) === String(id))
+    const focused = allWishlist.find(item => item.isActive && !item.isPurchased)
+    const edited = withNewestCopy(updatedWish, opened, previousItem)
     snapshotForUndo('wishlistItem', String(id), previousItem)
     mutateQueue(previous => enqueue(previous, 'wishlistItem', 'update', String(id), {
-      ...toOutboxPayload(updatedWish),
+      ...toOutboxPayload(edited),
+      // Undo has to give the focus back to this one: taking it off a reward leaves nothing focused.
+      ...(edited.isActive && focused && focused.id !== id ? { focusTakenFrom: focused.id } : {}),
       undoSnapshot: previousItem,
     }))
     if (String(id) === editingPendingId) setEditingPendingId(null)
@@ -101,7 +109,7 @@ export function createWishlistSavingsActions(deps: WishlistSavingsActionDependen
 
   const requestDeleteWishlistItem = (id: number) => {
     if (!guardSensitive()) return
-    const item = wishlist.find(wish => wish.id === id)
+    const item = allWishlist.find(wish => wish.id === id)
     setConfirmModalData({
       title: 'Delete Reward',
       message: `Delete "${item?.name || 'this reward'}"? This removes the reward from your plan.`,
@@ -123,13 +131,14 @@ export function createWishlistSavingsActions(deps: WishlistSavingsActionDependen
     const item = allWishlist.find(wish => String(wish.id) === String(id))
     const now = new Date()
     const date = customDate || financialDate(now)
-    const postedAt = customDate ? `${customDate}T12:00:00.000Z` : now.toISOString()
     const purchaseTransactionId = createFinalId('transaction')
     mutateQueue(previous => enqueue(previous, 'wishlistItem', 'purchase', String(id), item ? {
       name: item.name,
       price: item.price,
       date,
-      postedAt,
+      // When it was recorded, as for every other entry: a set hour put a claim made this morning
+      // above everything added until eight in the evening.
+      postedAt: now.toISOString(),
       purchaseTransactionId,
       accountId,
     } : undefined))
@@ -142,7 +151,7 @@ export function createWishlistSavingsActions(deps: WishlistSavingsActionDependen
       purchaseTransactionId: item.purchaseTransactionId,
       name: item.name,
       price: item.price,
-      date: item.purchasedAt?.slice(0, 10),
+      date: item.purchasedAt && financialDate(new Date(item.purchasedAt)),
     } : undefined))
   }
 
@@ -179,14 +188,14 @@ export function createWishlistSavingsActions(deps: WishlistSavingsActionDependen
     mutateQueue(previous => enqueue(previous, 'savingsGoal', 'add', placeholderId, payload))
   }
 
-  const handleUpdateSavingsGoal = (id: number, updatedGoal: SavingsGoal) => {
+  const handleUpdateSavingsGoal = (id: number, updatedGoal: SavingsGoal, opened?: SavingsGoal) => {
     if (!guardSensitive()) return
     const previousGoal = allSavingsGoals.find(goal => String(goal.id) === String(id))
     snapshotForUndo('savingsGoal', String(id), previousGoal)
     // Persisted alongside the in-memory capture so Undo survives a reload while the op is queued,
     // matching every other update handler.
     mutateQueue(previous => enqueue(previous, 'savingsGoal', 'update', String(id), {
-      ...toOutboxPayload(updatedGoal),
+      ...toOutboxPayload(withNewestCopy(updatedGoal, opened, previousGoal, COMMITMENT_FIELD_GROUPS)),
       undoSnapshot: previousGoal,
     }))
     if (String(id) === editingPendingId) setEditingPendingId(null)
@@ -207,7 +216,7 @@ export function createWishlistSavingsActions(deps: WishlistSavingsActionDependen
     if (!guardSensitive()) return
     const { describeDeleteGoal } = await import('../savingsGoalActions')
     setConfirmModalData({
-      ...describeDeleteGoal(savingsGoals.find(goal => goal.id === id), currency),
+      ...describeDeleteGoal(allSavingsGoals.find(goal => goal.id === id), currency),
       onConfirm: () => { handleDeleteSavingsGoal(id) },
     })
   }

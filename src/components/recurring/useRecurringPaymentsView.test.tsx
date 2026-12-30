@@ -100,7 +100,7 @@ describe('useRecurringPaymentsView form', () => {
     act(() => form.current.setAccountId('second'))
     expect(form.current.errors.accountId).toBeFalsy()
     submit()
-    expect(onUpdatePayment).toHaveBeenCalledWith('rp-1', expect.objectContaining({ accountId: 'second' }))
+    expect(onUpdatePayment).toHaveBeenCalledWith('rp-1', expect.objectContaining({ accountId: 'second' }), expect.objectContaining({ id: 'rp-1' }))
   })
 
   it('keeps the next due date of a bill paid ahead unless its schedule changes', () => {
@@ -110,7 +110,7 @@ describe('useRecurringPaymentsView form', () => {
     act(() => form.current.beginEditPayment(bill))
     act(() => form.current.handleNameChange({ target: { value: ' Fibre ' } } as React.ChangeEvent<HTMLInputElement>))
     submit()
-    expect(onUpdatePayment).toHaveBeenLastCalledWith('rp-1', expect.objectContaining({ name: 'Fibre', nextDueDate: '2099-08-20' }))
+    expect(onUpdatePayment).toHaveBeenLastCalledWith('rp-1', expect.objectContaining({ name: 'Fibre', nextDueDate: '2099-08-20' }), bill)
 
     act(() => form.current.beginEditPayment(bill))
     act(() => form.current.handleStartDateChange('2026-01-25'))

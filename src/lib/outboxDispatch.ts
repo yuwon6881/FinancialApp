@@ -30,24 +30,27 @@ const settlementExtras = ({ payload }: QueuedOp): [confirmVariable?: boolean, re
   return payload?.confirmVariable ? [true] : []
 }
 
-const HANDLERS: Record<string, (op: QueuedOp) => Promise<DispatchResult>> = {
+/** `seen` is the record as this device had it when the change was made, for the server to compare. */
+type Handler = (op: QueuedOp, seen: unknown) => Promise<DispatchResult>
+
+const HANDLERS: Record<string, Handler> = {
   'transaction:bulkAdd': dispatchBulkTransaction,
   'transaction:bulkDelete': dispatchBulkTransaction,
   'transaction:bulkRestore': dispatchBulkTransaction,
   'transaction:bulkMove': dispatchBulkTransaction,
   'transaction:add': (op) => api.addTransaction({ ...(withoutUndoSnapshot(op.payload) as Partial<Transaction>), id: op.targetId } as Omit<Transaction, 'id'> & { id?: string }),
-  'transaction:update': (op) => api.updateTransaction(
+  'transaction:update': (op, seen) => api.updateTransaction(
     op.targetId,
-    withoutUndoSnapshot(op.payload) as unknown as Omit<Transaction, 'id'>,
-    op.payload?.undoSnapshot as Transaction | undefined,
+    op.payload as unknown as Omit<Transaction, 'id'>,
+    seen as Transaction | undefined,
   ),
   'transaction:delete': (op) => api.deleteTransaction(op.targetId),
 
   'recurringPayment:add': (op) => api.addRecurringPayment({ ...(op.payload as Partial<RecurringPayment>), id: op.targetId } as Omit<RecurringPayment, 'id'> & { id?: string }),
-  'recurringPayment:update': (op) => api.updateRecurringPayment(
+  'recurringPayment:update': (op, seen) => api.updateRecurringPayment(
     op.targetId,
-    withoutUndoSnapshot(op.payload) as unknown as RecurringPayment,
-    op.payload?.undoSnapshot as RecurringPayment | undefined,
+    op.payload as unknown as RecurringPayment,
+    seen as RecurringPayment | undefined,
   ),
   'recurringPayment:delete': (op) => api.deleteRecurringPayment(op.targetId),
   'recurringPayment:toggle': (op) => api.toggleRecurringPayment(op.targetId, typeof op.payload?.active === 'boolean' ? op.payload.active : undefined),
@@ -84,8 +87,16 @@ const HANDLERS: Record<string, (op: QueuedOp) => Promise<DispatchResult>> = {
   ),
 
   'wishlistItem:add': (op) => api.addWishlistItem(op.payload as Partial<WishlistItem>, op.id),
-  'wishlistItem:update': (op) => api.updateWishlistItem(Number(op.targetId), withoutUndoSnapshot(op.payload) as unknown as WishlistItem),
-  'wishlistItem:delete': (op) => api.deleteWishlistItem(Number(op.targetId)),
+  'wishlistItem:update': (op, seen) => api.updateWishlistItem(
+    Number(op.targetId),
+    op.payload as unknown as WishlistItem,
+    seen as WishlistItem | undefined,
+    typeof op.payload?.focusReturnsTo === 'number' ? op.payload.focusReturnsTo : undefined,
+  ),
+  'wishlistItem:delete': (op, seen) => api.deleteWishlistItem(
+    Number(op.targetId),
+    (seen as WishlistItem | undefined)?.isPurchased === false,
+  ),
   'wishlistItem:purchase': (op) => api.purchaseWishlistItem(
     Number(op.targetId),
     typeof op.payload?.date === 'string' ? op.payload.date : undefined,
@@ -101,9 +112,13 @@ const HANDLERS: Record<string, (op: QueuedOp) => Promise<DispatchResult>> = {
     const { addSavingsGoal } = await import('./api/savingsGoals')
     return addSavingsGoal(op.payload as Partial<SavingsGoal>, op.id)
   },
-  'savingsGoal:update': async (op) => {
+  'savingsGoal:update': async (op, seen) => {
     const { updateSavingsGoal } = await import('./api/savingsGoals')
-    return updateSavingsGoal(Number(op.targetId), withoutUndoSnapshot(op.payload) as unknown as SavingsGoal)
+    return updateSavingsGoal(
+      Number(op.targetId),
+      op.payload as unknown as SavingsGoal,
+      seen as SavingsGoal | undefined,
+    )
   },
   'savingsGoal:delete': async (op) => {
     const { deleteSavingsGoal } = await import('./api/savingsGoals')
@@ -118,13 +133,18 @@ const HANDLERS: Record<string, (op: QueuedOp) => Promise<DispatchResult>> = {
     const { addLoan } = await import('./api/loans')
     return addLoan({ ...(op.payload as Partial<import('../types').Loan>), id: op.targetId })
   },
-  'loan:update': async (op) => {
+  'loan:update': async (op, seen) => {
     const { updateLoan } = await import('./api/loans')
-    return updateLoan(op.targetId, withoutUndoSnapshot(op.payload) as unknown as import('../types').Loan)
+    return updateLoan(
+      op.targetId,
+      op.payload as unknown as import('../types').Loan,
+      seen as import('../types').Loan | undefined,
+      { reopenBill: op.payload?.reopenBill === true },
+    )
   },
   'loan:delete': async (op) => {
     const { deleteLoan } = await import('./api/loans')
-    return deleteLoan(op.targetId)
+    return deleteLoan(op.targetId, { reopenBill: op.payload?.reopenBill === true })
   },
   'loan:advanceRepayment': async (op) => {
     const { advanceCyclesRepayment } = await import('./api/loans')
@@ -258,22 +278,20 @@ const HANDLERS: Record<string, (op: QueuedOp) => Promise<DispatchResult>> = {
 /**
  * `undoSnapshot` is local bookkeeping: it feeds the Undo toast (`buildUndoAction`) and is read as
  * projection input off the queued op (`loanProjection`, `accountProjection`). It must never reach
- * the wire. A nested copy of the record would ship alongside the obfuscated top-level money field,
- * putting the same amount on the wire in cleartext, and for cash flows the nested `amount` keeps
- * the sign the top level normalises away.
+ * the wire inside a body. A nested copy of the record would ship alongside the obfuscated top-level
+ * money field, putting the same amount on the wire in cleartext, and for cash flows the nested
+ * `amount` keeps the sign the top level normalises away.
  *
- * Stripping it here, at the single dispatch boundary, is what makes that structural: no handler can
- * opt out by forgetting to call `withoutUndoSnapshot`, which is exactly how the investment updates
- * drifted. The remaining per-entry calls above are now redundant but harmless. Only the object
+ * Taking it off here, at the single dispatch boundary, is what makes that structural: no handler can
+ * opt out by forgetting to. A handler whose endpoint compares an edit with what the device had seen
+ * gets it as its own argument, for the API call to encode like the rest of the body. Only the object
  * handed to the handler is sanitised -- the queued op itself keeps the snapshot for projection.
  */
 export const DISPATCH: Record<string, (op: QueuedOp) => Promise<DispatchResult>> = Object.fromEntries(
   Object.entries(HANDLERS).map(([key, handler]) => [
     key,
-    (op: QueuedOp) => handler(
-      op.payload && 'undoSnapshot' in op.payload
-        ? { ...op, payload: withoutUndoSnapshot(op.payload) }
-        : op,
-    ),
+    (op: QueuedOp) => op.payload && 'undoSnapshot' in op.payload
+      ? handler({ ...op, payload: withoutUndoSnapshot(op.payload) }, op.payload.undoSnapshot)
+      : handler(op, undefined),
   ]),
 )

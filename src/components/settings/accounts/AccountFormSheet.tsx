@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { roundMoney } from '../../../lib/money'
+import { MAX_NAME_LENGTH } from '../../../lib/nameLimits'
 import { formatCurrencyVal } from '../../../lib/utils'
 import type { LedgerAccount, LedgerAccountKind } from '../../../types'
 import { BeforeAfter } from '../../ui/BeforeAfter'
@@ -82,7 +83,7 @@ export function AccountFormSheet({ defaultBucket = 'Essentials', defaultKind = '
 
         <div className="space-y-4">
           <FormField label="Account name" required error={form.errors.name}>
-            <Input value={form.name} onChange={event => form.setName(event.target.value)} maxLength={200} autoComplete="off" placeholder="Name this account" />
+            <Input value={form.name} onChange={event => form.setName(event.target.value)} maxLength={MAX_NAME_LENGTH} autoComplete="off" placeholder="Name this account" />
           </FormField>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <FormField

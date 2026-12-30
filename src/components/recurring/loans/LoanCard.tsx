@@ -177,7 +177,7 @@ export function LoanCard({
             label={`Edit ${loan.name}`}
             tooltip={hideSensitive ? 'Unhide balances to edit' : loan.settlementActionId ? 'Undo settlement to edit' : 'Edit loan'}
             onClick={onEdit}
-            disabled={hideSensitive || Boolean(loan.settlementActionId)}
+            disabled={hideSensitive || loan.isPendingDelete === true || Boolean(loan.settlementActionId)}
             className="text-muted-foreground hover:text-foreground"
           >
             <Pencil className="size-4" aria-hidden="true" />
@@ -186,7 +186,7 @@ export function LoanCard({
             label={`Delete ${loan.name}`}
             tooltip={hideSensitive ? 'Unhide balances to delete' : loan.settlementActionId ? 'Undo settlement to delete' : 'Delete loan'}
             onClick={onDelete}
-            disabled={hideSensitive || Boolean(loan.settlementActionId)}
+            disabled={hideSensitive || loan.isPendingDelete === true || Boolean(loan.settlementActionId)}
             className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
           >
             <Trash2 className="size-4" aria-hidden="true" />

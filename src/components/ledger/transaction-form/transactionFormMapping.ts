@@ -2,6 +2,7 @@ import { computeIncomeLedgerCategory, type IncomeSplitPlan } from '../../../lib/
 import { isStabilityReloadFormDrawdown } from '../../../lib/stabilityRecovery'
 import { DEFAULT_STABILITY_REPAYMENT_CYCLES } from '../../../lib/stabilityRecoveryConstants'
 import type { TransactionFormState } from './transactionFormReducer'
+import { typedAmount } from '../../../lib/math'
 
 export { financialDate as getTodayDateString } from '../../../lib/financialDate'
 
@@ -13,7 +14,7 @@ export function mapFormToTransaction(
     cardNearClose?: boolean
   },
 ) {
-  const parsedAmount = parseFloat(state.amount)
+  const parsedAmount = typedAmount(state.amount)
   let finalAmount = parsedAmount
   let finalLedgerCategory: string = state.ledgerCategory
 

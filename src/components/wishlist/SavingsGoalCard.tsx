@@ -57,7 +57,12 @@ export const SavingsGoalCard: React.FC<SavingsGoalCardProps> = ({
   onAddInterest,
 }) => {
   const bucket = goal.fundingBucket
-  const isBusy = isSyncing || isDeleting || goal.isPendingSync === true
+  // A change that waits for a connection can still be corrected; one on its way cannot. Money only
+  // moves on what the server already holds.
+  const isInFlight = isSyncing || isDeleting
+  const isPending = goal.isPendingSync === true
+  const isBusy = isInFlight || isPending
+  const pendingHint = 'Your last change has to sync first'
 
   const completeLabel = goal.isRecurring ? `Complete this cycle for ${goal.name}` : `Mark ${goal.name} done`
   // The server refuses both of these; saying why here beats a rejected request.
@@ -128,7 +133,7 @@ export const SavingsGoalCard: React.FC<SavingsGoalCardProps> = ({
           )}
           <OverflowMenu
             entityLabel={goal.name}
-            disabled={isBusy}
+            disabled={isInFlight}
             items={[
               completeIsPrimary
                 ? {
@@ -142,26 +147,26 @@ export const SavingsGoalCard: React.FC<SavingsGoalCardProps> = ({
                     label: goal.isRecurring ? 'Complete this cycle' : 'Mark done',
                     icon: CheckCircle2,
                     onSelect: () => onComplete(goal.id),
-                    disabled: hideSensitive || !canComplete,
-                    hint: hideSensitive ? 'Unhide balances to complete this commitment' : completeHint,
+                    disabled: hideSensitive || isPending || !canComplete,
+                    hint: hideSensitive ? 'Unhide balances to complete this commitment' : isPending ? pendingHint : completeHint,
                   },
               {
                 label: 'Release money',
                 icon: Minus,
                 onSelect: () => onRelease(goal),
-                disabled: hideSensitive || goal.earmarkedAmount <= 0,
+                disabled: hideSensitive || isPending || goal.earmarkedAmount <= 0,
                 hint: hideSensitive
                   ? 'Unhide balances to release money'
-                  : `Nothing is set aside in ${goal.name} yet`,
+                  : isPending ? pendingHint : `Nothing is set aside in ${goal.name} yet`,
               },
               ...(onAddInterest ? [{
                 label: 'Add interest',
                 icon: TrendingUp,
                 onSelect: () => onAddInterest(goal),
-                disabled: hideSensitive || goal.earmarkedAmount >= goal.targetAmount,
+                disabled: hideSensitive || isPending || goal.earmarkedAmount >= goal.targetAmount,
                 hint: hideSensitive
                   ? 'Unhide balances to add interest'
-                  : goal.earmarkedAmount >= goal.targetAmount
+                  : isPending ? pendingHint : goal.earmarkedAmount >= goal.targetAmount
                     ? 'Raise the target before adding more'
                     : undefined,
               }] : []),

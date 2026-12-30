@@ -3,6 +3,7 @@ import { createFinalId, enqueue as rawEnqueue, type OutboxPayload } from '../../
 import { triggerHaptic } from '../../lib/haptics'
 import { financialDate } from '../../lib/financialDate'
 import { settlementAccountId } from '../../lib/billReview'
+import { BILL_FIELD_GROUPS, withNewestCopy } from '../../lib/newestCopy'
 import { computeNextOccurrenceDate, computeOccurrenceOnOrAfter } from '../../lib/recurringPayments'
 import type { UseOutboxResult } from '../../lib/useOutbox'
 import type { AppDialogs } from '../useAppDialogs'
@@ -146,9 +147,10 @@ export function createRecurringActions(deps: RecurringActionDependencies) {
     mutateQueue(prev => enqueue(prev, 'recurringPayment', 'toggle', id, payload))
   }
 
-  const handleUpdatePayment = (id: string, payment: RecurringPayment) => {
+  const handleUpdatePayment = (id: string, saved: RecurringPayment, opened?: RecurringPayment) => {
     if (!guardSensitive()) return
     const previousPayment = allRecurringPayments.find(p => String(p.id) === String(id))
+    const payment = withNewestCopy(saved, opened, previousPayment, BILL_FIELD_GROUPS)
     snapshotForUndo('recurringPayment', String(id), previousPayment)
     const edited = toOutboxPayload(payment)
     for (const marker of ['isPendingSync', 'isPendingDelete', 'pendingSyncOperationId']) delete edited[marker]

@@ -72,3 +72,10 @@ export const evaluateMathString = (input: string): number | null => {
     return null
   }
 }
+
+/**
+ * What a typed amount comes to, sums included. A phone keeps the field focused when a button is
+ * tapped, so "100+20" can reach the form as it was typed, and reading only its first number saved
+ * 100. A sum left unfinished, such as "12+", is not an amount yet.
+ */
+export const typedAmount = (input: string): number => evaluateMathString(input) ?? Number.NaN

@@ -9,6 +9,7 @@ import { Button } from '../../ui/Button'
 import { Checkbox } from '../../ui/Checkbox'
 import { InfoHint } from '../../ui/InfoHint'
 import { Input } from '../../ui/Input'
+import { typedAmount } from '../../../lib/math'
 
 interface StabilityTopUpOfferProps {
   offer: RecoveryOffer | null
@@ -46,7 +47,7 @@ export function StabilityTopUpOffer({
   const amountId = useId()
   if (!offer || offer.maxTopUp <= 0) return null
 
-  const typed = parseFloat(amount)
+  const typed = typedAmount(amount)
   const chosen = amount.trim() === '' ? offer.proposedTopUp : typed
   const overMax = chosen > offer.maxTopUp
   const overSafe = !overMax && chosen > offer.safeCap
