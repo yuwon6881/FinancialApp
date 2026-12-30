@@ -1522,6 +1522,61 @@ describe('enqueue', () => {
   })
 })
 
+describe('a bill with payments waiting beside it', () => {
+  const add = makeOp({ id: 'add', entity: 'recurringPayment', type: 'add', targetId: 'rec-1', payload: { name: 'Rent', dueDate: 15, active: true } })
+  const update = makeOp({ id: 'update', entity: 'recurringPayment', type: 'update', targetId: 'rec-1', payload: { dueDate: 20, active: true } })
+  const settle = (overrides: Partial<QueuedOp> = {}) => makeOp({
+    id: 'settle', entity: 'recurringOccurrence', type: 'settle', targetId: 'rec-1:2026-09-15',
+    payload: { recurringPaymentId: 'rec-1', occurrenceDate: '2026-09-15', status: 'Paid' }, ...overrides,
+  })
+  const kinds = (queue: QueuedOp[]) => queue.map(op => `${op.entity}:${op.type}`)
+
+  it('still sends an unsent bill that was paid, then deletes it, so the payment reaches the Ledger', () => {
+    const next = enqueue([add, settle()], 'recurringPayment', 'delete', 'rec-1')
+    expect(kinds(next)).toEqual(['recurringPayment:add', 'recurringOccurrence:settle', 'recurringPayment:delete'])
+  })
+
+  it('drops an unsent bill along with a skipped occurrence of it, which moved no money', () => {
+    const skipped = settle({ payload: { recurringPaymentId: 'rec-1', status: 'Discarded' } })
+    const other = settle({ id: 'other', payload: { recurringPaymentId: 'rec-2', status: 'Discarded' } })
+    expect(enqueue([add, skipped, other], 'recurringPayment', 'delete', 'rec-1')).toEqual([other])
+  })
+
+  it('leaves a new due date after the payment made on the old one', () => {
+    const onUnsent = enqueue([add, settle()], 'recurringPayment', 'update', 'rec-1', { dueDate: 20 })
+    expect(kinds(onUnsent)).toEqual(['recurringPayment:add', 'recurringOccurrence:settle', 'recurringPayment:update'])
+    expect(onUnsent[0].payload).toMatchObject({ dueDate: 15 })
+
+    const onEdited = enqueue([update, settle()], 'recurringPayment', 'update', 'rec-1', { dueDate: 25 })
+    expect(onEdited.map(op => op.payload?.dueDate)).toEqual([20, undefined, 25])
+    // Nothing was paid since that last edit, so the next one joins it.
+    expect(enqueue(onEdited, 'recurringPayment', 'update', 'rec-1', { dueDate: 28 }).map(op => op.payload?.dueDate)).toEqual([20, undefined, 28])
+  })
+
+  it('keeps the edit a payment was made on when the bill is then deleted', () => {
+    const next = enqueue([update, settle()], 'recurringPayment', 'delete', 'rec-1')
+    expect(kinds(next)).toEqual(['recurringPayment:update', 'recurringOccurrence:settle', 'recurringPayment:delete'])
+  })
+
+  it('resumes a bill that was edited while it was paused', () => {
+    let queue = enqueue([], 'recurringPayment', 'toggle', 'rec-1', { active: false, undoSnapshot: { id: 'rec-1', active: true } })
+    queue = enqueue(queue, 'recurringPayment', 'update', 'rec-1', { name: 'New name', active: false })
+    queue = enqueue(queue, 'recurringPayment', 'toggle', 'rec-1', { active: true, undoSnapshot: { id: 'rec-1', active: false } })
+
+    expect(queue.map(op => op.payload?.active)).toEqual([false, true])
+    expect(queue[1].payload).toMatchObject({ undoSnapshot: { active: true } })
+  })
+
+  it('pauses an unsent bill in place, and after an edit that had to wait behind a payment', () => {
+    const paused = enqueue([add], 'recurringPayment', 'toggle', 'rec-1', { active: false, nextDueDate: null })
+    expect(paused).toHaveLength(1)
+    expect(paused[0].payload).toMatchObject({ active: false, nextDueDate: null })
+
+    const next = enqueue([add, settle(), update], 'recurringPayment', 'toggle', 'rec-1', { active: false })
+    expect(kinds(next).at(-1)).toBe('recurringPayment:toggle')
+  })
+})
+
 describe('undoSnapshot survives queue collapse', () => {
   const first = { id: 'tx-1', description: 'Original', amount: -10 }
   const second = { id: 'tx-1', description: 'Second', amount: -20 }

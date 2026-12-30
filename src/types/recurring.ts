@@ -23,6 +23,9 @@ export interface RecurringPayment {
   ledgerCategory: string
   accountId: string
   nextScheduledAmount?: number
+  /** Only while the next bill is part paid: what it has taken, and the account it is being paid from. */
+  nextPaidAmount?: number
+  nextAccountId?: string | null
   nextDueDate: string | null
   dueDate: number // Day of month (1-31)
   startDate: string // Date (yyyy-MM-dd)

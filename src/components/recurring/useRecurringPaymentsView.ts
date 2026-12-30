@@ -5,7 +5,9 @@ import { useSyncStatus } from '../../lib/useOptimisticList'
 import { useAutoOpenModal } from '../../lib/useAutoOpenModal'
 import { canOpenBlankMutationForm } from '../../lib/quickAddAvailability'
 import { buildRecurringYearProjection, computeOccurrenceOnOrAfter, normalizeRecurringFrequency } from '../../lib/recurringPayments'
-import { financialDate } from '../../lib/financialDate'
+import { financialDate, isCalendarDate } from '../../lib/financialDate'
+import { useFinancialToday } from '../../lib/useFinancialToday'
+import { formatDateForApi } from '../../lib/cycle'
 import { formatSensitiveAmount, formatCurrencyAmount } from './formatters'
 import { MAX_MONEY_AMOUNT, MAX_MONEY_AMOUNT_LABEL } from '../../lib/moneyLimits'
 import { focusFirstInvalidField } from '../ui/formValidation'
@@ -94,7 +96,44 @@ export function useRecurringPaymentsView(options: UseRecurringPaymentsViewOption
   const [paymentMode, setPaymentMode] = useState<RecurringPaymentModeSelection>('')
   const [accountId, setAccountId] = useState('')
 
+  // Only an open account in the bill's bucket can pay it. With one there is nothing to choose, and an
+  // account closed since the bill was saved has to be chosen again.
+  const bucketAccounts = accounts.filter(account => account.bucket === ledgerCategory && !account.isArchived)
+  const payingAccountId = bucketAccounts.some(account => account.id === accountId)
+    ? accountId
+    : bucketAccounts.length === 1 ? bucketAccounts[0].id : ''
+
   const firstInputRef = React.useRef<HTMLInputElement>(null)
+
+  const resetForm = React.useCallback(() => {
+    setEditingPayment(null)
+    setName('')
+    setAmount('')
+    setCategory(defaultBillCategory)
+    setLedgerCategory('Essentials')
+    setFrequency('Monthly')
+    setStartDateInput('')
+    setEndDateInput('')
+    setAmountMode('Fixed')
+    setPaymentMode('')
+    setAccountId('')
+    setErrors({})
+  }, [defaultBillCategory])
+
+  const fillForm = React.useCallback((payment: RecurringPayment) => {
+    setEditingPayment(payment)
+    setName(payment.name)
+    setAmount(Math.abs(payment.amount).toFixed(2))
+    setCategory(payment.category)
+    setLedgerCategory(isRecurringLedgerCategory(payment.ledgerCategory) ? payment.ledgerCategory : 'Essentials')
+    setFrequency(normalizeRecurringFrequency(payment.frequency))
+    setStartDateInput(payment.startDate)
+    setEndDateInput(payment.endDate || '')
+    setAmountMode(payment.amountMode ?? 'Fixed')
+    setPaymentMode(payment.paymentMode)
+    setAccountId(payment.accountId)
+    setErrors({})
+  }, [])
 
   const applyAiRecurringFields = React.useCallback((fields: Record<string, unknown>) => {
     const getString = (key: string) => {
@@ -116,7 +155,9 @@ export function useRecurringPaymentsView(options: UseRecurringPaymentsViewOption
     const nextAmount = getNumber('amount')
     if (nextAmount !== null) setAmount(Math.abs(nextAmount).toFixed(2))
     const nextCategory = getString('category')
-    if (nextCategory !== null) setCategory(nextCategory)
+    if (nextCategory !== null) {
+      setCategory(categories.find(item => item.name.toLowerCase() === nextCategory.toLowerCase())?.name ?? nextCategory)
+    }
     const nextLedgerCategory = getString('ledgerCategory')
     if (nextLedgerCategory && isRecurringLedgerCategory(nextLedgerCategory)) setLedgerCategory(nextLedgerCategory)
     const nextFrequency = getString('frequency')
@@ -129,7 +170,7 @@ export function useRecurringPaymentsView(options: UseRecurringPaymentsViewOption
     // picking for the user -- the assistant does not know how the bill leaves the account.
     const nextPaymentMode = getString('paymentMode')
     if (nextPaymentMode && isRecurringPaymentMode(nextPaymentMode)) setPaymentMode(nextPaymentMode)
-  }, [])
+  }, [categories])
 
   React.useEffect(() => {
     if (!aiDraft) return
@@ -137,17 +178,7 @@ export function useRecurringPaymentsView(options: UseRecurringPaymentsViewOption
       onAiDraftConsumed?.()
       return
     }
-    setEditingPayment(null)
-    setName('')
-    setAmount('')
-    setCategory(defaultBillCategory)
-    setLedgerCategory('Essentials')
-    setFrequency('Monthly')
-    setStartDateInput('')
-    setEndDateInput('')
-    setAmountMode('Fixed')
-    setPaymentMode('')
-    setAccountId('')
+    resetForm()
     applyAiRecurringFields(aiDraft.fields)
     setShowAddForm(true)
     onAiDraftConsumed?.()
@@ -156,19 +187,8 @@ export function useRecurringPaymentsView(options: UseRecurringPaymentsViewOption
   React.useEffect(() => {
     if (!hideSensitive || sensitivePreferenceStatus === 'pending') return
     setShowAddForm(false)
-    setEditingPayment(null)
-    setName('')
-    setAmount('')
-    setCategory(defaultBillCategory)
-    setLedgerCategory('Essentials')
-    setFrequency('Monthly')
-    setStartDateInput('')
-    setEndDateInput('')
-    setAmountMode('Fixed')
-    setPaymentMode('')
-    setAccountId('')
-    setErrors({})
-  }, [hideSensitive, sensitivePreferenceStatus, defaultBillCategory])
+    resetForm()
+  }, [hideSensitive, sensitivePreferenceStatus, resetForm])
 
   React.useEffect(() => {
     if (!aiEditDraft) return
@@ -181,17 +201,7 @@ export function useRecurringPaymentsView(options: UseRecurringPaymentsViewOption
       onAiEditDraftConsumed?.()
       return
     }
-    setName(payment.name)
-    setAmount(Math.abs(payment.amount).toFixed(2))
-    setCategory(payment.category)
-    setLedgerCategory(isRecurringLedgerCategory(payment.ledgerCategory) ? payment.ledgerCategory : 'Essentials')
-    setFrequency(normalizeRecurringFrequency(payment.frequency))
-    setStartDateInput(payment.startDate)
-    setEndDateInput(payment.endDate || '')
-    setAmountMode(payment.amountMode ?? 'Fixed')
-    setPaymentMode(payment.paymentMode)
-    setAccountId(payment.accountId)
-    setEditingPayment(payment)
+    fillForm(payment)
     applyAiRecurringFields(aiEditDraft.changes)
     setShowAddForm(true)
     onAiEditDraftConsumed?.()
@@ -247,10 +257,12 @@ export function useRecurringPaymentsView(options: UseRecurringPaymentsViewOption
 
   React.useEffect(() => {
     // A bill is an outflow, so its default must be a category the form's own list offers.
-    if (defaultBillCategory && !category) setCategory(defaultBillCategory)
+    // Decided on the latest value: a draft from Ask AI fills the form in the same pass when it is what
+    // opens this page, and its category gave way to the first one on the list.
+    if (defaultBillCategory && !category) setCategory(current => current || defaultBillCategory)
   }, [defaultBillCategory, category])
 
-  const today = financialDate()
+  const today = formatDateForApi(useFinancialToday())
   const recurringYear = React.useMemo(() => buildRecurringYearProjection(payments, today, loans), [payments, today, loans])
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
@@ -269,17 +281,25 @@ export function useRecurringPaymentsView(options: UseRecurringPaymentsViewOption
     } else if (parsedAmount > MAX_MONEY_AMOUNT) {
       newErrors.amount = `Amount cannot exceed ${MAX_MONEY_AMOUNT_LABEL}.`
     }
+    // Ask AI can name a category that isn't on the list, or a day that isn't on the calendar.
+    const isOffered = categories.some(item => item.name === category && isSelectableTransactionCategory(item, 'outflow'))
+    if (!isOffered && category !== editingPayment?.category) {
+      newErrors.category = 'Choose a category from the list.'
+    }
     if (!startDateInput) {
       newErrors.startDate = 'Start billing date is required.'
+    } else if (!isCalendarDate(startDateInput)) {
+      newErrors.startDate = 'Choose a date on the calendar.'
     }
     if (!paymentMode) {
       newErrors.paymentMode = 'Choose whether this bill is auto deducted or paid manually.'
     }
-    if (endDateInput && startDateInput && endDateInput < startDateInput) {
+    if (endDateInput && !isCalendarDate(endDateInput)) {
+      newErrors.endDate = 'Choose a date on the calendar.'
+    } else if (endDateInput && startDateInput && endDateInput < startDateInput) {
       newErrors.endDate = 'End date cannot be before start date.'
     }
-    const matchingAccounts = accounts.filter(account => account.bucket === ledgerCategory && !account.isArchived)
-    if (!accountId || !matchingAccounts.some(account => account.id === accountId)) {
+    if (!payingAccountId) {
       newErrors.accountId = 'Choose the account this bill is paid from.'
     }
 
@@ -306,20 +326,29 @@ export function useRecurringPaymentsView(options: UseRecurringPaymentsViewOption
       endDate: endDateInput || undefined,
     }
     const trackingStart = editingPayment ? nextDate(financialDate()) : financialDate()
+    // A bill paid ahead is next due later than its schedule alone says. Only a new schedule changes that.
+    const keepsSchedule = editingPayment != null
+      && normalizeRecurringFrequency(editingPayment.frequency) === frequency
+      && editingPayment.dueDate === dueDay
+      && editingPayment.startDate === startDateInput
+      && (editingPayment.endDate || '') === endDateInput
+      && editingPayment.nextDueDate != null && editingPayment.nextDueDate >= trackingStart
     const paymentData = {
-      name,
+      name: name.trim(),
       amount: -Math.abs(parsedAmount), // Excel outlays are stored as negative
       frequency,
       category,
       ledgerCategory,
-      nextDueDate: editingPayment?.active === false ? null : computeOccurrenceOnOrAfter(schedule, trackingStart),
+      nextDueDate: editingPayment?.active === false ? null
+        : keepsSchedule ? editingPayment.nextDueDate
+          : computeOccurrenceOnOrAfter(schedule, trackingStart),
       dueDate: dueDay,
       startDate: startDateInput,
       endDate: endDateInput || undefined,
       // Narrowed by the validation above: an empty selection never reaches here.
       ...(amountMode === 'Fixed' && !editingPayment?.amountMode ? {} : { amountMode }),
       paymentMode,
-      accountId,
+      accountId: payingAccountId,
     }
 
     if (editingPayment) {
@@ -335,36 +364,13 @@ export function useRecurringPaymentsView(options: UseRecurringPaymentsViewOption
       })
     }
 
-    // Reset form
-    setName('')
-    setAmount('')
-    setStartDateInput('')
-    setEndDateInput('')
-    setLedgerCategory('Essentials')
-    setFrequency('Monthly')
-    setCategory(defaultBillCategory)
-    setAmountMode('Fixed')
-    setPaymentMode('')
-    setAccountId('')
-    setEditingPayment(null)
     setShowAddForm(false)
-    setErrors({})
+    resetForm()
   }
 
   const handleCancelForm = () => {
-    setName('')
-    setAmount('')
-    setStartDateInput('')
-    setEndDateInput('')
-    setLedgerCategory('Essentials')
-    setFrequency('Monthly')
-    setCategory(defaultBillCategory)
-    setAmountMode('Fixed')
-    setPaymentMode('')
-    setAccountId('')
-    setEditingPayment(null)
     setShowAddForm(false)
-    setErrors({})
+    resetForm()
   }
 
   // Header "New Subscription"/"Cancel" toggle
@@ -380,17 +386,7 @@ export function useRecurringPaymentsView(options: UseRecurringPaymentsViewOption
   // Prefill the form from an existing payment (card Edit button)
   const beginEditPayment = (rp: RecurringPayment) => {
     if (hideSensitive) return
-    setName(rp.name)
-    setAmount(Math.abs(rp.amount).toFixed(2))
-    setCategory(rp.category)
-    setLedgerCategory(isRecurringLedgerCategory(rp.ledgerCategory) ? rp.ledgerCategory : 'Essentials')
-    setFrequency(normalizeRecurringFrequency(rp.frequency))
-    setStartDateInput(rp.startDate)
-    setEndDateInput(rp.endDate || '')
-    setAmountMode(rp.amountMode ?? 'Fixed')
-    setPaymentMode(rp.paymentMode)
-    setAccountId(rp.accountId)
-    setEditingPayment(rp)
+    fillForm(rp)
     setShowAddForm(true)
   }
 
@@ -418,9 +414,23 @@ export function useRecurringPaymentsView(options: UseRecurringPaymentsViewOption
 
   const handleLedgerCategoryChange = (value: RecurringLedgerCategory) => {
     setLedgerCategory(value)
-    const matching = accounts.filter(account => account.bucket === value && !account.isArchived)
-    setAccountId(matching.length === 1 ? matching[0].id : '')
+    setAccountId('')
     if (errors.accountId) setErrors(previous => ({ ...previous, accountId: '' }))
+  }
+
+  const handleCategoryChange = (value: string) => {
+    setCategory(value)
+    if (errors.category) setErrors(previous => ({ ...previous, category: '' }))
+  }
+
+  const handleAccountChange = (value: string) => {
+    setAccountId(value)
+    if (errors.accountId) setErrors(previous => ({ ...previous, accountId: '' }))
+  }
+
+  const handleEndDateChange = (value: string) => {
+    setEndDateInput(value)
+    if (errors.endDate) setErrors(previous => ({ ...previous, endDate: '' }))
   }
 
   const handleStartDateChange = (value: string) => {
@@ -452,7 +462,7 @@ export function useRecurringPaymentsView(options: UseRecurringPaymentsViewOption
     amount,
     category,
     ledgerCategory,
-    accountId,
+    accountId: payingAccountId,
     frequency,
     startDateInput,
     endDateInput,
@@ -468,11 +478,11 @@ export function useRecurringPaymentsView(options: UseRecurringPaymentsViewOption
     handleStartDateChange,
     amountMode, setAmountMode,
     handlePaymentModeChange,
-    setCategory,
+    setCategory: handleCategoryChange,
     setLedgerCategory: handleLedgerCategoryChange,
-    setAccountId,
+    setAccountId: handleAccountChange,
     setFrequency,
-    setEndDateInput,
+    setEndDateInput: handleEndDateChange,
     // filter & sort
     selectedCategories,
     sortOrder,

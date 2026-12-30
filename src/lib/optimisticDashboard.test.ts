@@ -76,6 +76,36 @@ const op = (partial: Partial<QueuedOp>): QueuedOp => ({
   ...partial,
 })
 
+describe('a bill paused or removed before it is sent', () => {
+  const base = () => ({
+    ...dashboard(),
+    activeRecurringPayments: [{
+      id: 'occ-1', recurringPaymentId: 'rent', name: 'Rent', amount: 100, category: 'Home', ledgerCategory: 'Essentials',
+      dueDate: '2026-08-05', isPaid: false, isDiscarded: false, status: 'Pending', isActiveSchedule: true,
+    }] as DashboardData['activeRecurringPayments'],
+    pendingNotifications: [
+      { id: 'n1', recurringPaymentId: 'rent', name: 'Rent', amount: 100, billingDate: '2026-08-05' },
+      { id: 'n2', recurringPaymentId: 'gym', name: 'Gym', amount: 40, billingDate: '2026-08-03' },
+    ] as DashboardData['pendingNotifications'],
+  })
+  const bill = (type: QueuedOp['type'], createdAt: number, payload?: QueuedOp['payload']) =>
+    op({ id: `${type}-${createdAt}`, entity: 'recurringPayment', type, targetId: 'rent', createdAt, payload })
+  const shown = (...activeOps: QueuedOp[]) => {
+    const data = computeOptimisticDashboard(base(), { activeOps, transactions: baseTransactions() })!
+    return { asked: data.pendingNotifications.map(row => row.name), held: data.activeRecurringPayments[0].isActiveSchedule }
+  }
+
+  it('is no longer asked about, and nothing is held back for it', () => {
+    expect(shown(bill('delete', 1))).toEqual({ asked: ['Gym'], held: false })
+    expect(shown(bill('toggle', 1, { active: false }))).toEqual({ asked: ['Gym'], held: false })
+  })
+
+  it('goes by the last of several changes, in the order they were made', () => {
+    expect(shown(bill('toggle', 2, { active: true }), bill('toggle', 1, { active: false }))).toEqual({ asked: ['Rent', 'Gym'], held: true })
+    expect(shown(bill('update', 1, { name: 'Flat' }))).toEqual({ asked: ['Rent', 'Gym'], held: true })
+  })
+})
+
 describe('computeOptimisticDashboard', () => {
   it('returns a cloned unchanged snapshot when no report-affecting operation exists', () => {
     const source = dashboard()

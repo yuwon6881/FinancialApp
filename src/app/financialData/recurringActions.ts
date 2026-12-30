@@ -1,7 +1,8 @@
-import type { PendingNotification, RecurringPayment, RecurringReminderSettings, StabilityReloadAnswer, Transaction } from '../../types'
+import type { LedgerAccount, PendingNotification, RecurringPayment, RecurringReminderSettings, StabilityReloadAnswer, Transaction } from '../../types'
 import { createFinalId, enqueue as rawEnqueue, type OutboxPayload } from '../../lib/outbox'
 import { triggerHaptic } from '../../lib/haptics'
 import { financialDate } from '../../lib/financialDate'
+import { settlementAccountId } from '../../lib/billReview'
 import { computeNextOccurrenceDate, computeOccurrenceOnOrAfter } from '../../lib/recurringPayments'
 import type { UseOutboxResult } from '../../lib/useOutbox'
 import type { AppDialogs } from '../useAppDialogs'
@@ -9,8 +10,8 @@ import type { ToastAction, ToastTone } from '../../components/ui/ToastViewport'
 
 interface RecurringActionDependencies {
   allRecurringPayments: RecurringPayment[]
+  accounts?: LedgerAccount[]
   guardSensitive: () => boolean
-  formatSensitive: (value: number) => string
   toOutboxPayload: (value: object) => OutboxPayload
   enqueue?: UseOutboxResult['enqueue']
   mutateQueue: UseOutboxResult['mutateQueue']
@@ -27,8 +28,8 @@ interface RecurringActionDependencies {
 export function createRecurringActions(deps: RecurringActionDependencies) {
   const {
     allRecurringPayments,
+    accounts = [],
     guardSensitive,
-    formatSensitive,
     toOutboxPayload,
     enqueue = rawEnqueue,
     mutateQueue,
@@ -41,7 +42,8 @@ export function createRecurringActions(deps: RecurringActionDependencies) {
     if (!payment) return undefined
     // Settling an overdue occurrence must not advance a nextDueDate that already points at a later period.
     if (payment.nextDueDate && billingDate !== payment.nextDueDate) return undefined
-    return computeNextOccurrenceDate(payment) ?? undefined
+    // Null when this was the last one: left out, the bill went on showing the date it was just paid for.
+    return computeNextOccurrenceDate(payment)
   }
 
   const handleConfirmSubscription = (noti: PendingNotification, paidDate: string, amount?: number, confirmVariable = false, reload?: StabilityReloadAnswer) => {
@@ -53,12 +55,12 @@ export function createRecurringActions(deps: RecurringActionDependencies) {
     // moves its future occurrences, not one already waiting to be confirmed. The server resolves it
     // the same way, so the two agree; only a legacy occurrence with no snapshot falls back.
     //
-    // Collapsed with `||` rather than `??`: a bill authored before account attribution carries an
-    // empty string, not null. Forwarding that empty string asked the server to settle into an
+    // An empty id is dropped along with a missing one: a bill authored before account attribution
+    // carries an empty string, not null. Forwarding that empty string asked the server to settle into an
     // account named "", which came back as "account not assigned" with nothing queued that the
     // account review could repair. Left undefined it is a missing account, which the outbox's
     // pre-flight placement pass fills in or asks the user about.
-    const settlementAccountId = noti.accountId || payment?.accountId || undefined
+    const accountId = settlementAccountId(accounts, noti.ledgerCategory, noti.accountId, payment?.accountId)
     const isPartial = !confirmVariable && typeof amount === 'number' && amount > 0 && amount < Math.abs(noti.amount)
     const settleAmount = (amount != null && amount > 0) ? amount : noti.amount
     mutateQueue(prev => enqueue(prev, 'recurringOccurrence', 'settle', noti.id, {
@@ -69,7 +71,7 @@ export function createRecurringActions(deps: RecurringActionDependencies) {
       amount: (amount != null && amount > 0) ? amount : undefined,
       status: 'Paid',
       paidDate,
-      accountId: settlementAccountId,
+      accountId,
       optimisticNextOccurrenceDate: isPartial ? undefined : nextDueAfterSettling(payment, noti.billingDate),
       optimisticTransaction: {
         id: transactionId,
@@ -80,7 +82,7 @@ export function createRecurringActions(deps: RecurringActionDependencies) {
         category: noti.category,
         ledgerCategory: noti.ledgerCategory,
         ...reload,
-        accountId: settlementAccountId,
+        accountId,
         recurringPaymentId: noti.recurringPaymentId,
         recurringOccurrenceDate: noti.billingDate,
         isPendingSync: true,
@@ -117,13 +119,21 @@ export function createRecurringActions(deps: RecurringActionDependencies) {
   const handleAddPayment = (newPay: Omit<RecurringPayment, 'id'>) => {
     if (!guardSensitive()) return
     const finalId = createFinalId('recurringPayment')
-    mutateQueue(prev => enqueue(prev, 'recurringPayment', 'add', finalId, { ...newPay, id: finalId, active: true }))
+    mutateQueue(prev => enqueue(prev, 'recurringPayment', 'add', finalId, { ...newPay, name: newPay.name.trim(), id: finalId, active: true }))
   }
 
   const handleToggleActive = (id: string) => {
     if (!guardSensitive()) return
     const current = allRecurringPayments.find(p => String(p.id) === String(id))
     const nextActive = current ? !current.active : false
+    if (current && nextActive && current.accountId && !settlementAccountId(accounts, current.ledgerCategory, current.accountId)) {
+      showToast(
+        `The account “${current.name}” is paid from is closed. Edit the bill to choose an open one, then resume it.`,
+        'Bill still paused',
+        'warning',
+      )
+      return
+    }
     const trackingStart = financialDate()
     const payload = current ? {
       active: nextActive,
@@ -140,8 +150,13 @@ export function createRecurringActions(deps: RecurringActionDependencies) {
     if (!guardSensitive()) return
     const previousPayment = allRecurringPayments.find(p => String(p.id) === String(id))
     snapshotForUndo('recurringPayment', String(id), previousPayment)
+    const edited = toOutboxPayload(payment)
+    for (const marker of ['isPendingSync', 'isPendingDelete', 'pendingSyncOperationId']) delete edited[marker]
     mutateQueue(prev => enqueue(prev, 'recurringPayment', 'update', id, {
-      ...toOutboxPayload(payment),
+      ...edited,
+      name: payment.name.trim(),
+      // Said outright: a cleared end date that is only missing is lost when the queue is stored.
+      endDate: payment.endDate ?? null,
       undoSnapshot: previousPayment,
     }))
   }
@@ -208,7 +223,9 @@ export function createRecurringActions(deps: RecurringActionDependencies) {
       || (settlesOccurrence === undefined && typeof amount === 'number' && amount > 0 && amount < Math.abs(payment.amount))
     const paidAmount = typeof amount === 'number' ? amount : Math.abs(payment.amount)
     // See handleConfirmSubscription: an empty account is "never assigned", not an account id.
-    const targetAccountId = accountId || payment.accountId || undefined
+    const targetAccountId = accountId || settlementAccountId(accounts, payment.ledgerCategory, payment.nextAccountId, payment.accountId)
+    // Finished where it was started, a part paid bill can still take from the bucket it has left.
+    const payingBucket = accounts.find(account => account.id === targetAccountId)?.bucket ?? payment.ledgerCategory
     const pendingTransactionId = createFinalId('transaction')
     const pendingTransaction: Transaction = {
       id: pendingTransactionId,
@@ -216,7 +233,7 @@ export function createRecurringActions(deps: RecurringActionDependencies) {
       postedAt,
       description: payment.name,
       category: payment.category,
-      ledgerCategory: payment.ledgerCategory,
+      ledgerCategory: payingBucket,
       ...reload,
       amount: -paidAmount,
       accountId: targetAccountId,
@@ -234,42 +251,9 @@ export function createRecurringActions(deps: RecurringActionDependencies) {
       amount: isPartial || (payment.amountMode && payment.amountMode !== 'Fixed') ? amount : undefined,
       confirmedTotal: (previousPaid ?? 0) + paidAmount,
       confirmVariable: !!payment.amountMode && payment.amountMode !== 'Fixed' && !isPartial,
-      optimisticNextOccurrenceDate: isPartial ? undefined : (computeNextOccurrenceDate(payment) ?? undefined),
+      optimisticNextOccurrenceDate: isPartial ? undefined : computeNextOccurrenceDate(payment),
       optimisticTransaction: pendingTransaction,
     }))
-  }
-
-  const requestPayEarly = (id: string) => {
-    if (!guardSensitive()) return
-    const payment = allRecurringPayments.find(p => p.id === id)
-    if (!payment?.nextDueDate) return
-    const todayFormatted = new Date().toLocaleDateString(undefined, { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' })
-    setConfirmModalData({
-      title: 'Pay Early',
-      variant: 'primary',
-      message: (
-        <div className="space-y-3">
-          <p className="text-sm">Pay <strong>{payment.name}</strong> before its scheduled date?</p>
-          <div className="rounded-control inset-group p-3 space-y-2 text-xs">
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-muted-foreground">Amount</span>
-              <strong className="text-foreground">{formatSensitive(Math.abs(payment.amount))}</strong>
-            </div>
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-muted-foreground">Scheduled date</span>
-              <span className="font-semibold text-foreground">{payment.nextDueDate}</span>
-            </div>
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-muted-foreground">Transaction date</span>
-              <span className="font-semibold text-foreground">{todayFormatted}</span>
-            </div>
-          </div>
-          <p className="text-xs text-muted-foreground">The next due date will advance by one cycle after this payment.</p>
-        </div>
-      ),
-      confirmText: 'Pay Now',
-      onConfirm: () => { handlePayEarly(id) }
-    })
   }
 
   return {
@@ -282,6 +266,5 @@ export function createRecurringActions(deps: RecurringActionDependencies) {
     requestDeletePayment,
     handleUpdateReminder,
     handlePayEarly,
-    requestPayEarly,
   }
 }

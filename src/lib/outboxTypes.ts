@@ -48,7 +48,8 @@ export interface OutboxPayload {
   reminderLeadDays?: number
   paymentMode?: string
   occurrenceDate?: string
-  optimisticNextOccurrenceDate?: string
+  /** Null once the last one is settled; left out while the occurrence stays open. */
+  optimisticNextOccurrenceDate?: string | null
   settledOccurrenceDate?: string
   nextOccurrenceDate?: string | null
   optimisticTransaction?: unknown

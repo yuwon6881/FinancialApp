@@ -15,7 +15,7 @@ export function isSupersededBy(refused: QueuedOp, saved: QueuedOp): boolean {
   if (!sameRecord(refused, saved) || refused.id === saved.id || refused.createdAt > saved.createdAt) return false
   if (saved.type === 'delete') return true
   return refused.type === saved.type && saved.type === 'update'
-    && Object.keys(refused.payload ?? {}).every(key => key === 'undoSnapshot' || saved.payload?.[key] !== undefined)
+    && Object.entries(refused.payload ?? {}).every(([key, value]) => key === 'undoSnapshot' || value === undefined || saved.payload?.[key] !== undefined)
 }
 
 /** Refused changes back in the queue, each ahead of any newer change waiting for the same record. */

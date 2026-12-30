@@ -275,6 +275,18 @@ describe('dispatchAiActions — record actions', () => {
     expect(d.setConfirmModalData).toHaveBeenCalledOnce()
   })
 
+  it('opens the bills to review for one whose amount varies, so the estimate is never recorded as paid', async () => {
+    const pending = { recurringPaymentId: 'rp1', name: 'Electricity', billingDate: '2026-08-04', ledgerCategory: 'Essentials' }
+    const d = makeDeps({
+      getPendingNotifications: () => [pending as ReturnType<AiActionsDeps['getPendingNotifications']>[number]],
+      allRecurringPayments: [{ id: 'rp1', name: 'Electricity', amountMode: 'Average' } as AiActionsDeps['allRecurringPayments'][number]],
+    })
+
+    await dispatchAiActions([{ type: 'requestConfirmRecurringBill', payload: { id: 'rp1' } }], d)
+    expect(d.openBillReview).toHaveBeenCalledOnce()
+    expect(d.setConfirmModalData).not.toHaveBeenCalled()
+  })
+
   it('warns when no matching pending bill exists', async () => {
     const d = makeDeps({ getPendingNotifications: () => [] })
     await dispatchAiActions([{ type: 'requestConfirmRecurringBill', payload: { id: 'rp1' } }], d)

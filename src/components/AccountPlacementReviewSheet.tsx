@@ -68,7 +68,8 @@ function fieldsFor(operation: QueuedOp, recurringPayments: RecurringPayment[]): 
   if (operation.entity === 'recurringOccurrence' && operation.type === 'settle') {
     const recurringId = typeof payload.recurringPaymentId === 'string' ? payload.recurringPaymentId : ''
     const payment = recurringPayments.find(item => item.id === recurringId)
-    const paymentBucket = bucket(payment?.ledgerCategory) ?? bucket(operation.needsAccountReviewBuckets?.[0])
+    // A due bill keeps the bucket it came due in, which the bill itself may have left since.
+    const paymentBucket = bucket(operation.needsAccountReviewBuckets?.[0]) ?? bucket(payment?.ledgerCategory)
     if (paymentBucket) return [{ key: paymentBucket, label: `${paymentBucket} bill account`, bucket: paymentBucket }]
   }
   if (operation.entity === 'wishlistItem' && operation.type === 'purchase') {

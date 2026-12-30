@@ -105,7 +105,7 @@ export const RecurringPaymentFormSheet: React.FC<RecurringPaymentFormSheetProps>
         )}
         {editingPayment && (
           <p className="sm:col-span-2 rounded-xl border border-primary/15 bg-primary/5 px-3.5 py-2.5 text-xs leading-relaxed text-muted-foreground">
-            Changes apply to unpaid and future bills. Paid bills keep their ledger details.
+            Changes start with the next bill. One that is already due or paid stays as it is.
           </p>
         )}
         <FormField label="Bill name" required error={errors.name}>
@@ -147,11 +147,12 @@ export const RecurringPaymentFormSheet: React.FC<RecurringPaymentFormSheetProps>
           />
         </FormField>
 
-        <FormField label="Budget category">
+        <FormField label="Budget category" error={errors.category}>
           <CustomSelect
             ariaLabel="Budget category"
             value={category || (categories.find(c => isSelectableTransactionCategory(c, 'outflow'))?.name || '')}
             onChange={val => onCategoryChange(val)}
+            invalid={Boolean(errors.category)}
             options={categories
               .filter(c => isSelectableTransactionCategory(c, 'outflow'))
               .map(c => ({ value: c.name, label: c.name }))}

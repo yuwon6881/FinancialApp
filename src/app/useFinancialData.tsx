@@ -427,7 +427,6 @@ export function useFinancialData(options: Omit<UseFinancialDataOptions, 'usernam
     setDraftTransactions,
     setDeletingTxId,
     setEditingPendingId,
-    formatSensitive,
     toOutboxPayload,
     wishlist,
     savingsGoals,

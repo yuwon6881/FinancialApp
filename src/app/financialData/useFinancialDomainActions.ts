@@ -65,7 +65,6 @@ export interface UseFinancialDomainActionsOptions {
   setDraftTransactions: (action: React.SetStateAction<DraftTransaction[]>) => void
   setDeletingTxId: (id: string | null) => void
   setEditingPendingId: (id: string | null) => void
-  formatSensitive: (val: number) => string
   toOutboxPayload: (value: object) => OutboxPayload
   wishlist: WishlistItem[]
   savingsGoals: SavingsGoal[]
@@ -129,7 +128,6 @@ export function useFinancialDomainActions(options: UseFinancialDomainActionsOpti
     setDraftTransactions,
     setDeletingTxId,
     setEditingPendingId,
-    formatSensitive,
     toOutboxPayload,
     wishlist,
     savingsGoals,
@@ -203,8 +201,8 @@ export function useFinancialDomainActions(options: UseFinancialDomainActionsOpti
 
   const recurringActions = createRecurringActions({
     allRecurringPayments,
+    accounts: allAccounts,
     guardSensitive,
-    formatSensitive,
     toOutboxPayload,
     enqueue,
     mutateQueue,

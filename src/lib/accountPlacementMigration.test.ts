@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { LedgerAccount } from '../types'
+import type { LedgerAccount, RecurringPayment } from '../types'
 import type { QueuedOp } from './outbox'
-import { migrateAccountPlacementOperations } from './accountPlacementMigration'
+import { migrateAccountPlacementOperations, resolveAccountPlacementOperation } from './accountPlacementMigration'
 
 const buckets = ['Essentials', 'Growth', 'Stability', 'Rewards'] as const
 
@@ -159,5 +159,38 @@ describe('migrateAccountPlacementOperations', () => {
     expect(result.changed).toBe(false)
     expect(result.pendingOps).toEqual([])
     expect(result.failedOps).toEqual([refused])
+  })
+})
+
+describe('a due bill waiting to be sent', () => {
+  const settle = (payload: QueuedOp['payload']) => op({
+    entity: 'recurringOccurrence', type: 'settle', targetId: 'bill-1:2026-08-15',
+    payload: { recurringPaymentId: 'bill-1', status: 'Paid', ...payload },
+  })
+  const row = { id: 'tx-1', ledgerCategory: 'Essentials', accountId: 'daily', amount: -50 }
+  const movedBill = { id: 'bill-1', ledgerCategory: 'Rewards', accountId: 'fun' } as RecurringPayment
+
+  it('stays in the account and bucket it came due in after the bill moved', () => {
+    const accounts = [account('daily', 'Essentials'), account('second', 'Essentials'), account('fun', 'Rewards')]
+    const waiting = settle({ accountId: 'daily', optimisticTransaction: row })
+    const result = migrateAccountPlacementOperations([waiting], [], accounts, [movedBill])
+
+    expect(result.failedOps).toEqual([])
+    expect(result.pendingOps[0].payload).toMatchObject({ accountId: 'daily' })
+  })
+
+  it('moves the Ledger row along when another account has to pay', () => {
+    const accounts = [account('daily', 'Essentials', { isArchived: true }), account('second', 'Essentials'), account('fun', 'Rewards')]
+    const result = migrateAccountPlacementOperations([settle({ accountId: 'daily', optimisticTransaction: row })], [], accounts, [movedBill])
+    expect(result.pendingOps[0].payload).toMatchObject({ accountId: 'second', optimisticTransaction: { accountId: 'second' } })
+
+    const chosen = resolveAccountPlacementOperation(settle({ optimisticTransaction: row }), { Essentials: 'second' })
+    expect(chosen.payload).toMatchObject({ accountId: 'second', optimisticTransaction: { accountId: 'second' } })
+  })
+
+  it('never asks for an account to skip a bill', () => {
+    const accounts = [account('daily', 'Essentials'), account('second', 'Essentials')]
+    const skipped = settle({ status: 'Discarded', optimisticTransaction: { ...row, accountId: undefined, ledgerCategory: 'Discarded' } })
+    expect(migrateAccountPlacementOperations([skipped], [], accounts, [])).toMatchObject({ pendingOps: [skipped], failedOps: [], reviewCount: 0 })
   })
 })

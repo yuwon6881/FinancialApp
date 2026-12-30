@@ -7,6 +7,40 @@ const op = (entity: QueuedOp['entity'], type: QueuedOp['type'], targetId = '1', 
   id: 'op-1', entity, type, targetId, payload, createdAt: 1, retryCount: 0,
 })
 
+describe('undoing a change to a bill', () => {
+  const bill = {
+    id: 'rec-1', name: 'Rent', amount: -1200, frequency: 'Monthly', category: 'Home', ledgerCategory: 'Essentials',
+    accountId: 'main', dueDate: 1, startDate: '2026-01-01', nextDueDate: '2027-02-01', active: true, paymentMode: 'Manual',
+    reminderEnabled: true, reminderMode: 'Daily', reminderLeadDays: 7,
+  } as const
+  const undo = (type: QueuedOp['type'], payload: QueuedOp['payload'], result?: DispatchResult) => {
+    const enqueue = vi.fn()
+    buildUndoAction(new Map(), op('recurringPayment', type, 'rec-1', payload), result, enqueue)?.onAction()
+    return enqueue.mock.calls[0]
+  }
+
+  it('puts a deleted bill back as the server held it, with its reminder and next due date', () => {
+    const deleted = { ...bill, amount: -1300, nextDueDate: null } as unknown as DispatchResult
+    expect(undo('delete', { undoSnapshot: bill }, deleted)).toEqual(['recurringPayment', 'add', 'rec-1', {
+      ...bill, amount: -1300, nextDueDate: '2027-02-01',
+    }])
+    expect(undo('delete', { undoSnapshot: bill })).toEqual(['recurringPayment', 'add', 'rec-1', bill])
+  })
+
+  it('says what the edit made of the bill, so only that is taken back', () => {
+    expect(undo('update', { ...bill, name: 'Flat', undoSnapshot: bill })).toEqual(['recurringPayment', 'update', 'rec-1', {
+      ...bill, undoSnapshot: { ...bill, name: 'Flat' },
+    }])
+  })
+
+  it('puts back the usual reminder on a bill that never had one', () => {
+    const { reminderEnabled: _on, reminderMode: _mode, reminderLeadDays: _days, ...plain } = bill
+    expect(undo('reminder', { reminderEnabled: true, undoSnapshot: plain })?.[3]).toMatchObject({
+      reminderEnabled: false, reminderMode: 'Once', reminderLeadDays: 1,
+    })
+  })
+})
+
 describe('undo helpers', () => {
   it('undoes only what a document edit changed, so a link made since then survives', () => {
     const enqueue = vi.fn()

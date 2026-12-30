@@ -44,7 +44,11 @@ const HANDLERS: Record<string, (op: QueuedOp) => Promise<DispatchResult>> = {
   'transaction:delete': (op) => api.deleteTransaction(op.targetId),
 
   'recurringPayment:add': (op) => api.addRecurringPayment({ ...(op.payload as Partial<RecurringPayment>), id: op.targetId } as Omit<RecurringPayment, 'id'> & { id?: string }),
-  'recurringPayment:update': (op) => api.updateRecurringPayment(op.targetId, withoutUndoSnapshot(op.payload) as unknown as RecurringPayment),
+  'recurringPayment:update': (op) => api.updateRecurringPayment(
+    op.targetId,
+    withoutUndoSnapshot(op.payload) as unknown as RecurringPayment,
+    op.payload?.undoSnapshot as RecurringPayment | undefined,
+  ),
   'recurringPayment:delete': (op) => api.deleteRecurringPayment(op.targetId),
   'recurringPayment:toggle': (op) => api.toggleRecurringPayment(op.targetId, typeof op.payload?.active === 'boolean' ? op.payload.active : undefined),
   'recurringPayment:reminder': (op) => api.updateRecurringPaymentReminder(op.targetId, {

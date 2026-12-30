@@ -55,6 +55,7 @@ export function deobfuscateLedgerAccount(account: WireLedgerAccount): LedgerAcco
 export function deobfuscateRecurringPayment(payment: WireRecurringPayment): RecurringPayment {
   return { ...payment, amount: deobfuscateAmount(payment.amount),
     nextScheduledAmount: payment.nextScheduledAmount == null ? undefined : deobfuscateAmount(payment.nextScheduledAmount),
+    nextPaidAmount: payment.nextPaidAmount == null ? undefined : deobfuscateAmount(payment.nextPaidAmount),
     recentBills: payment.recentBills ? Object.fromEntries(Object.entries(payment.recentBills)
       .map(([date, amount]) => [date, deobfuscateAmount(amount)])) : undefined }
 }

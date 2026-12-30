@@ -49,6 +49,28 @@ export function projectAlternateCycle(
 const dateKey = (date: Date) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 
+/**
+ * Pausing or deleting a bill stops asking for it and frees what was held back for it, and resuming
+ * holds it back again. The server says so on the next refresh; until then the bill just removed
+ * stayed on the list of bills to review.
+ */
+function applyQueuedBillSchedules(data: DashboardData, activeOps: readonly QueuedOp[]): void {
+  const asksFor = new Map<string, boolean>()
+  for (const operation of [...activeOps].sort((left, right) => left.createdAt - right.createdAt)) {
+    if (operation.entity !== 'recurringPayment') continue
+    if (operation.type === 'delete') asksFor.set(operation.targetId, false)
+    else if (operation.type === 'add') asksFor.set(operation.targetId, operation.payload?.active !== false)
+    else if (typeof operation.payload?.active === 'boolean') asksFor.set(operation.targetId, operation.payload.active)
+  }
+  if (asksFor.size === 0) return
+  data.activeRecurringPayments = data.activeRecurringPayments.map(payment => {
+    const active = asksFor.get(payment.recurringPaymentId)
+    return active === undefined ? payment : { ...payment, isActiveSchedule: active }
+  })
+  data.pendingNotifications = data.pendingNotifications.filter(notification =>
+    asksFor.get(notification.recurringPaymentId) !== false)
+}
+
 export function computeOptimisticDashboard(
   dashboardData: DashboardData | null,
   { activeOps, transactions }: OptimisticDashboardInputs,
@@ -69,6 +91,7 @@ export function computeOptimisticDashboard(
   }
 
   data.setting = projectFinancialSetting(data.setting, activeOps)
+  applyQueuedBillSchedules(data, activeOps)
 
   const settingsOperations = activeOps.filter(operation =>
     operation.entity === 'settings' && operation.type === 'update')

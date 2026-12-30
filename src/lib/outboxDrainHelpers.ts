@@ -20,8 +20,10 @@ export interface SuccessfulSyncOp {
  * an op queued offline against an account that has since been archived becomes actionable instead
  * of a dead row the user can only discard.
  */
-export function accountReviewFlags(err: unknown): Partial<QueuedOp> {
-  if (!isLedgerAccountRefusal(err)) return {}
+export function accountReviewFlags(err: unknown, op: Pick<QueuedOp, 'type'>): Partial<QueuedOp> {
+  // Resuming a bill names no account, so one chosen for it here would never reach the server: the
+  // refusal came straight back. Its message says to edit the bill instead.
+  if (!isLedgerAccountRefusal(err) || op.type === 'toggle') return {}
   return { needsAccountReview: true, needsAccountReviewBuckets: getMissingBuckets(err) }
 }
 

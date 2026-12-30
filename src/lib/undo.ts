@@ -1,5 +1,7 @@
 import type { ToastAction } from '../components/ui/ToastViewport'
 import type { InvestmentAccount, InvestmentActivity, InvestmentCashFlow, InvestmentInstrument, LedgerAccount, Loan, RecurringPayment, SavingsGoal, TaxReliefCategoryDefinition, TaxReliefSharedCap, Transaction, TransactionCategory, VaultDocument, WishlistItem } from '../types'
+import { financialDate } from './financialDate'
+import { computeOccurrenceOnOrAfter, DEFAULT_REMINDER_SETTINGS } from './recurringPayments'
 import { createFinalId, createLocalNumericId, type DispatchResult, type EntityKind, type OutboxPayload, type QueuedOp } from './outbox'
 
 /**
@@ -55,6 +57,19 @@ function deletedTransaction(deleted: Transaction, loaded: UndoSnapshot | undefin
 
 const isTransactionResult = (result: DispatchResult): result is Transaction =>
   Boolean(result && typeof result === 'object' && 'ledgerCategory' in result && 'date' in result && 'id' in result)
+
+const isBillResult = (result: DispatchResult): result is RecurringPayment =>
+  Boolean(result && typeof result === 'object' && 'frequency' in result && 'startDate' in result && 'id' in result)
+
+/**
+ * What an edit made of a record, for its Undo to send along: only what the edit changed is then
+ * taken back, and something another device changed since stays.
+ */
+function editedState(before: UndoSnapshot, changed: OutboxPayload | undefined): OutboxPayload {
+  const edited: OutboxPayload = { ...toPayload(before), ...changed }
+  delete edited.undoSnapshot
+  return edited
+}
 
 const DOCUMENT_AMOUNT_FIELDS = ['amount', 'amountCurrency', 'amountStatus'] as const
 
@@ -203,6 +218,15 @@ export function buildUndoAction(
       if (isTransactionResult(result)) return action('transaction', 'add', String(op.targetId), deletedTransaction(result, before))
       return before ? action('transaction', 'add', String(before.id), toPayload(before)) : undefined
     case 'recurringPayment:delete':
+      if (isBillResult(result)) {
+        // Deleting ends the schedule, so the server's copy no longer says when the next one was due.
+        const loaded = before && 'recentBills' in before ? { recentBills: before.recentBills } : {}
+        const nextDueDate = before && 'nextDueDate' in before
+          ? before.nextDueDate
+          : result.active ? computeOccurrenceOnOrAfter(result, financialDate()) : null
+        return action('recurringPayment', 'add', String(op.targetId), { ...toPayload(result), ...loaded, nextDueDate })
+      }
+      return before ? action('recurringPayment', 'add', String(before.id), toPayload(before)) : undefined
     case 'ledgerAccount:delete':
     case 'loan:delete':
     case 'investmentAccount:delete':
@@ -264,8 +288,8 @@ export function buildUndoAction(
       return before ? action('recurringPayment', 'reminder', String(op.targetId), {
         name: (before as any).name,
         reminderEnabled: (before as any).reminderEnabled === true,
-        reminderMode: (before as any).reminderMode ?? 'Once',
-        reminderLeadDays: (before as any).reminderLeadDays ?? 3,
+        reminderMode: (before as any).reminderMode ?? DEFAULT_REMINDER_SETTINGS.mode,
+        reminderLeadDays: (before as any).reminderLeadDays ?? DEFAULT_REMINDER_SETTINGS.leadDays,
         undoSnapshot: before,
       }) : undefined
     case 'taxReliefSharedCap:add':
@@ -302,13 +326,13 @@ export function buildUndoAction(
       const payload = toPayload(before)
       // Left out, the server keeps what the edit put back into the emergency fund.
       if (payload.ledgerCategory === 'Income') payload.stabilityRecoveryTopUpAmount ??= 0
-      // What the edit made of the entry, so only what it changed is taken back.
-      const edited: OutboxPayload = { ...toPayload(before), ...op.payload }
-      delete edited.undoSnapshot
-      payload.undoSnapshot = edited
+      payload.undoSnapshot = editedState(before, op.payload)
       return action('transaction', 'update', String(op.targetId), payload)
     }
     case 'recurringPayment:update':
+      return before
+        ? action('recurringPayment', 'update', String(op.targetId), { ...toPayload(before), undoSnapshot: editedState(before, op.payload) })
+        : undefined
     case 'ledgerAccount:update':
     case 'loan:update':
     case 'category:update':

@@ -10,6 +10,22 @@ function projectBillHistory(bill: RecurringPayment, payload?: Record<string, unk
     amount: bill.amountMode === 'Manual' ? bill.amount : Math.sign(bill.amount) * estimate }
 }
 
+/**
+ * What the next bill has taken once this payment is counted. A part payment adds to it and starts it
+ * from its account; one that finishes the bill moves on to the next, which has taken nothing.
+ */
+function projectNextPaid(bill: RecurringPayment, payload: Record<string, unknown> | null | undefined, staysOpen: boolean) {
+  if (payload?.occurrenceDate !== bill.nextDueDate) return {}
+  if (!staysOpen) return { nextPaidAmount: undefined, nextAccountId: undefined, nextScheduledAmount: undefined }
+  const row = payload?.optimisticTransaction as { amount?: unknown } | undefined
+  const paid = typeof row?.amount === 'number' ? Math.abs(row.amount) : 0
+  return {
+    nextPaidAmount: Math.round(((bill.nextPaidAmount ?? 0) + paid) * 100) / 100,
+    nextAccountId: bill.nextAccountId ?? (typeof payload?.accountId === 'string' ? payload.accountId : undefined),
+    nextScheduledAmount: bill.nextScheduledAmount ?? Math.abs(bill.amount),
+  }
+}
+
 import { buildAccountReconcileTransactions } from './accountReconcileTransactionProjection'
 import { financialDate } from './financialDate'
 import type { EntityKind, QueuedOp } from './outboxTypes'
@@ -90,7 +106,7 @@ export function applyCrossEntityOp<T extends ProjectionRow>(
     const occurrenceDate = typeof snapshot?.recurringOccurrenceDate === 'string' ? snapshot.recurringOccurrenceDate : ''
     const existingIndex = paymentId ? rows.findIndex(paymentId) : -1
     if (existingIndex >= 0 && occurrenceDate) {
-      const currentRow = rows.rows[existingIndex] as unknown as { nextDueDate?: string | null }
+      const currentRow = rows.rows[existingIndex] as unknown as Partial<RecurringPayment>
       const today = financialDate()
       const currentNext = currentRow.nextDueDate ?? null
       const nextDueDate = occurrenceDate >= today
@@ -99,6 +115,11 @@ export function applyCrossEntityOp<T extends ProjectionRow>(
       rows.rows[existingIndex] = {
         ...rows.rows[existingIndex],
         nextDueDate,
+        ...(nextDueDate !== currentNext
+          ? { nextPaidAmount: undefined, nextAccountId: undefined, nextScheduledAmount: undefined }
+          : currentRow.nextPaidAmount && occurrenceDate === currentNext && typeof snapshot?.amount === 'number'
+            ? { nextPaidAmount: Math.max(0, Math.round((currentRow.nextPaidAmount - Math.abs(snapshot.amount)) * 100) / 100) }
+            : {}),
         isPendingSync: !op.isCompleted,
         pendingSyncOperationId: op.isCompleted ? undefined : op.id,
       } as unknown as T
@@ -185,6 +206,7 @@ export function applyCrossEntityOp<T extends ProjectionRow>(
         rows.rows[existingIndex] = {
           ...rows.rows[existingIndex],
           ...projectBillHistory(rows.rows[existingIndex] as unknown as RecurringPayment, op.payload),
+          ...projectNextPaid(rows.rows[existingIndex] as unknown as RecurringPayment, op.payload, keepCurrent || nextDate === op.payload?.occurrenceDate),
           nextDueDate: keepCurrent ? current : typeof nextDate === 'string' ? nextDate : null,
           isPendingSync: !op.isCompleted,
           pendingSyncOperationId: op.isCompleted ? undefined : op.id,

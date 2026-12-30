@@ -61,7 +61,9 @@ export const BillDetail: React.FC<BillDetailProps> = ({
   showTitle = true,
 }) => {
   const paidFrom = accounts?.find(account => account.id === rp.accountId)
-  const isBusy = isPaymentDeleting(rp.id) || isPaymentSyncing(rp.id) || rp.isPendingSync
+  // A change still waiting to be sent can be added to: a bill saved offline with a typo would
+  // otherwise stay wrong until the phone is back online.
+  const isBusy = isPaymentDeleting(rp.id) || isPaymentSyncing(rp.id)
   const isEnded = hasBillingEnded(rp)
   const isAnnual = normalizeRecurringFrequency(rp.frequency) === 'Annually'
   const occurrence = state?.occurrence ?? null

@@ -9,7 +9,7 @@
 import type { Dispatch, ReactNode } from 'react'
 import type { AiUiAction } from './api/ai'
 import { fetchTransactionById } from './api/transactions'
-import { isPaidFromFund } from './billReview'
+import { isPaidFromFund, isVariableBill } from './billReview'
 import { capitalizeWords } from './utils'
 import { getErrorMessage } from './errors'
 import { dispatchAiRecurringSettingAction } from './aiRecurringActions'
@@ -465,8 +465,10 @@ export async function dispatchAiActions(actions: AiUiAction[], deps: AiActionsDe
         continue
       }
       const isDiscard = action.type === 'requestDiscardRecurringBill'
-      // A plain yes would leave the put-back question unanswered, and the money counted as owed.
-      if (!isDiscard && isPaidFromFund(pending)) {
+      // A plain yes would leave the put-back question unanswered, and the money counted as owed. On a
+      // bill whose amount varies it would record the estimate as what was paid.
+      const bill = deps.allRecurringPayments.find(candidate => candidate.id === pending.recurringPaymentId)
+      if (!isDiscard && (isPaidFromFund(pending) || isVariableBill(bill))) {
         deps.openBillReview()
         setDestination({ tab: 'recurring', recurringId: pending.recurringPaymentId })
         continue

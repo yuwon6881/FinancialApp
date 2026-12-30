@@ -332,6 +332,46 @@ describe('RecurringPaymentsView pay early', () => {
   })
 })
 
+describe('RecurringPaymentsView pay early on a bill that moved on', () => {
+  const bill = {
+    id: 'b1', name: 'Insurance', amount: -100, frequency: 'Monthly' as const, category: 'Bills', ledgerCategory: 'Rewards',
+    accountId: 'acct-rewards', nextDueDate: '2099-01-20', dueDate: 20, startDate: '2026-01-20', active: true, paymentMode: 'Manual' as const,
+  }
+  const view = (payments: Array<typeof bill & { nextPaidAmount?: number; nextAccountId?: string }>, onPayEarly = vi.fn()) => (
+    <RecurringPaymentsView
+      payments={payments} accounts={accounts} activeRecurringPayments={[]} selectedMonth="Jul" selectedYear={2026} cycleDay={1}
+      onAddPayment={vi.fn()} onToggleActive={vi.fn()} onDeletePayment={vi.fn()} onUpdatePayment={vi.fn()}
+      categories={[{ id: 'bills', name: 'Bills' }]} onPayEarly={onPayEarly}
+    />
+  )
+
+  it('quotes the rest of a part paid bill and pays it from the account it was started in', async () => {
+    const onPayEarly = vi.fn()
+    // The first part was paid in a cycle that is not loaded, and the bill has moved bucket since.
+    render(view([{ ...bill, nextPaidAmount: 30, nextAccountId: 'acct-essentials' }], onPayEarly))
+    fireEvent.click(screen.getByRole('button', { name: 'Pay Early for Insurance' }))
+    expect(await screen.findByText('Essentials balance')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: /Pay now/ }))
+    await waitFor(() => expect(onPayEarly).toHaveBeenCalledWith('b1', 70, 'acct-essentials', true))
+  })
+
+  it.each([
+    ['was paid on another device', { nextDueDate: '2099-02-20' }],
+    ['now costs something else', { amount: -120 }],
+    ['was paused', { active: false }],
+  ])('records nothing when the bill %s while the sheet was open', async (_what, change) => {
+    const onPayEarly = vi.fn()
+    const { rerender } = render(view([bill], onPayEarly))
+    fireEvent.click(screen.getByRole('button', { name: 'Pay Early for Insurance' }))
+    rerender(view([{ ...bill, ...change }], onPayEarly))
+
+    fireEvent.click(await screen.findByRole('button', { name: /Pay now/ }))
+    expect(await screen.findByText(/This bill changed while it was open/)).toBeTruthy()
+    expect(onPayEarly).not.toHaveBeenCalled()
+  })
+})
+
 // The navigation rail treats Recurring Bills and Loans as two destinations and reads which one is
 // showing from the address. A tab switch that only moved local state left the rail pointing at the
 // section the reader had just left, and a reload reopened the wrong tab.

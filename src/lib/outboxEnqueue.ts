@@ -93,19 +93,30 @@ export function enqueue(
   const queuedDelete = queue.find(op => sameTarget(op) && op.type === 'delete')
   const hasQueuedDelete = queuedDelete !== undefined
 
+  // A bill's payments wait in the same queue under their own name. One is recorded against the bill
+  // as it stands when its turn comes, so a later change to the bill may not be moved ahead of it: a
+  // new due date sent first made the payment one for a day the bill no longer falls on.
+  const billPayments = entity === 'recurringPayment'
+    ? queue.filter(op => op.entity === 'recurringOccurrence' && op.type === 'settle' && op.payload?.recurringPaymentId === targetIdStr)
+    : []
+  const paidSince = (op: QueuedOp) => billPayments.some(payment => queue.indexOf(payment) > queue.indexOf(op))
+
   if (type === 'delete') {
     if (hasQueuedDelete) {
       // Already queued for deletion: collapse the duplicate so we never fire a
       // second DELETE at a row the first one already removed (would 404).
       return queue
     }
-    if (queuedAddNotInFlight || queuedGoalRestore && !activeSyncOpIds?.has(queuedGoalRestore.id)) {
+    // Money already paid towards an unsent bill stays in the Ledger, as it does for any deleted bill,
+    // and only the bill can bring it there. So the bill is still sent, and deleted right after.
+    const paidTowards = billPayments.some(op => op.payload?.status !== 'Discarded')
+    if (!paidTowards && (queuedAddNotInFlight || queuedGoalRestore && !activeSyncOpIds?.has(queuedGoalRestore.id))) {
       // Delete against a target with an unsent add: drop every op for that target. Historical
       // ledger transactions are independent records, including rows linked to recurring payments.
-      return queue.filter(op => !sameTarget(op))
+      return queue.filter(op => !sameTarget(op) && !billPayments.includes(op))
     } else {
       // Delete against existing entity: drop queued update/toggle/purchase/unpurchase (not in-flight) for that target & append delete
-      const filtered = queue.filter(op => !(sameTarget(op) && (op.type === 'update' || op.type === 'toggle' || op.type === 'purchase' || op.type === 'unpurchase') && !activeSyncOpIds?.has(op.id)))
+      const filtered = queue.filter(op => !(sameTarget(op) && (op.type === 'update' && !paidSince(op) || op.type === 'toggle' || op.type === 'purchase' || op.type === 'unpurchase') && !activeSyncOpIds?.has(op.id)))
       return [...filtered, newOp]
     }
   }
@@ -118,7 +129,7 @@ export function enqueue(
   }
 
   if (type === 'update') {
-    if (queuedAddNotInFlight) {
+    if (queuedAddNotInFlight && !paidSince(queuedAdd)) {
       // Update against an unsent add: merge into the add op's payload
       return queue.map(op => {
         if (sameTarget(op) && op.type === 'add') {
@@ -131,7 +142,7 @@ export function enqueue(
       })
     } else {
       // Update against existing entity: replace existing queued update payload or append
-      const existingUpdateIndex = queue.findIndex(op => sameTarget(op) && op.type === 'update' && !activeSyncOpIds?.has(op.id))
+      const existingUpdateIndex = queue.findIndex(op => sameTarget(op) && op.type === 'update' && !activeSyncOpIds?.has(op.id) && !paidSince(op))
       if (existingUpdateIndex >= 0) {
         const next = [...queue]
         const existingPayload = next[existingUpdateIndex].payload
@@ -148,33 +159,33 @@ export function enqueue(
   if (type === 'toggle') {
     // payload carries the desired absolute { active } state (mirrors 'update'),
     // so replaying this op against a stale or freshly-refetched base list is idempotent.
-    if (queuedAddNotInFlight) {
+    if (queuedAddNotInFlight && !queue.some(op => sameTarget(op) && op.type === 'update')) {
       // Toggle against an unsent add: set active in place on add payload
       return queue.map(op => {
         if (sameTarget(op) && op.type === 'add') {
           const nextActive = payload && typeof payload.active === 'boolean' ? payload.active : op.payload?.active !== true
           return {
             ...op,
-            payload: { ...op.payload, active: nextActive }
+            payload: {
+              ...op.payload,
+              active: nextActive,
+              ...(payload && 'nextDueDate' in payload ? { nextDueDate: payload.nextDueDate } : {}),
+            },
           }
         }
         return op
       })
     } else {
-      // Toggle against an existing entity: replace existing queued toggle payload or append
-      const existingToggleIndex = queue.findIndex(op => sameTarget(op) && op.type === 'toggle' && !activeSyncOpIds?.has(op.id))
-      if (existingToggleIndex >= 0) {
-        const next = [...queue]
-        // The toggle payload is the absolute desired state, so it replaces rather than merges --
-        // but the first snapshot still has to survive for Undo.
-        const existingPayload = next[existingToggleIndex].payload
-        next[existingToggleIndex] = {
-          ...next[existingToggleIndex],
-          payload: withFirstUndoSnapshot({ ...payload }, existingPayload, payload),
-        }
-        return next
-      }
-      return [...queue, newOp]
+      // Toggle against an existing entity: replace the queued toggle, or append. The payload is the
+      // absolute desired state, so the newer one takes over -- but at the end of the queue: left in
+      // the older one's place, an edit queued between the two put the older state back after it.
+      const existingToggle = queue.find(op => sameTarget(op) && op.type === 'toggle' && !activeSyncOpIds?.has(op.id))
+      if (!existingToggle) return [...queue, newOp]
+      return [
+        ...queue.filter(op => op !== existingToggle),
+        // The first snapshot still has to survive for Undo.
+        { ...newOp, payload: withFirstUndoSnapshot({ ...payload }, existingToggle.payload, payload) },
+      ]
     }
   }
 

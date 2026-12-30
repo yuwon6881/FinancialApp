@@ -12,10 +12,36 @@ export function fetchRecurringPayments(signal?: AbortSignal): Promise<RecurringP
   }, { signal, staleTime: 300_000 })
 }
 
+/** Only what the server reads of a bill. What it works out itself, such as recent bills, stays here. */
+function toMutationBody(payment: Partial<RecurringPayment>) {
+  return {
+    id: payment.id,
+    name: payment.name ?? '',
+    amountMode: payment.amountMode ?? 'Fixed',
+    amount: obfuscateAmount(payment.amount ?? 0),
+    frequency: payment.frequency ?? 'Monthly',
+    category: payment.category ?? '',
+    ledgerCategory: payment.ledgerCategory ?? '',
+    accountId: payment.accountId ?? '',
+    nextDueDate: payment.nextDueDate,
+    dueDate: payment.dueDate,
+    startDate: payment.startDate ?? '',
+    endDate: payment.endDate,
+    active: payment.active,
+    paymentMode: payment.paymentMode,
+  }
+}
+
 export async function addRecurringPayment(payment: Omit<RecurringPayment, 'id'> & { id?: string }): Promise<RecurringPayment> {
   const data = await request<WireRecurringPayment>('/recurring-payments', {
     method: 'POST',
-    ...jsonBody({ ...payment, recentBills: undefined, amount: obfuscateAmount(payment.amount) }),
+    // A bill brought back by an Undo brings its reminder along; a new one has none yet.
+    ...jsonBody({
+      ...toMutationBody(payment),
+      reminderEnabled: payment.reminderEnabled,
+      reminderMode: payment.reminderMode,
+      reminderLeadDays: payment.reminderLeadDays,
+    }),
     errorMessage: 'Failed to add recurring payment',
   })
   invalidateCache()
@@ -35,22 +61,28 @@ export async function toggleRecurringPayment(id: string, active?: boolean): Prom
   return deobfuscateRecurringPayment(data)
 }
 
-export async function updateRecurringPayment(id: string, payment: RecurringPayment): Promise<RecurringPayment> {
+/**
+ * `seen` is the bill as it was when this edit was made. With it the server keeps what another
+ * device changed in the meantime and this edit left alone.
+ */
+export async function updateRecurringPayment(id: string, payment: RecurringPayment, seen?: RecurringPayment): Promise<RecurringPayment> {
   const data = await request<WireRecurringPayment>(`/recurring-payments/${id}`, {
     method: 'PUT',
-    ...jsonBody({ ...payment, recentBills: undefined, amount: obfuscateAmount(payment.amount) }),
+    ...jsonBody({ ...toMutationBody({ ...payment, id }), ...(seen ? { seen: toMutationBody(seen) } : {}) }),
     errorMessage: 'Failed to update recurring payment',
   })
   invalidateCache()
   return deobfuscateRecurringPayment(data)
 }
 
-export async function deleteRecurringPayment(id: string): Promise<void> {
-  await requestVoid(`/recurring-payments/${id}`, {
+/** Answers with the bill as the server held it, or nothing when it was already gone. */
+export async function deleteRecurringPayment(id: string): Promise<RecurringPayment | undefined> {
+  const deleted = await request<WireRecurringPayment | undefined>(`/recurring-payments/${id}`, {
     method: 'DELETE',
     errorMessage: 'Failed to delete recurring payment',
   })
   invalidateCache()
+  return deleted ? deobfuscateRecurringPayment(deleted) : undefined
 }
 
 export async function updateRecurringPaymentReminder(id: string, settings: RecurringReminderSettings): Promise<void> {

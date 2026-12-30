@@ -67,7 +67,10 @@ export function PayEarlySheet({
   const alreadyPaidAmount = Math.max(0, scheduledAmount - outstandingAmount)
   const isAutoDeduct = payment?.paymentMode !== 'Manual'
   const initializedPaymentIdRef = useRef<string | null>(null)
-  const reload = useReloadQuestion(payment?.ledgerCategory === 'Stability')
+  // A bill already part paid is finished where it was started, even if it has moved since.
+  const startedAccount = accounts.find(account => account.id === payment?.nextAccountId && !account.isArchived)
+  const payingBucket = startedAccount?.bucket ?? payment?.ledgerCategory
+  const reload = useReloadQuestion(payingBucket === 'Stability')
   const { reset: resetReload } = reload
 
   useEffect(() => {
@@ -92,8 +95,8 @@ export function PayEarlySheet({
   // picker a trap: the server settles a bill in the bucket it is scheduled against, so any other
   // choice was accepted here and then refused on sync as an invalid account.
   const bucketAccounts = useMemo(
-    () => accounts.filter(account => !account.isArchived && account.bucket === payment?.ledgerCategory),
-    [accounts, payment?.ledgerCategory],
+    () => accounts.filter(account => !account.isArchived && account.bucket === payingBucket),
+    [accounts, payingBucket],
   )
 
   const accountOptions = useMemo(
@@ -105,8 +108,8 @@ export function PayEarlySheet({
   // shown rather than offered. Only a bill that never had one (authored before accounts existed)
   // leaves the choice open, and then it has to be made before the payment can be recorded.
   const assignedAccount = useMemo(
-    () => bucketAccounts.find(account => account.id === payment?.accountId) ?? null,
-    [bucketAccounts, payment?.accountId],
+    () => startedAccount ?? bucketAccounts.find(account => account.id === payment?.accountId) ?? null,
+    [bucketAccounts, payment?.accountId, startedAccount],
   )
   const needsAccountChoice = !assignedAccount
   const isAccountMissing = needsAccountChoice && !bucketAccounts.some(account => account.id === selectedAccountId)
@@ -130,7 +133,7 @@ export function PayEarlySheet({
   const settledBills = (bucketContext?.activeRecurringPayments ?? []).filter(bill => occurrence
     && bill.recurringPaymentId === occurrence.recurringPaymentId
     && bill.dueDate.slice(0, 10) === occurrence.dueDate.slice(0, 10))
-  const bucketPreview = getPaymentBucketPreview(payment?.ledgerCategory, payingAmount, bucketContext, settledBills)
+  const bucketPreview = getPaymentBucketPreview(payingBucket, payingAmount, bucketContext, settledBills)
 
   const handleSubmit = async () => {
     if (!payment) return
@@ -319,7 +322,7 @@ export function PayEarlySheet({
               </FormField>
             ) : (
               <AlertBanner variant="warning" className="text-xs">
-                This bill has no account in its {payment.ledgerCategory} bucket yet. Open an account for that bucket first, then record the payment.
+                This bill has no account in its {payingBucket} bucket yet. Open an account for that bucket first, then record the payment.
               </AlertBanner>
             )}
 

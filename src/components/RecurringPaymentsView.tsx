@@ -154,7 +154,9 @@ export const RecurringPaymentsView: React.FC<RecurringPaymentsViewProps> = ({
     if (dueOccurrence) return dueOccurrence
 
     const scheduledAmount = Math.abs(payEarlyPayment.nextScheduledAmount ?? payEarlyPayment.amount)
-    const paidAmount = occurrencePaidSoFar(transactions, payEarlyPayment.id, payEarlyPayment.nextDueDate)
+    // An earlier part payment can sit in a cycle that isn't loaded, so the bill's own figure comes first.
+    const paidAmount = payEarlyPayment.nextPaidAmount
+      ?? occurrencePaidSoFar(transactions, payEarlyPayment.id, payEarlyPayment.nextDueDate)
     // Nothing recorded yet: leave it to the sheet's own fallback rather than inventing an occurrence
     // the ledger has no rows for.
     if (paidAmount <= 0) return null
@@ -174,6 +176,18 @@ export const RecurringPaymentsView: React.FC<RecurringPaymentsViewProps> = ({
       status: 'PartiallyPaid',
     }
   }, [activeRecurringPayments, payEarlyPayment, transactions])
+
+  // The sheet keeps the bill as it was when it opened. Paid or changed on another device since, the
+  // same press would record the next month's bill, or an amount nobody was shown.
+  const handlePayOpenBill: typeof onPayEarly = (id, ...payment) => {
+    const current = payments.find(bill => bill.id === id)
+    const isAsShown = current?.active && payEarlyPayment
+      && current.nextDueDate === payEarlyPayment.nextDueDate
+      && current.amount === payEarlyPayment.amount
+      && current.nextPaidAmount === payEarlyPayment.nextPaidAmount
+    if (!isAsShown) throw new Error('This bill changed while it was open. Close this and check what is due.')
+    return onPayEarly(id, ...payment)
+  }
   const currentHighlightedLoanId = highlightedLoanIdProp
 
   const handleClearHighlightedLoan = React.useCallback(() => {
@@ -391,7 +405,7 @@ export const RecurringPaymentsView: React.FC<RecurringPaymentsViewProps> = ({
             currency={currency}
             cycleDay={cycleDay}
             bucketContext={bucketContext}
-            onPayEarly={onPayEarly}
+            onPayEarly={handlePayOpenBill}
           />
         )}
       </Suspense>

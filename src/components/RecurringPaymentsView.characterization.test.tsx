@@ -242,6 +242,16 @@ describe('RecurringPaymentsView characterization', () => {
     })
   })
 
+  it('lets a bill still waiting to be sent be changed, paused or deleted', () => {
+    const waiting = [{ ...payments[0], isPendingSync: true }, ...payments.slice(1)]
+    render(<RecurringPaymentsView {...makeProps({ payments: waiting })} />)
+    const netflix = getCard('Netflix')
+    for (const name of [/Edit/, /Delete/]) {
+      expect((within(netflix).getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(false)
+    }
+    expect((getToggleButton(netflix) as HTMLButtonElement).disabled).toBe(false)
+  })
+
   describe('edit flow', () => {
     it('prefills the form from the payment and submits via onUpdatePayment preserving id and active flag', () => {
       const onUpdatePayment = vi.fn()

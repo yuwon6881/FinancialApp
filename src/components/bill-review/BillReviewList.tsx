@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import {
-  billAmountFieldId, billReloadId, groupBillsByCycle, hasPartPayment, isPaidFromFund, isVariableBill, planBillPayment, type BillDraft,
+  billAmountFieldId, billReloadId, groupBillsByCycle, hasPartPayment, isPaidFromFund, isVariableBill, planBillPayment, settlementAccountId, type BillDraft,
 } from '../../lib/billReview'
-import { financialDate } from '../../lib/financialDate'
+import { formatDateForApi } from '../../lib/cycle'
+import { useFinancialToday } from '../../lib/useFinancialToday'
 import { formatCurrencyVal } from '../../lib/utils'
 import type { LedgerAccount, PendingNotification, RecurringPayment, StabilityReloadAnswer } from '../../types'
 import { AlertBanner } from '../ui/AlertBanner'
@@ -63,7 +64,7 @@ export function BillReviewList({
       : Object.fromEntries(Object.entries(current).filter(([id]) => waiting.has(id))))
   }, [pendingNotifications])
 
-  const today = financialDate()
+  const today = formatDateForApi(useFinancialToday())
   const isStandalone = standalone && pendingNotifications.length === 1
   const billById = new Map(bills.map(bill => [bill.id, bill]))
   const accountNameById = new Map(accounts.map(account => [account.id, account.name]))
@@ -175,7 +176,7 @@ export function BillReviewList({
               {group.bills.map(notification => {
                 const entry = entryById.get(notification.id)!
                 const { bill, draft, plan } = entry
-                const accountId = notification.accountId || bill?.accountId
+                const accountId = settlementAccountId(accounts, notification.ledgerCategory, notification.accountId, bill?.accountId)
                 return (
                   <BillReviewRow
                     key={notification.id}

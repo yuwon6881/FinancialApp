@@ -361,7 +361,7 @@ export async function drainQueue(deps: DrainQueueDeps): Promise<void> {
             ...nextOp,
             retryCount: (nextOp.retryCount || 0) + 1,
             lastError: getErrorMessage(err, String(err)),
-            ...accountReviewFlags(err),
+            ...accountReviewFlags(err, nextOp),
           })
           deps.setSyncIssue(null)
           continue
@@ -379,7 +379,7 @@ export async function drainQueue(deps: DrainQueueDeps): Promise<void> {
               ...nextOp,
               retryCount: updatedRetryCount,
               lastError: getErrorMessage(err, String(err)),
-              ...accountReviewFlags(err),
+              ...accountReviewFlags(err, nextOp),
             })
             deps.setSyncIssue(null)
             continue

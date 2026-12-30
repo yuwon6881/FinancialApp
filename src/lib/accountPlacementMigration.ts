@@ -36,6 +36,12 @@ function sameLiveAccount(accounts: Map<Bucket, LedgerAccount[]>, id: unknown, ex
   return Array.from(accounts.values()).some(rows => rows.some(account => account.id === id && (!expectedBucket || account.bucket === expectedBucket)))
 }
 
+/** A bill's payment and the Ledger row that stands for it until it is sent, in one account. */
+function paidFrom(payload: OutboxPayload, accountId: string): OutboxPayload {
+  const row = payload.optimisticTransaction
+  return { ...payload, accountId, ...(row && typeof row === 'object' ? { optimisticTransaction: { ...row, accountId } } : {}) }
+}
+
 function markNeedsReview(op: QueuedOp, buckets: string[]): QueuedOp {
   return {
     ...op,
@@ -88,7 +94,7 @@ export function resolveAccountPlacementOperation(
     if (ledgerBucket) payload.accountId = selected(ledgerBucket) ?? payload.accountId
   } else if (op.entity === 'recurringOccurrence' || (op.entity === 'recurringPayment' && op.type === 'payEarly')) {
     const accountId = Object.values(selections).find(Boolean)
-    if (accountId) payload.accountId = accountId
+    if (accountId) Object.assign(payload, paidFrom(payload, accountId))
   } else if (op.entity === 'wishlistItem' && op.type === 'purchase') {
     payload.accountId = selected('Rewards') ?? payload.accountId
   } else if (op.entity === 'ledgerAccountReconcile' && op.type === 'add') {
@@ -192,17 +198,22 @@ function resolvePayload(
   }
 
   if (op.entity === 'recurringOccurrence' && op.type === 'settle') {
+    // Skipping a bill moves no money, so there is no account to ask for.
+    if (payload.status === 'Discarded') return { payload, reviewBuckets: [], relevant: false }
     const recurringId = typeof payload.recurringPaymentId === 'string' ? payload.recurringPaymentId : ''
     const payment = recurringById.get(recurringId)
-    const ledgerBucket = bucket(payment?.ledgerCategory)
+    // A due bill keeps the bucket it came due in, which the bill may have left since.
+    const row = payload.optimisticTransaction
+    const dueBucket = row && typeof row === 'object' && 'ledgerCategory' in row ? bucket(row.ledgerCategory) : null
+    const ledgerBucket = dueBucket ?? bucket(payment?.ledgerCategory)
     if (!ledgerBucket) return { payload, reviewBuckets: ['the recurring payment account'], relevant: true }
     if (sameLiveAccount(accounts, payload.accountId, ledgerBucket)) return { payload, reviewBuckets: [], relevant: true }
     if (payment && sameLiveAccount(accounts, payment.accountId, ledgerBucket)) {
-      return { payload: { ...payload, accountId: payment.accountId }, reviewBuckets: [], relevant: true }
+      return { payload: paidFrom(payload, payment.accountId), reviewBuckets: [], relevant: true }
     }
     const selected = chooseSoleAccount(accounts, ledgerBucket)
     return selected
-      ? { payload: { ...payload, accountId: selected }, reviewBuckets: [], relevant: true }
+      ? { payload: paidFrom(payload, selected), reviewBuckets: [], relevant: true }
       : { payload, reviewBuckets: [ledgerBucket], relevant: true }
   }
 

@@ -250,9 +250,22 @@ describe('BillReviewSheet', () => {
     })
 
     it('names the account from the occurrence, then from the bill', () => {
-      const accounts = [{ id: 'main', name: 'Everyday bank' }, { id: 'joint', name: 'Joint' }] as LedgerAccount[]
+      const accounts = [
+        { id: 'main', name: 'Everyday bank', bucket: powerBill.ledgerCategory, isArchived: false },
+        { id: 'joint', name: 'Joint', bucket: household.ledgerCategory, isArchived: false },
+      ] as LedgerAccount[]
       renderSheet({ pendingNotifications: [{ ...household, accountId: 'joint' }, power], bills: [powerBill], accounts })
       expect(screen.getByText(/· Joint/)).toBeTruthy()
+      expect(screen.getByText(/· Everyday bank/)).toBeTruthy()
+    })
+
+    it('names the bill’s own account once the one it came due with is closed', () => {
+      const accounts = [
+        { id: 'main', name: 'Everyday bank', bucket: power.ledgerCategory, isArchived: false },
+        { id: 'old', name: 'Old bank', bucket: power.ledgerCategory, isArchived: true },
+      ] as LedgerAccount[]
+      renderSheet({ pendingNotifications: [{ ...power, accountId: 'old' }, household], bills: [powerBill], accounts })
+      expect(screen.queryByText(/Old bank/)).toBeNull()
       expect(screen.getByText(/· Everyday bank/)).toBeTruthy()
     })
   })
