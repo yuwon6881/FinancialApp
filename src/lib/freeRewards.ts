@@ -66,6 +66,8 @@ export interface BucketTiedMoney {
   short: number
   /** The commitments holding money here, the largest first. */
   commitments: string[]
+  /** The same commitments with what each holds, so a long list can be opened to read in full. */
+  held: Array<{ name: string; amount: number }>
 }
 
 /**
@@ -80,10 +82,10 @@ export function getBucketTiedMoney(
   fundingBucket: string,
 ): BucketTiedMoney {
   const { goals: held, bills, committed } = getCommittedBreakdown(goals, pendingBills, fundingBucket)
-  const commitments = goals
+  const holding = goals
     .filter(goal => isActiveGoal(goal) && goal.fundingBucket === fundingBucket && goal.earmarkedAmount > 0)
     .sort((left, right) => right.earmarkedAmount - left.earmarkedAmount)
-    .map(goal => goal.name)
+  const commitments = holding.map(goal => goal.name)
   const roundedBalance = Math.round(balance * 100) / 100
   return {
     goals: held,
@@ -91,6 +93,7 @@ export function getBucketTiedMoney(
     free: Math.round(Math.max(0, roundedBalance - committed) * 100) / 100,
     short: Math.round(Math.max(0, committed - roundedBalance) * 100) / 100,
     commitments,
+    held: holding.map(goal => ({ name: goal.name, amount: goal.earmarkedAmount })),
   }
 }
 

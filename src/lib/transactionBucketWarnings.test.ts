@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { describeOutflowWarning, getBucketImpact, getBucketOutflowWarning, getPaymentBucketPreview, nameCommitments, outflowUsesCommitments, type BucketOutflowWarning } from './transactionBucketWarnings'
+import { describeOutflowWarning, getBucketImpact, getBucketOutflowWarning, getPaymentBucketPreview, nameCommitments, outflowWarningRows, outflowUsesCommitments, type BucketOutflowWarning } from './transactionBucketWarnings'
 import type { ActiveRecurringPayment, CategorySummary, SavingsGoal } from '../types'
 
 const words = (warning: BucketOutflowWarning | null) => warning && describeOutflowWarning(warning, value => `RM ${value}`)
@@ -322,5 +322,26 @@ describe('paying a bill early or repaying a loan', () => {
     expect(getPaymentBucketPreview(undefined, 100, context)).toBeNull()
     expect(getPaymentBucketPreview('Income', 100, context)).toBeNull()
     expect(getPaymentBucketPreview('Growth', 0, context)).toBeNull()
+  })
+})
+
+describe('outflowWarningRows', () => {
+  const base = { bucket: 'Rewards' as const, shortfall: 100 }
+  it('lists bills then what commitments hold, with every name', () => {
+    expect(outflowWarningRows({ ...base, needs: { bills: 50, goals: 300, target: 0 }, commitments: ['Holiday', ' ', 'Car'] })).toEqual([
+      { kind: 'bills', amount: 50 },
+      { kind: 'commitments', amount: 300, names: ['Holiday', 'Car'] },
+    ])
+  })
+  it('leads with the Stability target and names commitments only once the shortfall reaches them', () => {
+    const stability = { bucket: 'Stability' as const, needs: { bills: 0, goals: 600, target: 800 }, commitments: ['Goal'] }
+    expect(outflowWarningRows({ ...stability, shortfall: 150 })).toEqual([{ kind: 'target', amount: 800 }])
+    expect(outflowWarningRows({ ...stability, shortfall: 300 })).toEqual([
+      { kind: 'target', amount: 800 },
+      { kind: 'commitments', amount: 600, names: ['Goal'] },
+    ])
+  })
+  it('has nothing to list when the bucket simply goes below zero', () => {
+    expect(outflowWarningRows({ ...base, needs: { bills: 0, goals: 0, target: 0 } })).toEqual([])
   })
 })

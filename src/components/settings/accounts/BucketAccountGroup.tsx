@@ -1,4 +1,4 @@
-import { PencilLine, Plus } from 'lucide-react'
+import { ChevronDown, PencilLine, Plus } from 'lucide-react'
 import type { LedgerAccount } from '../../../types'
 import type { AccountBillRoster as AccountBillRosterType } from '../../../lib/accountBillRoster'
 import { cn, formatCurrencyVal } from '../../../lib/utils'
@@ -82,9 +82,11 @@ export function BucketAccountGroup({
       className={cn(panelClass, 'min-w-0 overflow-clip px-4 sm:px-5', !hasAnyAccounts && 'border-dashed')}
     >
       {/* The heading stays put while its accounts scroll, under the phone's top bar. */}
-      <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top,0px))] z-10 -mx-4 flex min-h-13 items-center gap-2 border-b border-border/60 bg-card px-4 sm:top-0 sm:-mx-5 sm:px-5">
+      <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top,0px))] z-10 -mx-4 flex min-h-13 flex-wrap items-center gap-x-2 border-b border-border/60 bg-card px-4 sm:top-0 sm:-mx-5 sm:px-5">
         <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: getCategoryChartColor(bucket) }} />
-        <h4 className="min-w-0 flex-1 truncate text-subsection text-foreground">{bucket}</h4>
+        <h4 className="min-w-0 flex-1 basis-20 truncate text-subsection text-foreground">{bucket}</h4>
+        {/* A very large total moves to its own line rather than cutting the bucket's name. */}
+        <span className="ml-auto flex shrink-0 items-center gap-2">
         <span className="sr-only">Bucket total</span>
         <SensitiveAmount
           value={totalBalance}
@@ -103,6 +105,7 @@ export function BucketAccountGroup({
             className="-mr-2 text-muted-foreground"
           />
         )}
+        </span>
       </div>
 
       {!hasAnyAccounts ? (
@@ -162,25 +165,7 @@ export function BucketAccountGroup({
       {hasAnyAccounts && (cardSplit || tied) && (
         <div className="-mx-4 space-y-1 border-t border-border/60 px-4 py-3 text-caption text-muted-foreground sm:-mx-5 sm:px-5">
           {tied && availability && (
-            <>
-              <dl className="flex flex-wrap gap-x-4 gap-y-1">
-                {availability.goals > 0 && (
-                  <div className="flex min-w-0 gap-1.5">
-                    <dt className="min-w-0">
-                      Set aside for {hideSensitive ? 'commitments' : nameList(availability.commitments)}
-                    </dt>
-                    <dd>{amount(availability.goals)}</dd>
-                  </div>
-                )}
-                {availability.bills > 0 && <div className="flex gap-1.5"><dt>Bills still due</dt><dd>{amount(availability.bills)}</dd></div>}
-                <div className="flex gap-1.5"><dt>Free to spend</dt><dd>{amount(availability.free)}</dd></div>
-              </dl>
-              {availability.short > 0 && !hideSensitive && (
-                <p className="font-medium text-amber-700 dark:text-amber-300">
-                  {bucket} is {formatCurrencyVal(availability.short, currency)} short of what it holds back. Add money here, or move some in from another bucket.
-                </p>
-              )}
-            </>
+            <TiedMoney availability={availability} bucket={bucket} masked={hideSensitive} currency={currency} />
           )}
           {/* The total already counts card debt; this line shows the two halves so the total is
               never mistaken for cash in hand. */}
@@ -196,11 +181,62 @@ export function BucketAccountGroup({
   )
 }
 
-/** "Holiday", "Holiday and Car service", "Holiday, Car service and 2 more". */
-function nameList(names: readonly string[]): string {
-  if (names.length === 0) return 'commitments'
-  if (names.length === 1) return names[0]
-  if (names.length === 2) return `${names[0]} and ${names[1]}`
-  if (names.length === 3) return `${names[0]}, ${names[1]} and ${names[2]}`
-  return `${names[0]}, ${names[1]} and ${names.length - 2} more`
+/**
+ * How the bucket's balance is tied up, as label and amount rows: amounts sit on the right and never
+ * shorten, labels give way. The set-aside row opens to each name in full (with what each holds when
+ * there are several, which read as a count), so a long name or list never crowds the card.
+ */
+function TiedMoney({ availability, bucket, masked, currency }: {
+  availability: BucketTiedMoney
+  bucket: string
+  masked: boolean
+  currency: string
+}) {
+  const { held } = availability
+  const amount = (value: number, tone = 'font-semibold text-foreground') => (
+    <SensitiveAmount value={value} isMasked={masked} formatFn={money => formatCurrencyVal(money, currency)} className={cn('shrink-0 whitespace-nowrap tabular-nums', tone)} />
+  )
+  const setAsideLabel = masked || held.length === 0
+    ? 'Set aside'
+    : held.length === 1 ? `Set aside for ${held[0].name}` : `Set aside for ${held.length} commitments`
+  const row = 'flex min-h-6 items-baseline justify-between gap-3'
+  return (
+    <div className="space-y-0.5">
+      {availability.goals > 0 && (held.length > 0 && !masked ? (
+        <details className="group/held">
+          <summary className={cn(row, 'cursor-pointer list-none rounded-sm [&::-webkit-details-marker]:hidden')}>
+            <span className="flex min-w-0 items-center gap-1">
+              <span className="truncate">{setAsideLabel}</span>
+              <ChevronDown aria-hidden="true" className="size-3.5 shrink-0 transition-transform group-open/held:rotate-180" />
+            </span>
+            {amount(availability.goals)}
+          </summary>
+          <ul className="mt-1 mb-1.5 space-y-1 border-l border-border/70 pl-3">
+            {held.map((commitment, index) => (
+              <li key={`${commitment.name}-${index}`} className={row}>
+                <span className="min-w-0 [overflow-wrap:anywhere]">{commitment.name}</span>
+                {held.length > 1 && amount(commitment.amount, 'text-muted-foreground')}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : (
+        <div className={row}>
+          <span className="min-w-0 truncate">{setAsideLabel}</span>
+          {amount(availability.goals)}
+        </div>
+      ))}
+      {availability.bills > 0 && <div className={row}><span className="min-w-0 truncate">Bills still due</span>{amount(availability.bills)}</div>}
+      <div className={row}><span className="min-w-0 truncate">Free to spend</span>{amount(availability.free)}</div>
+      {availability.short > 0 && !masked && (
+        <div className="pt-1 text-amber-700 dark:text-amber-300">
+          <div className={cn(row, 'font-medium')}>
+            <span className="min-w-0 truncate">Short</span>
+            {amount(availability.short, 'font-semibold')}
+          </div>
+          <p className="text-amber-700/90 dark:text-amber-300/90">Add money to {bucket} to cover what it holds back.</p>
+        </div>
+      )}
+    </div>
+  )
 }

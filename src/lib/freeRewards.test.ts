@@ -114,6 +114,7 @@ describe('getBucketTiedMoney', () => {
     ]
     expect(getBucketTiedMoney(1000, goals, 150, 'Stability')).toEqual({
       goals: 400, bills: 150, free: 450, short: 0, commitments: ['Car service', 'Holiday'],
+      held: [{ name: 'Car service', amount: 300 }, { name: 'Holiday', amount: 100 }],
     })
   })
 

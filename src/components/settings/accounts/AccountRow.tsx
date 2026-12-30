@@ -77,7 +77,7 @@ export function AccountRow({
           aria-describedby={summaryId}
           className="absolute inset-0 z-0 size-full min-h-0 rounded-none p-0 hover:bg-transparent focus-visible:-outline-offset-2"
         />
-        <div id={summaryId} className="pointer-events-none relative flex items-center gap-3">
+        <div id={summaryId} className="pointer-events-none relative flex flex-wrap items-center gap-x-3 gap-y-1">
           <span
             className="grid size-9 shrink-0 place-items-center rounded-full"
             style={{ backgroundColor: `color-mix(in srgb, ${bucketColor} 14%, transparent)`, color: bucketColor }}
@@ -85,7 +85,9 @@ export function AccountRow({
           >
             <AccountIcon className="size-[1.125rem]" />
           </span>
-          <div className="min-w-0 flex-1">
+          {/* At least 8rem for the name: on a narrow phone with large text and a long balance, the
+              balance moves under the name rather than squeezing it to a letter per line. */}
+          <div className="min-w-0 flex-1 basis-32">
             <span title={account.name} className={cn('line-clamp-2 block min-w-0 break-words text-body font-medium', account.isArchived ? 'text-muted-foreground line-through decoration-border' : 'text-foreground')}>
               {account.name}
             </span>
@@ -105,7 +107,8 @@ export function AccountRow({
               />
             </div>
           </div>
-          <div className="shrink-0 text-right">
+          <div className="ml-auto flex shrink-0 items-center gap-3">
+          <div className="text-right">
             <SensitiveAmount
               value={cardNote === 'Owed' ? owed : account.remaining}
               isMasked={hideSensitive}
@@ -118,6 +121,7 @@ export function AccountRow({
             {cardNote && <span className="mt-0.5 block text-caption text-muted-foreground">{cardNote}</span>}
           </div>
           <ChevronDown aria-hidden="true" className={cn('size-4 shrink-0 text-muted-foreground transition-transform duration-(--duration-enter) ease-fluid', isOpen && 'rotate-180')} />
+          </div>
         </div>
       </div>
 

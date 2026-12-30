@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { BucketImpactCard } from './BucketImpactCard'
 
@@ -10,7 +10,9 @@ describe('BucketImpactCard', () => {
     render(<BucketImpactCard impact={impact} warning={warning} currency="MYR" masked={false} />)
     const alert = screen.getByRole('alert')
     expect(alert.textContent).toMatch(/604\.48 short for bills and commitments/)
-    expect(alert.textContent).toMatch(/980\.00 in bills and .*350\.00 set aside for commitments\. You can still save it\./)
+    expect(alert.textContent).toMatch(/Bills still due.*980\.00/)
+    expect(alert.textContent).toMatch(/Set aside for commitments.*350\.00/)
+    expect(alert.textContent).toMatch(/You can still save it\./)
     expect(screen.getByRole('status').textContent).toMatch(/Essentials left this cycle/)
   })
 
@@ -25,11 +27,27 @@ describe('BucketImpactCard', () => {
     expect(container.textContent).not.toMatch(/\d/)
     expect(container.querySelector('.text-red-600')).toBeNull()
   })
-  it('tells a transfer that waits for the tick to tick it, not that it can be saved', () => {
+  it('leaves a transfer that waits for the tick to the tick, not to a line saying it can be saved', () => {
     render(<BucketImpactCard impact={impact} warning={warning} currency="MYR" masked={false}
       commitmentTransfer={{ required: true, confirmed: false, setConfirmed: () => {} }} />)
     const alert = screen.getByRole('alert')
-    expect(alert.textContent).toMatch(/Tick Move it anyway to go ahead\./)
+    expect(screen.getByRole('checkbox', { name: 'Move it anyway' })).toBeTruthy()
     expect(alert.textContent).not.toMatch(/You can still save it/)
+  })
+
+  it('keeps long and many commitment names to one line each, and opens to every name in full', () => {
+    const names = ['Holiday in Hokkaido with the whole family next December', 'SuperLongInsuranceRenewalNameWithoutAnySpacesAtAll', 'Car']
+    render(<BucketImpactCard impact={impact} warning={{ ...warning, commitments: names }} currency="MYR" masked={false} />)
+    const summary = screen.getByText('Set aside for 3 commitments')
+    expect(summary.className).toContain('truncate')
+    fireEvent.click(summary)
+    for (const name of names) expect(screen.getByText(name).className).toContain('overflow-wrap:anywhere')
+    expect(screen.getByText(/350\.00/).className).toContain('whitespace-nowrap')
+  })
+
+  it('cuts a single long name, never its amount', () => {
+    render(<BucketImpactCard impact={impact} warning={{ ...warning, needs: { bills: 0, goals: 123456789.5, target: 0 }, commitments: ['A'.repeat(120)] }} currency="MYR" masked={false} />)
+    expect(screen.getByText(`Set aside for ${'A'.repeat(120)}`).className).toContain('truncate')
+    expect(screen.getByText(/123,456,789\.50/).className).toContain('shrink-0')
   })
 })

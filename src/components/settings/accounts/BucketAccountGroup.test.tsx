@@ -83,7 +83,7 @@ describe('BucketAccountGroup', () => {
   it('shows what a bucket holds back only when something does, and masks its values', () => {
     const account = makeAccount({ bucket: 'Rewards', remaining: 1000 })
     const props = { bucket: 'Rewards' as const, description: 'Plans and treats', accounts: [account], allBucketAccounts: [account], currency: 'MYR', isDeleting: () => false, isSyncing: () => false, onAdd: vi.fn(), onEdit: vi.fn(), onDelete: vi.fn(), onUpdateBalances: vi.fn(), openAccountIds: openIds, onToggleAccount: vi.fn() }
-    const tied = { goals: 200, bills: 100, free: 700, short: 0, commitments: ['Holiday'] }
+    const tied = { goals: 200, bills: 100, free: 700, short: 0, commitments: ['Holiday'], held: [{ name: 'Holiday', amount: 200 }] }
     const { rerender } = render(<BucketAccountGroup {...props} hideSensitive={false} availability={tied} />)
     expect(screen.getByText('Set aside for Holiday')).toBeTruthy()
     expect(screen.getByText('Bills still due')).toBeTruthy()
@@ -91,8 +91,9 @@ describe('BucketAccountGroup', () => {
     expect(screen.getByText(/200.00/)).toBeTruthy()
     rerender(<BucketAccountGroup {...props} hideSensitive availability={tied} />)
     expect(screen.queryByText(/200.00/)).toBeNull()
-    expect(screen.getByText('Set aside for commitments')).toBeTruthy()
-    rerender(<BucketAccountGroup {...props} hideSensitive={false} availability={{ goals: 0, bills: 0, free: 1000, short: 0, commitments: [] }} />)
+    expect(screen.getByText('Set aside')).toBeTruthy()
+    expect(screen.queryByText(/Holiday/)).toBeNull()
+    rerender(<BucketAccountGroup {...props} hideSensitive={false} availability={{ goals: 0, bills: 0, free: 1000, short: 0, commitments: [], held: [] }} />)
     expect(screen.queryByText('Free to spend')).toBeNull()
   })
 
@@ -114,12 +115,26 @@ describe('BucketAccountGroup', () => {
         onUpdateBalances={vi.fn()}
         openAccountIds={openIds}
         onToggleAccount={vi.fn()}
-        availability={{ goals: 500, bills: 0, free: 0, short: 200, commitments: ['Car service', 'Holiday', 'Laptop', 'Phone'] }}
+        availability={{
+          goals: 500, bills: 0, free: 0, short: 200,
+          commitments: ['Car service', 'Holiday', 'Laptop', 'Phone'],
+          held: [
+            { name: 'Car service', amount: 200 }, { name: 'Holiday', amount: 150 },
+            { name: 'AVeryLongCommitmentNameWithNoSpacesAtAllThatKeepsGoing', amount: 100 }, { name: 'Phone', amount: 50 },
+          ],
+        }}
       />,
     )
-    expect(screen.getByText('Set aside for Car service, Holiday and 2 more')).toBeTruthy()
+    // Four names read as a count; opening it lists every one, a long name wrapping rather than cut.
+    const summary = screen.getByText('Set aside for 4 commitments')
+    expect(summary.closest('details')?.open).toBe(false)
+    fireEvent.click(summary)
+    expect(summary.closest('details')?.open).toBe(true)
+    expect(screen.getByText('AVeryLongCommitmentNameWithNoSpacesAtAllThatKeepsGoing').className).toContain('overflow-wrap:anywhere')
+    expect(screen.getByText(/150\.00/)).toBeTruthy()
     expect(screen.queryByText('Bills still due')).toBeNull()
-    expect(screen.getByText(/Stability is .*200\.00 short of what it holds back/)).toBeTruthy()
+    expect(screen.getByText('Short')).toBeTruthy()
+    expect(screen.getByText('Add money to Stability to cover what it holds back.')).toBeTruthy()
   })
 
   it('renders empty dashed state when bucket has no accounts', () => {

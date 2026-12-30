@@ -1,5 +1,5 @@
-import { AlertTriangle } from 'lucide-react'
-import { describeOutflowWarning, type BucketImpact, type BucketOutflowWarning } from '../../../lib/transactionBucketWarnings'
+import { AlertTriangle, ChevronDown } from 'lucide-react'
+import { describeOutflowWarning, outflowWarningRows, type BucketImpact, type BucketOutflowWarning, type OutflowWarningRow } from '../../../lib/transactionBucketWarnings'
 import { getCategoryChartColor } from '../../../lib/categoryColors'
 import { cn, formatCurrencyVal } from '../../../lib/utils'
 import { AmountText } from '../../ui/AmountText'
@@ -24,7 +24,13 @@ export function BucketImpactCard({ impact, warning, currency, masked, commitment
   commitmentTransfer?: { required: boolean; confirmed: boolean; setConfirmed: (confirmed: boolean) => void }
 }) {
   const overdrawn = !masked && impact.after < 0
-  const notice = !masked && warning ? describeOutflowWarning(warning, value => formatCurrencyVal(value, currency), { mustConfirm: commitmentTransfer?.required }) : null
+  const money = (value: number) => formatCurrencyVal(value, currency)
+  const notice = !masked && warning ? describeOutflowWarning(warning, money, { mustConfirm: commitmentTransfer?.required }) : null
+  const rows = notice && warning ? outflowWarningRows(warning) : []
+  // The checkbox says what to do on a transfer that waits for it; anything else can still be saved.
+  const note = !warning || commitmentTransfer?.required
+    ? rows.length === 0 && warning ? `${warning.bucket} will go below zero.` : null
+    : rows.length === 0 ? `${warning.bucket} will go below zero. You can still save it.` : 'You can still save it.'
   return (
     <div className="rounded-control inset-group">
       <div role="status" aria-live="polite" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3.5 py-3 text-label">
@@ -45,8 +51,13 @@ export function BucketImpactCard({ impact, warning, currency, masked, commitment
             <AlertTriangle className="size-4" />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-body font-semibold tabular-nums text-foreground">{notice.title}</p>
-            <p className="mt-0.5 text-caption text-muted-foreground">{notice.detail}</p>
+            <p className="text-body font-semibold tabular-nums text-balance text-foreground">{notice.title}</p>
+            {rows.length > 0 && (
+              <div aria-label={`What ${warning?.bucket} still has to cover`} className="mt-1.5 space-y-0.5 text-caption text-muted-foreground">
+                {rows.map(row => <WarningRow key={row.kind} row={row} money={money} />)}
+              </div>
+            )}
+            {note && <p className="mt-1 text-caption text-muted-foreground">{note}</p>}
             {commitmentTransfer?.required && (
               <label className="mt-2 flex min-h-11 cursor-pointer items-center gap-2.5 text-label text-foreground lg:min-h-9">
                 <Checkbox
@@ -59,6 +70,37 @@ export function BucketImpactCard({ impact, warning, currency, masked, commitment
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+const ROW = 'flex min-h-6 items-baseline justify-between gap-3'
+
+/** One thing the bucket still has to cover: its label gives way, its amount never does. */
+function WarningRow({ row, money }: { row: OutflowWarningRow; money: (value: number) => string }) {
+  const figure = <span className="shrink-0 whitespace-nowrap font-medium tabular-nums text-foreground">{money(row.amount)}</span>
+  if (row.kind !== 'commitments') {
+    return <div className={ROW}><span className="min-w-0 truncate">{row.kind === 'target' ? 'Stability target' : 'Bills still due'}</span>{figure}</div>
+  }
+  const names = row.names ?? []
+  if (names.length === 0) {
+    return <div className={ROW}><span className="min-w-0 truncate">Set aside for commitments</span>{figure}</div>
+  }
+  // The row opens to every name in full, each wrapping rather than cut; several read as a count.
+  return (
+    <div>
+      <details className="group/held">
+        <summary className={cn(ROW, 'cursor-pointer list-none [&::-webkit-details-marker]:hidden')}>
+          <span className="flex min-w-0 items-center gap-1">
+            <span className="truncate">{names.length === 1 ? `Set aside for ${names[0]}` : `Set aside for ${names.length} commitments`}</span>
+            <ChevronDown aria-hidden="true" className="size-3.5 shrink-0 transition-transform group-open/held:rotate-180" />
+          </span>
+          {figure}
+        </summary>
+        <ul className="mt-1 mb-1 space-y-0.5 border-l border-border/70 pl-3">
+          {names.map((name, index) => <li key={`${name}-${index}`} className="[overflow-wrap:anywhere]">{name}</li>)}
+        </ul>
+      </details>
     </div>
   )
 }

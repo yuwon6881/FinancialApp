@@ -195,7 +195,7 @@ describe('LoanRepaymentSheet', () => {
     fireEvent.click(screen.getByRole('combobox', { name: 'Pay from account' }))
     fireEvent.click(screen.getByRole('option', { name: 'Growth account (Growth)' }))
     expect(await screen.findByText(/short for commitments/)).toBeTruthy()
-    expect(screen.getByText(/set aside for Laptop/)).toBeTruthy()
+    expect(screen.getByText(/Set aside for Laptop/)).toBeTruthy()
   })
 
 })

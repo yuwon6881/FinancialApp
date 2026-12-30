@@ -188,7 +188,7 @@ export function PayEarlySheet({
       onClose={onClose}
       title={
         <div className="min-w-0">
-          <div className="text-sm font-semibold text-foreground">Pay {payment.name} early</div>
+          <div className="line-clamp-2 text-sm font-semibold text-foreground [overflow-wrap:anywhere]">Pay {payment.name} early</div>
           <p className="text-xs font-normal text-muted-foreground">{payment.nextDueDate ? `Due ${formatOccurrenceDate(payment.nextDueDate)}` : 'Not due yet'}</p>
         </div>
       }
@@ -302,9 +302,9 @@ export function PayEarlySheet({
             )}
 
             {assignedAccount ? (
-              <div className="flex items-center justify-between rounded-control inset-group px-3.5 py-3">
-                <span className="text-xs text-muted-foreground">Pay from account</span>
-                <span className="text-caption font-semibold text-foreground">{assignedAccount.name}</span>
+              <div className="flex items-center justify-between gap-3 rounded-control inset-group px-3.5 py-3">
+                <span className="shrink-0 text-xs text-muted-foreground">Pay from account</span>
+                <span title={assignedAccount.name} className="min-w-0 truncate text-caption font-semibold text-foreground">{assignedAccount.name}</span>
               </div>
             ) : accountOptions.length > 0 ? (
               <FormField label="Pay from account" id="pay-early-account-select" required>

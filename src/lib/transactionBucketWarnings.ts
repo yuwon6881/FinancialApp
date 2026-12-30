@@ -161,3 +161,32 @@ export function describeOutflowWarning(
     detail: `${bucket} still has to cover ${covers.join(' and ')}. ${goAhead}`,
   }
 }
+
+export interface OutflowWarningRow {
+  kind: 'target' | 'bills' | 'commitments'
+  amount: number
+  /** For the commitments row: every commitment holding money in the bucket, the largest first. */
+  names?: string[]
+}
+
+/**
+ * What the bucket still has to cover, as rows the card lays out label beside amount, so a long
+ * commitment name or several of them never stretch a sentence across the warning. The amounts are
+ * the ones `describeOutflowWarning` names, in the same order.
+ */
+export function outflowWarningRows({ shortfall, needs: { bills, goals, target }, commitments }: BucketOutflowWarning): OutflowWarningRow[] {
+  const names = (commitments ?? []).map(name => name.trim()).filter(Boolean)
+  const held: OutflowWarningRow = { kind: 'commitments', amount: goals, names }
+  if (target > 0 && target >= goals) {
+    const reachesGoals = goals > 0 && shortfall > roundMoney(target - goals)
+    return [
+      { kind: 'target', amount: target },
+      ...(bills > 0 ? [{ kind: 'bills' as const, amount: bills }] : []),
+      ...(reachesGoals ? [held] : []),
+    ]
+  }
+  return [
+    ...(bills > 0 ? [{ kind: 'bills' as const, amount: bills }] : []),
+    ...(goals > 0 ? [held] : []),
+  ]
+}

@@ -53,7 +53,10 @@ test('Rewards account edit takes the real balance, shows what stays free, and cl
   await waitForStableLayout(page)
 
   const rewardsGroup = page.locator('#bucket-account-group-Rewards')
-  await expect(rewardsGroup.getByText(/487\.25/)).toBeVisible()
+  // Held back is shown as its parts: what Weekend trip holds and the bill still due, then what is free.
+  await expect(rewardsGroup.getByText('Set aside for Weekend trip')).toBeVisible()
+  await expect(rewardsGroup.getByText(/400\.00/).first()).toBeVisible()
+  await expect(rewardsGroup.getByText(/87\.25/).first()).toBeVisible()
   await expect(rewardsGroup.getByText(/565\.18/)).toBeVisible()
 
   await rewardsGroup.getByRole('button', { name: 'Details for RYT Reward', exact: true }).click()

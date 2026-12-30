@@ -96,12 +96,14 @@ export function ReceiptSplitItemRow({
       desktopActions={false}
       contentClassName={cn('group/line px-4 py-3.5', lowConfidence && 'bg-amber-500/6')}
     >
-      <div className="flex items-start gap-3">
-        <div className={cn('min-w-0 flex-1 transition-opacity', isExcluded && 'opacity-60')}>
-          <div className="flex min-w-0 items-center gap-1.5">
-            <h4 className="min-w-0 line-clamp-2 text-body font-medium text-foreground [overflow-wrap:anywhere]">{itemLabel}</h4>
+      {/* The name keeps at least 9rem: on a narrow phone with large text, the line's figure moves
+          under it rather than squeezing the name and its price to nothing. */}
+      <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
+        <div className={cn('min-w-0 flex-1 basis-36 transition-opacity', isExcluded && 'opacity-60')}>
+          <div className="flex min-w-0 items-start gap-1.5">
+            <h4 className="min-w-0 text-body font-medium text-foreground [overflow-wrap:anywhere]">{itemLabel}</h4>
             {lowConfidence && (
-              <span className="shrink-0 rounded-full bg-amber-500/12 px-1.5 text-micro text-amber-700 dark:text-amber-300">Check</span>
+              <span className="mt-0.5 shrink-0 rounded-full bg-amber-500/12 px-1.5 text-micro text-amber-700 dark:text-amber-300">Check</span>
             )}
           </div>
           {!showPriceInput && (
@@ -121,7 +123,7 @@ export function ReceiptSplitItemRow({
           )}
         </div>
 
-        <div className="flex shrink-0 items-start gap-1">
+        <div className="ml-auto flex shrink-0 items-start gap-1">
           <div className="text-right">
             <p
               className={cn(

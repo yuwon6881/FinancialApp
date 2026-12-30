@@ -275,7 +275,7 @@ describe('PayEarlySheet', () => {
     )
 
     expect(screen.getByText(/short for commitments/)).toBeTruthy()
-    expect(screen.getByText(/set aside for Holiday/)).toBeTruthy()
+    expect(screen.getByText(/Set aside for Holiday/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /Pay now/i }))
     expect(onPayEarly).toHaveBeenCalledWith('rp-electricity', 250, 'acc-main', true)
   })
