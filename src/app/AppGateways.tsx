@@ -1,4 +1,4 @@
-import React, { lazy, Suspense } from 'react'
+import React, { Suspense } from 'react'
 import { ToastHost } from '../components/ui/ToastHost'
 import { AppProvider } from '../contexts/AppProvider'
 import type { AppContextValue } from '../contexts/AppContext'
@@ -11,12 +11,13 @@ import type { useAppDialogs } from './useAppDialogs'
 import type { useFinancialData } from './useFinancialData'
 import type { useCycleNavigation } from './useCycleNavigation'
 import { hasCompleteAccountCoverage } from '../lib/ledgerAccountCoverage'
+import { lazyScreen } from '../lib/lazyScreen'
 // Only a first-run user with an uncovered bucket ever sees it, so it stays off the startup path.
-const AccountCoverageGateway = lazy(() => import('./AccountCoverageGateway').then(m => ({ default: m.AccountCoverageGateway })))
+const AccountCoverageGateway = lazyScreen(() => import('./AccountCoverageGateway').then(m => ({ default: m.AccountCoverageGateway })))
 
-const LoginView = lazy(() => import('../components/LoginView').then(m => ({ default: m.LoginView })))
-const LockScreen = lazy(() => import('../components/LockScreen').then(m => ({ default: m.LockScreen })))
-const PwaLaunchGate = lazy(() => import('./PwaLaunchGate').then(m => ({ default: m.PwaLaunchGate })))
+const LoginView = lazyScreen(() => import('../components/LoginView').then(m => ({ default: m.LoginView })))
+const LockScreen = lazyScreen(() => import('../components/LockScreen').then(m => ({ default: m.LockScreen })))
+const PwaLaunchGate = lazyScreen(() => import('./PwaLaunchGate').then(m => ({ default: m.PwaLaunchGate })))
 
 export interface AppGatewaysProps {
   session: ReturnType<typeof useAppSession>

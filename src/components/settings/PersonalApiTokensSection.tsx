@@ -1,12 +1,13 @@
 import { Suspense, useEffect, useState } from 'react'
 import { KeyRound } from 'lucide-react'
-import { lazyOnline } from '../../lib/lazyOnline'
+import { lazyScreen } from '../../lib/lazyScreen'
 import { DisclosurePanel } from '../ui/DisclosurePanel'
+import { PersonalApiTokensMissing } from './personalApiTokens/PersonalApiTokensMissing'
 import { usePersonalApiTokens } from './personalApiTokens/usePersonalApiTokens'
 
-const PersonalApiTokensBody = lazyOnline(
+const PersonalApiTokensBody = lazyScreen(
   () => import('./personalApiTokens/PersonalApiTokensBody').then(m => ({ default: m.PersonalApiTokensBody })),
-  () => import('./personalApiTokens/PersonalApiTokensOffline'),
+  PersonalApiTokensMissing,
 )
 
 export function PersonalApiTokensSection({ hideSensitive }: { hideSensitive: boolean }) {

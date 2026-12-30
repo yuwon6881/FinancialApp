@@ -1,5 +1,5 @@
 import { CustomSelect } from './ui/CustomSelect'
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { Download, Loader2, UploadCloud } from 'lucide-react'
 import { VaultRetentionNotice } from './documents/VaultRetentionNotice'
 import { useDocumentsView } from './documents/view/useDocumentsView'
@@ -26,14 +26,16 @@ import { useOptimisticList } from '../lib/useOptimisticList'
 import { sharedCapOf } from '../lib/taxReliefTotals'
 import { Badge } from './ui/Badge'
 import { SectionHeader } from './ui/SectionHeader'
+import { lazyScreen } from '../lib/lazyScreen'
+import { MissingSheet } from './MissingScreen'
 
 // Only the server can carry these out, so they are fetched rather than installed for offline use.
 const loadUploadSheet = () => import('./documents/DocumentUploadSheet').then(module => ({ default: module.DocumentUploadSheet }))
 const loadMoveSheet = () => import('./documents/view/DocumentMoveSheet').then(module => ({ default: module.DocumentMoveSheet }))
 const loadExpiredYearModal = () => import('./documents/ExpiredYearDeleteModal').then(module => ({ default: module.ExpiredYearDeleteModal }))
-const DocumentUploadSheet = lazy(loadUploadSheet)
-const DocumentMoveSheet = lazy(loadMoveSheet)
-const ExpiredYearDeleteModal = lazy(loadExpiredYearModal)
+const DocumentUploadSheet = lazyScreen(loadUploadSheet, MissingSheet)
+const DocumentMoveSheet = lazyScreen(loadMoveSheet, MissingSheet)
+const ExpiredYearDeleteModal = lazyScreen(loadExpiredYearModal, MissingSheet)
 
 const NO_SHARED_CAPS: TaxReliefSharedCap[] = []
 

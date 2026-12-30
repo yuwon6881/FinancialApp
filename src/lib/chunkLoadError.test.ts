@@ -8,6 +8,7 @@ describe('chunkLoadError', () => {
     expect(isChunkLoadError(new Error('Importing a module script failed.'))).toBe(true)
     expect(isChunkLoadError(new Error('ChunkLoadError: Loading chunk 456 failed.'))).toBe(true)
     expect(isChunkLoadError(new Error('Loading chunk 123 failed'))).toBe(true)
+    expect(isChunkLoadError(new Error('Unable to preload CSS for /assets/screen-abc.css'))).toBe(true)
     expect(isChunkLoadError(new TypeError('Load failed'))).toBe(true)
   })
 

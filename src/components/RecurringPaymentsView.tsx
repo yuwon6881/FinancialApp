@@ -12,8 +12,9 @@ import type { LoanLoadStatus } from '../app/financialData/useLoanData'
 import { formatSensitiveAmount } from './recurring/formatters'
 import type { PaymentBucketContext } from '../lib/transactionBucketWarnings'
 import { occurrencePaidSoFar, occurrenceRemaining } from '../lib/recurringPayments'
+import { lazyScreen } from '../lib/lazyScreen'
 
-const LoansSection = React.lazy(() => import('./recurring/loans/LoansSection').then(module => ({ default: module.LoansSection })))
+const LoansSection = lazyScreen(() => import('./recurring/loans/LoansSection').then(module => ({ default: module.LoansSection })))
 import { PayEarlySheet } from './recurring/PayEarlySheet'
 
 /** Bills and Loans share this view; Plan's section row chooses between them by address. */

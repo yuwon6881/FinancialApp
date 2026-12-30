@@ -36,8 +36,9 @@ import { FingerprintSection } from './settings/FingerprintSection'
 import { InvestmentPlanSection } from './settings/InvestmentPlanSection'
 import { useIsDenseContent } from '../lib/breakpoints'
 import { cn } from '../lib/utils'
+import { lazyScreen } from '../lib/lazyScreen'
 
-const AccountsSection = React.lazy(() => import('./settings/accounts/AccountsSection').then(m => ({ default: m.AccountsSection })))
+const AccountsSection = lazyScreen(() => import('./settings/accounts/AccountsSection').then(m => ({ default: m.AccountsSection })))
 
 /**
  * The `section` value each tab is addressed by, matching what the navigation rail links to.

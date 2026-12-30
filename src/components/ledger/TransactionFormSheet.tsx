@@ -1,4 +1,4 @@
-import { forwardRef, lazy, Suspense, useCallback, useEffect, useImperativeHandle, useState } from 'react'
+import { forwardRef, Suspense, useCallback, useEffect, useImperativeHandle, useState } from 'react'
 import { useAppContext } from '../../contexts/AppContext'
 import type { LedgerAddPrefill } from '../../app/useCycleNavigation'
 import { BottomSheet } from '../ui/BottomSheet'
@@ -34,9 +34,11 @@ import { stickySheetFooterClass } from '../ui/panelStyles'
 import { BucketImpactCard } from './transaction-form/BucketImpactCard'
 import type { StabilityTopUpContext, UseTransactionFormOptions } from './transaction-form/useTransactionFormOptions'
 import { financialCalendarDate } from '../../lib/financialDate'
+import { lazyScreen } from '../../lib/lazyScreen'
+import { MissingSheet } from '../MissingScreen'
 
-const ReceiptSplitSheet = lazy(() =>
-  import('./ReceiptSplitSheet').then(module => ({ default: module.ReceiptSplitSheet })))
+const ReceiptSplitSheet = lazyScreen(() =>
+  import('./ReceiptSplitSheet').then(module => ({ default: module.ReceiptSplitSheet })), MissingSheet)
 
 export interface TransactionFormSheetProps {
   categories: TransactionCategory[]

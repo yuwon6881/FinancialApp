@@ -1,4 +1,4 @@
-import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import path from 'node:path'
@@ -17,19 +17,46 @@ let server: Server
 let origin = ''
 /** A worker script with different bytes is all a browser needs to treat a deploy as new. */
 let release = 1
+/** Whether that release also renamed files, as one that changed the app does. The old names are gone. */
+let renamed = false
+
+/** The entry and the Ask AI panel, which the install leaves out, under the names of the next release. */
+const nextNames = () => readdirSync(path.join(root, 'assets')).flatMap(file => {
+  const hash = /^(?:index|AiAssistantPanel)-([\w-]{8})\.js$/.exec(file)?.[1]
+  return hash ? [[hash, `next${hash.slice(4)}`] as const] : []
+})
+const swap = (text: string, direction: 'forward' | 'back') => nextNames()
+  .reduce((result, [current, next]) => direction === 'forward' ? result.replaceAll(current, next) : result.replaceAll(next, current), text)
 
 test.beforeEach(async () => {
   release = 1
+  renamed = false
   server = createServer((request, response) => {
     const { pathname } = new URL(request.url || '/', 'http://localhost')
-    const requested = path.join(root, decodeURIComponent(pathname))
-    const file = requested.startsWith(root) && existsSync(requested) && statSync(requested).isFile()
-      ? requested
-      : path.join(root, 'index.html')
-    response.setHeader('Content-Type', types[path.extname(file)] || 'application/octet-stream')
+    const isAsset = pathname.startsWith('/assets/')
+    const requested = path.join(root, renamed ? swap(decodeURIComponent(pathname), 'back') : decodeURIComponent(pathname))
+    const exists = requested.startsWith(root) && existsSync(requested) && statSync(requested).isFile()
+    // Like the host: a file of another release is not found, and any other address opens the app.
+    if (isAsset && (!exists || (renamed && swap(pathname, 'forward') !== pathname))) {
+      response.writeHead(404, { 'Content-Type': 'text/plain', 'Cache-Control': 'public, max-age=31536000, immutable' })
+      response.end('NOT_FOUND')
+      return
+    }
+    const file = exists ? requested : path.join(root, 'index.html')
+    const type = types[path.extname(file)] || 'application/octet-stream'
+    response.setHeader('Content-Type', type)
     response.setHeader('Cache-Control', 'no-store')
-    if (pathname === '/sw.js') response.end(`${readFileSync(file, 'utf8')}\n// release ${release}`)
-    else createReadStream(file).pipe(response)
+    if (!/html|javascript/.test(type)) {
+      response.end(readFileSync(file))
+      return
+    }
+    let text = readFileSync(file, 'utf8')
+    if (renamed) text = swap(text, 'forward')
+    if (pathname === '/sw.js') {
+      if (renamed) text = text.replace(/"revision":"\w+","url":"index\.html"/, `"revision":"release-${release}","url":"index.html"`)
+      text += `\n// release ${release}`
+    }
+    response.end(text)
   })
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
   origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
@@ -111,4 +138,43 @@ test('a new release never reloads over an entry being typed', async ({ page, con
   })
   await expect.poll(sameDocument).toBe(0)
   await expect(page.getByText('Neighbourhood Grocer', { exact: true })).toBeVisible()
+})
+
+test('an app whose release was replaced still opens, then moves itself to the new one', async ({ page, context }) => {
+  test.setTimeout(120_000)
+  // Playwright's own page checks count as user gestures; this is an app nobody has touched yet.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'userActivation', { configurable: true, value: { hasBeenActive: false } })
+  })
+  const build = () => page.locator('script[type="module"][src]').first().getAttribute('src')
+  await openApp(page)
+  await expect.poll(() => worker(page), { timeout: 60_000 }).toMatchObject({ active: true })
+  await page.reload()
+  await expect.poll(() => worker(page)).toMatchObject({ controlled: true })
+  const before = await build()
+
+  // A device that installed this release but never opened it has no copy of the Ask AI file.
+  await page.evaluate(async () => {
+    await caches.delete('app-assets')
+    localStorage.setItem('update-probe', 'kept')
+  })
+  const crashes: string[] = []
+  page.on('console', message => { if (message.text().startsWith('[ErrorBoundary]')) crashes.push(message.text()) })
+  release = 2
+  renamed = true
+  await page.reload()
+
+  // The old worker can look busy to the browser for minutes; stopping it makes the handover land now.
+  const devtools = await context.newCDPSession(page)
+  await devtools.send('ServiceWorker.enable')
+  await expect.poll(async () => {
+    const state = await worker(page).catch(() => null)
+    if (state?.waiting) await devtools.send('ServiceWorker.stopAllWorkers')
+    return build().catch(() => before)
+  }, { timeout: 45_000, intervals: [1_000] }).not.toBe(before)
+
+  await expect(page.getByText('Neighbourhood Grocer', { exact: true })).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByRole('button', { name: 'Ask AI', exact: true })).toBeVisible()
+  expect(await page.evaluate(() => localStorage.getItem('update-probe'))).toBe('kept')
+  expect(crashes).toEqual([])
 })

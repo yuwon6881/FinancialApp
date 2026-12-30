@@ -9,6 +9,8 @@ import type { AppTab } from '../../types'
 import type { SensitivePreferenceStatus } from '../../app/useAppPreferences'
 import { DESTINATIONS, destinationForTab, type Destination } from './navModel'
 import { UserProfileDropdown } from './UserProfileDropdown'
+import { lazyScreen } from '../../lib/lazyScreen'
+import { MissingPart } from '../MissingScreen'
 
 export interface SidebarProps {
   activeTab: AppTab
@@ -36,7 +38,7 @@ export interface SidebarProps {
 }
 
 // The cycle card is decoration beside the navigation, so it loads after the shell rather than with it.
-const CycleCard = React.lazy(() => import('./SidebarCycleCard').then(module => ({ default: module.SidebarCycleCard })))
+const CycleCard = lazyScreen(() => import('./SidebarCycleCard').then(module => ({ default: module.SidebarCycleCard })), MissingPart)
 
 const COLLAPSED_KEY = 'lumen:sidebar-collapsed'
 

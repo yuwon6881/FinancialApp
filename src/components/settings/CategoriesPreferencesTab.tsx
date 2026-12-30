@@ -23,8 +23,9 @@ import { MutationButtonContent } from '../ui/MutationButtonContent'
 import { CategoryCleanupReviewPanel } from './CategoryCleanupReviewPanel'
 import { Badge } from '../ui/Badge'
 import { SETTINGS_LIST_PAGE_SIZE } from './SettingsListPagination'
+import { lazyScreen } from '../../lib/lazyScreen'
 
-const CategoryLimitsCard = React.lazy(() => import('./CategoryLimitsCard').then(module => ({ default: module.CategoryLimitsCard })))
+const CategoryLimitsCard = lazyScreen(() => import('./CategoryLimitsCard').then(module => ({ default: module.CategoryLimitsCard })))
 
 /**
  * One segment per flow type, so a specific type is a single click. The control used to be one pill

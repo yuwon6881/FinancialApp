@@ -1,10 +1,12 @@
-import { lazy, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { useAppDialogs } from './useAppDialogs'
 import type { useFinancialData } from './useFinancialData'
 import { canReviewFailedOpWhileMasked } from '../lib/outboxSettingProjection'
+import { lazyScreen } from '../lib/lazyScreen'
+import { MissingSheet } from '../components/MissingScreen'
 
-const FailedSyncModal = lazy(() => import('../components/FailedSyncModal').then(module => ({ default: module.FailedSyncModal })))
-const AccountPlacementReviewSheet = lazy(() => import('../components/AccountPlacementReviewSheet').then(module => ({ default: module.AccountPlacementReviewSheet })))
+const FailedSyncModal = lazyScreen(() => import('../components/FailedSyncModal').then(module => ({ default: module.FailedSyncModal })), MissingSheet)
+const AccountPlacementReviewSheet = lazyScreen(() => import('../components/AccountPlacementReviewSheet').then(module => ({ default: module.AccountPlacementReviewSheet })), MissingSheet)
 
 export interface FailedSyncOverlaysProps {
   hideSensitive: boolean

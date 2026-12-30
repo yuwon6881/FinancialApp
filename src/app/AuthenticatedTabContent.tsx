@@ -1,4 +1,4 @@
-import { lazy, Suspense, useRef, type Dispatch, type SetStateAction } from 'react'
+import { Suspense, useRef, type Dispatch, type SetStateAction } from 'react'
 import type { AppTab, DashboardData, SavingsGoalFundingBucket } from '../types'
 import type { useAiActionRouter } from './useAiActionRouter'
 import type { useAppDialogs } from './useAppDialogs'
@@ -23,23 +23,25 @@ import { pageBarState } from './pageBar'
 import { cyclePlaceholder, PAGE_BAR, sectionsPlaceholder } from './PageBarPlaceholder'
 import { pendingBucketBills } from '../lib/freeRewards'
 import { financialDate } from '../lib/financialDate'
+import { lazyScreen } from '../lib/lazyScreen'
+import { MissingPart } from '../components/MissingScreen'
 // Lazy like the views it sits above: the picker's select control is not part of the eager
 // critical path, and the pages that need it are lazily loaded anyway.
 // The section row only exists on hub destinations, so it travels with their lazy views rather than
 // with the shell; the placeholders keep their height so the page does not shift when they land.
-const HubNav = lazy(() => import('../components/nav/HubNav').then(module => ({ default: module.HubNav })))
-const CycleSwitcher = lazy(() => import('../components/ui/CycleSwitcher').then(module => ({ default: module.CycleSwitcher })))
+const HubNav = lazyScreen(() => import('../components/nav/HubNav').then(module => ({ default: module.HubNav })), MissingPart)
+const CycleSwitcher = lazyScreen(() => import('../components/ui/CycleSwitcher').then(module => ({ default: module.CycleSwitcher })), MissingPart)
 
-const DashboardView = lazy(() => import('../components/DashboardView').then(module => ({ default: module.DashboardView })))
-const ReportsView = lazy(() => import('../components/ReportsView').then(module => ({ default: module.ReportsView })))
-const RecurringPaymentsView = lazy(() => import('../components/RecurringPaymentsView').then(module => ({ default: module.RecurringPaymentsView })))
-const LedgerView = lazy(() => import('../components/LedgerView').then(module => ({ default: module.LedgerView })))
-const CommitmentsRewardsView = lazy(() => import('../components/CommitmentsRewardsView').then(module => ({ default: module.CommitmentsRewardsView })))
-const DraftStagingView = lazy(() => import('../components/DraftStagingView').then(module => ({ default: module.DraftStagingView })))
-const InvestmentsView = lazy(() => import('../components/InvestmentsView').then(module => ({ default: module.InvestmentsView })))
-const DocumentsView = lazy(() => import('../components/DocumentsView').then(module => ({ default: module.DocumentsView })))
-const ForecastView = lazy(() => import('../components/ForecastView').then(module => ({ default: module.ForecastView })))
-const EmergencyFundView = lazy(() => import('../components/EmergencyFundView').then(module => ({ default: module.EmergencyFundView })))
+const DashboardView = lazyScreen(() => import('../components/DashboardView').then(module => ({ default: module.DashboardView })))
+const ReportsView = lazyScreen(() => import('../components/ReportsView').then(module => ({ default: module.ReportsView })))
+const RecurringPaymentsView = lazyScreen(() => import('../components/RecurringPaymentsView').then(module => ({ default: module.RecurringPaymentsView })))
+const LedgerView = lazyScreen(() => import('../components/LedgerView').then(module => ({ default: module.LedgerView })))
+const CommitmentsRewardsView = lazyScreen(() => import('../components/CommitmentsRewardsView').then(module => ({ default: module.CommitmentsRewardsView })))
+const DraftStagingView = lazyScreen(() => import('../components/DraftStagingView').then(module => ({ default: module.DraftStagingView })))
+const InvestmentsView = lazyScreen(() => import('../components/InvestmentsView').then(module => ({ default: module.InvestmentsView })))
+const DocumentsView = lazyScreen(() => import('../components/DocumentsView').then(module => ({ default: module.DocumentsView })))
+const ForecastView = lazyScreen(() => import('../components/ForecastView').then(module => ({ default: module.ForecastView })))
+const EmergencyFundView = lazyScreen(() => import('../components/EmergencyFundView').then(module => ({ default: module.EmergencyFundView })))
 
 export interface AuthenticatedTabContentProps {
   prefs: ReturnType<typeof useAppPreferences>

@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react'
+import { Suspense } from 'react'
 import { ToastHost } from '../components/ui/ToastHost'
 import { LaunchReady } from './LaunchReady'
 import { ViewFallback } from './AppShellComponents'
@@ -10,8 +10,9 @@ import type { useAppPreferences } from './useAppPreferences'
 import type { useAppDialogs } from './useAppDialogs'
 import type { useFinancialData } from './useFinancialData'
 import type { useCycleNavigation } from './useCycleNavigation'
+import { lazyScreen } from '../lib/lazyScreen'
 
-const AccountCoverageGate = lazy(() => import('../components/AccountCoverageGate').then(m => ({ default: m.AccountCoverageGate })))
+const AccountCoverageGate = lazyScreen(() => import('../components/AccountCoverageGate').then(m => ({ default: m.AccountCoverageGate })))
 
 export interface AccountCoverageGatewayProps {
   session: Pick<ReturnType<typeof useAppSession>, 'handleLogout'>

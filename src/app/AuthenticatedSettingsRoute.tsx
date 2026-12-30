@@ -1,4 +1,4 @@
-import React, { lazy } from 'react'
+import React from 'react'
 import { Capacitor } from '@capacitor/core'
 import { clearLocalFinancialData } from '../lib/cache'
 import { buildMutationSuccessToast, buildUndoSuccessToast } from '../lib/mutationToast'
@@ -10,8 +10,9 @@ import type { useAppDialogs } from './useAppDialogs'
 import type { usePushNotifications } from './usePushNotifications'
 import type { DashboardData, InvestmentAllocationOverview, SavingsGoalFundingBucket } from '../types'
 import type { SettingsScope } from '../components/settings/settingsScopes'
+import { lazyScreen } from '../lib/lazyScreen'
 
-const SettingsView = lazy(() => import('../components/SettingsView').then(module => ({ default: module.SettingsView })))
+const SettingsView = lazyScreen(() => import('../components/SettingsView').then(module => ({ default: module.SettingsView })))
 
 export interface AuthenticatedSettingsRouteProps {
   /** Settings, Plan › Budget or Wealth › Accounts. */

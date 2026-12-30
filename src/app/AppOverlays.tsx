@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from 'react'
+import { Suspense, useEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import type { DashboardData, PendingNotification } from '../types'
 import { MONTH_NAMES } from '../lib/cycle'
 import type { useAppDialogs } from './useAppDialogs'
@@ -17,13 +17,15 @@ import { CustomConfirmModal } from '../components/ui/CustomConfirmModal'
 import { FailedSyncOverlays } from './FailedSyncOverlays'
 import { updateAppSearch } from '../lib/appLocation'
 import type { QuickAddAction } from '../components/nav/QuickAddSheet'
+import { lazyScreen } from '../lib/lazyScreen'
+import { MissingSheet } from '../components/MissingScreen'
 
-const BillReviewSheet = lazy(() => import('../components/bill-review/BillReviewSheet').then(module => ({ default: module.BillReviewSheet })))
-const PasswordPromptModal = lazy(() => import('../components/PasswordPromptModal').then(module => ({ default: module.PasswordPromptModal })))
-const CycleSummaryModal = lazy(() => import('../components/CycleSummaryModal').then(module => ({ default: module.CycleSummaryModal })))
-const CustomAlertModal = lazy(() => import('../components/ui/CustomAlertModal').then(module => ({ default: module.CustomAlertModal })))
-const GlobalSearch = lazy(() => loadGlobalSearch().then(module => ({ default: module.GlobalSearch })))
-const QuickAddSheet = lazy(() => import('../components/nav/QuickAddSheet').then(module => ({ default: module.QuickAddSheet })))
+const BillReviewSheet = lazyScreen(() => import('../components/bill-review/BillReviewSheet').then(module => ({ default: module.BillReviewSheet })), MissingSheet)
+const PasswordPromptModal = lazyScreen(() => import('../components/PasswordPromptModal').then(module => ({ default: module.PasswordPromptModal })), MissingSheet)
+const CycleSummaryModal = lazyScreen(() => import('../components/CycleSummaryModal').then(module => ({ default: module.CycleSummaryModal })), MissingSheet)
+const CustomAlertModal = lazyScreen(() => import('../components/ui/CustomAlertModal').then(module => ({ default: module.CustomAlertModal })), MissingSheet)
+const GlobalSearch = lazyScreen(() => loadGlobalSearch().then(module => ({ default: module.GlobalSearch })), MissingSheet)
+const QuickAddSheet = lazyScreen(() => import('../components/nav/QuickAddSheet').then(module => ({ default: module.QuickAddSheet })), MissingSheet)
 
 interface AppOverlaysProps {
   dialogs: ReturnType<typeof useAppDialogs>
