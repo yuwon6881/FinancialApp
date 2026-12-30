@@ -1,8 +1,13 @@
-import { createElement, lazy, useEffect, useState, type ComponentProps, type ComponentType } from 'react'
+import { createElement, lazy, useSyncExternalStore, type ComponentProps, type ComponentType } from 'react'
 
 /** Counts the times failed screens were allowed to try again. */
 let round = 0
 const mounted = new Set<() => void>()
+
+const subscribe = (retry: () => void) => {
+  mounted.add(retry)
+  return () => { mounted.delete(retry) }
+}
 
 /** Lets every screen that could not be fetched ask for its file again, now or when it next opens. */
 export function retryFailedScreens() {
@@ -42,13 +47,12 @@ export function lazyScreen<T extends ComponentType<any>>(
     return current
   }
 
+  const asItIs = () => current
+
   return function OnDemandScreen(props: ComponentProps<T>) {
-    const [screen, setScreen] = useState(latest)
-    useEffect(() => {
-      const retry = () => setScreen(latest())
-      mounted.add(retry)
-      return () => { mounted.delete(retry) }
-    }, [])
-    return createElement(screen, props)
+    // A sheet can stay mounted while closed. Its file is worth another try only once it is opened:
+    // a try made while closed would fail unseen, and the opening would then show that old failure.
+    const isClosed = (props as { isOpen?: boolean }).isOpen === false
+    return createElement(useSyncExternalStore(subscribe, isClosed ? asItIs : latest), props)
   }
 }

@@ -30,15 +30,15 @@ it('closes the sheet and offers a reload once the update is ready, without takin
 
   expect(onClose).toHaveBeenCalledOnce()
   expect(document.querySelector('input')?.value).toBe('12.50')
-  expect(titles()).toEqual(['One moment', 'Update ready'])
-  showToast.mock.calls[1]?.[3].onAction()
+  expect(titles()).toEqual(['Update ready'])
+  showToast.mock.calls[0]?.[3].onAction()
   expect(openNewestVersion).toHaveBeenCalledOnce()
 })
 
 it('says to try again when nothing newer exists, and lets the next opening fetch the file', async () => {
   moveToNewestVersion.mockResolvedValue('none')
   await act(async () => { render(<MissingSheet onClose={vi.fn()} />) })
-  expect(titles()).toEqual(['One moment', 'That did not load'])
+  expect(titles()).toEqual(['That did not load'])
   expect(retryFailedScreens).toHaveBeenCalledOnce()
 })
 
@@ -49,4 +49,20 @@ it('names the missing connection when offline, and drops the question Ask AI was
   expect(titles()).toEqual(['You are offline'])
   expect(onInvocationConsumed).toHaveBeenCalledOnce()
   expect(moveToNewestVersion).not.toHaveBeenCalled()
+})
+
+it('says it is on its way when the check takes a while', async () => {
+  vi.useFakeTimers()
+  try {
+    let finish = (_update: string) => {}
+    moveToNewestVersion.mockReturnValue(new Promise(resolve => { finish = resolve }))
+    await act(async () => { render(<MissingSheet onClose={vi.fn()} />) })
+    expect(showToast).not.toHaveBeenCalled()
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000) })
+    expect(titles()).toEqual(['One moment'])
+    await act(async () => { finish('opening') })
+    expect(titles()).toEqual(['One moment'])
+  } finally {
+    vi.useRealTimers()
+  }
 })

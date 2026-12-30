@@ -5,6 +5,9 @@ import { moveToNewestVersion, openNewestVersion } from '../lib/appUpdate'
 import { retryFailedScreens } from '../lib/lazyScreen'
 import { hasUnsavedWork } from '../lib/pageIdle'
 
+/** A check that takes longer than this is worth a word; a quick one only the outcome. */
+const SAY_SO_AFTER_MS = 600
+
 interface MissingSheetProps {
   isOpen?: boolean
   onClose: () => void
@@ -25,18 +28,19 @@ export function MissingSheet({ isOpen = true, onClose, onInvocationConsumed }: M
       showToast('This needs an internet connection. Reconnect, then open it again.', 'You are offline', 'warning')
       return
     }
-    showToast('This is not on your device yet. Getting it now.', 'One moment', 'info')
+    const slow = window.setTimeout(() => showToast('Getting it now.', 'One moment', 'info'), SAY_SO_AFTER_MS)
     const update = await moveToNewestVersion(() => !hasUnsavedWork())
+    window.clearTimeout(slow)
     if (update === 'opening') return
     if (update === 'ready') {
-      showToast('Save what you are typing, then reload to open it.', 'Update ready', 'info', {
+      showToast('Save your entry, then reload.', 'Update ready', 'info', {
         label: 'Reload',
         icon: RotateCw,
         onAction: () => { void openNewestVersion() },
       })
       return
     }
-    showToast('Check your connection, then open it again.', 'That did not load', 'warning')
+    showToast('Check your connection and try again.', 'That did not load', 'warning')
     retryFailedScreens()
   })
   useEffect(() => {

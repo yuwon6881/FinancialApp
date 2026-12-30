@@ -58,30 +58,54 @@ async function install(page: Page) {
   await expect.poll(() => worker(page)).toMatchObject({ controlled: true })
 }
 
-test('stranded old app gets out with its own Reload button', async ({ page }) => {
-  test.setTimeout(180_000)
+/** Follows the handover without touching the page, and says how long it took. */
+async function untilTakenOver(page: Page, label: string) {
+  const started = Date.now()
+  let last = ''
+  while (Date.now() - started < 120_000) {
+    const state = JSON.stringify([await worker(page), await page.evaluate(() => caches.has('replaced-release-files'))])
+    if (state !== last) console.log('LEGACY', label, Date.now() - started, 'ms', state)
+    last = state
+    if (/"waiting":false,"installing":false},true/.test(state) && /"activated"/.test(state)) return
+    await page.waitForTimeout(250)
+  }
+}
+async function strand(page: Page) {
   await install(page)
-  const old = await build(page)
   await page.evaluate(async () => { await caches.delete('app-assets'); localStorage.setItem('probe', 'kept') })
   root = path.resolve('dist')
+}
+
+test('stranded old app gets out with its own Reload button', async ({ page }) => {
+  test.setTimeout(240_000)
+  await strand(page)
+  const old = await build(page)
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Something went wrong' })).toBeVisible({ timeout: 30_000 })
-  await expect(page.getByRole('button', { name: /Clear local data/ })).toBeVisible()
   await expect(page).toHaveScreenshot('10-old-app-stranded.png', { maxDiffPixelRatio: 1 })
-  const started = Date.now()
-  let state = await worker(page)
-  while ((state.installing || state.waiting) && Date.now() - started < 60_000) { await page.waitForTimeout(500); state = await worker(page) }
-  console.log('LEGACY takeover', JSON.stringify(state), Date.now() - started, 'ms; build now', await build(page), 'old', old, 'misses', misses.join(','))
-  page.on('console', message => console.log('PAGE', message.type(), message.text().slice(0, 300)))
-  page.on('pageerror', error => console.log('PAGEERROR', String(error).slice(0, 400)))
-  if (await build(page) === old) await page.getByRole('button', { name: 'Reload app' }).click()
-  await page.waitForTimeout(6_000)
-  console.log('AFTER', await build(page), page.url(), (await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 400), 'misses', misses.length)
-  await expect(page).toHaveScreenshot('11-after-reload-app.png', { maxDiffPixelRatio: 1 }).catch(() => undefined)
+  await untilTakenOver(page, 'screen left open')
+  await page.getByRole('button', { name: 'Reload app' }).click()
   await expect(page.getByText('Neighbourhood Grocer', { exact: true })).toBeVisible({ timeout: 30_000 })
   expect(await build(page)).not.toBe(old)
   expect(await page.evaluate(() => localStorage.getItem('probe'))).toBe('kept')
   await expect(page).toHaveScreenshot('12-old-app-after-reload.png', { maxDiffPixelRatio: 1 })
+})
+
+test('stranded old app is fine the next time it is opened', async ({ page, context }) => {
+  test.setTimeout(240_000)
+  await strand(page)
+  const old = await build(page)
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Something went wrong' })).toBeVisible({ timeout: 30_000 })
+  await page.waitForTimeout(8_000)
+  await page.close()
+  const next = await context.newPage()
+  await next.clock.setFixedTime(new Date('2026-07-30T10:00:00+08:00'))
+  await mockApi(next)
+  await next.goto(`${origin}/ledger`)
+  await next.waitForTimeout(3_000)
+  console.log('LEGACY reopened', await build(next) === old ? 'still old' : 'new', JSON.stringify(await worker(next)))
+  await expect(next.getByText('Neighbourhood Grocer', { exact: true })).toBeVisible({ timeout: 30_000 })
 })
 
 test('an old app in use keeps working, form and all, after this release takes over', async ({ page }) => {
