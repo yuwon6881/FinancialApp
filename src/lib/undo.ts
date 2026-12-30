@@ -2,6 +2,7 @@ import type { ToastAction } from '../components/ui/ToastViewport'
 import type { InvestmentAccount, InvestmentActivity, InvestmentCashFlow, InvestmentInstrument, LedgerAccount, Loan, RecurringPayment, SavingsGoal, TaxReliefCategoryDefinition, TaxReliefSharedCap, Transaction, TransactionCategory, VaultDocument, WishlistItem } from '../types'
 import { financialDate } from './financialDate'
 import { computeOccurrenceOnOrAfter, DEFAULT_REMINDER_SETTINGS } from './recurringPayments'
+import { settingWrites } from './outboxSettingProjection'
 import { createFinalId, createLocalNumericId, type DispatchResult, type EntityKind, type OutboxPayload, type QueuedOp } from './outbox'
 
 /**
@@ -67,6 +68,9 @@ const isLoanResult = (result: DispatchResult): result is Loan =>
 const isCommitmentResult = (result: DispatchResult): result is SavingsGoal =>
   Boolean(result && typeof result === 'object' && 'earmarkedAmount' in result && 'id' in result)
 
+const isAccountResult = (result: DispatchResult): result is LedgerAccount =>
+  Boolean(result && typeof result === 'object' && 'bucket' in result && 'kind' in result && 'id' in result)
+
 const isRewardResult = (result: DispatchResult): result is WishlistItem =>
   Boolean(result && typeof result === 'object' && 'isPurchased' in result && 'id' in result)
 
@@ -78,6 +82,16 @@ function editedState(before: UndoSnapshot, changed: OutboxPayload | undefined): 
   const edited: OutboxPayload = { ...toPayload(before), ...changed }
   delete edited.undoSnapshot
   return edited
+}
+
+/** Puts back only the limit or the kind of money this edit changed, not what the other one was then. */
+function categoryUndoPayload(before: TransactionCategory, changed: OutboxPayload | undefined): OutboxPayload {
+  return {
+    name: before.name,
+    ...(changed?.type !== undefined && changed.type !== before.type ? { type: before.type } : {}),
+    ...(changed?.cycleLimit !== undefined && changed.cycleLimit !== (before.cycleLimit ?? null) ? { cycleLimit: before.cycleLimit ?? null } : {}),
+    undoSnapshot: editedState(before, changed),
+  }
 }
 
 const DOCUMENT_AMOUNT_FIELDS = ['amount', 'amountCurrency', 'amountStatus'] as const
@@ -240,7 +254,10 @@ export function buildUndoAction(
       const deleted = isLoanResult(result) ? result : before
       return deleted ? action('loan', 'add', String(op.targetId), toPayload(deleted)) : undefined
     }
-    case 'ledgerAccount:delete':
+    case 'ledgerAccount:delete': {
+      const deleted = isAccountResult(result) ? result : before
+      return deleted ? action('ledgerAccount', 'add', String(op.targetId), toPayload(deleted)) : undefined
+    }
     case 'investmentAccount:delete':
     case 'investmentInstrument:delete':
       return before ? action(op.entity, 'add', String(before.id), toPayload(before)) : undefined
@@ -326,6 +343,7 @@ export function buildUndoAction(
       return before ? action(op.entity, op.type === 'delete' ? 'add' : 'update', String(op.targetId), {
         ...toPayload(before),
         taxYear: op.payload?.taxYear,
+        ...(op.type === 'update' ? { undoSnapshot: editedState(before, op.payload) } : {}),
       }) : undefined
     case 'savingsGoal:update': {
       if (!before) return undefined
@@ -371,12 +389,21 @@ export function buildUndoAction(
       })
     }
     case 'ledgerAccount:update':
+      return before
+        ? action('ledgerAccount', 'update', String(op.targetId), { ...toPayload(before), undoSnapshot: editedState(before, op.payload) })
+        : undefined
     case 'category:update':
+      return before
+        ? action('category', 'update', String(op.targetId), categoryUndoPayload(before as TransactionCategory, op.payload))
+        : undefined
     case 'investmentAccount:update':
     case 'investmentInstrument:update':
+      return before ? action(op.entity, 'update', String(op.targetId), toPayload(before)) : undefined
     case 'investmentActivity:update':
     case 'investmentCashFlow:update':
-      return before ? action(op.entity, 'update', String(op.targetId), toPayload(before)) : undefined
+      return before
+        ? action(op.entity, 'update', String(op.targetId), { ...toPayload(before), undoSnapshot: editedState(before, op.payload) })
+        : undefined
     case 'vaultDocument:update':
       return before ? action('vaultDocument', 'update', String(op.targetId), documentUndoPayload(before as VaultDocument, op.payload)) : undefined
     case 'investmentPlan:update':
@@ -445,7 +472,11 @@ export function buildUndoAction(
             : undefined
       }
       return op.targetId !== 'summarySeen' && persisted && typeof persisted === 'object'
-        ? action('settings', 'update', String(op.targetId), { ...(persisted as object) })
+        ? action('settings', 'update', String(op.targetId), {
+            ...(persisted as object),
+            // As it stands after the save, so another device's change since then is not undone too.
+            ...(op.targetId === 'settings' ? { undoSnapshot: { ...(persisted as object), ...settingWrites('settings', op.payload) } } : {}),
+          } as OutboxPayload)
         : undefined
     default:
       return undefined

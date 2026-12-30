@@ -434,6 +434,7 @@ export function useFinancialData(options: Omit<UseFinancialDataOptions, 'usernam
     enqueue,
     mutateQueueDurably,
     mutateFailedOps,
+    getPendingOps,
     getFailedOps,
     setSavingsGoals,
     addPendingLedgerTransaction,

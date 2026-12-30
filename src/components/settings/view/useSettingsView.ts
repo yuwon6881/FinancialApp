@@ -40,6 +40,10 @@ const USAGE_LOOKBACK_CYCLES = 6
 // decision at hand ("what can I safely remove?"), so we don't show it.
 const RARELY_USED_MAX_COUNT = 2
 
+/** A saved share as a percentage, without what the arithmetic adds: 0.07 is 7, not 7.000000000000001. */
+export const shareInput = (share: number) => String(Math.round(share * 1_000_000) / 10_000)
+const typedShare = (percent: string) => Math.round((parseFloat(percent) || 0) * 10_000) / 1_000_000
+
 export function useSettingsView(options: UseSettingsViewOptions) {
   const isCompact = useIsCompact()
   const {
@@ -140,25 +144,26 @@ export function useSettingsView(options: UseSettingsViewOptions) {
     // Transactions added or recategorised on another device change these counts.
   }, [activeSettings.cycleDay, catchUpTick, loadCategoryUsage])
 
+  // One effect a setting: a change that arrives from another device fills in its own field, and
+  // what is being edited in the others stays.
   useEffect(() => {
     setTargetInput(activeSettings.targetStabilityFund.toString())
-    setEssentialsAllocInput((activeSettings.essentialsAlloc * 100).toString())
-    setGrowthAllocInput((activeSettings.growthAlloc * 100).toString())
-    setStabilityAllocInput((activeSettings.stabilityAlloc * 100).toString())
-    setRewardsAllocInput((activeSettings.rewardsAlloc * 100).toString())
+  }, [activeSettings.targetStabilityFund])
+  useEffect(() => {
+    setEssentialsAllocInput(shareInput(activeSettings.essentialsAlloc))
+    setGrowthAllocInput(shareInput(activeSettings.growthAlloc))
+    setStabilityAllocInput(shareInput(activeSettings.stabilityAlloc))
+    setRewardsAllocInput(shareInput(activeSettings.rewardsAlloc))
+  }, [activeSettings.essentialsAlloc, activeSettings.growthAlloc, activeSettings.stabilityAlloc, activeSettings.rewardsAlloc])
+  useEffect(() => {
     setCycleDayInput(activeSettings.cycleDay.toString())
+  }, [activeSettings.cycleDay])
+  useEffect(() => {
     setStabilityOverflowRedirectInput(activeSettings.stabilityOverflowRedirect || 'Split: Growth 50%, Rewards 50%')
+  }, [activeSettings.stabilityOverflowRedirect])
+  useEffect(() => {
     setCurrencyInput(activeSettings.currency || 'USD')
-  }, [
-    activeSettings.targetStabilityFund,
-    activeSettings.essentialsAlloc,
-    activeSettings.growthAlloc,
-    activeSettings.stabilityAlloc,
-    activeSettings.rewardsAlloc,
-    activeSettings.cycleDay,
-    activeSettings.stabilityOverflowRedirect,
-    activeSettings.currency
-  ])
+  }, [activeSettings.currency])
 
   const allocSum = useMemo(() => {
     const e = parseFloat(essentialsAllocInput) || 0
@@ -224,10 +229,10 @@ export function useSettingsView(options: UseSettingsViewOptions) {
 
     onUpdateSettings({
       targetStabilityFund: target,
-      essentialsAlloc: (parseFloat(essentialsAllocInput) || 0) / 100,
-      growthAlloc: (parseFloat(growthAllocInput) || 0) / 100,
-      stabilityAlloc: (parseFloat(stabilityAllocInput) || 0) / 100,
-      rewardsAlloc: (parseFloat(rewardsAllocInput) || 0) / 100,
+      essentialsAlloc: typedShare(essentialsAllocInput),
+      growthAlloc: typedShare(growthAllocInput),
+      stabilityAlloc: typedShare(stabilityAllocInput),
+      rewardsAlloc: typedShare(rewardsAllocInput),
       stabilityOverflowRedirect: stabilityOverflowRedirectInput,
       cycleDay: cycle,
       currency: currencyInput

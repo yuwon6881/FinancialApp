@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { LedgerAccount, Loan, LoanRepaymentPreviewCycle, LoanRepaymentPreviewResult, RecurringPayment, StabilityReloadAnswer } from '../../types'
-import { financialDate } from '../../lib/financialDate'
+import { formatDateForApi } from '../../lib/cycle'
+import { useFinancialToday } from '../../lib/useFinancialToday'
 import { previewAdvanceRepayment } from '../../lib/api/loans'
 import { evaluateMathString } from '../../lib/math'
 import { MAX_MONEY_AMOUNT, MAX_MONEY_AMOUNT_LABEL } from '../../lib/moneyLimits'
@@ -58,6 +59,7 @@ export function LoanRepaymentSheet({
   onFullSettlement,
 }: LoanRepaymentSheetProps) {
   const [tab, setTab] = useState<RepaymentTab>('advance')
+  const today = formatDateForApi(useFinancialToday())
   const [cyclesInput, setCyclesInput] = useState('1')
   const [quoteAmount, setQuoteAmount] = useState('')
   const [selectedAccountId, setSelectedAccountId] = useState('')
@@ -276,7 +278,7 @@ export function LoanRepaymentSheet({
   const reloadQuestion = reload.asked && (
     <StabilityReloadIntentCard
       {...reload.card}
-      date={financialDate()}
+      date={today}
       amount={(tab === 'advance' ? activePreview?.totalAmount : settlementAmount) ?? 0}
       cycleDay={cycleDay}
       currency={currency}

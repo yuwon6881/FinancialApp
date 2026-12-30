@@ -246,7 +246,7 @@ export async function fetchWalletBalance(signal?: AbortSignal): Promise<number> 
   return deobfuscateAmount(data.totalBalance)
 }
 
-export async function updateSettings(settings: {
+interface BudgetSettings {
   targetStabilityFund: number
   essentialsAlloc: number
   growthAlloc: number
@@ -259,10 +259,22 @@ export async function updateSettings(settings: {
   stabilityOverflowRedirect?: string
   /** When the user made the change (an offline save's queue time); the server bounds it. */
   effectiveAt?: string
-}): Promise<void> {
+}
+
+/**
+ * `seen` is the settings as they were when this save was made. With it the server keeps what another
+ * device changed in the meantime and this save left alone.
+ */
+export async function updateSettings(settings: BudgetSettings, seen?: Partial<BudgetSettings>): Promise<void> {
   await requestVoid('/financial/settings', {
     method: 'PUT',
-    ...jsonBody({ ...settings, targetStabilityFund: obfuscateAmount(settings.targetStabilityFund) }),
+    ...jsonBody({
+      ...settings,
+      targetStabilityFund: obfuscateAmount(settings.targetStabilityFund),
+      ...(typeof seen?.targetStabilityFund === 'number'
+        ? { seen: { ...seen, targetStabilityFund: obfuscateAmount(seen.targetStabilityFund) } }
+        : {}),
+    }),
     errorMessage: 'Failed to update financial settings',
   })
   invalidateCache()

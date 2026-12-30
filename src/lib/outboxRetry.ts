@@ -18,6 +18,22 @@ export function isSupersededBy(refused: QueuedOp, saved: QueuedOp): boolean {
     && Object.entries(refused.payload ?? {}).every(([key, value]) => key === 'undoSnapshot' || value === undefined || saved.payload?.[key] !== undefined)
 }
 
+/**
+ * The queue after the server turned a new record down while a later change to it still waits, or
+ * nothing when none does. The record was never saved, so an edit made since is part of the add, and
+ * may well be what puts it right; a delete made since leaves nothing to report.
+ */
+export function withRefusedAddCorrected(queue: readonly QueuedOp[], add: QueuedOp): QueuedOp[] | undefined {
+  if (add.type !== 'add') return undefined
+  const at = queue.findIndex(op => op.id !== add.id && sameRecord(op, add))
+  const later = queue[at]
+  if (later?.type !== 'update' && later?.type !== 'delete') return undefined
+  if (later.type === 'delete') return queue.filter(op => op !== later && op.id !== add.id)
+  const payload = { ...add.payload, ...later.payload }
+  delete payload.undoSnapshot
+  return queue.flatMap(op => op === later ? [] : op.id === add.id ? [{ ...add, payload, wasSent: undefined }] : [op])
+}
+
 /** Refused changes back in the queue, each ahead of any newer change waiting for the same record. */
 export function requeueRefused(queue: readonly QueuedOp[], refused: readonly QueuedOp[]): QueuedOp[] {
   const next = [...queue]

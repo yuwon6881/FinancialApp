@@ -221,4 +221,32 @@ describe('SmartAmountInput tab navigation', () => {
       expect(button.getAttribute('tabindex')).not.toBe('-1')
     })
   })
+
+  const Plain = ({ start, decimals }: { start: string; decimals?: number }) => {
+    const [value, setValue] = useState(start)
+    return <SmartAmountInput aria-label="amount" decimals={decimals} value={value} onChange={event => setValue(event.target.value)} />
+  }
+  const leaveWith = (input: HTMLInputElement, typed?: string) => {
+    fireEvent.focus(input)
+    if (typed !== undefined) fireEvent.change(input, { target: { value: typed } })
+    fireEvent.blur(input)
+    return input.value
+  }
+
+  it('keeps a share price as it was typed, and works a sum out as finely', () => {
+    render(<Plain start="" decimals={10} />)
+    const input = screen.getByLabelText('amount') as HTMLInputElement
+    expect(leaveWith(input, '0.485')).toBe('0.485')
+    expect(leaveWith(input, '5')).toBe('5.00')
+    expect(leaveWith(input, '0.0000001')).toBe('0.0000001')
+    expect(leaveWith(input, '0.48+0.005')).toBe('0.485')
+    expect(leaveWith(input, '1÷3')).toBe('0.3333333333')
+  })
+
+  it('changes nothing when the field is only passed through', () => {
+    render(<Plain start="1234.5678" />)
+    const input = screen.getByLabelText('amount') as HTMLInputElement
+    expect(leaveWith(input)).toBe('1234.5678')
+    expect(leaveWith(input, '12.345')).toBe('12.35')
+  })
 })

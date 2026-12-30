@@ -324,10 +324,20 @@ export function createInvestmentActivity(value: InvestmentActivityMutation): Pro
   }))
 }
 
-export function updateInvestmentActivity(id: string, value: InvestmentActivityMutation): Promise<void> {
+/** What an edit is compared with on the server; the money of a movement is sent without its sign. */
+const seenActivity = ({ accountId, instrumentId, type, tradeDate, units, unitPrice, cashAmount, fees, taxes, splitFrom, splitTo }: InvestmentActivity) =>
+  ({ accountId, instrumentId, type, tradeDate, units, unitPrice, cashAmount, fees, taxes, splitFrom, splitTo })
+const seenCashFlow = ({ accountId, currency, type, amount, date, toCurrency, toAmount }: InvestmentCashFlow) =>
+  ({ accountId, currency, type, amount: Math.abs(amount), date, toCurrency, toAmount })
+
+/**
+ * `seen` is the activity as it was when this edit was made. With it the server keeps what another
+ * device changed in the meantime and this edit left alone.
+ */
+export function updateInvestmentActivity(id: string, value: InvestmentActivityMutation, seen?: InvestmentActivity): Promise<void> {
   return invalidateAfter(requestVoid(`/investments/transactions/${id}`, {
     method: 'PUT',
-    ...jsonBody(value),
+    ...jsonBody(seen ? { ...value, seen: seenActivity(seen) } : value),
     errorMessage: 'Could not update investment activity',
   }))
 }
@@ -375,10 +385,11 @@ export function createInvestmentCashFlow(value: InvestmentCashFlowInput): Promis
 export function updateInvestmentCashFlow(
   id: string,
   value: InvestmentCashFlowInput,
+  seen?: InvestmentCashFlow,
 ): Promise<InvestmentCashFlow> {
   return invalidateAfter(request(`/investments/cash-flows/${id}`, {
     method: 'PUT',
-    ...jsonBody(value),
+    ...jsonBody(seen ? { ...value, seen: seenCashFlow(seen) } : value),
     errorMessage: 'Could not update cash movement',
   }))
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Check, Pencil, Sparkles, X } from 'lucide-react'
 import type { VaultDocument } from '../../../types'
 import { getErrorMessage } from '../../../lib/errors'
+import { typedAmount } from '../../../lib/math'
 import { MAX_MONEY_AMOUNT, MAX_MONEY_AMOUNT_LABEL } from '../../../lib/moneyLimits'
 import { useAppPrefs } from '../../../contexts/AppContext'
 import { cn } from '../../../lib/utils'
@@ -90,7 +91,7 @@ export function DocumentAmountEditor({ document, updateDocument, currency, disab
       setError('Enter an amount, or press ✕ to leave this unchanged.')
       return
     }
-    const amount = Number(trimmed)
+    const amount = typedAmount(trimmed)
     if (!Number.isFinite(amount) || amount < 0) {
       setError('Enter an amount of zero or more.')
       return

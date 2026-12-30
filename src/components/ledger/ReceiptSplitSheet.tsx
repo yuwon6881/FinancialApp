@@ -17,6 +17,7 @@ import {
   takeLine,
   type LineChoice,
 } from '../../lib/receiptSplitPlan'
+import { typedAmount } from '../../lib/math'
 import { formatCurrencyVal } from '../../lib/utils'
 import { formatOccurrenceDate } from '../../lib/formatOccurrenceDate'
 import { BottomSheet } from '../ui/BottomSheet'
@@ -70,8 +71,7 @@ function editableUnitPrice(item: ReceiptSplitItem): number | null {
 }
 
 function parsedPrice(value: string): number | null {
-  if (!value.trim()) return null
-  const parsed = Number(value)
+  const parsed = typedAmount(value)
   return Number.isFinite(parsed) ? Math.max(0, parsed) : null
 }
 

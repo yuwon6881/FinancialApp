@@ -11,6 +11,7 @@ import { focusFirstInvalidField } from '../../ui/formValidation'
 import { useAppUi } from '../../../contexts/AppContext'
 import { getErrorMessage } from '../../../lib/errors'
 import { mapServerErrorToField, type ServerFieldRule } from '../../../lib/formErrors'
+import { roundMoney } from '../../../lib/money'
 import { MAX_MONEY_AMOUNT } from '../../../lib/moneyLimits'
 import { useSyncStatus } from '../../../lib/useOptimisticList'
 import { cn } from '../../../lib/utils'
@@ -116,7 +117,7 @@ export function TaxReliefLimitsSheet({
     else if (name.length > MAX_CATEGORY_NAME_LENGTH) errors.name = `Category names must be ${MAX_CATEGORY_NAME_LENGTH} characters or fewer.`
 
     const rawLimit = input.limit.trim()
-    const limit = Number(rawLimit)
+    const limit = roundMoney(Number(rawLimit))
     if (!rawLimit || !Number.isFinite(limit) || limit <= 0) errors.limit = 'Enter a limit greater than zero.'
     else if (limit > MAX_CATEGORY_LIMIT) errors.limit = 'That limit is larger than this tracker supports.'
 

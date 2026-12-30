@@ -1,6 +1,7 @@
 import { CheckCircle2 } from 'lucide-react'
 import { describeDueDistance, isVariableBill, upcomingBills } from '../../lib/billReview'
-import { financialDate } from '../../lib/financialDate'
+import { formatDateForApi } from '../../lib/cycle'
+import { useFinancialToday } from '../../lib/useFinancialToday'
 import type { RecurringPayment } from '../../types'
 import { CategoryIcon } from '../ui/CategoryIcon'
 import { Button } from '../ui/Button'
@@ -18,7 +19,7 @@ interface BillReviewEmptyProps {
 
 /** Nothing is waiting: say so, then show what will be waiting next. */
 export function BillReviewEmpty({ bills, currency, hideSensitive, onClose, onViewBills, onAddBill }: BillReviewEmptyProps) {
-  const today = financialDate()
+  const today = formatDateForApi(useFinancialToday())
   const upcoming = upcomingBills(bills, today)
   const hasBills = bills.length > 0
 

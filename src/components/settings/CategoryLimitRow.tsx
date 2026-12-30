@@ -1,5 +1,6 @@
 import { ChevronDown } from 'lucide-react'
 import type { CategoryLimitProgress, TransactionCategory } from '../../types'
+import { typedAmount } from '../../lib/math'
 import { cn, formatCurrencyVal, getCurrencySymbol } from '../../lib/utils'
 import { SmartAmountInput } from '../ui/SmartAmountInput'
 import { ToggleButton } from '../ui/ToggleButton'
@@ -41,7 +42,7 @@ export function CategoryLimitRow({
   const symbol = getCurrencySymbol(currency)
   const enabled = draft != null
   const spent = progress?.spent ?? cycleSpend
-  const draftAmount = draft != null && draft.trim() ? Number(draft) : Number.NaN
+  const draftAmount = draft != null ? typedAmount(draft) : Number.NaN
   const limit = Number.isFinite(draftAmount) && draftAmount > 0 ? draftAmount : null
   const unchanged = limit != null && category.cycleLimit != null && Math.abs(limit - category.cycleLimit) < 0.005
   // One rule set with the dashboard: Watch always means projected to go over, never a share

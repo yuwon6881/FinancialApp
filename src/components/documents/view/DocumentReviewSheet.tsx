@@ -3,6 +3,7 @@ import { CheckCircle2, Loader2, Sparkles } from 'lucide-react'
 import type { TaxReliefCategoryDefinition, VaultDocument } from '../../../types'
 import * as api from '../../../lib/api/documents'
 import { applyOpsToList, type QueuedOp } from '../../../lib/outbox'
+import { typedAmount } from '../../../lib/math'
 import { MAX_MONEY_AMOUNT, MAX_MONEY_AMOUNT_LABEL } from '../../../lib/moneyLimits'
 import { getErrorMessage } from '../../../lib/errors'
 import { getCurrencySymbol } from '../../../lib/utils'
@@ -52,6 +53,9 @@ async function loadQueue(request: DocumentReviewRequest, operations: QueuedOp[])
     .filter(document => document.amountStatus === 'NeedsReview')
 }
 
+/** Long enough for the second tap of a double tap, too short to have looked at the next receipt. */
+const SECOND_TAP_MS = 400
+
 /**
  * One document at a time: the receipt on one side, the amount read from it and its relief category
  * on the other, already filled in. "Confirm" writes both and moves on, so checking a batch is a
@@ -70,6 +74,7 @@ export function DocumentReviewSheet({ request, onClose, currency, operations = [
   const [saving, setSaving] = useState(false)
   const [retryAttempt, setRetryAttempt] = useState(0)
   const amountRef = useRef<HTMLInputElement>(null)
+  const shownAtRef = useRef(0)
   const operationsRef = useRef(operations)
   useLayoutEffect(() => { operationsRef.current = operations })
 
@@ -94,6 +99,7 @@ export function DocumentReviewSheet({ request, onClose, currency, operations = [
 
   useEffect(() => {
     if (!current) return
+    shownAtRef.current = Date.now()
     setAmount(current.amount != null ? current.amount.toFixed(2) : '')
     setAmountCurrency(current.amount != null ? current.amountCurrency : (currency.toUpperCase() === 'MYR' ? 'MYR' : 'OTHER'))
     setReliefCategory(current.reliefCategory ?? '')
@@ -124,7 +130,11 @@ export function DocumentReviewSheet({ request, onClose, currency, operations = [
   const confirm = async () => {
     if (!current || saving) return
     const trimmed = amount.trim()
-    const value = Number(trimmed)
+    const value = typedAmount(trimmed)
+    // The button stays where it was while the next receipt slides in under it. A second tap would
+    // confirm a figure that nobody has seen.
+    const isUntouched = trimmed === (current.amount?.toFixed(2) ?? '')
+    if (index > 0 && isUntouched && Date.now() - shownAtRef.current < SECOND_TAP_MS) return
     if (trimmed === '' || !Number.isFinite(value) || value < 0) {
       setError(trimmed === '' ? 'Enter the amount on the receipt, or skip this one for now.' : 'Enter an amount of zero or more.')
       amountRef.current?.focus()
@@ -256,7 +266,7 @@ export function DocumentReviewSheet({ request, onClose, currency, operations = [
                   onKeyDown={event => {
                     if (event.key !== 'Enter') return
                     event.preventDefault()
-                    void confirm()
+                    if (!event.repeat) void confirm()
                   }}
                   inputMode="decimal"
                   aria-label={`Amount for ${current.originalFileName}`}

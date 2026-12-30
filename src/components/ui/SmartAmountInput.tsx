@@ -1,6 +1,6 @@
 import React, { type InputHTMLAttributes, useEffect, useRef, useState } from 'react'
 import { Button } from './Button'
-import { evaluateMathString } from '../../lib/math'
+import { amountText, evaluateMathString } from '../../lib/math'
 import { Input } from './Input'
 
 interface SmartAmountInputProps extends InputHTMLAttributes<HTMLInputElement> {
@@ -13,6 +13,8 @@ interface SmartAmountInputProps extends InputHTMLAttributes<HTMLInputElement> {
   leadingAdornment?: React.ReactNode
   /** `end` lines figures up in a column of amounts. */
   align?: 'start' | 'end'
+  /** Digits kept after the point. Two, for money; a share is priced finer than that. */
+  decimals?: number
 }
 
 const OPERATOR_KEYS = [
@@ -23,8 +25,10 @@ const OPERATOR_KEYS = [
 ] as const
 
 export const SmartAmountInput = React.forwardRef<HTMLInputElement, SmartAmountInputProps>((props, forwardedRef) => {
-  const { className, onChange, onKeyDown, onFocus, onBlur, value, calculator = 'inline', leadingAdornment, align = 'start', ...inputProps } = props
+  const { className, onChange, onKeyDown, onFocus, onBlur, value, calculator = 'inline', leadingAdornment, align = 'start', decimals = 2, ...inputProps } = props
   const inputRef = useRef<HTMLInputElement | null>(null)
+  /** What the field held when it was entered. Passing through it changes nothing. */
+  const enteredWithRef = useRef<string | null>(null)
   const [focused, setFocused] = useState(false)
   const [failedExpression, setFailedExpression] = useState<string | null>(null)
   const feedbackId = React.useId()
@@ -74,14 +78,14 @@ export const SmartAmountInput = React.forwardRef<HTMLInputElement, SmartAmountIn
   const evaluate = () => {
     const expression = inputRef.current?.value.trim() ?? ''
     if (!expression) return
-    const result = evaluateMathString(expression)
+    const result = evaluateMathString(expression, decimals)
     setFailedExpression(result === null ? expression : null)
     // Publish a fixed 2-decimal string ("12.30", not "12.3"). Consumers that
     // re-run the value through a currency mask (the ledger amount field) treat
     // digits as cents, so a dropped trailing zero would be re-parsed as a
     // different number ("12.3" -> "1.23"). Keeping exactly two decimals is
     // stable through that round-trip and correct for plain consumers too.
-    if (result !== null) publishValue(result.toFixed(2))
+    if (result !== null) publishValue(amountText(result, decimals))
   }
 
 
@@ -104,7 +108,7 @@ export const SmartAmountInput = React.forwardRef<HTMLInputElement, SmartAmountIn
   const expression = String(value ?? '')
   const calculationError = !isReadOnly && failedExpression === expression.trim()
   const describedBy = [inputProps['aria-describedby'], calculationError && feedbackId].filter(Boolean).join(' ') || undefined
-  const liveResult = /[+\-×÷*/]/.test(expression.slice(1)) ? evaluateMathString(expression) : null
+  const liveResult = /[+\-×÷*/]/.test(expression.slice(1)) ? evaluateMathString(expression, decimals) : null
 
   return (
     <div className="w-full">
@@ -126,11 +130,15 @@ export const SmartAmountInput = React.forwardRef<HTMLInputElement, SmartAmountIn
             setFailedExpression(null)
             onChange?.(event)
           }}
-          onFocus={event => { if (!isReadOnly) setFocused(true); onFocus?.(event) }}
+          onFocus={event => {
+            enteredWithRef.current = event.target.value
+            if (!isReadOnly) setFocused(true)
+            onFocus?.(event)
+          }}
           onBlur={event => {
             // Resolve any pending expression (e.g. "12.00×5.00") when leaving the
             // field, matching the =/Enter behaviour.
-            if (!isReadOnly) evaluate()
+            if (!isReadOnly && event.target.value !== enteredWithRef.current) evaluate()
             setFocused(false)
             onBlur?.(event)
           }}
@@ -189,7 +197,7 @@ export const SmartAmountInput = React.forwardRef<HTMLInputElement, SmartAmountIn
 
       {!isTray && !isReadOnly && liveResult !== null && (
         <p aria-live="polite" className="mt-1.5 px-1 text-caption text-muted-foreground tabular-nums">
-          {expression} = <span className="font-semibold text-foreground">{liveResult.toFixed(2)}</span>
+          {expression} = <span className="font-semibold text-foreground">{amountText(liveResult, decimals)}</span>
         </p>
       )}
 
@@ -197,7 +205,7 @@ export const SmartAmountInput = React.forwardRef<HTMLInputElement, SmartAmountIn
         <div className="mt-2 flex items-center justify-between gap-3">
           <p aria-live="polite" className="min-w-0 truncate text-caption text-muted-foreground tabular-nums">
             {liveResult !== null
-              ? <>= <span className="text-label font-semibold text-foreground">{liveResult.toFixed(2)}</span></>
+              ? <>= <span className="text-label font-semibold text-foreground">{amountText(liveResult, decimals)}</span></>
               : null}
           </p>
           <div data-smart-amount-calculator className="flex shrink-0 items-center gap-1 rounded-full bg-surface-2 p-1 dark:bg-surface-3">

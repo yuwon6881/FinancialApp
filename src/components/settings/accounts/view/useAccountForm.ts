@@ -3,6 +3,8 @@ import type { LedgerAccountInput } from '../../../../app/financialData/accountAc
 import { balanceInputValue, bucketFloorError, readBalanceInput, BALANCE_EPSILON, type BucketHold } from '../../../../lib/balanceUpdate'
 import { cardOwed, isCreditCardKind } from '../../../../lib/creditCards'
 import { roundMoney } from '../../../../lib/money'
+import { typedAmount } from '../../../../lib/math'
+import { withNewestCopy } from '../../../../lib/newestCopy'
 import { MAX_MONEY_AMOUNT, MAX_MONEY_AMOUNT_LABEL } from '../../../../lib/moneyLimits'
 import { formatCurrencyVal, maskCurrencyInput } from '../../../../lib/utils'
 import type { LedgerAccount, LedgerAccountKind } from '../../../../types'
@@ -46,6 +48,8 @@ export function useAccountForm({
   const [isArchived, setIsArchived] = useState(false)
   const [errors, setErrors] = useState<AccountFormErrors>({})
   const sessionRef = useRef<string | null>(null)
+  /** The account the fields were filled from, to tell what was changed here. */
+  const openedRef = useRef<LedgerAccount | null>(null)
 
   // Filled once per opening. A sync that hands over a fresh copy of the account must not wipe edits.
   useEffect(() => {
@@ -56,6 +60,7 @@ export function useAccountForm({
     const session = account ? `edit:${account.id}` : `create:${defaultBucket}:${defaultKind}`
     if (sessionRef.current === session) return
     sessionRef.current = session
+    openedRef.current = account
     setName(account?.name ?? '')
     setBucket(account?.bucket ?? defaultBucket)
     setKind(account?.kind ?? defaultKind)
@@ -114,7 +119,7 @@ export function useAccountForm({
     const trimmedName = name.trim()
     const clash = existingAccounts?.find(candidate =>
       candidate.id !== account?.id && candidate.name.trim().toLowerCase() === trimmedName.toLowerCase())
-    const limit = creditLimit.trim() ? Number(creditLimit) : null
+    const limit = creditLimit.trim() ? typedAmount(creditLimit) : null
     const next: AccountFormErrors = {}
     // Account writes are queued, so the server's verdict on a clash would arrive long after this
     // sheet has closed. Answering it here keeps it on the field that caused it, and works offline.
@@ -133,15 +138,19 @@ export function useAccountForm({
     }
     setErrors(next)
     if (Object.keys(next).length > 0) return null
-    return {
+    const input = {
       name: trimmedName,
       bucket,
       kind,
-      openingAmount: account ? undefined : balance,
-      targetBalance: account && canEditBalance && isBalanceDirty ? balance : undefined,
       isArchived,
       // The server drops both itself when an account stops being a card.
       ...(isCard ? { creditLimit: limit, statementDay: statementDay || null } : {}),
+    }
+    return {
+      // A change made on another device while this sheet was open stays, unless it was changed here.
+      ...withNewestCopy(input, openedRef.current, account),
+      openingAmount: account ? undefined : balance,
+      targetBalance: account && canEditBalance && isBalanceDirty ? balance : undefined,
     }
   }
 

@@ -7,6 +7,7 @@ import type {
 import type { InvestmentActivityScanResult } from '../../lib/api'
 import type * as api from '../../lib/api'
 import {
+  INVESTMENT_DECIMALS,
   MAX_INVESTMENT_AMOUNT,
   type PendingInvestmentActivity,
   validateActivityBalances,
@@ -21,6 +22,9 @@ import { ReceiptScanPicker } from '../ledger/transaction-form/ReceiptScanPicker'
 import { ReceiptScanStatus } from '../ledger/transaction-form/ReceiptScanStatus'
 import { splitRatioIssue } from '../../lib/investmentSplit'
 import { financialDate } from '../../lib/financialDate'
+import { typedAmount } from '../../lib/math'
+import { formatDateForApi } from '../../lib/cycle'
+import { useFinancialToday } from '../../lib/useFinancialToday'
 import { INVESTMENT_ACTIVITY_TYPES } from '../../lib/investmentActivityDisplay'
 import { isCashMovementScan } from '../../lib/investmentScanKind'
 import {
@@ -46,9 +50,8 @@ import { useRecordedActivity } from './view/useRecordedMatches'
 // A scan reads no split ratio, so a split is always entered by hand.
 const scannableTypes = INVESTMENT_ACTIVITY_TYPES.filter(value => value.value !== 'Split')
 
-const today = financialDate
-
-const numberOrUndefined = (value: string) => value.trim() === '' ? undefined : Number(value)
+// Read with its sums worked out: on a phone the field keeps its focus when Save is tapped.
+const numberOrUndefined = (value: string) => value.trim() === '' ? undefined : typedAmount(value, INVESTMENT_DECIMALS)
 const positiveNumberOrUndefined = (value: string) => {
   const n = numberOrUndefined(value)
   return n !== undefined && n > 0 && !isNaN(n) ? n : undefined
@@ -99,18 +102,19 @@ export const ActivityForm = ({ portfolio, initial, pendingActivities, busy, resu
   const openingAmounts: Partial<ActivityDraft> | null = resume?.units !== undefined ? resume
     : openingScan ? amountsFromScan(openingScan, openingType) : null
   const [type, setType] = useState<InvestmentTransactionType>(openingType)
+  const today = formatDateForApi(useFinancialToday())
   const trade = ['Buy', 'Sell'].includes(type)
   const [accountId, setAccountId] = useState(initial?.accountId ?? resume?.accountId
     ?? (openingScan ? scannedAccountId(openingScan, accounts) : accounts[0]?.id ?? ''))
   const [instrumentId, setInstrumentId] = useState(initial?.instrumentId ?? resume?.instrumentId
     ?? (openingScan ? scannedInstrumentId(openingScan, instruments) : instruments[0]?.id ?? ''))
-  const [tradeDate, setTradeDate] = useState(initial?.tradeDate ?? resume?.tradeDate ?? openingScan?.tradeDate ?? today())
+  const [tradeDate, setTradeDate] = useState(initial?.tradeDate ?? resume?.tradeDate ?? openingScan?.tradeDate ?? financialDate())
   const [units, setUnits] = useState(initial?.units ? String(initial.units) : openingAmounts?.units ?? '')
   const [unitPrice, setUnitPrice] = useState(initial?.unitPrice != null ? formatExactPrice(initial.unitPrice) : openingAmounts?.unitPrice ?? '')
-  const [cashAmount, setCashAmount] = useState(initial?.cashAmount ? Number(initial.cashAmount).toFixed(2) : openingAmounts?.cashAmount ?? '')
+  const [cashAmount, setCashAmount] = useState(initial?.cashAmount ? formatExactPrice(initial.cashAmount) : openingAmounts?.cashAmount ?? '')
   const [workedOutField, setWorkedOutField] = useState<WorkedOutField>(openingAmounts?.workedOut ?? null)
-  const [fees, setFees] = useState(initial?.fees != null ? Number(initial.fees).toFixed(2) : openingAmounts?.fees ?? '0.00')
-  const [taxes, setTaxes] = useState(initial?.taxes != null ? Number(initial.taxes).toFixed(2) : openingAmounts?.taxes ?? '0.00')
+  const [fees, setFees] = useState(initial?.fees != null ? formatExactPrice(initial.fees) : openingAmounts?.fees ?? '0.00')
+  const [taxes, setTaxes] = useState(initial?.taxes != null ? formatExactPrice(initial.taxes) : openingAmounts?.taxes ?? '0.00')
   const [splitFrom, setSplitFrom] = useState(initial?.splitFrom != null ? String(initial.splitFrom) : '')
   const [splitTo, setSplitTo] = useState(initial?.splitTo != null ? String(initial.splitTo) : '')
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -279,8 +283,8 @@ export const ActivityForm = ({ portfolio, initial, pendingActivities, busy, resu
       focusFirstInvalidField(event.currentTarget)
       return
     }
-    const feeAmount = showsFeesAndTaxes(type) ? Number(fees || 0) : 0
-    const taxAmount = showsFeesAndTaxes(type) ? Number(taxes || 0) : 0
+    const feeAmount = showsFeesAndTaxes(type) ? numberOrUndefined(fees) ?? 0 : 0
+    const taxAmount = showsFeesAndTaxes(type) ? numberOrUndefined(taxes) ?? 0 : 0
     if ((positiveUnits !== undefined && positiveUnits > MAX_INVESTMENT_AMOUNT)
       || (positivePrice !== undefined && positivePrice > MAX_INVESTMENT_AMOUNT)
       || (positiveGross !== undefined && positiveGross > MAX_INVESTMENT_AMOUNT)
@@ -360,7 +364,7 @@ export const ActivityForm = ({ portfolio, initial, pendingActivities, busy, resu
     </>}
     <FormGrid>
       <Field label="Activity type"><CustomSelect value={type} onChange={v => changeType(v as InvestmentTransactionType)} options={INVESTMENT_ACTIVITY_TYPES} ariaLabel="Activity type" className="w-full" /></Field>
-      <Field label={dateLabel}><DatePicker value={tradeDate} onChange={setTradeDate} max={today()} className="w-full" /></Field>
+      <Field label={dateLabel}><DatePicker value={tradeDate} onChange={setTradeDate} max={today} className="w-full" /></Field>
       <Field label="Account" error={errors.accountId}><CustomSelect value={accountChosen ? accountId : ''} placeholder="Choose an account" onChange={v => { setAccountId(v as string); setPicked(previous => ({ ...previous, account: true })); setErrors(previous => ({ ...previous, accountId: '' })) }} options={accounts.map(a => ({ value: a.id, label: a.name }))} ariaLabel="Account" className="w-full" /></Field>
       <Field label="Investment" error={errors.instrumentId}><CustomSelect value={selectedInstrument?.id ?? ''} placeholder="Choose an investment" onChange={v => { setInstrumentId(v as string); setPicked(previous => ({ ...previous, instrument: true })); setErrors(previous => ({ ...previous, instrumentId: '' })) }} options={instruments.map(i => ({ value: i.id, label: `${i.symbol} · ${i.name}` }))} ariaLabel="Investment" className="w-full" /></Field>
       {needsUnits && (
@@ -389,6 +393,7 @@ export const ActivityForm = ({ portfolio, initial, pendingActivities, busy, resu
         >
           <SmartAmountInput
             min="0"
+            decimals={INVESTMENT_DECIMALS}
             value={unitPrice}
             readOnly={workedOutField === 'price'}
             tabIndex={workedOutField === 'price' ? -1 : undefined}

@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from 'react'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import type { TaxReliefCategoryDefinition, TaxReliefSharedCap } from '../../../types'
+import { roundMoney } from '../../../lib/money'
 import { MAX_MONEY_AMOUNT } from '../../../lib/moneyLimits'
 import { sharedCapOf } from '../../../lib/taxReliefTotals'
 import { useSyncStatus } from '../../../lib/useOptimisticList'
@@ -53,7 +54,7 @@ function CapForm({ cap, caps, categories, currency, onSubmit, onCancel }: CapFor
 
   const submit = () => {
     const name = draft.name.trim()
-    const limit = Number(draft.limit)
+    const limit = roundMoney(Number(draft.limit))
     const categoryIds = categories.map(category => category.id).filter(id => memberIds.has(id))
     const next: typeof errors = {}
     if (!name) next.name = 'Give the shared cap a name.'

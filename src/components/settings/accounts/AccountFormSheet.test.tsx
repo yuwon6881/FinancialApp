@@ -88,6 +88,33 @@ describe('AccountFormSheet', () => {
     await waitFor(() => expect(onSave).toHaveBeenCalled())
   })
 
+  it('keeps what another device changed while the sheet was open', async () => {
+    const onSave = vi.fn()
+    const sheet = (account: LedgerAccount) => (
+      <AccountFormSheet isOpen account={account} existingAccounts={[account]} currency="MYR" onClose={vi.fn()} onSave={onSave} />
+    )
+    const card: LedgerAccount = { ...mockAccount, name: 'Visa', kind: 'CreditCard', remaining: -40, creditLimit: 5000, statementDay: 12 }
+    const { rerender } = render(sheet(card))
+    fireEvent.change(screen.getByPlaceholderText('Name this account'), { target: { value: 'Visa Gold' } })
+    // A refresh brings in a limit raised on another device.
+    rerender(sheet({ ...card, creditLimit: 8000 }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    await waitFor(() => expect(onSave).toHaveBeenCalled())
+    expect(onSave.mock.calls[0][0]).toMatchObject({ name: 'Visa Gold', creditLimit: 8000, statementDay: 12, targetBalance: undefined })
+  })
+
+  it('works out a sum that is still being typed when Save is tapped', async () => {
+    const onSave = vi.fn()
+    render(<AccountFormSheet isOpen account={null} existingAccounts={[]} currency="MYR" onClose={vi.fn()} onSave={onSave} />)
+    fireEvent.change(screen.getByPlaceholderText('Name this account'), { target: { value: 'Coin jar' } })
+    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '100.00+20.50' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add account' }))
+
+    await waitFor(() => expect(onSave).toHaveBeenCalled())
+    expect(onSave.mock.calls[0][0]).toMatchObject({ name: 'Coin jar', openingAmount: 120.5 })
+  })
+
   it('validates required name field before submitting', () => {
     const onSave = vi.fn()
     render(

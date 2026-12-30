@@ -1,5 +1,6 @@
 import type { LedgerAccount, LedgerAccountKind } from '../types'
 import { isCreditCardKind } from './creditCards'
+import { typedAmount } from './math'
 import { roundMoney } from './money'
 import { MAX_MONEY_AMOUNT, MAX_MONEY_AMOUNT_LABEL } from './moneyLimits'
 
@@ -48,7 +49,7 @@ export const balanceInputValue = (balance: number, kind: LedgerAccountKind): str
 export const readBalanceInput = (value: string, kind: LedgerAccountKind): number | null => {
   const trimmed = value.trim()
   if (!trimmed) return null
-  const parsed = Number(trimmed)
+  const parsed = typedAmount(trimmed)
   return Number.isFinite(parsed) ? roundMoney(parsed * balanceSign(kind)) + 0 : Number.NaN
 }
 

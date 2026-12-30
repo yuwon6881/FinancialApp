@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { m, AnimatePresence, useDragControls, useReducedMotion, type PanInfo } from 'framer-motion'
+import { m, AnimatePresence, useDragControls, useIsPresent, useReducedMotion, type PanInfo } from 'framer-motion'
 import { useDialog } from '../../lib/useDialog'
 import { useIsCompact } from '../../lib/breakpoints'
 import { lockBodyScroll, unlockBodyScroll } from '../../lib/scrollLock'
@@ -38,6 +38,19 @@ interface BottomSheetProps {
   placement?: 'center' | 'end'
   /** Width of the docked panel when `placement` is 'end' and the screen is wider than a phone. */
   dockedMaxWidthClassName?: string
+}
+
+/**
+ * What a sheet holds, deaf once the sheet is on its way out. The form is still on screen for the
+ * length of the slide, and the second tap of a double tap on Save landed on it and saved it again.
+ */
+function SheetContents({ children }: { children: React.ReactNode }) {
+  const isPresent = useIsPresent()
+  const swallow = isPresent ? undefined : (event: React.SyntheticEvent) => {
+    event.preventDefault()
+    event.stopPropagation()
+  }
+  return <div className="contents" onClickCapture={swallow} onSubmitCapture={swallow}>{children}</div>
 }
 
 const openModalIds: string[] = []
@@ -406,8 +419,10 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
                 {headerActions && <div className="flex shrink-0 items-center gap-1.5">{headerActions}</div>}
               </div>
             </div>
-            {children}
-            {footer && <div className={stickyFooter ? stickySheetFooterClass : 'border-t border-border/60 pt-4'}>{footer}</div>}
+            <SheetContents>
+              {children}
+              {footer && <div className={stickyFooter ? stickySheetFooterClass : 'border-t border-border/60 pt-4'}>{footer}</div>}
+            </SheetContents>
           </m.div>
           </m.div>
         </m.div>

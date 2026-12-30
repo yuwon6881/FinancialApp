@@ -4,6 +4,7 @@ import { Button } from './Button'
 import { Calendar, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { AnchoredPopover } from './AnchoredPopover'
 import { CustomSelect } from './CustomSelect'
+import { useFinancialToday } from '../../lib/useFinancialToday'
 import { cn } from '../../lib/utils'
 import { controlTriggerClassName, type ControlSize } from './controlStyles'
 import { FormFieldContext, useFormFieldControlProps } from './formFieldControl'
@@ -109,7 +110,8 @@ export function DatePicker({
   const yearMenuRef = useRef<HTMLDivElement>(null)
   const dayRefs = useRef(new Map<string, HTMLButtonElement>())
   const dialogId = useId()
-  const now = new Date()
+  // The day in Malaysia, the one every entry is dated by, also on a phone set to another time zone.
+  const now = useFinancialToday()
   const todayISO = dateToISO(now)
   const yesterday = new Date(now)
   yesterday.setDate(yesterday.getDate() - 1)

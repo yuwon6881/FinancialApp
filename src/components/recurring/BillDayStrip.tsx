@@ -1,11 +1,11 @@
-import { financialDate } from '../../lib/financialDate'
+import { useFinancialToday } from '../../lib/useFinancialToday'
 import React from 'react'
 import type { ActiveRecurringPayment } from '../../types'
 import type { BillTimelineModel } from '../../lib/billTimeline'
 import { cn } from '../../lib/utils'
 import { Button } from '../ui/Button'
 import { useScrollEdgeFade } from '../ui/useScrollEdgeFade'
-import { MONTH_NAMES } from '../../lib/cycle'
+import { formatDateForApi, MONTH_NAMES } from '../../lib/cycle'
 
 interface BillDayStripProps {
   model: BillTimelineModel
@@ -51,7 +51,7 @@ function billTone(bill: ActiveRecurringPayment, iso: string, todayIso: string): 
  */
 export const BillDayStrip: React.FC<BillDayStripProps> = ({ model, selectedDay, onSelectDay }) => {
   const scrollRef = React.useRef<HTMLOListElement>(null)
-  const todayIso = financialDate()
+  const todayIso = formatDateForApi(useFinancialToday())
   const nodesByDay = React.useMemo(() => new Map(model.timelineNodes.map(node => [node.dueDate, node])), [model.timelineNodes])
   const days = React.useMemo(() => {
     const list: Date[] = []

@@ -45,7 +45,7 @@ import {
   OFFLINE_SYNC_ISSUE,
   type SyncIssue,
 } from './outboxDrainHelpers'
-import { isSupersededBy } from './outboxRetry'
+import { isSupersededBy, withRefusedAddCorrected } from './outboxRetry'
 import { beginRefreshHintCollection, type RefreshHintSummary } from './refreshSlices'
 
 export * from './outboxRetryConstants'
@@ -148,6 +148,12 @@ export async function drainQueue(deps: DrainQueueDeps): Promise<void> {
   /** Rows of a batch the server refused, which go out one by one from there on. */
   const sentAlone = new Set<string>()
 
+  // Saved before the request leaves, so it still holds if the app is closed before the answer.
+  const noteSent = (ops: readonly QueuedOp[]) => {
+    const ids = new Set(ops.filter(operation => !operation.wasSent).map(operation => operation.id))
+    if (ids.size > 0) deps.mutateQueue(prev => prev.map(item => ids.has(item.id) ? { ...item, wasSent: true } : item))
+  }
+
   const recordBatch = (ops: readonly QueuedOp[]) => {
     const ids = new Set(ops.map(operation => operation.id))
     deps.mutateQueue(prev => prev.filter(item => !ids.has(item.id)))
@@ -213,6 +219,7 @@ export async function drainQueue(deps: DrainQueueDeps): Promise<void> {
           : undefined
         if (sendBatch) {
           deps.setActiveSyncOpIds?.(new Set(batchOps.map(operation => operation.id)))
+          noteSent(batchOps)
           try {
             await sendBatch(asBulkAdd(batchOps))
             recordBatch(batchOps)
@@ -232,6 +239,7 @@ export async function drainQueue(deps: DrainQueueDeps): Promise<void> {
           }
         }
 
+        if (nextOp.type === 'add' || nextOp.type === 'restore') noteSent([nextOp])
         const result = await dispatchFn(nextOp)
         let completedOp = nextOp
         if (nextOp.entity === 'recurringPayment' && nextOp.type === 'payEarly' && isPayEarlyResult(result)) {
@@ -347,6 +355,10 @@ export async function drainQueue(deps: DrainQueueDeps): Promise<void> {
           deps.setSyncIssue(describeSyncIssue(err, online))
           deps.setBackoff(online ? scheduleBackoff(err) : 0)
           break
+        } else if (isPermanentError && withRefusedAddCorrected(deps.getQueue(), nextOp)) {
+          deps.mutateQueue(prev => withRefusedAddCorrected(prev, nextOp) ?? prev)
+          deps.setSyncIssue(null)
+          continue
         } else if (isPermanentError) {
           // Bulk creation stops at the first invalid row; earlier rows may already be committed.
           // Refresh canonical balances even when the whole operation moves to failed work.

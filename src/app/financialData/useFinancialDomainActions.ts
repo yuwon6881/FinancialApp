@@ -30,6 +30,7 @@ export interface UseFinancialDomainActionsOptions {
   mutateQueue: (modifier: (ops: QueuedOp[]) => QueuedOp[]) => void
   mutateQueueDurably: (modifier: (ops: QueuedOp[]) => QueuedOp[]) => void
   mutateFailedOps: (modifier: (ops: QueuedOp[]) => QueuedOp[]) => void
+  getPendingOps: () => QueuedOp[]
   getFailedOps: () => QueuedOp[]
   unconfirmedSettingWritesRef: React.MutableRefObject<Map<string, unknown>>
   setDashboardData: React.Dispatch<React.SetStateAction<DashboardData | null>>
@@ -156,6 +157,7 @@ export function useFinancialDomainActions(options: UseFinancialDomainActionsOpti
     guardSensitive,
     enqueue,
     mutateQueue,
+    getPendingOps: options.getPendingOps,
     snapshotForUndo,
     setConfirmModalData,
     showToast,

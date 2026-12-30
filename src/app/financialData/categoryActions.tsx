@@ -5,6 +5,7 @@ import * as api from '../../lib/api'
 import type { CategoryCleanupSuggestion } from '../../lib/api'
 import { isSpendingGuideCategory, isSystemCategoryName } from '../../lib/categoryFlow'
 import { createFinalId, enqueue as rawEnqueue } from '../../lib/outbox'
+import { unsentEntriesIn } from '../../lib/outboxDependents'
 import type { UseOutboxResult } from '../../lib/useOutbox'
 import type { AppDialogs } from '../useAppDialogs'
 import type { ToastAction, ToastTone } from '../../components/ui/ToastViewport'
@@ -43,6 +44,7 @@ interface CategoryActionDependencies {
   guardSensitive: () => boolean
   enqueue?: UseOutboxResult['enqueue']
   mutateQueue: UseOutboxResult['mutateQueue']
+  getPendingOps?: UseOutboxResult['getPendingOps']
   snapshotForUndo: UseOutboxResult['snapshotForUndo']
   setConfirmModalData: AppDialogs['setConfirmModalData']
   showToast: (message: string, title?: string, tone?: ToastTone, action?: ToastAction) => void
@@ -68,6 +70,7 @@ export function createCategoryActions(deps: CategoryActionDependencies) {
     guardSensitive,
     enqueue = rawEnqueue,
     mutateQueue,
+    getPendingOps,
     snapshotForUndo,
     setConfirmModalData,
     showToast,
@@ -93,7 +96,6 @@ export function createCategoryActions(deps: CategoryActionDependencies) {
     const clearsSpendingGuide = patch.type !== undefined && !isSpendingGuideCategory({ type: patch.type })
     mutateQueue(prev => enqueue(prev, 'category', 'update', id, {
       name: category?.name,
-      type: category?.type,
       ...(patch.cycleLimit !== undefined ? { cycleLimit: patch.cycleLimit } : {}),
       ...(patch.type !== undefined ? { type: patch.type } : {}),
       ...(clearsSpendingGuide ? { cycleLimit: null } : {}),
@@ -131,7 +133,9 @@ export function createCategoryActions(deps: CategoryActionDependencies) {
     let usageLookupFailed = false
     try {
       const usage = await api.fetchPagedTransactions({ page: 1, pageSize: 1, categories: [category.name] })
-      transactionCount = usage.total
+      // The server refuses to delete a category in use, and by the time the delete reaches it the
+      // entries still waiting here have been saved.
+      transactionCount = usage.total + unsentEntriesIn(getPendingOps?.() ?? [], category.name)
     } catch (err) {
       console.error(err)
       usageLookupFailed = true

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { InvestmentPortfolio } from '../../types'
+import type { InvestmentActivity, InvestmentPortfolio } from '../../types'
 import { AccountForm, ActivityForm, CashForm, InstrumentForm } from './InvestmentForms'
 
 const recorded = vi.hoisted(() => ({ activity: vi.fn(), cash: vi.fn() }))
@@ -498,6 +498,42 @@ describe('investment forms', () => {
     expect(units.readOnly).toBe(true)
     expect(price.readOnly).toBe(false)
     expect(gross.readOnly).toBe(false)
+  })
+})
+
+describe('the figures of a trade', () => {
+  const open = (initial: Partial<InvestmentActivity> | null = null) => {
+    const onSave = vi.fn().mockResolvedValue(true)
+    render(<ActivityForm portfolio={portfolio('MYR')} initial={initial as InvestmentActivity | null} pendingActivities={[]} busy={false}
+      onCancel={noop} onSave={onSave} onNeedAccount={noop} onNeedInstrument={noop} />)
+    return { onSave, save: () => fireEvent.click(screen.getByRole('button', { name: 'Save activity' })) }
+  }
+
+  it('saves the price per unit that was typed, not one rounded to the cent', () => {
+    const { onSave, save } = open()
+    fireEvent.change(inputFor('Units'), { target: { value: '1000' } })
+    const price = inputFor('Unit price (EUR)')
+    fireEvent.focus(price)
+    fireEvent.change(price, { target: { value: '0.485' } })
+    fireEvent.blur(price)
+    expect([price.value, inputFor('Gross amount (EUR)').value]).toEqual(['0.485', '485.00'])
+    save()
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ units: 1000, unitPrice: 0.485, cashAmount: 485 }))
+  })
+
+  it('leaves the figures of a saved trade as they are when only its fee is corrected', () => {
+    const { onSave, save } = open({
+      id: 'a', accountId: 'account', instrumentId: 'instrument', type: 'Buy', tradeDate: '2026-08-01',
+      units: 3.3333, unitPrice: 12.3456, cashAmount: 41.15158848, fees: 0.125, taxes: 0,
+    })
+    for (const label of ['Unit price (EUR)', 'Gross amount (EUR)', 'Taxes (EUR)']) {
+      fireEvent.focus(inputFor(label))
+      fireEvent.blur(inputFor(label))
+    }
+    // Save is tapped with the sum still in the field, as a phone leaves it.
+    fireEvent.change(inputFor('Fees (EUR)'), { target: { value: '1+0.5' } })
+    save()
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ units: 3.3333, unitPrice: 12.3456, cashAmount: 41.15158848, fees: 1.5, taxes: 0 }))
   })
 })
 

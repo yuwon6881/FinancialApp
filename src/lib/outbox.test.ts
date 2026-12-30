@@ -238,14 +238,16 @@ describe('DISPATCH idempotency wiring', () => {
     }))
     await DISPATCH['taxReliefCategory:update'](makeOp({
       entity: 'taxReliefCategory', type: 'update', targetId: 'education',
-      payload: { taxYear: 2026, name: 'Learning', limit: 1200 },
+      payload: { taxYear: 2026, name: 'Learning', limit: 1200, undoSnapshot: { id: 'education', name: 'Education', limit: 1000 } },
     }))
     await DISPATCH['taxReliefCategory:delete'](makeOp({
       entity: 'taxReliefCategory', type: 'delete', targetId: 'education', payload: { taxYear: 2026 },
     }))
 
     expect(documentsApi.addTaxReliefCategory).toHaveBeenCalledWith(2026, { name: 'Education', limit: 1000 })
-    expect(documentsApi.updateTaxReliefCategory).toHaveBeenCalledWith(2026, 'education', { name: 'Learning', limit: 1200 })
+    expect(documentsApi.updateTaxReliefCategory).toHaveBeenCalledWith(
+      2026, 'education', { name: 'Learning', limit: 1200 }, { id: 'education', name: 'Education', limit: 1000 },
+    )
     expect(documentsApi.deleteTaxReliefCategory).toHaveBeenCalledWith(2026, 'education')
   })
 
@@ -259,15 +261,19 @@ describe('DISPATCH idempotency wiring', () => {
 
   it('dispatches shared caps with their year, id and reliefs', async () => {
     const payload = { taxYear: 2026, name: 'Medical', limit: 500, categoryIds: ['a', 'b'] }
+    const seen = { id: 'cap-1', name: 'Health', limit: 400, categoryIds: ['a'] }
     const send = (type: 'add' | 'update' | 'delete') =>
-      DISPATCH[`taxReliefSharedCap:${type}`](makeOp({ entity: 'taxReliefSharedCap', type, targetId: 'cap-1', payload }))
+      DISPATCH[`taxReliefSharedCap:${type}`](makeOp({
+        entity: 'taxReliefSharedCap', type, targetId: 'cap-1',
+        payload: type === 'update' ? { ...payload, undoSnapshot: seen } : payload,
+      }))
     await send('add')
     await send('update')
     await send('delete')
 
     const input = { name: 'Medical', limit: 500, categoryIds: ['a', 'b'] }
     expect(vi.mocked(documentsApi.saveTaxReliefSharedCap).mock.calls).toEqual([
-      ['POST', 2026, 'cap-1', input], ['PATCH', 2026, 'cap-1', input], ['DELETE', 2026, 'cap-1', undefined],
+      ['POST', 2026, 'cap-1', input, undefined], ['PATCH', 2026, 'cap-1', input, seen], ['DELETE', 2026, 'cap-1', undefined, undefined],
     ])
   })
 })

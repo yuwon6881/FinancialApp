@@ -14,7 +14,8 @@ import { Input } from '../../ui/Input'
 import { Button } from '../../ui/Button'
 import { FiledDocumentRow, StagedDocumentRow } from './TransactionDocumentRows'
 import { openNativeFilePicker } from '../../../lib/native/systemHandoff'
-import { financialDate } from '../../../lib/financialDate'
+import { typedAmount } from '../../../lib/math'
+import { useFinancialToday } from '../../../lib/useFinancialToday'
 import { prepareUploadFile } from '../../../lib/imageCompression'
 
 import {
@@ -55,9 +56,7 @@ interface TransactionDocumentsFieldProps {
 
 const LABEL_CLASS = 'text-label font-medium text-muted-foreground'
 const parseTransactionAmount = (value: string): number | undefined => {
-  const trimmed = value.trim()
-  if (!trimmed) return undefined
-  const amount = Number(trimmed)
+  const amount = typedAmount(value)
   return Number.isFinite(amount) ? Math.abs(amount) : undefined
 }
 
@@ -77,7 +76,7 @@ export const TransactionDocumentsField = React.forwardRef<
   TransactionDocumentsFieldProps
 >(({ existingDocuments = [], initialChanges, disabled = false, defaultTaxYear, transactionAmount, currency }, ref) => {
   const { hideSensitive } = useAppPrefs()
-  const filingRange = taxYearFilingRange(Number(financialDate().slice(0, 4)))
+  const filingRange = taxYearFilingRange(useFinancialToday().getFullYear())
   const isFilingYear = defaultTaxYear >= filingRange.from && defaultTaxYear <= filingRange.to
   const filingYearMessage = `Documents can be filed for ${filingRange.from} to ${filingRange.to}, and this transaction is dated ${defaultTaxYear}.`
   const [pendingDocs, setPendingDocs] = useState<PendingDocument[]>(() =>

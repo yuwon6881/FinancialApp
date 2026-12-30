@@ -125,6 +125,11 @@ export interface QueuedOp {
   retryCount: number
   isCompleted?: boolean
   isUndo?: boolean
+  /**
+   * The request for this new record has left the device at least once. Without an answer it may be
+   * saved already, and the server then keeps what it has for a repeat of the same id.
+   */
+  wasSent?: boolean
   /** Message from the last failed dispatch attempt, set only once an op is moved to failedOps. */
   lastError?: string
   /** The cutover could not safely infer a live account placement for this operation. */

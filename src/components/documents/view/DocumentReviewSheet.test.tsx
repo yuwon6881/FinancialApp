@@ -66,6 +66,35 @@ describe('DocumentReviewSheet', () => {
     expect(saveReview).toHaveBeenLastCalledWith(expect.objectContaining({ id: 3 }), expect.objectContaining({ amount: 45 }))
   })
 
+  it('leaves the next receipt alone when Confirm is tapped twice', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
+    listDocuments.mockResolvedValue({ items: [doc(1), doc(2, { amount: 40 })], totalCount: 2 })
+    const saveReview = vi.fn().mockResolvedValue(undefined)
+    render(<DocumentReviewSheet request={{ taxYear: 2026 }} onClose={vi.fn()} currency="MYR" saveReview={saveReview} />)
+    await screen.findByLabelText('Amount for receipt-1.pdf')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm & next' }))
+    await screen.findByLabelText('Amount for receipt-2.pdf')
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+    expect(saveReview).toHaveBeenCalledTimes(1)
+
+    now.mockReturnValue(1_001_000)
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
+    expect(await screen.findByText('All caught up')).toBeTruthy()
+    expect(saveReview).toHaveBeenCalledTimes(2)
+    now.mockRestore()
+  })
+
+  it('reads an amount typed with a comma or as a sum', async () => {
+    listDocuments.mockResolvedValue({ items: [doc(1)], totalCount: 1 })
+    const saveReview = vi.fn().mockResolvedValue(undefined)
+    render(<DocumentReviewSheet request={{ taxYear: 2026 }} onClose={vi.fn()} currency="MYR" saveReview={saveReview} />)
+    const input = await screen.findByLabelText('Amount for receipt-1.pdf')
+    fireEvent.change(input, { target: { value: '1,200.50 + 20' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => expect(saveReview).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ amount: 1220.5 })))
+  })
+
   it('keeps the receipt currency when the app currency differs', async () => {
     listDocuments.mockResolvedValue({ items: [doc(1)], totalCount: 1 })
     const saveReview = vi.fn().mockResolvedValue(undefined)

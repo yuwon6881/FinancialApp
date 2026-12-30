@@ -9,7 +9,10 @@ import { roundMoney } from './money'
 // Returns null (never throws) for anything that isn't a complete, valid
 // expression — e.g. a trailing operator ("12.00+"), unbalanced parentheses,
 // or division by zero — so callers can safely leave the input untouched.
-export const evaluateMathString = (input: string): number | null => {
+//
+// Money is rounded to cents. `decimals` above two is for what is not money, such as the price of one
+// share, and keeps as many digits as a number typed that way can hold.
+export const evaluateMathString = (input: string, decimals = 2): number | null => {
   // Accept both the intended calculator glyphs and their legacy mojibake
   // forms, then strip everything outside the allowed alphabet.
   const sanitized = input
@@ -67,7 +70,7 @@ export const evaluateMathString = (input: string): number | null => {
     // Unconsumed input means the expression was malformed, e.g. "1)2".
     if (pos !== sanitized.length) return null
     if (!Number.isFinite(result)) return null
-    return roundMoney(result)
+    return decimals > 2 ? Number(Number(result.toPrecision(14)).toFixed(decimals)) : roundMoney(result)
   } catch {
     return null
   }
@@ -78,4 +81,11 @@ export const evaluateMathString = (input: string): number | null => {
  * tapped, so "100+20" can reach the form as it was typed, and reading only its first number saved
  * 100. A sum left unfinished, such as "12+", is not an amount yet.
  */
-export const typedAmount = (input: string): number => evaluateMathString(input) ?? Number.NaN
+export const typedAmount = (input: string, decimals = 2): number => evaluateMathString(input, decimals) ?? Number.NaN
+
+/** A number written out for its field: never fewer than two decimals, and never as 1e-7. */
+export const amountText = (value: number, decimals = 2): string => {
+  const plain = String(value)
+  const [whole, digits = ''] = (plain.includes('e') ? value.toFixed(Math.max(decimals, 2)).replace(/0+$/, '') : plain).split('.')
+  return decimals > 2 ? `${whole}.${digits.padEnd(2, '0')}` : value.toFixed(2)
+}

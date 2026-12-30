@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
+import { domMax, LazyMotion } from 'framer-motion'
 import { BottomSheet } from './BottomSheet'
 import { Button } from './Button'
 import { ModalActions } from './ModalActions'
@@ -202,5 +203,30 @@ describe('BottomSheet HCI contract', () => {
         delete (navigator as unknown as { userActivation?: unknown }).userActivation
       }
     }
+  })
+
+  // The form is still on screen while the sheet slides away. The second tap of a double tap on Save
+  // landed on it there, and saved the same thing again.
+  it('lets nothing be pressed or sent on its way out', () => {
+    const save = vi.fn((event: React.FormEvent) => event.preventDefault())
+    const more = vi.fn()
+    const sheet = (isOpen: boolean) => (
+      <LazyMotion features={domMax}>
+        <BottomSheet isOpen={isOpen} title="Add bill" onClose={vi.fn()} footer={<Button type="submit" form="bill">Save</Button>}>
+          <form id="bill" onSubmit={save}><Button type="button" onClick={more}>More</Button></form>
+        </BottomSheet>
+      </LazyMotion>
+    )
+    const { rerender } = render(sheet(true))
+    const [saveButton, moreButton] = [screen.getByRole('button', { name: 'Save' }), screen.getByRole('button', { name: 'More' })]
+    fireEvent.click(moreButton)
+    fireEvent.click(saveButton)
+    expect([more.mock.calls.length, save.mock.calls.length]).toEqual([1, 1])
+
+    rerender(sheet(false))
+    expect(saveButton.isConnected).toBe(true)
+    fireEvent.click(moreButton)
+    fireEvent.click(saveButton)
+    expect([more.mock.calls.length, save.mock.calls.length]).toEqual([1, 1])
   })
 })

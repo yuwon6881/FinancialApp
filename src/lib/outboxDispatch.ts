@@ -1,5 +1,5 @@
 import * as api from './api'
-import type { CategoryFlowType, FinancialSetting, InvestmentCashFlow, InvestmentAllocationSleeve, LedgerAccount, RecurringPayment, SavingsGoal, StabilityReloadAnswer, Transaction, TransactionCategory, WishlistItem } from '../types'
+import type { CategoryFlowType, FinancialSetting, InvestmentActivity, InvestmentCashFlow, InvestmentAllocationSleeve, LedgerAccount, RecurringPayment, SavingsGoal, StabilityReloadAnswer, TaxReliefCategoryDefinition, TaxReliefSharedCap, Transaction, TransactionCategory, WishlistItem } from '../types'
 import { storedReloadAnswer } from './stabilityReloadAnswer'
 import { settingWrites, type DispatchResult, type OutboxPayload, type QueuedOp } from './outbox'
 import type { BulkTransactionMutationResult } from './api/transactionBulk'
@@ -15,13 +15,13 @@ async function dispatchBulkTransaction(op: QueuedOp): Promise<BulkTransactionMut
   return dispatch(op)
 }
 
-const saveSharedCap = async ({ type, targetId, payload }: QueuedOp, method: 'POST' | 'PATCH' | 'DELETE') => {
+const saveSharedCap = async ({ type, targetId, payload }: QueuedOp, method: 'POST' | 'PATCH' | 'DELETE', seen?: unknown) => {
   const documents = await import('./api/documents')
   return documents.saveTaxReliefSharedCap(method, Number(payload?.taxYear), targetId, type === 'delete' ? undefined : {
     name: String(payload?.name),
     limit: Number(payload?.limit),
     categoryIds: payload?.categoryIds as string[],
-  })
+  }, seen as TaxReliefSharedCap | undefined)
 }
 
 const settlementExtras = ({ payload }: QueuedOp): [confirmVariable?: boolean, reload?: StabilityReloadAnswer] => {
@@ -178,9 +178,13 @@ const HANDLERS: Record<string, Handler> = {
     const { addLedgerAccount } = await import('./api/accounts')
     return addLedgerAccount({ ...(op.payload as Partial<LedgerAccount>), id: op.targetId } as import('./api/accounts').LedgerAccountMutation)
   },
-  'ledgerAccount:update': async (op) => {
+  'ledgerAccount:update': async (op, seen) => {
     const { updateLedgerAccount } = await import('./api/accounts')
-    return updateLedgerAccount(op.targetId, withoutUndoSnapshot(op.payload) as unknown as import('./api/accounts').LedgerAccountMutation)
+    return updateLedgerAccount(
+      op.targetId,
+      op.payload as unknown as import('./api/accounts').LedgerAccountMutation,
+      seen as LedgerAccount | undefined,
+    )
   },
   'ledgerAccount:delete': async (op) => {
     const { deleteLedgerAccount } = await import('./api/accounts')
@@ -201,7 +205,7 @@ const HANDLERS: Record<string, Handler> = {
     Array.isArray(op.payload?.actions) ? op.payload.actions as api.CategoryCleanupAction[] : [],
   ),
 
-  'settings:update': (op) => {
+  'settings:update': (op, seen) => {
     if (op.targetId === 'darkMode') return api.updateDarkMode(op.payload?.darkMode === undefined ? false : op.payload.darkMode)
     if (op.targetId === 'hideSensitive') return api.updateHideSensitive(op.payload?.hideSensitive === true)
     if (op.targetId === 'summarySeen') return api.updateSummarySeen(typeof op.payload?.cycleKey === 'string' ? op.payload.cycleKey : null)
@@ -212,7 +216,7 @@ const HANDLERS: Record<string, Handler> = {
     const budget: Record<string, unknown> = settingWrites('settings', op.payload)
     // The plan change takes effect when the user made it, so salaries queued behind it split by it.
     if (Number.isFinite(op.createdAt)) budget.effectiveAt = new Date(op.createdAt).toISOString()
-    return api.updateSettings(budget as unknown as Pick<FinancialSetting, 'targetStabilityFund' | 'essentialsAlloc' | 'growthAlloc' | 'stabilityAlloc' | 'rewardsAlloc' | 'cycleDay'> & Partial<FinancialSetting> & { effectiveAt?: string })
+    return api.updateSettings(budget as unknown as Pick<FinancialSetting, 'targetStabilityFund' | 'essentialsAlloc' | 'growthAlloc' | 'stabilityAlloc' | 'rewardsAlloc' | 'cycleDay'> & Partial<FinancialSetting> & { effectiveAt?: string }, seen ? settingWrites('settings', seen) : undefined)
   },
 
   'investmentAccount:add': (op) => api.createInvestmentAccount({ ...(op.payload as unknown as api.AccountMutation), id: op.targetId }),
@@ -222,7 +226,7 @@ const HANDLERS: Record<string, Handler> = {
   'investmentInstrument:update': (op) => api.updateInvestmentInstrument(op.targetId, op.payload as unknown as api.InstrumentMutation),
   'investmentInstrument:delete': (op) => api.deleteInvestmentInstrument(op.targetId),
   'investmentActivity:add': (op) => api.createInvestmentActivity({ ...(op.payload as unknown as api.InvestmentActivityMutation), id: op.targetId }),
-  'investmentActivity:update': (op) => api.updateInvestmentActivity(op.targetId, op.payload as unknown as api.InvestmentActivityMutation),
+  'investmentActivity:update': (op, seen) => api.updateInvestmentActivity(op.targetId, op.payload as unknown as api.InvestmentActivityMutation, seen as InvestmentActivity | undefined),
   'investmentActivity:delete': (op) => api.deleteInvestmentActivity(op.targetId),
   'investmentActivity:restore': (op) => api.restoreInvestmentActivity(op.payload as unknown as api.DeletedTransactionsSnapshot),
   'investmentCashFlow:add': (op) => api.createInvestmentCashFlow({
@@ -230,10 +234,10 @@ const HANDLERS: Record<string, Handler> = {
     amount: Math.abs(Number(op.payload?.amount ?? 0)),
     id: op.targetId,
   }),
-  'investmentCashFlow:update': (op) => api.updateInvestmentCashFlow(op.targetId, {
+  'investmentCashFlow:update': (op, seen) => api.updateInvestmentCashFlow(op.targetId, {
     ...(op.payload as unknown as api.InvestmentCashFlowInput),
     amount: Math.abs(Number(op.payload?.amount ?? 0)),
-  }),
+  }, seen as InvestmentCashFlow | undefined),
   'investmentCashFlow:delete': (op) => api.deleteInvestmentCashFlow(op.targetId),
   'investmentCashFlow:restore': (op) => api.restoreInvestmentCashFlow(op.payload as unknown as InvestmentCashFlow),
   'investmentPlan:update': (op) => api.updateInvestmentPlan(withoutUndoSnapshot(op.payload) as unknown as Parameters<typeof api.updateInvestmentPlan>[0]),
@@ -250,16 +254,16 @@ const HANDLERS: Record<string, Handler> = {
     const documents = await import('./api/documents')
     return documents.addTaxReliefCategory(Number(op.payload?.taxYear), { name: String(op.payload?.name ?? ''), limit: Number(op.payload?.limit), sharedCapId: op.payload?.sharedCapId as string | undefined })
   },
-  'taxReliefCategory:update': async (op) => {
+  'taxReliefCategory:update': async (op, seen) => {
     const documents = await import('./api/documents')
-    return documents.updateTaxReliefCategory(Number(op.payload?.taxYear), op.targetId, { name: String(op.payload?.name ?? ''), limit: Number(op.payload?.limit) })
+    return documents.updateTaxReliefCategory(Number(op.payload?.taxYear), op.targetId, { name: String(op.payload?.name ?? ''), limit: Number(op.payload?.limit) }, seen as TaxReliefCategoryDefinition | undefined)
   },
   'taxReliefCategory:delete': async (op) => {
     const documents = await import('./api/documents')
     return documents.deleteTaxReliefCategory(Number(op.payload?.taxYear), op.targetId)
   },
   'taxReliefSharedCap:add': op => saveSharedCap(op, 'POST'),
-  'taxReliefSharedCap:update': op => saveSharedCap(op, 'PATCH'),
+  'taxReliefSharedCap:update': (op, seen) => saveSharedCap(op, 'PATCH', seen),
   'taxReliefSharedCap:delete': op => saveSharedCap(op, 'DELETE'),
   'vaultDocument:update': async (op) => {
     const documents = await import('./api/documents')

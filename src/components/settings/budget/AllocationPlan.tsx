@@ -20,7 +20,7 @@ import { SegmentedMeter } from '../../ui/SegmentedMeter'
 import { SensitiveMask } from '../../ui/SensitiveAmount'
 import { StickyActionBar } from '../../ui/StickyActionBar'
 import { panelClass } from '../../ui/panelStyles'
-import type { useSettingsView } from '../view/useSettingsView'
+import { shareInput, type useSettingsView } from '../view/useSettingsView'
 import { CurrencySwitchNotice } from './CurrencySwitchNotice'
 import { RuleRow } from './RuleRow'
 
@@ -126,10 +126,10 @@ export function AllocationPlan({ view, hideSensitive, settingsSyncing, settingsP
 
   const discard = () => {
     view.setTargetInput(saved.targetStabilityFund.toString())
-    view.setEssentialsAllocInput((saved.essentialsAlloc * 100).toString())
-    view.setGrowthAllocInput((saved.growthAlloc * 100).toString())
-    view.setStabilityAllocInput((saved.stabilityAlloc * 100).toString())
-    view.setRewardsAllocInput((saved.rewardsAlloc * 100).toString())
+    view.setEssentialsAllocInput(shareInput(saved.essentialsAlloc))
+    view.setGrowthAllocInput(shareInput(saved.growthAlloc))
+    view.setStabilityAllocInput(shareInput(saved.stabilityAlloc))
+    view.setRewardsAllocInput(shareInput(saved.rewardsAlloc))
     view.setCycleDayInput(saved.cycleDay.toString())
     view.setCurrencyInput(currency)
     view.setStabilityOverflowRedirectInput(saved.stabilityOverflowRedirect || DEFAULT_OVERFLOW_REDIRECT)

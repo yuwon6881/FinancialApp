@@ -327,17 +327,19 @@ export async function addTaxReliefCategory(
   return result
 }
 
+/** `seen` is what this device had when the edit was made: the server keeps what the edit left alone. */
 export async function updateTaxReliefCategory(
   taxYear: number,
   categoryId: string,
   input: TaxReliefCategoryInput,
+  seen?: TaxReliefCategoryInput,
 ): Promise<TaxReliefCategoryDefinition> {
   const result = await request<TaxReliefCategoryDefinition>(
     `/documents/relief-categories/${taxYear}/${encodeURIComponent(categoryId)}`,
     {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(input),
+      body: JSON.stringify({ ...input, ...(seen && { seen: { name: seen.name, limit: seen.limit } }) }),
       errorMessage: 'Failed to update tax relief category',
     },
   )
@@ -362,10 +364,15 @@ export async function saveTaxReliefSharedCap(
   taxYear: number,
   id: string,
   input?: { name: string; limit: number; categoryIds: string[] },
+  seen?: { name: string; limit: number; categoryIds: string[] },
 ): Promise<void> {
   await requestVoid(`/documents/relief-shared-caps/${taxYear}${method === 'POST' ? '' : `/${encodeURIComponent(id)}`}`, {
     method,
-    ...(input && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, ...input }) }),
+    ...(input && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+      id,
+      ...input,
+      ...(seen && { seen: { name: seen.name, limit: seen.limit, categoryIds: seen.categoryIds } }),
+    }) }),
     errorMessage: 'Failed to save the shared cap',
   })
   invalidateDocumentReliefCategoryData()

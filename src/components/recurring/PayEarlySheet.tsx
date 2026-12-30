@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ActiveRecurringPayment, LedgerAccount, RecurringPayment, StabilityReloadAnswer } from '../../types'
-import { financialDate } from '../../lib/financialDate'
+import { formatDateForApi } from '../../lib/cycle'
+import { useFinancialToday } from '../../lib/useFinancialToday'
+import { typedAmount } from '../../lib/math'
 import { formatCurrencyVal } from '../../lib/utils'
 import { BottomSheet } from '../ui/BottomSheet'
 import { Button } from '../ui/Button'
@@ -53,6 +55,7 @@ export function PayEarlySheet({
   onPayEarly,
 }: PayEarlySheetProps) {
   const [mode, setMode] = useState<PayEarlyMode>('full')
+  const today = formatDateForApi(useFinancialToday())
   const [partialAmount, setPartialAmount] = useState('')
   const [selectedAccountId, setSelectedAccountId] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -116,9 +119,7 @@ export function PayEarlySheet({
 
   const parsedPartialAmount = useMemo(() => {
     if (mode !== 'partial') return undefined
-    const trimmed = partialAmount.trim()
-    if (!trimmed) return undefined
-    const parsed = Number(trimmed)
+    const parsed = typedAmount(partialAmount)
     return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined
   }, [mode, partialAmount])
 
@@ -333,7 +334,7 @@ export function PayEarlySheet({
             {reload.asked && (
               <StabilityReloadIntentCard
                 {...reload.card}
-                date={financialDate()}
+                date={today}
                 amount={mode === 'partial' ? parsedPartialAmount ?? 0 : finalAmount}
                 cycleDay={cycleDay}
                 currency={currency}

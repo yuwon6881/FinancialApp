@@ -84,6 +84,45 @@ describe('undoing a change to a loan, a commitment or a reward', () => {
   })
 })
 
+describe('undoing a change to an account, a category or the budget settings', () => {
+  const undo = (entity: QueuedOp['entity'], type: QueuedOp['type'], targetId: string, payload: object, result?: unknown) => {
+    const enqueue = vi.fn()
+    buildUndoAction(new Map(), op(entity, type, targetId, payload as QueuedOp['payload']), result as DispatchResult, enqueue)?.onAction()
+    return enqueue.mock.calls[0]
+  }
+  const card = { id: 'visa', name: 'Visa', bucket: 'Essentials', kind: 'CreditCard', isArchived: true, remaining: 0, creditLimit: 5000, statementDay: 12 }
+
+  it('brings a deleted account back as the server held it', () => {
+    expect(undo('ledgerAccount', 'delete', 'visa', { undoSnapshot: card }, { ...card, name: 'Visa Gold' }))
+      .toEqual(['ledgerAccount', 'add', 'visa', { ...card, name: 'Visa Gold' }])
+    expect(undo('ledgerAccount', 'delete', 'visa', { undoSnapshot: card })).toEqual(['ledgerAccount', 'add', 'visa', card])
+  })
+
+  it('says what the edit made of an account, so only that is taken back', () => {
+    expect(undo('ledgerAccount', 'update', 'visa', { name: 'Visa', creditLimit: 8000, undoSnapshot: card })?.[3])
+      .toEqual({ ...card, undoSnapshot: { ...card, creditLimit: 8000 } })
+  })
+
+  it('puts back only the limit or the kind of money that was changed on a category', () => {
+    const food = { id: 'cat-1', name: 'Food', type: 'both', cycleLimit: 400 }
+    const undone = (change: object) => {
+      const { undoSnapshot: _seen, ...payload } = undo('category', 'update', 'cat-1', { name: 'Food', ...change, undoSnapshot: food })![3]
+      return payload
+    }
+    expect(undone({ cycleLimit: 500 })).toEqual({ name: 'Food', cycleLimit: 400 })
+    expect(undone({ type: 'outflow' })).toEqual({ name: 'Food', type: 'both' })
+    // Money in only takes the limit away with it.
+    expect(undone({ type: 'inflow', cycleLimit: null })).toEqual({ name: 'Food', type: 'both', cycleLimit: 400 })
+  })
+
+  it('says what a budget save made of the settings, so a currency switched since stays', () => {
+    const before = { cycleDay: 28, currency: 'MYR', essentialsAlloc: 0.5 }
+    expect(undo('settings', 'update', 'settings', { cycleDay: 1, currency: 'MYR', essentialsAlloc: 0.5, undoSnapshot: before })?.[3])
+      .toEqual({ ...before, undoSnapshot: { ...before, cycleDay: 1 } })
+    expect(undo('settings', 'update', 'darkMode', { darkMode: true, undoSnapshot: { darkMode: false } })?.[3]).toEqual({ darkMode: false })
+  })
+})
+
 describe('undo helpers', () => {
   it('undoes only what a document edit changed, so a link made since then survives', () => {
     const enqueue = vi.fn()
@@ -109,7 +148,9 @@ describe('undo helpers', () => {
     undo('add', { name: 'Medical' })
     expect(enqueue).toHaveBeenLastCalledWith('taxReliefSharedCap', 'delete', 'cap-1', { taxYear: 2025, name: 'Medical' })
     undo('update', { limit: 900, undoSnapshot: before })
-    expect(enqueue).toHaveBeenLastCalledWith('taxReliefSharedCap', 'update', 'cap-1', { ...before, taxYear: 2025 })
+    expect(enqueue).toHaveBeenLastCalledWith('taxReliefSharedCap', 'update', 'cap-1', {
+      ...before, taxYear: 2025, undoSnapshot: { ...before, taxYear: 2025, limit: 900 },
+    })
     undo('delete', { undoSnapshot: before })
     expect(enqueue).toHaveBeenLastCalledWith('taxReliefSharedCap', 'add', 'cap-1', { ...before, taxYear: 2025 })
   })

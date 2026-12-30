@@ -1,5 +1,7 @@
 import type { InvestmentActivity, InvestmentCashFlow, InvestmentTransactionType } from '../types'
 import type { InvestmentActivityScanResult } from './api'
+import { INVESTMENT_DECIMALS } from './investmentValidation'
+import { amountText } from './math'
 
 /** The figure the form derives from the other two; null when the user supplied all of them. */
 export type WorkedOutField = 'units' | 'price' | 'gross' | null
@@ -36,9 +38,8 @@ export const formatWorkedOutPrice = (value: number): string => {
   return `${whole}.${decimals.padEnd(2, '0')}`
 }
 export const formatWorkedOutUnits = (value: number): string => value.toFixed(6).replace(/\.?0+$/, '')
-/** A recorded price exactly as it is, padded to cents. */
-export const formatExactPrice = (value: number): string =>
-  Number(value.toFixed(2)) === value ? value.toFixed(2) : String(value)
+/** A recorded price or amount exactly as it is, padded to cents. */
+export const formatExactPrice = (value: number): string => amountText(value, INVESTMENT_DECIMALS)
 
 /**
  * Amounts for the fields this type shows. A dividend or charge scan can still report a holding size

@@ -1,7 +1,7 @@
 import type { LedgerAccount, LedgerAccountKind } from '../../types'
 import type { WireLedgerAccount } from '../apiTypes'
 import { deobfuscateAmount, deobfuscateLedgerAccount, obfuscateAmount } from './amounts'
-import { invalidateCache, jsonBody, request, requestVoid } from './client'
+import { invalidateCache, jsonBody, request } from './client'
 
 export interface LedgerAccountMutation {
   id?: string
@@ -98,22 +98,32 @@ export async function addLedgerAccount(account: LedgerAccountMutation): Promise<
   return deobfuscateLedgerAccount(data)
 }
 
-export async function updateLedgerAccount(id: string, account: LedgerAccountMutation): Promise<LedgerAccount> {
+/**
+ * `seen` is the account as it was when this edit was made. With it the server keeps what another
+ * device changed in the meantime and this edit left alone.
+ */
+export async function updateLedgerAccount(id: string, account: LedgerAccountMutation, seen?: LedgerAccount): Promise<LedgerAccount> {
   const data = await request<WireLedgerAccount>(`/accounts/${encodeURIComponent(id)}`, {
     method: 'PUT',
-    ...jsonBody(toBody({ ...account, id })),
+    ...jsonBody({
+      ...toBody({ ...account, id }),
+      // An unset limit or day is null in the copy, so clearing one elsewhere is told apart from it.
+      ...(seen ? { seen: toBody({ ...seen, creditLimit: seen.creditLimit ?? null, statementDay: seen.statementDay ?? null }) } : {}),
+    }),
     errorMessage: 'Could not update ledger account',
   })
   invalidateCache()
   return deobfuscateLedgerAccount(data)
 }
 
-export async function deleteLedgerAccount(id: string): Promise<void> {
-  await requestVoid(`/accounts/${encodeURIComponent(id)}`, {
+/** Answers with the account as the server held it, or nothing when it was already gone. */
+export async function deleteLedgerAccount(id: string): Promise<LedgerAccount | undefined> {
+  const deleted = await request<WireLedgerAccount | undefined>(`/accounts/${encodeURIComponent(id)}`, {
     method: 'DELETE',
     errorMessage: 'Could not delete ledger account',
   })
   invalidateCache()
+  return deleted ? deobfuscateLedgerAccount(deleted) : undefined
 }
 
 export async function reconcileLedgerAccounts(input: LedgerAccountReconcileInput): Promise<LedgerAccountReconcileResult> {

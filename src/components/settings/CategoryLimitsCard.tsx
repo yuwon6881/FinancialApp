@@ -3,6 +3,7 @@ import { ChevronDown, Save } from 'lucide-react'
 import type { CategoryBreakdown, CategoryLimitProgress, TransactionCategory } from '../../types'
 import { isSpendingGuideCategory, isSystemCategoryName } from '../../lib/categoryFlow'
 import { cn } from '../../lib/utils'
+import { typedAmount } from '../../lib/math'
 import { MAX_MONEY_AMOUNT } from '../../lib/moneyLimits'
 import { focusFirstInvalidField } from '../ui/formValidation'
 import { Button } from '../ui/Button'
@@ -93,8 +94,8 @@ export function CategoryLimitsCard({
     const draft = drafts[category.id]
     const current = normalizedValue(category.cycleLimit)
     if (draft == null) return current != null
-    const amount = Number(draft)
-    return current == null || !draft.trim() || !Number.isFinite(amount) || Math.abs(amount - Number(current)) >= 0.005
+    const amount = typedAmount(draft)
+    return current == null || !Number.isFinite(amount) || Math.abs(amount - Number(current)) >= 0.005
   })
   const saved = React.useMemo(() => ({
     tracked: spendingCategories.filter(category => category.cycleLimit != null),
@@ -114,8 +115,8 @@ export function CategoryLimitsCard({
         updates.push({ id: category.id, amount: null })
         continue
       }
-      const amount = Number(draft)
-      if (!draft.trim() || !Number.isFinite(amount) || amount <= 0) {
+      const amount = typedAmount(draft)
+      if (!Number.isFinite(amount) || amount <= 0) {
         nextErrors[category.id] = 'Enter an amount greater than zero.'
       } else if (amount > MAX_MONEY_AMOUNT) {
         nextErrors[category.id] = 'Amount is above the supported range.'

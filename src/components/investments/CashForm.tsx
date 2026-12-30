@@ -5,6 +5,7 @@ import type {
 } from '../../types'
 import type { InvestmentActivityScanResult } from '../../lib/api'
 import {
+  INVESTMENT_DECIMALS,
   MAX_INVESTMENT_AMOUNT,
   type PendingInvestmentCashFlow,
   validateCashFlowBalances,
@@ -19,21 +20,23 @@ import { ReceiptScanPicker } from '../ledger/transaction-form/ReceiptScanPicker'
 import { ReceiptScanStatus } from '../ledger/transaction-form/ReceiptScanStatus'
 import { isCashMovementScan } from '../../lib/investmentScanKind'
 import { financialDate } from '../../lib/financialDate'
-import { findRecordedCashFlow, repeatNote, scanNotes, scannedAccountId } from '../../lib/investmentScanReview'
+import { typedAmount } from '../../lib/math'
+import { formatDateForApi } from '../../lib/cycle'
+import { useFinancialToday } from '../../lib/useFinancialToday'
+import { findRecordedCashFlow, formatExactPrice, repeatNote, scanNotes, scannedAccountId } from '../../lib/investmentScanReview'
 import { Field, FormActions, FormGrid } from './InvestmentFormParts'
 import { ScanReviewCard } from './ScanReviewCard'
 import { useInvestmentScan, type InvestmentScanProps } from './view/useInvestmentScan'
 import { useRecordedCashFlows } from './view/useRecordedMatches'
 
-const today = financialDate
-
-const numberOrUndefined = (value: string) => value.trim() === '' ? undefined : Number(value)
+// Read with its sums worked out: on a phone the field keeps its focus when Save is tapped.
+const numberOrUndefined = (value: string) => value.trim() === '' ? undefined : typedAmount(value, INVESTMENT_DECIMALS)
 type CashMovementType = InvestmentCashFlow['type']
 // An unreadable type opens the form on its default and is asked about; only trades belong elsewhere.
 const acceptsCashScan = (value: InvestmentActivityScanResult['type']) => !value || isCashMovementScan(value)
 const scannedType = (result: InvestmentActivityScanResult | null | undefined) =>
   isCashMovementScan(result?.type ?? null) ? result?.type as CashMovementType : undefined
-const moneyField = (value: number | null | undefined) => value != null ? Number(value).toFixed(2) : ''
+const moneyField = (value: number | null | undefined) => value != null ? formatExactPrice(value) : ''
 
 export const CashForm = ({ portfolio, initial, pendingCashFlows, busy, onCancel, onSave, onNeedAccount, ...scanProps }: InvestmentScanProps & {
   portfolio: InvestmentPortfolio | null
@@ -48,6 +51,7 @@ export const CashForm = ({ portfolio, initial, pendingCashFlows, busy, onCancel,
   const openingScan = !initial && scanProps.scanDraft && acceptsCashScan(scanProps.scanDraft.result.type) ? scanProps.scanDraft.result : null
   const openingType = initial?.type ?? scannedType(openingScan) ?? 'Deposit'
   const openingAccountId = initial?.accountId ?? (openingScan ? scannedAccountId(openingScan, accounts) : accounts[0]?.id ?? '')
+  const today = formatDateForApi(useFinancialToday())
   const [accountId, setAccountId] = useState(openingAccountId)
   const [type, setType] = useState<CashMovementType>(openingType)
   const [currency, setCurrency] = useState(initial?.currency ?? openingScan?.currency
@@ -58,7 +62,7 @@ export const CashForm = ({ portfolio, initial, pendingCashFlows, busy, onCancel,
   const [toCurrency, setToCurrency] = useState(initial?.toCurrency
     ?? (openingConversion ? openingConversion.toCurrency ?? '' : currency))
   const [toAmount, setToAmount] = useState(initial?.toAmount ? moneyField(initial.toAmount) : moneyField(openingConversion?.toAmount))
-  const [date, setDate] = useState(initial?.date ?? openingScan?.tradeDate ?? today())
+  const [date, setDate] = useState(initial?.date ?? openingScan?.tradeDate ?? financialDate())
   const [errors, setErrors] = useState<Record<string, string>>({})
   // An account the user chose before scanning is theirs; only the form's own default gives way.
   const [accountPicked, setAccountPicked] = useState(false)
@@ -177,10 +181,10 @@ export const CashForm = ({ portfolio, initial, pendingCashFlows, busy, onCancel,
       accountId,
       currency: currency.toUpperCase(),
       type,
-      amount: Number(amount || 0),
+      amount: numberOrUndefined(amount) ?? 0,
       date,
       toCurrency: type === 'Conversion' ? toCurrency.toUpperCase() : undefined,
-      toAmount: type === 'Conversion' ? Number(toAmount || 0) : undefined,
+      toAmount: type === 'Conversion' ? numberOrUndefined(toAmount) ?? 0 : undefined,
     }).then(saved => {
       if (saved) clearScan()
     })
@@ -222,7 +226,7 @@ export const CashForm = ({ portfolio, initial, pendingCashFlows, busy, onCancel,
           <Field label="Currency" required error={errors.currency}><CurrencySelect value={currency} onChange={value => { setCurrency(value); setErrors(previous => ({ ...previous, currency: '' })) }} className="w-full" ariaLabel="Cash currency" /></Field>
         </>
       )}
-      <Field label="Date" className="sm:col-span-2"><DatePicker value={date} onChange={setDate} max={today()} className="w-full" /></Field>
+      <Field label="Date" className="sm:col-span-2"><DatePicker value={date} onChange={setDate} max={today} className="w-full" /></Field>
     </FormGrid>
     <FormActions busy={busy} onCancel={() => { clearScan(); onCancel() }} submitLabel={initial ? 'Save changes' : type === 'Conversion' ? 'Record conversion' : type === 'Withdrawal' ? 'Record withdrawal' : 'Record deposit'} />
   </form>
