@@ -36,10 +36,25 @@ final class PurchaseNotificationParser {
         // "We received your payment" and "received by the recipient" confirm money that left.
         "\\breceived\\b(?!\\s+(?:your\\s+(?:payment|transfer)|by)\\b)",
         "\\b(?:paid|sent|transferred|reloaded|topped\\s+up)\\s+(?:(?:in)?to\\s+(?:your|you)\\b|you\\b)",
+        // "AHMAD transferred RM50.00 to you": whatever stands between, money sent to the reader arrived.
+        "\\bto\\s+you\\b|\\bkepada\\s+anda\\b",
+        // Cash taken out is money moved into a wallet, not spent; it is spent when the cash is.
+        "\\b(?:cash\\s+)?withdrawals?\\b|\\bwithdr[ae]wn?\\b|\\bpengeluaran\\b|\\bcash\\s+advance\\b|\\bpendahuluan\\s+tunai\\b",
+        // A hold is not a charge: hotels and petrol pumps hold more than they finally take.
+        "\\bpre-?auth\\w*|\\btemporary\\s+(?:hold|charge|authori[sz]ation)\\b|\\bhold\\s+(?:of|amount)\\b",
+        // Points or vouchers redeemed move no money.
+        "\\bredeem(?:ed|ing)?\\b|\\bredemption\\b|\\bpenebusan\\b|\\bditebus\\b",
+        // Paying a credit card's bill settles purchases already captured when they were made.
+        "\\b(?:payment|pmt|transfer|trf|paid|pembayaran|bayaran)\\b[^\\n]{0,40}?\\b(?:to|for|kepada|untuk)\\s+(?:[\\w&'-]+\\s+){0,3}(?:credit\\s+card|kad\\s+kredit|card\\s+account|card\\s+bill)\\b",
+        // Money moved between the person's own accounts, cards or wallets (a card bill paid from savings included)
+        // is a move, not spending: the card's purchases were captured when they happened.
+        "\\b(?:own|sendiri)\\s+(?:account|acct|a/c|akaun)s?\\b|\\bakaun\\s+(?:anda|sendiri)\\b",
+        // Only after transfer or payment wording: "charged to your debit card at SHOP" is a purchase.
+        "\\b(?:transfer(?:red)?|trf|sent|moved|paid|payment|pindahan|pemindahan|bayaran|pembayaran)\\b[^\\n]{0,60}?\\b(?:to|into|kepada)\\s+(?:your|my)\\s+(?:own\\s+)?(?:[\\w'&-]+\\s+){0,3}(?:account|acct|a/c|savings?|current|wallet|e-?wallet|card|asb|fd|deposit)(?:-i)?\\b",
         // Reminders, spending summaries and promotions.
         "\\b(?:reminder|peringatan)\\b|\\bdue\\b(?!\\s+date)",
         "\\bspen(?:t|ding)\\b[^\\n]{0,80}?\\b(?:(?:this|last|past)\\s+(?:week|month|year)|so\\s+far|in\\s+total)\\b",
-        "\\bspending\\s+(?:summary|insights?|report)\\b",
+        "\\bspending\\s+(?:summary|insights?|report)\\b|\\b(?:e-?)?statements?\\b|\\btotal\\s+spen(?:t|ding)\\b|\\bjumlah\\s+perbelanjaan\\b",
         "\\bstand\\s+a\\s+chance\\b|\\bto\\s+win\\b|\\blucky\\s+draw\\b|\\bcontest\\b|\\bt&c\\b|\\bterms\\s+(?:and\\s+conditions\\s+)?apply\\b",
         "\\bapply\\s+now\\b|\\blimited[- ]time\\b|\\bmust\\s+be\\b|\\bmin(?:imum)?\\s+spend\\b|\\bwhen\\s+you\\s+(?:pay|spend|transfer|shop)\\b",
         // A limit change quotes the new limit as a figure, so it is excluded whatever the amount reading.
@@ -49,7 +64,9 @@ final class PurchaseNotificationParser {
     private static final Pattern COMPLETED = Pattern.compile(
         "\\b" + NOUN + "\\b[\\s\\S]{0,120}?\\b" + STATUS + "\\b|\\b" + STATUS + "\\b[^\\n]{0,60}?\\b" + NOUN + "\\b"
             // A biller's receipt, or the bank confirming the payee has it.
-            + "|\\breceived\\s+your\\s+(?:payment|transfer)\\b|\\b" + NOUN + "\\b[^\\n]{0,120}?\\breceived\\s+by\\b",
+            + "|\\breceived\\s+your\\s+(?:payment|transfer)\\b|\\b" + NOUN + "\\b[^\\n]{0,120}?\\breceived\\s+by\\b"
+            // Malay states the outcome in the verb: "Anda telah membuat pembayaran RM30 kepada TNB".
+            + "|\\btelah\\s+membuat\\s+(?:pembayaran|bayaran|pemindahan|transaksi|pembelian)\\b",
         Pattern.CASE_INSENSITIVE);
     /** Past-tense money verbs; these only count beside a money figure, so "Your bill has been paid" alone is not enough. */
     private static final Pattern MONEY_VERB = Pattern.compile(
@@ -60,6 +77,9 @@ final class PurchaseNotificationParser {
     private static final Pattern CARD_CONTEXT = Pattern.compile("\\b(?:card|kad|visa|master(?:card)?|amex|mydebit|unionpay)\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern NOUN_WITH_FIGURE = Pattern.compile(
         "\\b" + NOUN + "\\b[^\\n]{0,60}?" + FIGURE + "|" + FIGURE + "[^\\n]{0,60}?\\b" + NOUN + "\\b", Pattern.CASE_INSENSITIVE);
+    /** "Card ending 1234: SGD 4.50 at BUS/MRT": a figure followed straight by where it was spent. */
+    private static final Pattern FIGURE_AT = Pattern.compile(
+        FIGURE + "[0-9,.]*\\s+(?:at|@)\\s*(?!(?:your|my|anda)\\b|[0-9]{1,2}(?:[:.][0-9]{2}|\\s*[ap]m\\b))\\p{L}", Pattern.CASE_INSENSITIVE);
     private static final Pattern TAP_TO_PAY = Pattern.compile(
         FIGURE + "[0-9,.]*\\s+(?:with|using|via|on)\\s+(?:your\\s+)?(?:visa|master(?:card)?|amex|mydebit|unionpay|debit|credit|card)\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern PROMOTIONAL = Pattern.compile(
@@ -70,7 +90,8 @@ final class PurchaseNotificationParser {
      * arriving, so a top-up counts only when it names somewhere else the money went.
      */
     private static final Pattern TOP_UP_OUT = Pattern.compile(
-        "\\b(?:top[- ]?up|reload)\\b[^\\n]{0,60}?\\b(?:to|kepada)\\s+(?!(?:your|my|anda)\\b)\\S", Pattern.CASE_INSENSITIVE);
+        "\\b(?:top[- ]?up|topped\\s+up|reload(?:ed)?|tambah\\s+nilai)\\b[^\\n]{0,60}?\\b(?:to|for|kepada|untuk)\\s+(?!(?:your|my|anda)\\b)\\S", Pattern.CASE_INSENSITIVE);
+    private static final Pattern TOP_UP = Pattern.compile("\\b(?:top[- ]?up|topped\\s+up|reload(?:ed)?|tambah\\s+nilai)\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern ANY_FIGURE = Pattern.compile(FIGURE, Pattern.CASE_INSENSITIVE);
     /**
      * Someone the money went to; "to your account" is where money arrives and "at 10:30" is a time, not a payee.
@@ -109,10 +130,13 @@ final class PurchaseNotificationParser {
         boolean figure = ANY_FIGURE.matcher(text).find();
         boolean payee = PAYEE.matcher(text).find();
         boolean terseCard = figure && !PROMOTIONAL.matcher(text).find()
-            && (TAP_TO_PAY.matcher(text).find() || (payee && CARD_CONTEXT.matcher(text).find() && NOUN_WITH_FIGURE.matcher(text).find()));
+            && (TAP_TO_PAY.matcher(text).find() || (payee && CARD_CONTEXT.matcher(text).find()
+                && (NOUN_WITH_FIGURE.matcher(text).find() || FIGURE_AT.matcher(text).find())));
         boolean moneyVerb = figure && (MONEY_VERB.matcher(text).find() || TOP_UP_OUT.matcher(text).find());
         if (!COMPLETED.matcher(text).find() && !moneyVerb && !terseCard) return null;
         if (!payee && FROM_COUNTERPARTY.matcher(text).find()) return null;
+        // "Reload RM50 successful" is the wallet saying money arrived; only a top-up naming somewhere else it went is spending.
+        if (TOP_UP.matcher(text).find() && !TOP_UP_OUT.matcher(text).find()) return null;
         Result result = new Result();
         result.transactionType = "outflow";
         PurchaseAmountReader.read(text, result);

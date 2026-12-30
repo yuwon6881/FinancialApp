@@ -48,6 +48,8 @@ final class PurchaseMerchantReader {
     private static final Pattern FOOTER_NAME = Pattern.compile(
         "\\b(?:back\\s+of|belakang|queries|query|enquiries|inquiries|pertanyaan|hotline|helpline|customer\\s+(?:service|care))\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern OWNED = Pattern.compile("^(?:your|my|anda)\\b", Pattern.CASE_INSENSITIVE);
+    /** "for order #123", "for invoice 8841": a reference number, not who was paid. */
+    private static final Pattern REFERENCE = Pattern.compile("^(?:order|invoice|bill|ref(?:erence)?|receipt|booking|pesanan|invois)\\b[^\\p{L}]*$", Pattern.CASE_INSENSITIVE);
     private static final Pattern LETTER = Pattern.compile("\\p{L}");
     private static final Pattern MASKED = Pattern.compile("^[0-9xX*•#\\s-]+$");
     private static final Pattern TIME = Pattern.compile("^\\d{1,2}(?:[:.]\\d{2})?\\s*(?:am|pm)?(?:\\s|$)", Pattern.CASE_INSENSITIVE);
@@ -69,7 +71,7 @@ final class PurchaseMerchantReader {
         while (match.find()) {
             String name = TRIM.matcher(match.group(1)).replaceAll("");
             if (name.length() < 2 || name.length() > 120 || !LETTER.matcher(name).find() || MASKED.matcher(name).matches()) continue;
-            if (OWNED.matcher(name).find() || INSTRUMENT.matcher(name).matches() || TIME.matcher(name).find() || FIGURE.matcher(name).find()) continue;
+            if (OWNED.matcher(name).find() || REFERENCE.matcher(name).matches() || INSTRUMENT.matcher(name).matches() || TIME.matcher(name).find() || FIGURE.matcher(name).find()) continue;
             if (FOOTER_NAME.matcher(name).find() || PurchaseDateReader.read(name) != null) continue;
             return name;
         }
