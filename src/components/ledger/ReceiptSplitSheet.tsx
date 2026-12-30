@@ -134,9 +134,13 @@ export function ReceiptSplitSheet({
       // An unchosen line is costed as one of it, so the row can still tell what taking it would add.
       const quantity = chosen > 0 ? chosen : selectedQuantity(takeLine(), receiptQuantity(item))
       const quantities = receipt.items.map((__, index) => index === itemIndex ? quantity : 0)
-      return calculateReceiptShare(receipt, quantities)
+      const alone = calculateReceiptShare(receipt, quantities)
+      // A chosen line shows its part of the whole share, so the rows add up to the figure at the top.
+      return chosen > 0 && calculation && !alone.invalidSelectedItemIndexes.length
+        ? { ...alone, total: calculation.itemTotals[itemIndex], itemSubtotal: calculation.itemSubtotals[itemIndex] }
+        : alone
     })
-  }, [receipt, selectedQuantities])
+  }, [receipt, selectedQuantities, calculation])
 
   const printedCurrency = foreignCurrency(receipt, currency)
   const receiptCurrency = printedCurrency ?? currency

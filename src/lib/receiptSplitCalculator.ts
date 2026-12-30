@@ -80,6 +80,13 @@ export interface ReceiptShareCalculation {
   receiptComputedTotal: number
   reconciliationDifference: number | null
   hasMismatch: boolean
+  /**
+   * Each line's part of `total`, charges included, rounded so the lines add up to it exactly. Rounding
+   * every line on its own let three rows read RM 24.47 under a share of RM 24.48.
+   */
+  itemTotals: number[]
+  /** Each line's part of `itemSubtotal`, before charges, rounded the same way. */
+  itemSubtotals: number[]
 }
 
 export function calculateReceiptShare(
@@ -152,7 +159,7 @@ export function calculateReceiptShare(
       }
       lines.push({ charge, allocation })
     }
-    return { impact: runningImpact, lines, prorationBaseIncomplete }
+    return { impact: runningImpact, lines, prorationBaseIncomplete, itemImpacts }
   }
 
   const selectedSubtotal = itemShares.reduce((sum, value) => sum + value, 0n)
@@ -168,8 +175,23 @@ export function calculateReceiptShare(
   const receiptComputed = fullSubtotal + fullCharges.impact
   const difference = receipt.total == null ? null : toMoney(receiptComputed - scaled(receipt.total))
 
+  // Cumulative rounding: each line gets the rounded running total less what earlier lines took.
+  const apportion = (parts: bigint[]) => {
+    let running = 0n
+    let taken = 0n
+    return parts.map(part => {
+      running += part
+      const rounded = roundedDivide(running, MINOR_UNIT)
+      const line = rounded - taken
+      taken = rounded
+      return Number(line) / 100
+    })
+  }
+
   return {
     itemSubtotal: toMoney(selectedSubtotal),
+    itemTotals: apportion(itemShares.map((share, index) => share + selectedCharges.itemImpacts[index])),
+    itemSubtotals: apportion(itemShares),
     chargeLines: selectedCharges.lines.map(({ charge, allocation }) => ({
       label: charge.label,
       operation: charge.operation,

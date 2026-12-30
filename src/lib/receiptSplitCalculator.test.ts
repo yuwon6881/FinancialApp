@@ -307,3 +307,35 @@ describe('calculateReceiptShare', () => {
     expect(result.total).toBe(-10)
   })
 })
+
+describe('lines that add up to the share', () => {
+  const dinner = receipt({
+    subtotal: 41.8,
+    total: 48.48,
+    items: [
+      { name: 'Nasi lemak ayam', quantity: 1, unitPrice: 15.9, lineTotal: 15.9, confidence: 1 },
+      { name: 'Teh tarik', quantity: 2, unitPrice: 3.4, lineTotal: 6.8, confidence: 1 },
+      { name: 'Roti canai', quantity: 3, unitPrice: 1.8, lineTotal: 5.4, confidence: 1 },
+      { name: 'Mee goreng mamak', quantity: 1, unitPrice: 9.5, lineTotal: 9.5, confidence: 1 },
+    ],
+    charges: [
+      { label: 'Service charge', kind: 'service', operation: 'add', basis: 'subtotal', amount: null, ratePercent: 10, sequence: 0, eligibleItemIndexes: [], confidence: 1 },
+      { label: 'SST', kind: 'tax', operation: 'add', basis: 'subtotal', amount: null, ratePercent: 6, sequence: 1, eligibleItemIndexes: [], confidence: 1 },
+    ],
+  })
+
+  // Each line alone rounds to 18.44, 3.94 and 2.09, which is RM 24.47 under a share of RM 24.48.
+  it('rounds each line so the rows add up to the share exactly', () => {
+    const share = calculateReceiptShare(dinner, [1, 1, 1, 0])
+    expect(share.total).toBe(24.48)
+    expect(share.itemTotals).toEqual([18.44, 3.95, 2.09, 0])
+    expect(share.itemSubtotals).toEqual([15.9, 3.4, 1.8, 0])
+    expect(Math.round(share.itemTotals.reduce((sum, value) => sum + value, 0) * 100) / 100).toBe(share.total)
+  })
+
+  it('adds up for a share of a line split between people', () => {
+    const share = calculateReceiptShare(dinner, [0, 2 / 3, 1, 1 / 3])
+    const sum = Math.round(share.itemTotals.reduce((total, value) => total + value, 0) * 100) / 100
+    expect(sum).toBe(share.total)
+  })
+})
