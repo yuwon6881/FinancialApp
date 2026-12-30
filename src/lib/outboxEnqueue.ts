@@ -31,6 +31,17 @@ const withoutUndoSnapshot = (merged: OutboxPayload): OutboxPayload => {
 }
 
 /**
+ * What the edits a delete takes the place of had made of the record. The server never sees them, so
+ * the row it answers the delete with is older than what was on screen, and Undo needs both.
+ */
+const unsentEdit = (dropped: QueuedOp[]): { unsentEdit?: { from: unknown; to: unknown } } => {
+  const edits = dropped.filter(op => (op.type === 'update' || op.type === 'toggle') && op.payload?.undoSnapshot)
+  const from = edits[0]?.payload?.undoSnapshot
+  if (!from || typeof from !== 'object') return {}
+  return { unsentEdit: { from, to: withoutUndoSnapshot(Object.assign({}, from, ...edits.map(op => op.payload)) as OutboxPayload) } }
+}
+
+/**
  * Strip optimistic projection markers off a persisted snapshot. Callers hand us the row straight
  * out of `applyOpsToList`, which stamps these flags, and a snapshot is a *server* state: restoring
  * one after a reload would otherwise send `isPendingSync: true` back to the API. Cleaning here
@@ -123,8 +134,11 @@ export function enqueue(
       return queue.filter(op => !sameTarget(op) && !madeSinceAdded.includes(op))
     } else {
       // Delete against existing entity: drop queued update/toggle/purchase/unpurchase (not in-flight) for that target & append delete
-      const filtered = queue.filter(op => !(sameTarget(op) && (op.type === 'update' && !usedSince(op) || op.type === 'toggle' || op.type === 'purchase' || op.type === 'unpurchase') && !activeSyncOpIds?.has(op.id)))
-      return [...filtered, newOp]
+      const dropped = queue.filter(op => sameTarget(op) && (op.type === 'update' && !usedSince(op) || op.type === 'toggle' || op.type === 'purchase' || op.type === 'unpurchase') && !activeSyncOpIds?.has(op.id))
+      return [
+        ...queue.filter(op => !dropped.includes(op)),
+        { ...newOp, payload: newOp.payload && { ...newOp.payload, ...unsentEdit(dropped) } },
+      ]
     }
   }
 

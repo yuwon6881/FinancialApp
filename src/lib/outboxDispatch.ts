@@ -1,5 +1,6 @@
 import * as api from './api'
 import type { CategoryFlowType, FinancialSetting, InvestmentActivity, InvestmentCashFlow, InvestmentAllocationSleeve, LedgerAccount, RecurringPayment, SavingsGoal, StabilityReloadAnswer, TaxReliefCategoryDefinition, TaxReliefSharedCap, Transaction, TransactionCategory, WishlistItem } from '../types'
+import { changeDay } from './changeDay'
 import { storedReloadAnswer } from './stabilityReloadAnswer'
 import { settingWrites, type DispatchResult, type OutboxPayload, type QueuedOp } from './outbox'
 import type { BulkTransactionMutationResult } from './api/transactionBulk'
@@ -46,14 +47,22 @@ const HANDLERS: Record<string, Handler> = {
   ),
   'transaction:delete': (op) => api.deleteTransaction(op.targetId),
 
-  'recurringPayment:add': (op) => api.addRecurringPayment({ ...(op.payload as Partial<RecurringPayment>), id: op.targetId } as Omit<RecurringPayment, 'id'> & { id?: string }),
+  'recurringPayment:add': (op) => api.addRecurringPayment(
+    { ...(op.payload as Partial<RecurringPayment>), id: op.targetId } as Omit<RecurringPayment, 'id'> & { id?: string },
+    changeDay(op),
+  ),
   'recurringPayment:update': (op, seen) => api.updateRecurringPayment(
     op.targetId,
     op.payload as unknown as RecurringPayment,
     seen as RecurringPayment | undefined,
+    changeDay(op),
   ),
-  'recurringPayment:delete': (op) => api.deleteRecurringPayment(op.targetId),
-  'recurringPayment:toggle': (op) => api.toggleRecurringPayment(op.targetId, typeof op.payload?.active === 'boolean' ? op.payload.active : undefined),
+  'recurringPayment:delete': (op) => api.deleteRecurringPayment(op.targetId, changeDay(op)),
+  'recurringPayment:toggle': (op) => api.toggleRecurringPayment(
+    op.targetId,
+    typeof op.payload?.active === 'boolean' ? op.payload.active : undefined,
+    changeDay(op),
+  ),
   'recurringPayment:reminder': (op) => api.updateRecurringPaymentReminder(op.targetId, {
     enabled: op.payload?.reminderEnabled === true,
     mode: (typeof op.payload?.reminderMode === 'string' ? op.payload.reminderMode : 'Once') as 'Once' | 'Daily',

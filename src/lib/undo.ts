@@ -1,9 +1,11 @@
 import type { ToastAction } from '../components/ui/ToastViewport'
 import type { LedgerAccount, Loan, RecurringPayment, SavingsGoal, Transaction, TransactionCategory, VaultDocument, WishlistItem } from '../types'
+import { changeDay } from './changeDay'
 import { financialDate } from './financialDate'
 import { computeOccurrenceOnOrAfter, DEFAULT_REMINDER_SETTINGS } from './recurringPayments'
 import { settingWrites } from './outboxSettingProjection'
 import { createFinalId, createLocalNumericId, type DispatchResult, type EntityKind, type OutboxPayload, type QueuedOp } from './outbox'
+import { withUnsentEdit } from './unsentEdit'
 import { snapshotKey, type RequestSensitiveReveal, type UndoSnapshot } from './undoSnapshots'
 
 export { releaseUndoSnapshot, remapUndoSnapshotTarget, snapshotForUndo, type UndoSnapshot } from './undoSnapshots'
@@ -92,10 +94,11 @@ function documentUndoPayload(before: VaultDocument, changed: OutboxPayload | und
 export function buildUndoAction(
   snapshots: Map<string, UndoSnapshot>,
   op: QueuedOp,
-  result: DispatchResult,
+  answer: DispatchResult,
   enqueue: EnqueueUndo,
   onRequestSensitiveReveal?: RequestSensitiveReveal,
 ): ToastAction | undefined {
+  const result = withUnsentEdit(op, answer)
   const key = snapshotKey(op.entity, op.targetId)
   const persisted = op.payload?.undoSnapshot
   const before = snapshots.get(key) ?? (persisted && typeof persisted === 'object' && 'id' in persisted
@@ -104,7 +107,10 @@ export function buildUndoAction(
   snapshots.delete(key)
   const action = (entity: EntityKind, type: QueuedOp['type'], targetId: string, payload?: OutboxPayload): ToastAction => ({
     label: 'Undo',
-    onAction: () => enqueue(entity, type, targetId, payload),
+    // Taking back a bill's change counts from the day of the change, so nothing due since is skipped.
+    onAction: () => enqueue(entity, type, targetId, entity === 'recurringPayment' && type !== 'reminder'
+      ? { ...payload, madeOn: changeDay(op) }
+      : payload),
   })
 
   switch (`${op.entity}:${op.type}`) {

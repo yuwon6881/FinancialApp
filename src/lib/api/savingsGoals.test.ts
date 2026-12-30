@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fundSavingsGoalsForCycle, recordSavingsGoalInterest, restoreDeletedSavingsGoal, undoSavingsGoalsCycleFunding } from './savingsGoals'
+import { addSavingsGoal, fundSavingsGoalsForCycle, recordSavingsGoalInterest, restoreDeletedSavingsGoal, undoSavingsGoalsCycleFunding, updateSavingsGoal } from './savingsGoals'
 import { deobfuscateAmount } from './amounts'
 
 describe('savings-goal API contract', () => {
@@ -49,6 +49,28 @@ describe('savings-goal API contract', () => {
     const body = JSON.parse(String(fetchMock.mock.calls[0][1].body))
     expect(typeof body.cycleFundedAmount).toBe('string')
     expect(deobfuscateAmount(body.cycleFundedAmount)).toBe(125)
+  })
+
+  it('never sends the number this device gave a commitment that was not saved yet', async () => {
+    const goal = {
+      id: 1_798_655_687_047_123, name: 'Trip', fundingBucket: 'Rewards', targetAmount: 900, earmarkedAmount: 0, cycleFundedAmount: 0,
+      targetDate: '2026-12-01', priority: 'Medium', status: 'active', isRecurring: false, recurrenceMonths: 0,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    } as const
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true, status: 200, headers: { get: () => null },
+      json: async () => ({ id: 7, name: 'Trip', targetAmount: '0', earmarkedAmount: '0', cycleFundedAmount: '0' }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    await addSavingsGoal(goal, 'op-1')
+    await restoreDeletedSavingsGoal(goal, 'op-2')
+    await updateSavingsGoal(7, { ...goal, targetAmount: 950 }, goal)
+
+    const [added, restored, edited] = fetchMock.mock.calls.map(call => JSON.parse(String(call[1].body)))
+    expect(added).not.toHaveProperty('id')
+    expect(restored).not.toHaveProperty('id')
+    expect([edited.id, edited.seen.id]).toEqual([7, 7])
   })
 
   it('uses the server rollback route for a funding action', async () => {

@@ -32,7 +32,15 @@ function toMutationBody(payment: Partial<RecurringPayment>) {
   }
 }
 
-export async function addRecurringPayment(payment: Omit<RecurringPayment, 'id'> & { id?: string }): Promise<RecurringPayment> {
+/**
+ * `madeOn` here and below is the day the change was made on this device. One that had to wait for a
+ * connection still counts from then, so a bill that came due in between is neither skipped nor kept
+ * on its old terms.
+ */
+export async function addRecurringPayment(
+  payment: Omit<RecurringPayment, 'id'> & { id?: string },
+  madeOn?: string,
+): Promise<RecurringPayment> {
   const data = await request<WireRecurringPayment>('/recurring-payments', {
     method: 'POST',
     // A bill brought back by an Undo brings its reminder along; a new one has none yet.
@@ -41,6 +49,7 @@ export async function addRecurringPayment(payment: Omit<RecurringPayment, 'id'> 
       reminderEnabled: payment.reminderEnabled,
       reminderMode: payment.reminderMode,
       reminderLeadDays: payment.reminderLeadDays,
+      madeOn,
     }),
     errorMessage: 'Failed to add recurring payment',
   })
@@ -48,13 +57,13 @@ export async function addRecurringPayment(payment: Omit<RecurringPayment, 'id'> 
   return deobfuscateRecurringPayment(data)
 }
 
-export async function toggleRecurringPayment(id: string, active?: boolean): Promise<RecurringPayment> {
+export async function toggleRecurringPayment(id: string, active?: boolean, madeOn?: string): Promise<RecurringPayment> {
   const data = await request<WireRecurringPayment>(`/recurring-payments/${id}/toggle`, {
     method: 'PUT',
     // Send the absolute desired state so a coalesced/retried toggle from the offline outbox
     // is idempotent (the server sets the value rather than flipping it). Omitted only for
     // any legacy caller with no known target state (server falls back to a relative flip).
-    ...(typeof active === 'boolean' ? jsonBody({ active }) : {}),
+    ...(typeof active === 'boolean' ? jsonBody({ active, madeOn }) : {}),
     errorMessage: 'Failed to toggle recurring payment',
   })
   invalidateCache()
@@ -65,10 +74,15 @@ export async function toggleRecurringPayment(id: string, active?: boolean): Prom
  * `seen` is the bill as it was when this edit was made. With it the server keeps what another
  * device changed in the meantime and this edit left alone.
  */
-export async function updateRecurringPayment(id: string, payment: RecurringPayment, seen?: RecurringPayment): Promise<RecurringPayment> {
+export async function updateRecurringPayment(
+  id: string,
+  payment: RecurringPayment,
+  seen?: RecurringPayment,
+  madeOn?: string,
+): Promise<RecurringPayment> {
   const data = await request<WireRecurringPayment>(`/recurring-payments/${id}`, {
     method: 'PUT',
-    ...jsonBody({ ...toMutationBody({ ...payment, id }), ...(seen ? { seen: toMutationBody(seen) } : {}) }),
+    ...jsonBody({ ...toMutationBody({ ...payment, id }), ...(seen ? { seen: toMutationBody(seen) } : {}), madeOn }),
     errorMessage: 'Failed to update recurring payment',
   })
   invalidateCache()
@@ -76,8 +90,8 @@ export async function updateRecurringPayment(id: string, payment: RecurringPayme
 }
 
 /** Answers with the bill as the server held it, or nothing when it was already gone. */
-export async function deleteRecurringPayment(id: string): Promise<RecurringPayment | undefined> {
-  const deleted = await request<WireRecurringPayment | undefined>(`/recurring-payments/${id}`, {
+export async function deleteRecurringPayment(id: string, madeOn?: string): Promise<RecurringPayment | undefined> {
+  const deleted = await request<WireRecurringPayment | undefined>(`/recurring-payments/${id}${madeOn ? `?madeOn=${madeOn}` : ''}`, {
     method: 'DELETE',
     errorMessage: 'Failed to delete recurring payment',
   })

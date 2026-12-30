@@ -281,6 +281,10 @@ export async function drainQueue(deps: DrainQueueDeps): Promise<void> {
               ) {
                 return { ...op, payload: { ...op.payload, reliefCategory: realIdStr } }
               }
+              // An edit that moved the focus from a reward names it, for its Undo to give it back.
+              if (nextOp.entity === 'wishlistItem' && String(op.payload?.focusTakenFrom) === nextOp.targetId) {
+                return { ...op, payload: { ...op.payload, focusTakenFrom: Number(realIdStr) } }
+              }
               // Only a shared cap names reliefs this way.
               if (Array.isArray(op.payload?.categoryIds)) {
                 return { ...op, payload: { ...op.payload, categoryIds: op.payload.categoryIds.map(id => id === nextOp.targetId ? realIdStr : id) } }

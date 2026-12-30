@@ -17,7 +17,9 @@ export async function addWishlistItem(item: Partial<WishlistItem>, clientKey?: s
     method: 'POST',
     // clientKey is the stable outbox op id: sending it lets the server dedupe a lost-response
     // retry to the already-created row instead of inserting a duplicate wishlist item.
-    ...jsonBody({ ...item, price: obfuscateAmount(item.price ?? 0), ...(clientKey ? { clientKey } : {}) }),
+    // One edited before it was ever sent carries the number this device gave it, which the server
+    // refuses the whole reward for: it is far too long, and the server hands out its own.
+    ...jsonBody({ ...item, id: undefined, price: obfuscateAmount(item.price ?? 0), ...(clientKey ? { clientKey } : {}) }),
     errorMessage: 'Failed to create wishlist item',
   })
   invalidateCache()
@@ -41,7 +43,7 @@ export async function updateWishlistItem(id: number, item: WishlistItem, seen?: 
     method: 'PUT',
     ...jsonBody({
       ...toMutationBody({ ...item, id }),
-      ...(seen ? { seen: toMutationBody(seen) } : {}),
+      ...(seen ? { seen: toMutationBody({ ...seen, id }) } : {}),
       ...(focusReturnsTo === undefined ? {} : { focusReturnsTo }),
     }),
     errorMessage: 'Failed to update wishlist item',

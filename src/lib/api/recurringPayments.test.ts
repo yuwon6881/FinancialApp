@@ -46,6 +46,7 @@ describe('bill requests', () => {
 
   it('answers a delete with the bill the server held', async () => {
     answerWith(wire)
-    expect(await deleteRecurringPayment('rec-1')).toMatchObject({ id: 'rec-1', amount: -500 })
+    expect(await deleteRecurringPayment('rec-1', '2026-12-28')).toMatchObject({ id: 'rec-1', amount: -500 })
+    expect(String(vi.mocked(fetch).mock.calls[0][0])).toMatch(/\/recurring-payments\/rec-1\?madeOn=2026-12-28$/)
   })
 })

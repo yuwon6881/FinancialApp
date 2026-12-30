@@ -1,11 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { DispatchResult, QueuedOp } from './outbox'
+import { enqueue } from './outboxEnqueue'
+import { sanitizeQueuedOps } from './outboxSanitize'
 import { getSyncSuccessToast } from './outboxToasts'
 import { buildUndoAction, releaseUndoSnapshot, remapUndoSnapshotTarget, snapshotForUndo, type UndoSnapshot } from './undo'
 
 const op = (entity: QueuedOp['entity'], type: QueuedOp['type'], targetId = '1', payload?: QueuedOp['payload']): QueuedOp => ({
-  id: 'op-1', entity, type, targetId, payload, createdAt: 1, retryCount: 0,
+  id: 'op-1', entity, type, targetId, payload, createdAt: Date.parse('2026-12-27T17:00:00.000Z'), retryCount: 0,
 })
+
+/** The day of that change in Malaysia, an hour past midnight there. */
+const madeOn = '2026-12-28'
 
 describe('undoing a change to a bill', () => {
   const bill = {
@@ -22,15 +27,20 @@ describe('undoing a change to a bill', () => {
   it('puts a deleted bill back as the server held it, with its reminder and next due date', () => {
     const deleted = { ...bill, amount: -1300, nextDueDate: null } as unknown as DispatchResult
     expect(undo('delete', { undoSnapshot: bill }, deleted)).toEqual(['recurringPayment', 'add', 'rec-1', {
-      ...bill, amount: -1300, nextDueDate: '2027-02-01',
+      ...bill, amount: -1300, nextDueDate: '2027-02-01', madeOn,
     }])
-    expect(undo('delete', { undoSnapshot: bill })).toEqual(['recurringPayment', 'add', 'rec-1', bill])
+    expect(undo('delete', { undoSnapshot: bill })).toEqual(['recurringPayment', 'add', 'rec-1', { ...bill, madeOn }])
   })
 
   it('says what the edit made of the bill, so only that is taken back', () => {
     expect(undo('update', { ...bill, name: 'Flat', undoSnapshot: bill })).toEqual(['recurringPayment', 'update', 'rec-1', {
-      ...bill, undoSnapshot: { ...bill, name: 'Flat' },
+      ...bill, undoSnapshot: { ...bill, name: 'Flat' }, madeOn,
     }])
+  })
+
+  it('counts from the day of the change it takes back, so a bill due since then is due again', () => {
+    expect(undo('toggle', { active: false, name: 'Rent', undoSnapshot: bill })?.[3]).toMatchObject({ active: true, madeOn })
+    expect(undo('delete', { undoSnapshot: bill, madeOn: '2026-12-20' })?.[3]).toMatchObject({ madeOn: '2026-12-20' })
   })
 
   it('puts back the usual reminder on a bill that never had one', () => {
@@ -38,6 +48,51 @@ describe('undoing a change to a bill', () => {
     expect(undo('reminder', { reminderEnabled: true, undoSnapshot: plain })?.[3]).toMatchObject({
       reminderEnabled: false, reminderMode: 'Once', reminderLeadDays: 1,
     })
+  })
+})
+
+describe('undoing a delete that took the place of an edit never sent', () => {
+  // Through the real queue, as the app does it: change it, delete it, send the delete, press Undo.
+  const bringBack = (entity: QueuedOp['entity'], row: { id: string | number }, change: object, answer: object, type: 'update' | 'toggle' = 'update') => {
+    const id = String(row.id)
+    const edited = type === 'update' ? { ...row, ...change } : change
+    let queue = enqueue([], entity, type, id, { ...edited, undoSnapshot: row })
+    queue = enqueue(queue, entity, 'delete', id, { undoSnapshot: { ...row, ...change } })
+    expect(queue.map(item => item.type)).toEqual(['delete'])
+    // Whatever waits in the queue has to survive the app being closed.
+    const [kept] = sanitizeQueuedOps(JSON.parse(JSON.stringify(queue)))
+    const put = vi.fn()
+    buildUndoAction(new Map(), kept, answer as DispatchResult, put)?.onAction()
+    return put.mock.calls[0]?.[3]
+  }
+  const entry = {
+    id: 'tx-1', date: '2026-12-30', description: 'Lunch', category: 'Food', ledgerCategory: 'Essentials', amount: -12, accountId: 'main',
+  }
+
+  it('brings an entry back as it was on screen, with what another device changed', () => {
+    expect(bringBack('transaction', entry, { amount: -21 }, { ...entry, description: 'Lunch with Mei' }))
+      .toMatchObject({ amount: -21, description: 'Lunch with Mei', accountId: 'main' })
+    expect(bringBack('transaction', entry, { ledgerCategory: 'Rewards', accountId: 'fun' }, entry))
+      .toMatchObject({ ledgerCategory: 'Rewards', accountId: 'fun', amount: -12 })
+  })
+
+  it('brings a bill back paused when it was paused before it was deleted', () => {
+    const bill = { id: 'rec-1', name: 'Gym', amount: -90, frequency: 'Monthly', startDate: '2026-01-05', dueDate: 5, active: true, nextDueDate: '2027-01-05' }
+    expect(bringBack('recurringPayment', bill, { active: false, name: 'Gym', nextDueDate: null }, bill, 'toggle')).toMatchObject({ active: false })
+  })
+
+  it('never brings a commitment back holding more than its lowered target', () => {
+    const goal = { id: 5, name: 'Laptop', targetAmount: 900, earmarkedAmount: 200, targetDate: '2027-01-01', isRecurring: false }
+    expect(bringBack('savingsGoal', goal, { targetAmount: 150 }, { ...goal })).toMatchObject({ targetAmount: 150, earmarkedAmount: 150 })
+  })
+
+  it('brings a cash movement and a trade back with their corrected figures', () => {
+    const flow = { id: 'cf-1', accountId: 'broker', type: 'Withdrawal', currency: 'MYR', amount: -50, date: '2026-12-01', toCurrency: null, toAmount: null }
+    expect(bringBack('investmentCashFlow', flow, { amount: 80 }, flow)).toMatchObject({ amount: -80, type: 'Withdrawal' })
+    expect(bringBack('investmentCashFlow', flow, { type: 'Deposit', amount: 50 }, flow)).toMatchObject({ amount: 50, type: 'Deposit' })
+    const trade = { id: 'tr-1', type: 'Buy', units: 10, unitPrice: 2 }
+    expect(bringBack('investmentActivity', trade, { unitPrice: 2.5 }, { transactions: [trade, { id: 'tr-2', type: 'Sell', units: 1, unitPrice: 3 }] }))
+      .toMatchObject({ transactions: [{ id: 'tr-1', units: 10, unitPrice: 2.5 }, { id: 'tr-2', unitPrice: 3 }] })
   })
 })
 

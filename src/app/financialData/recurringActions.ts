@@ -152,7 +152,7 @@ export function createRecurringActions(deps: RecurringActionDependencies) {
     const payment = withNewestCopy(saved, opened, previousPayment, BILL_FIELD_GROUPS)
     snapshotForUndo('recurringPayment', String(id), previousPayment)
     const edited = toOutboxPayload(payment)
-    for (const marker of ['isPendingSync', 'isPendingDelete', 'pendingSyncOperationId']) delete edited[marker]
+    for (const marker of ['isPendingSync', 'isPendingDelete', 'pendingSyncOperationId', 'madeOn']) delete edited[marker]
     mutateQueue(prev => enqueue(prev, 'recurringPayment', 'update', id, {
       ...edited,
       name: payment.name.trim(),
