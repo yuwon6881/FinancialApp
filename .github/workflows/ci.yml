@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [master, deployment]
+    branches: [master, deployment, check/update-recovery]
   pull_request:
     branches: [master]
 
@@ -129,3 +129,36 @@ jobs:
             exit 1
           done
           echo "::warning::npm audit endpoint stayed unreachable after 3 attempts; treating this run as advisory"
+
+  # Test branch only: real browser pictures, kept on this branch for review.
+  review-shots:
+    if: github.ref == 'refs/heads/check/update-recovery'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '24'
+          cache: 'npm'
+      - run: npm ci
+      - name: Build the release that is live now
+        run: |
+          git worktree add ../live 3eb5560f
+          ln -s "$PWD/node_modules" ../live/node_modules
+          (cd ../live && npx vite build)
+          cp -r ../live/dist dist-old
+      - run: npm run build || true
+      - run: npx playwright install --with-deps chromium
+      - run: REVIEW_SHOTS=1 npx playwright test tests/visual/zz-review-shots.spec.ts --project=mobile-light --project=mobile-dark --project=desktop-light --project=desktop-dark --retries=0 --reporter=list --update-snapshots=all || true
+      - run: REVIEW_SHOTS=1 npx playwright test tests/visual/zz-legacy-rescue.spec.ts --project=desktop-light --retries=0 --reporter=list --update-snapshots=all || true
+      - run: npx playwright test tests/visual/error-view.spec.ts tests/visual/app-update.spec.ts --retries=0 --reporter=list || true
+      - run: |
+          git config user.name Claude
+          git config user.email noreply@anthropic.com
+          git add tests/visual/*-snapshots
+          git diff --cached --quiet || git commit -m "Review pictures from a real browser"
+          git push origin HEAD:check/update-recovery
