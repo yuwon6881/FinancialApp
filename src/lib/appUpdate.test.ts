@@ -23,6 +23,7 @@ describe('moving to the newest version', () => {
   let container: EventTarget & { controller: object | null; getRegistration: () => Promise<unknown> }
   let registration: { installing: FakeWorker | null; waiting: FakeWorker | null; update: ReturnType<typeof vi.fn> }
   let update: typeof import('./appUpdate')
+  let stopWatching: () => void
 
   const takeOver = () => container.dispatchEvent(new Event('controllerchange'))
 
@@ -36,10 +37,16 @@ describe('moving to the newest version', () => {
     container = Object.assign(new EventTarget(), { controller: {}, getRegistration: async () => registration })
     Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: container })
     update = await import('./appUpdate')
+    // Every test loads the module anew, and the window outlives them all.
+    const listen = vi.spyOn(window, 'addEventListener')
     update.watchForUpdates()
+    const added = listen.mock.calls.map(([type, listener]) => [type, listener] as const)
+    listen.mockRestore()
+    stopWatching = () => added.forEach(([type, listener]) => window.removeEventListener(type, listener))
   })
 
   afterEach(() => {
+    stopWatching()
     vi.unstubAllGlobals()
     Reflect.deleteProperty(navigator, 'serviceWorker')
     document.head.innerHTML = ''
