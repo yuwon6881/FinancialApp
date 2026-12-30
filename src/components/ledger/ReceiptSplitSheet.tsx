@@ -1,6 +1,6 @@
 import { Input } from '../ui/Input'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, ChevronDown, Minus, Plus } from 'lucide-react'
+import { AlertTriangle, ChevronDown } from 'lucide-react'
 import type { ReceiptSplitItem, ReceiptSplitScanResult } from '../../lib/api'
 import type { ReceiptSplitDraft } from '../../lib/useReceiptSplitPolling'
 import { calculateReceiptShare } from '../../lib/receiptSplitCalculator'
@@ -24,6 +24,7 @@ import { DatePicker } from '../ui/DatePicker'
 import { Button } from '../ui/Button'
 import { FormField } from '../ui/FormField'
 import { ModalActions } from '../ui/ModalActions'
+import { Stepper } from '../ui/Stepper'
 import { Tabs } from '../ui/Tabs'
 import { ReceiptSplitItemRow } from './ReceiptSplitItemRow'
 import type { TransactionPrefillDraft } from './TransactionFormSheet'
@@ -383,25 +384,17 @@ export function ReceiptSplitSheet({
             <section aria-label="Split evenly" className="rounded-panel border border-border/70 bg-card px-4 py-4">
               <div className="flex items-center justify-between gap-3">
                 <p className="text-body font-medium text-foreground">People sharing the bill</p>
-                <div className="flex shrink-0 items-center rounded-full bg-surface-2 p-0.5">
-                  <Button size="icon" variant="tertiary" type="button"
-                    onClick={() => setPeople(current => clampPeople(current - 1))}
-                    disabled={people <= MIN_SHARING_PEOPLE}
-                    className="rounded-full text-foreground hover:bg-surface-3 disabled:opacity-30 lg:size-8"
-                    aria-label="Fewer people"
-                  >
-                    <Minus className="size-3.5" />
-                  </Button>
-                  <span aria-label="People" className="min-w-10 text-center text-label tabular-nums text-foreground">{people}</span>
-                  <Button size="icon" variant="tertiary" type="button"
-                    onClick={() => setPeople(current => clampPeople(current + 1))}
-                    disabled={people >= MAX_SHARING_PEOPLE}
-                    className="rounded-full text-foreground hover:bg-surface-3 disabled:opacity-30 lg:size-8"
-                    aria-label="More people"
-                  >
-                    <Plus className="size-3.5" />
-                  </Button>
-                </div>
+                <Stepper
+                  label="People sharing the bill"
+                  canDecrease={people > MIN_SHARING_PEOPLE}
+                  canIncrease={people < MAX_SHARING_PEOPLE}
+                  decreaseLabel="Fewer people"
+                  increaseLabel="More people"
+                  onDecrease={() => setPeople(current => clampPeople(current - 1))}
+                  onIncrease={() => setPeople(current => clampPeople(current + 1))}
+                >
+                  {people}
+                </Stepper>
               </div>
               {even && billTotal != null ? (
                 <p className="mt-2 text-caption text-muted-foreground tabular-nums">

@@ -131,6 +131,16 @@ describe('ReceiptSplitSheet', () => {
     expect(useButton().textContent).toMatch(/23\.20$/)
   })
 
+  it('keeps the price box in place when focus leaves it, so the switch below never jumps', () => {
+    renderSheet()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit price for item 1' }))
+    const price = screen.getByLabelText('Item 1 price')
+    fireEvent.blur(price)
+    expect(screen.getByLabelText('Item 1 price')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(screen.queryByLabelText('Item 1 price')).toBeNull()
+  })
+
   it('asks for a missing price right on the line', () => {
     renderSheet({
       ...result(),
@@ -155,10 +165,10 @@ describe('ReceiptSplitSheet', () => {
     renderSheet(scanResult)
 
     mine(0)
-    expect(screen.getByLabelText('Quantity for item 1').textContent).toBe('1')
+    expect(screen.getByLabelText('Quantity for item 1').textContent).toBe('1 of 3')
     fireEvent.click(screen.getByRole('button', { name: 'Increase quantity for item 1' }))
     fireEvent.click(screen.getByRole('button', { name: 'Increase quantity for item 1' }))
-    expect(screen.getByLabelText('Quantity for item 1').textContent).toBe('3')
+    expect(screen.getByLabelText('Quantity for item 1').textContent).toBe('3 of 3')
     expect((screen.getByRole('button', { name: 'Increase quantity for item 1' }) as HTMLButtonElement).disabled).toBe(true)
   })
 

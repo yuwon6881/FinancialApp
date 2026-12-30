@@ -1,8 +1,8 @@
 import { useId } from 'react'
-import { Minus, Plus, ShieldCheck } from 'lucide-react'
+import { ShieldCheck } from 'lucide-react'
 import { ChoiceCards } from '../../ui/ChoiceCards'
-import { IconButton } from '../../ui/IconButton'
 import { InfoHint } from '../../ui/InfoHint'
+import { Stepper } from '../../ui/Stepper'
 import { getCategoryChartColor } from '../../../lib/categoryColors'
 import { cycleKeyForDate, DEFAULT_STABILITY_REPAYMENT_CYCLES, MAX_STABILITY_REPAYMENT_CYCLES } from '../../../lib/stabilityRecoveryConstants'
 import { clampRepaymentCycles, planStabilityRepayment, repaymentTermLabel, STABILITY_REPAYMENT_PRESETS } from '../../../lib/stabilityRepaymentTerms'
@@ -93,11 +93,17 @@ function RepaymentTerm({ amount, cycles, originCycle, currency, hideSensitive, o
     <div className="mt-4 space-y-3 border-t border-foreground/10 pt-3.5">
       <div className="flex items-center justify-between gap-3">
         <p className="text-label font-medium text-muted-foreground">Put it back over</p>
-        <div role="group" aria-label="Number of cycles" className="flex items-center gap-1">
-          <IconButton label="One cycle fewer" variant="secondary" disabled={cycles <= 1} onClick={() => onChange(cycles - 1)}><Minus className="size-4" /></IconButton>
-          <output className="min-w-19 text-center text-body font-semibold tabular-nums text-foreground">{repaymentTermLabel(cycles)}</output>
-          <IconButton label="One cycle more" variant="secondary" disabled={cycles >= MAX_STABILITY_REPAYMENT_CYCLES} onClick={() => onChange(cycles + 1)}><Plus className="size-4" /></IconButton>
-        </div>
+        <Stepper
+          label="Number of cycles"
+          canDecrease={cycles > 1}
+          canIncrease={cycles < MAX_STABILITY_REPAYMENT_CYCLES}
+          decreaseLabel="One cycle fewer"
+          increaseLabel="One cycle more"
+          onDecrease={() => onChange(cycles - 1)}
+          onIncrease={() => onChange(cycles + 1)}
+        >
+          {repaymentTermLabel(cycles)}
+        </Stepper>
       </div>
       <ChipPicker
         label="Usual lengths"

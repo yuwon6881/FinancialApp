@@ -17,6 +17,7 @@ import { ModalActions } from '../ui/ModalActions'
 import { AlertBanner } from '../ui/AlertBanner'
 import { InfoHint } from '../ui/InfoHint'
 import { Input } from '../ui/Input'
+import { StepButton } from '../ui/Stepper'
 import { Tabs } from '../ui/Tabs'
 import { Loader2, Minus, Plus } from 'lucide-react'
 import { getPaymentBucketPreview, type PaymentBucketContext } from '../../lib/transactionBucketWarnings'
@@ -324,20 +325,17 @@ export function LoanRepaymentSheet({
                     <div className="min-w-0">
                       <p className="text-caption font-semibold text-foreground">Number of instalments to pay</p>
                     </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        type="button"
+                    <div className="-mx-1.5 flex shrink-0 items-center lg:mx-0 lg:gap-1">
+                      <StepButton
+                        label="Decrease cycles"
+                        disabled={cycles <= 1 || submitting}
                         onClick={() => {
                           setCappedNote(null)
                           setCyclesInput(String(Math.max(1, cycles - 1)))
                         }}
-                        disabled={cycles <= 1 || submitting}
-                        aria-label="Decrease cycles"
                       >
-                        <Minus className="size-3.5" />
-                      </Button>
+                        <Minus className="size-3.5" strokeWidth={2.25} />
+                      </StepButton>
                       <Input
                         type="number"
                         inputMode="numeric"
@@ -361,19 +359,16 @@ export function LoanRepaymentSheet({
                         className="w-16 text-center font-semibold tabular-nums"
                         disabled={submitting}
                       />
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        type="button"
+                      <StepButton
+                        label="Increase cycles"
+                        disabled={cycles >= maxAvailableCycles || submitting}
                         onClick={() => {
                           setCappedNote(null)
                           setCyclesInput(String(Math.min(maxAvailableCycles, cycles + 1)))
                         }}
-                        disabled={cycles >= maxAvailableCycles || submitting}
-                        aria-label="Increase cycles"
                       >
-                        <Plus className="size-3.5" />
-                      </Button>
+                        <Plus className="size-3.5" strokeWidth={2.25} />
+                      </StepButton>
                     </div>
                   </div>
                 </div>

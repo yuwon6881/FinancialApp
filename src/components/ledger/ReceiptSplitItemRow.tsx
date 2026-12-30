@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Minus, Pencil, Plus, Trash2, Users } from 'lucide-react'
+import { Pencil, Trash2 } from 'lucide-react'
 import type { ReceiptSplitItem } from '../../lib/api'
 import type { ReceiptShareCalculation } from '../../lib/receiptSplitCalculator'
 import {
@@ -14,6 +14,8 @@ import { cn, formatCurrencyVal } from '../../lib/utils'
 import { Button } from '../ui/Button'
 import { IconButton } from '../ui/IconButton'
 import { Input } from '../ui/Input'
+import { SegmentedChoice } from '../ui/SegmentedChoice'
+import { Stepper } from '../ui/Stepper'
 import { SwipeableRow } from '../ui/SwipeableRow'
 
 interface Props {
@@ -35,7 +37,11 @@ function inputNumber(value: number | null): string {
   return value == null ? '' : String(Number(value.toFixed(6)))
 }
 
-const CHOICE_BUTTON = 'min-h-9 rounded-full px-3 text-caption font-medium lg:min-h-8'
+const WHOSE_OPTIONS = [
+  { value: 'none', label: 'Not mine' },
+  { value: 'mine', label: 'Mine' },
+  { value: 'shared', label: 'Shared' },
+] as const satisfies ReadonlyArray<{ value: LineChoice['kind']; label: string }>
 
 /**
  * One scanned line: what it is, whether it is yours, and what it adds to your share.
@@ -73,12 +79,6 @@ export function ReceiptSplitItemRow({
     ? 'No readable price'
     : `${maximum > 1 ? `${maximum} × ` : ''}${formatCurrencyVal(unitPrice, currency)}`
 
-  const shareText = choice.kind === 'shared'
-    ? `Split ${choice.people} ways`
-    : choice.kind === 'mine' && maximum > 1
-      ? `${choice.count} of ${maximum}`
-      : null
-
   return (
     <SwipeableRow
       variant="flush"
@@ -99,7 +99,7 @@ export function ReceiptSplitItemRow({
       <div className="flex items-start gap-3">
         <div className={cn('min-w-0 flex-1 transition-opacity', isExcluded && 'opacity-60')}>
           <div className="flex min-w-0 items-center gap-1.5">
-            <h4 className="min-w-0 truncate text-body font-medium text-foreground">{itemLabel}</h4>
+            <h4 className="min-w-0 line-clamp-2 text-body font-medium text-foreground [overflow-wrap:anywhere]">{itemLabel}</h4>
             {lowConfidence && (
               <span className="shrink-0 rounded-full bg-amber-500/12 px-1.5 text-micro text-amber-700 dark:text-amber-300">Check</span>
             )}
@@ -171,124 +171,74 @@ export function ReceiptSplitItemRow({
               setPriceEntry(value)
               onUpdatePrice(index, value)
             }}
-            onBlur={() => {
-              setPriceEntry(null)
-              if (unitPrice != null) setEditingPrice(false)
+            // Leaving the box only tidies the figure. Closing it here would pull the switch below up
+            // under a finger that was already on its way to it, so the box closes on Done or Enter.
+            onBlur={() => setPriceEntry(null)}
+            onKeyDown={event => {
+              if (event.key === 'Enter' && unitPrice != null) { setPriceEntry(null); setEditingPrice(false) }
             }}
             controlSize="sm"
             className="w-28 text-right font-semibold"
           />
+          {editingPrice && unitPrice != null && (
+            <Button
+              variant="tertiary"
+              size="sm"
+              type="button"
+              onClick={() => { setPriceEntry(null); setEditingPrice(false) }}
+              className="px-2.5 text-caption font-medium text-accent-ink hover:bg-transparent"
+            >
+              Done
+            </Button>
+          )}
           {missingPrice && <span className="text-caption text-amber-700 dark:text-amber-300">Not readable on the receipt</span>}
         </div>
       )}
 
-      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-        <div role="group" aria-label={`Whose is ${itemLabel}`} className="flex items-center gap-1 rounded-full bg-surface-2 p-0.5">
-          <Button
-            variant="tertiary"
-            type="button"
-            aria-pressed={isExcluded}
-            onClick={() => onChangeChoice(index, NOT_MINE)}
-            className={cn(CHOICE_BUTTON, isExcluded ? 'bg-card text-foreground shadow-xs hover:bg-card' : 'text-muted-foreground')}
-          >
-            Not mine
-          </Button>
-          <Button
-            variant="tertiary"
-            type="button"
-            aria-pressed={choice.kind === 'mine'}
-            onClick={() => onChangeChoice(index, choice.kind === 'mine' ? choice : takeLine())}
-            className={cn(CHOICE_BUTTON, choice.kind === 'mine' ? 'bg-card text-foreground shadow-xs hover:bg-card' : 'text-muted-foreground')}
-          >
-            Mine
-          </Button>
-          <Button
-            variant="tertiary"
-            type="button"
-            aria-pressed={choice.kind === 'shared'}
-            onClick={() => onChangeChoice(index, choice.kind === 'shared' ? choice : shareLine())}
-            className={cn(CHOICE_BUTTON, 'gap-1', choice.kind === 'shared' ? 'bg-card text-foreground shadow-xs hover:bg-card' : 'text-muted-foreground')}
-          >
-            <Users className="size-3.5" aria-hidden="true" /> Shared
-          </Button>
-        </div>
+      <SegmentedChoice
+        label={`Whose is ${itemLabel}`}
+        fill
+        value={choice.kind}
+        options={WHOSE_OPTIONS}
+        onChange={kind => {
+          if (kind === choice.kind) return
+          onChangeChoice(index, kind === 'none' ? NOT_MINE : kind === 'mine' ? takeLine() : shareLine())
+        }}
+        className="mt-3 w-full sm:w-80"
+      />
 
-        {choice.kind === 'mine' && maximum > 1 && (
+      {choice.kind === 'mine' && maximum > 1 && (
+        <div className="mt-2 flex min-h-11 items-center justify-between gap-3 lg:min-h-9">
+          <p className="text-caption text-muted-foreground">How many were yours</p>
           <Stepper
-            value={choice.count}
-            text={shareText}
+            label={`Quantity for item ${index + 1}`}
             canDecrease={choice.count > 1}
             canIncrease={choice.count < maximum}
             decreaseLabel={`Decrease quantity for item ${index + 1}`}
             increaseLabel={`Increase quantity for item ${index + 1}`}
-            valueLabel={`Quantity for item ${index + 1}`}
             onDecrease={() => onChangeChoice(index, { kind: 'mine', count: choice.count - 1 })}
             onIncrease={() => onChangeChoice(index, { kind: 'mine', count: choice.count + 1 })}
-          />
-        )}
-        {choice.kind === 'shared' && (
+          >
+            {choice.count} <span className="font-normal text-muted-foreground">of {maximum}</span>
+          </Stepper>
+        </div>
+      )}
+      {choice.kind === 'shared' && (
+        <div className="mt-2 flex min-h-11 items-center justify-between gap-3 lg:min-h-9">
+          <p className="text-caption text-muted-foreground">People sharing it</p>
           <Stepper
-            value={choice.people}
-            text={shareText}
+            label={`People sharing item ${index + 1}`}
             canDecrease={choice.people > MIN_SHARING_PEOPLE}
             canIncrease={choice.people < MAX_SHARING_PEOPLE}
             decreaseLabel={`Fewer people sharing item ${index + 1}`}
             increaseLabel={`More people sharing item ${index + 1}`}
-            valueLabel={`People sharing item ${index + 1}`}
             onDecrease={() => onChangeChoice(index, shareLine(choice.people - 1))}
             onIncrease={() => onChangeChoice(index, shareLine(choice.people + 1))}
-          />
-        )}
-      </div>
+          >
+            {choice.people}
+          </Stepper>
+        </div>
+      )}
     </SwipeableRow>
-  )
-}
-
-function Stepper({
-  value,
-  text,
-  canDecrease,
-  canIncrease,
-  decreaseLabel,
-  increaseLabel,
-  valueLabel,
-  onDecrease,
-  onIncrease,
-}: {
-  value: number
-  text: string | null
-  canDecrease: boolean
-  canIncrease: boolean
-  decreaseLabel: string
-  increaseLabel: string
-  valueLabel: string
-  onDecrease: () => void
-  onIncrease: () => void
-}) {
-  return (
-    <div className="flex shrink-0 items-center rounded-full bg-surface-2 p-0.5">
-      <Button size="icon" variant="tertiary"
-        type="button"
-        onClick={onDecrease}
-        disabled={!canDecrease}
-        className="rounded-full text-foreground hover:bg-surface-3 disabled:opacity-30 lg:size-8"
-        aria-label={decreaseLabel}
-      >
-        <Minus className="size-3.5" />
-      </Button>
-      <span className="min-w-20 text-center text-label tabular-nums text-foreground">
-        <span className="sr-only" aria-label={valueLabel}>{value}</span>
-        <span aria-hidden="true">{text ?? value}</span>
-      </span>
-      <Button size="icon" variant="tertiary"
-        type="button"
-        onClick={onIncrease}
-        disabled={!canIncrease}
-        className="rounded-full text-foreground hover:bg-surface-3 disabled:opacity-30 lg:size-8"
-        aria-label={increaseLabel}
-      >
-        <Plus className="size-3.5" />
-      </Button>
-    </div>
   )
 }

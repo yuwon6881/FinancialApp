@@ -7,6 +7,7 @@ import { planWithdrawal } from '../../lib/investmentWithdrawal'
 import { buildEtfPlan } from '../../lib/investmentEtfPlan'
 import { investmentGroupColor, unsortedHoldings } from '../../lib/investmentGroups'
 import { Button } from '../ui/Button'
+import { SegmentedChoice } from '../ui/SegmentedChoice'
 import { CustomSelect } from '../ui/CustomSelect'
 import { SmartAmountInput } from '../ui/SmartAmountInput'
 import { Badge } from '../ui/Badge'
@@ -114,22 +115,17 @@ export function InvestmentMovementPlanner({ allocation, holdings, instruments, f
         maxWidthClassName="max-w-2xl"
       >
       <div className="space-y-4">
-        <div role="group" aria-label="Investment movement type" className="grid grid-cols-2 gap-1 rounded-full bg-surface-2 p-1">
-          {(['deposit', 'withdrawal'] as const).map(value => (
-            <Button
-              key={value}
-              type="button"
-              variant={mode === value ? 'secondary' : 'tertiary'}
-              size="sm"
-              aria-pressed={mode === value}
-              onClick={() => { setMode(value); setAmountText('') }}
-              className={`capitalize ${mode === value ? 'dark:bg-surface-3' : 'text-muted-foreground hover:text-foreground'}`}
-            >
-              {value === 'deposit' ? <ArrowDownToLine className="size-3.5" /> : <ArrowUpFromLine className="size-3.5" />}
-              {value}
-            </Button>
-          ))}
-        </div>
+        <SegmentedChoice
+          label="Investment movement type"
+          fill
+          value={mode}
+          onChange={value => { setMode(value); setAmountText('') }}
+          options={[
+            { value: 'deposit', label: <><ArrowDownToLine className="size-3.5" aria-hidden="true" />Deposit</> },
+            { value: 'withdrawal', label: <><ArrowUpFromLine className="size-3.5" aria-hidden="true" />Withdrawal</> },
+          ]}
+          className="w-full"
+        />
 
         <label className="block text-label font-medium text-muted-foreground">
           {mode === 'deposit' ? 'How much do you want to invest?' : 'How much do you need to withdraw?'}
