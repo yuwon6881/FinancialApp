@@ -84,7 +84,7 @@ export function BucketAccountGroup({
       {/* The heading stays put while its accounts scroll, under the phone's top bar. */}
       <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top,0px))] z-10 -mx-4 flex min-h-13 flex-wrap items-center gap-x-2 border-b border-border/60 bg-card px-4 sm:top-0 sm:-mx-5 sm:px-5">
         <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: getCategoryChartColor(bucket) }} />
-        <h4 className="min-w-0 flex-1 basis-20 truncate text-subsection text-foreground">{bucket}</h4>
+        <h4 className="min-w-0 flex-1 basis-20 truncate py-2.5 text-subsection text-foreground">{bucket}</h4>
         {/* A very large total moves to its own line rather than cutting the bucket's name. */}
         <span className="ml-auto flex shrink-0 items-center gap-2">
         <span className="sr-only">Bucket total</span>
