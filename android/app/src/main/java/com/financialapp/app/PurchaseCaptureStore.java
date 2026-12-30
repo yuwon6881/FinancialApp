@@ -27,8 +27,6 @@ import javax.crypto.spec.GCMParameterSpec;
 final class PurchaseCaptureStore {
     private static final String KEY = "financialapp-purchase-capture-v1";
     private static final long RETENTION = 30L * 24 * 60 * 60 * 1000;
-    private static final long SAME_AMOUNT_WINDOW = 2L * 60 * 1000;
-    private static final long SAME_TEXT_WINDOW = 10L * 60 * 1000;
     /**
      * Packages the active owner listens to, or null before the first read. Every notification on the
      * phone asks whether its source is selected; answering from memory avoids a Keystore decrypt per
@@ -127,6 +125,15 @@ final class PurchaseCaptureStore {
             for (int i = 0; i < packages.length(); i++) if (source.equals(packages.getString(i))) selected = true;
             if (!selected) return null;
             String fingerprint = fingerprint(excerpt);
+            // One alert on the phone is one payment: an alert another signed-in account already captured is not
+            // captured again when this account's listener replays the tray.
+            JSONObject accounts = root.getJSONObject("accounts");
+            for (java.util.Iterator<String> keys = accounts.keys(); keys.hasNext();) {
+                String other = keys.next();
+                if (other.equals(owner)) continue;
+                JSONArray theirs = accounts.getJSONObject(other).optJSONArray("candidates");
+                if (theirs != null) for (int i = 0; i < theirs.length(); i++) if (eventKey.equals(theirs.getJSONObject(i).optString("eventKey"))) return null;
+            }
             JSONArray candidates = account.getJSONArray("candidates");
             int pending = 0; boolean possibleDuplicate = false;
             JSONArray retained = new JSONArray();
@@ -138,10 +145,9 @@ final class PurchaseCaptureStore {
                 if (!completed) pending++;
                 long apart = Math.abs(postedAt - existing.optLong("capturedAt"));
                 boolean sameSource = source.equals(existing.optString("sourcePackage"));
-                // A re-posted alert (same text) is flagged even after the first copy was saved.
-                if (sameSource && apart < SAME_TEXT_WINDOW && fingerprint.equals(existing.optString("fingerprint"))) possibleDuplicate = true;
-                if (!completed && parsed.amount != null && parsed.amount.equals(existing.optString("amount")) && apart < SAME_AMOUNT_WINDOW
-                    && (sameSource || (parsed.description != null && parsed.description.equalsIgnoreCase(existing.optString("description"))))) possibleDuplicate = true;
+                if (PurchaseDuplicateRule.likelySame(sameSource, fingerprint.equals(existing.optString("fingerprint")), completed, apart,
+                    parsed.amount, parsed.currency, existing.has("amount") ? existing.optString("amount") : null,
+                    existing.has("currency") ? existing.optString("currency") : null)) possibleDuplicate = true;
                 if (!completed || now - existing.optLong("completedAt") < RETENTION) retained.put(existing);
             }
             if (pending >= 200 || retained.length() >= 2000) return null;
