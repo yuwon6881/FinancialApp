@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { moveToNewestVersion, openNewestVersion } from '../../../lib/appUpdate'
-import { retryFailedScreens } from '../../../lib/lazyScreen'
 import { hasUnsavedWork } from '../../../lib/pageIdle'
 import { Button } from '../../ui/Button'
 
@@ -20,7 +19,7 @@ export function PersonalApiTokensMissing() {
   if (!navigator.onLine) {
     return (
       <p role="status" className="text-label text-muted-foreground">
-        Managing tokens needs an internet connection. It will open here once you are back online.
+        Managing tokens needs an internet connection.
       </p>
     )
   }
@@ -28,10 +27,10 @@ export function PersonalApiTokensMissing() {
   return (
     <div role="status" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <p className="text-label text-muted-foreground">
-        {update === 'ready' ? 'Reload to manage your tokens.' : 'Your tokens did not load. Check your connection, then try again.'}
+        {update === 'ready' ? 'Reload to manage your tokens.' : 'Your tokens did not load. Check your connection, then reload.'}
       </p>
-      <Button size="sm" variant="secondary" onClick={update === 'ready' ? () => { void openNewestVersion() } : retryFailedScreens}>
-        {update === 'ready' ? 'Reload' : 'Try again'}
+      <Button size="sm" variant="secondary" onClick={() => { void openNewestVersion() }}>
+        Reload
       </Button>
     </div>
   )

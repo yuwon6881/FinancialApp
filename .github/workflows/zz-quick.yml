@@ -29,5 +29,13 @@ jobs:
           npx playwright install --with-deps chromium > /dev/null &
           wait
           cp -r ../live/dist dist-old
-      - run: REVIEW_SHOTS=1 npx playwright test tests/visual/zz-ask-debug.spec.ts tests/visual/zz-legacy-rescue.spec.ts --project=desktop-light --retries=0 --reporter=list --update-snapshots=all || true
+      - run: REVIEW_SHOTS=1 npx playwright test tests/visual/zz-legacy-rescue.spec.ts --project=desktop-light --retries=0 --reporter=list --update-snapshots=all || true
+      - run: REVIEW_SHOTS=1 npx playwright test tests/visual/zz-review-shots.spec.ts --project=mobile-light --project=mobile-dark --project=desktop-light --project=desktop-dark --retries=0 --reporter=list --update-snapshots=all || true
+      - run: npx playwright test tests/visual/error-view.spec.ts --retries=0 --reporter=list || true
       - run: cat test-results/*/error-context.md | head -c 20000 || true
+      - run: |
+          git config user.name Claude
+          git config user.email noreply@anthropic.com
+          git add tests/visual/zz-*-snapshots
+          git diff --cached --quiet || git commit -m "Review pictures from a real browser"
+          git push origin HEAD:check/update-recovery

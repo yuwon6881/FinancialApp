@@ -9,7 +9,11 @@ const subscribe = (retry: () => void) => {
   return () => { mounted.delete(retry) }
 }
 
-/** Lets every screen that could not be fetched ask for its file again, now or when it next opens. */
+/**
+ * Lets every screen that could not be fetched ask for its file again, now or when it next opens.
+ * Chrome answers from memory for a file that failed once, for as long as the page lives, so there
+ * only a reload really asks again. Whoever offers another try has to offer that one too.
+ */
 export function retryFailedScreens() {
   round += 1
   for (const retry of [...mounted]) retry()

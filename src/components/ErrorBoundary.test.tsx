@@ -106,6 +106,20 @@ describe('ErrorBoundary', () => {
     expect(buttons()).toEqual(['Try again', 'Details'])
   })
 
+  it('tries a missing file again by reloading, but never reloads a page that has no connection', async () => {
+    moveToNewestVersion.mockResolvedValue('none')
+    const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    render(<ErrorBoundary variant="screen"><MissesItsFile /></ErrorBoundary>)
+    expect(await screen.findByRole('heading', { name: 'You are offline' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('heading', { name: 'You are offline' })).toBeTruthy()
+    expect(openNewestVersion).not.toHaveBeenCalled()
+
+    onLine.mockReturnValue(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(openNewestVersion).toHaveBeenCalledOnce())
+  })
+
   it('leaves the reload to the reader while something is being typed beside a missing page', async () => {
     moveToNewestVersion.mockResolvedValue('ready')
     render(<ErrorBoundary variant="inline"><MissesItsFile /></ErrorBoundary>)

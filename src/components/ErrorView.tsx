@@ -73,7 +73,9 @@ function describeMissingFile(screen: boolean, update: 'checking' | 'ready' | 'no
   return {
     title: navigator.onLine ? (screen ? 'FinancialApp did not load' : 'This page did not load') : 'You are offline',
     text: navigator.onLine ? 'Check your connection, then try again.' : 'Reconnect, then try again. Everything you saved is safe.',
-    action: { label: 'Try again', run: screen ? openNewestVersion : onRetry },
+    // Chrome keeps a failed file in memory until the page reloads (see lib/lazyScreen). Offline, a
+    // reload could leave the browser's own error page instead of the app.
+    action: { label: 'Try again', run: () => navigator.onLine ? openNewestVersion() : onRetry() },
   }
 }
 

@@ -32,15 +32,12 @@ export function MissingSheet({ isOpen = true, onClose, onInvocationConsumed }: M
     const update = await moveToNewestVersion(() => !hasUnsavedWork())
     window.clearTimeout(slow)
     if (update === 'opening') return
+    const reload = { label: 'Reload', icon: RotateCw, onAction: () => { void openNewestVersion() } }
     if (update === 'ready') {
-      showToast('Save your entry, then reload.', 'Update ready', 'info', {
-        label: 'Reload',
-        icon: RotateCw,
-        onAction: () => { void openNewestVersion() },
-      })
+      showToast('Save your entry, then reload.', 'Update ready', 'info', reload)
       return
     }
-    showToast('Check your connection and try again.', 'That did not load', 'warning')
+    showToast('Check your connection, then reload.', 'That did not load', 'warning', reload)
     retryFailedScreens()
   })
   useEffect(() => {

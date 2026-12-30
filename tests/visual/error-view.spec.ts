@@ -76,9 +76,11 @@ test('a page whose file is missing says so in its own place, and opens once the 
   await expectTidyView(page)
 
   await page.unroute('**/assets/DashboardView-*.js')
+  const reloaded = page.waitForEvent('load')
   await page.getByRole('button', { name: 'Try again' }).click()
-  await expect(page.getByRole('alert')).toHaveCount(0)
+  await reloaded
   await expect(page.locator('main').getByRole('heading').first()).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByRole('heading', { name: 'This page did not load' })).toHaveCount(0)
 })
 
 test('the app opens without the Ask AI file, and Ask AI explains itself', async ({ page }) => {
@@ -100,6 +102,11 @@ test('the app opens without the Ask AI file, and Ask AI explains itself', async 
   await expect(page.getByRole('alert').filter({ hasText: 'did not load' }).getByRole('heading')).toHaveCount(0)
 
   await page.unroute('**/assets/AiAssistantPanel-*.js')
+  const loadedAgain = page.waitForEvent('load')
+  await page.getByRole('button', { name: 'Reload', exact: true }).click()
+  await loadedAgain
+  await expect(page.getByText('Neighbourhood Grocer', { exact: true })).toBeVisible({ timeout: 20_000 })
+  await waitForStableLayout(page)
   await page.getByRole('button', { name: 'Ask AI', exact: true }).click()
   await expect(page.getByRole('combobox', { name: 'Ask AI', exact: true })).toBeVisible()
 })

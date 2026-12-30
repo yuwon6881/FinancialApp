@@ -35,11 +35,13 @@ it('closes the sheet and offers a reload once the update is ready, without takin
   expect(openNewestVersion).toHaveBeenCalledOnce()
 })
 
-it('says to try again when nothing newer exists, and lets the next opening fetch the file', async () => {
+it('offers a reload when nothing newer exists, and lets the next opening fetch the file', async () => {
   moveToNewestVersion.mockResolvedValue('none')
   await act(async () => { render(<MissingSheet onClose={vi.fn()} />) })
   expect(titles()).toEqual(['That did not load'])
   expect(retryFailedScreens).toHaveBeenCalledOnce()
+  showToast.mock.calls[0]?.[3].onAction()
+  expect(openNewestVersion).toHaveBeenCalledOnce()
 })
 
 it('names the missing connection when offline, and drops the question Ask AI was opened with', async () => {
