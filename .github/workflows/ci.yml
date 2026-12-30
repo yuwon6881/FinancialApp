@@ -130,6 +130,30 @@ jobs:
           git diff --cached --quiet || git commit -m "Redraw the reference pictures that changed"
           git push origin HEAD:check/scans-and-detection
 
+  # Test branch only: real browser pictures of the changed screens, kept on this branch for review.
+  review-shots:
+    if: github.ref == 'refs/heads/check/scans-and-detection'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '24'
+          cache: 'npm'
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: REVIEW_SHOTS=1 npx playwright test tests/visual/zz-review-shots.spec.ts --project=mobile-light --project=mobile-dark --project=desktop-light --project=desktop-dark --retries=0 --reporter=list --update-snapshots=all || true
+      - run: |
+          git config user.name Claude
+          git config user.email noreply@anthropic.com
+          git add tests/visual/zz-review-shots.spec.ts-snapshots
+          git diff --cached --quiet || git commit -m "Review pictures from a real browser"
+          git pull --rebase origin check/scans-and-detection || true
+          git push origin HEAD:check/scans-and-detection
+
   dependency-audit:
     runs-on: ubuntu-latest
     steps:
