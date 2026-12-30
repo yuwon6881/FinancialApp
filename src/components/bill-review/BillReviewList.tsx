@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import {
-  billAmountFieldId, billReloadId, groupBillsByCycle, hasPartPayment, isPaidFromFund, isVariableBill, planBillPayment, settlementAccountId, type BillDraft,
+  billAmountFieldId, billReloadId, groupBillsByCycle, hasPartPayment, isPaidFromFund, isVariableBill, planBillPayment, type BillDraft,
 } from '../../lib/billReview'
+import { settlementAccountId } from '../../lib/recurringPayments'
 import { formatDateForApi } from '../../lib/cycle'
 import { useFinancialToday } from '../../lib/useFinancialToday'
 import { formatCurrencyVal } from '../../lib/utils'

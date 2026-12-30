@@ -32,30 +32,6 @@ export const ENTITY_LABELS: Record<EntityKind, string> = {
   vaultDocument: 'Vault document',
 }
 
-/** Kept beside the validator's persisted-op shape so registration tests can detect drift. */
-export const WELL_FORMED_ENTITY_KINDS: readonly EntityKind[] = [
-  'transaction',
-  'recurringPayment',
-  'recurringOccurrence',
-  'wishlistItem',
-  'savingsGoal',
-  'category',
-  'settings',
-  'loan',
-  'ledgerAccount',
-  'ledgerAccountReconcile',
-  'investmentAccount',
-  'investmentInstrument',
-  'investmentActivity',
-  'investmentCashFlow',
-  'investmentPlan',
-  'investmentAllocation',
-  'investmentAllocationOrder',
-  'taxReliefCategory',
-  'taxReliefSharedCap',
-  'vaultDocument',
-]
-
 const TYPE_COPY: Partial<Record<OpType, { title: string; messageVerb: string }>> = {
   add: { title: 'Added', messageVerb: 'added' },
   update: { title: 'Updated', messageVerb: 'updated' },
@@ -163,9 +139,9 @@ const SUCCESS_TOAST_OVERRIDES: Partial<Record<string, (op: QueuedOp) => ToastCop
   }),
 }
 
-// Single source of truth for "queued op finished syncing" toast copy, used by the outbox
-// drain loop. The runtime dispatch map lives in the lazy outboxDispatch module, so a new entity/op type gets a working
-// toast automatically, and custom wording for a specific op is a one-line addition above.
+// Single source of truth for "queued op finished syncing" toast copy, used by the outbox drain loop
+// and fetched with it (see outboxSender). A new entity/op type gets a working toast automatically,
+// and custom wording for a specific op is a one-line addition above.
 /**
  * What a failed operation was trying to do, in the user's terms.
  *

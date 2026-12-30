@@ -2,9 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObjec
 import type { ToastAction, ToastTone } from '../components/ui/ToastViewport'
 import { CACHE_KEYS, getCachedJSON, getCachedOps, setCachedJSON } from './cache'
 import {
-  describeFailedOp,
   enqueue as enqueueOperation,
-  getSyncSuccessToast,
   sanitizeQueuedOps,
   type DispatchResult,
   type EntityKind,
@@ -12,10 +10,11 @@ import {
   type OutboxPayload,
   type QueuedOp,
 } from './outbox'
-import { drainQueue, type SuccessfulSyncOp, type SyncIssue } from './outboxSync'
+import { computeBackoffMs } from './outboxRetryConstants'
+import { describeSyncIssue, type SuccessfulSyncOp, type SyncIssue } from './outboxDrainHelpers'
 import { adoptOperations, inFlightOperationIds, noteInFlightOperations, withDrainTurn } from './outboxWindows'
 import type { RefreshHintSummary } from './refreshSlices'
-import { buildUndoAction, releaseUndoSnapshot, remapUndoSnapshotTarget, snapshotForUndo, type RequestSensitiveReveal, type UndoSnapshot } from './undo'
+import { releaseUndoSnapshot, remapUndoSnapshotTarget, snapshotForUndo, type RequestSensitiveReveal, type UndoSnapshot } from './undoSnapshots'
 import { Eye } from 'lucide-react'
 import { triggerHaptic } from './haptics'
 
@@ -113,7 +112,7 @@ export function useOutbox(options: UseOutboxOptions): UseOutboxResult {
   const activeSyncOpIdsRef = useRef<ReadonlySet<string> | undefined>(undefined)
   const nextToastAtRef = useRef(0)
   const undoSnapshotsRef = useRef<Map<string, UndoSnapshot>>(new Map())
-  const dispatchModuleRef = useRef<Promise<typeof import('./outboxDispatch')> | null>(null)
+  const senderRef = useRef<Promise<typeof import('./outboxSender')> | null>(null)
   const mountedRef = useRef(true)
   // What this window last read from or wrote to the device. Anything else found there was put
   // there by another window.
@@ -287,7 +286,9 @@ export function useOutbox(options: UseOutboxOptions): UseOutboxResult {
     snapshotForUndo(undoSnapshotsRef.current, entity, targetId, value)
   }, [])
 
-  const createUndo = useCallback((op: QueuedOp, result: DispatchResult) => {
+  const createUndo = useCallback((
+    buildUndoAction: typeof import('./undo').buildUndoAction, op: QueuedOp, result: DispatchResult,
+  ) => {
     return buildUndoAction(undoSnapshotsRef.current, op, result, (entity, type, targetId, payload) => {
       mutateQueue(previous => enqueue(previous, entity, type, targetId, payload, true))
       if (payload && (targetId === 'darkMode' || targetId === 'hideSensitive')) optionsRef.current.onUndoPreference?.(payload)
@@ -302,8 +303,20 @@ export function useOutbox(options: UseOutboxOptions): UseOutboxResult {
     if (!current.token) return
     const drainGen = sessionGenRef.current
     const isCurrentSession = () => mountedRef.current && sessionGenRef.current === drainGen
-    const dispatchModule = dispatchModuleRef.current ?? (dispatchModuleRef.current = import('./outboxDispatch'))
-    const { DISPATCH } = await dispatchModule
+    let sender: typeof import('./outboxSender')
+    try {
+      sender = await (senderRef.current ??= import('./outboxSender'))
+    } catch (error) {
+      // Let go of, so the next try asks for the file again. Kept, one dropped connection would have
+      // stopped every later change from being sent until the app was reopened.
+      senderRef.current = null
+      if (!isCurrentSession()) return
+      const until = Date.now() + computeBackoffMs(backoffAttemptRef.current++)
+      syncBackoffUntilRef.current = until
+      setSyncBackoffUntil(until)
+      setSyncIssue(describeSyncIssue(error, navigator.onLine !== false))
+      return
+    }
     // The turn can take a while to come round; everything below reads the queue as it is by then.
     if (!isCurrentSession() || isSyncingRef.current || isWaitingForTurnRef.current) return
     isWaitingForTurnRef.current = true
@@ -311,7 +324,7 @@ export function useOutbox(options: UseOutboxOptions): UseOutboxResult {
       isWaitingForTurnRef.current = false
       if (!isCurrentSession() || belongsToSomeoneElse()) return
       adoptStored()
-      await drainQueue({
+      await sender.drainQueue({
         token: current.token,
         now: Date.now,
         getQueue: () => (isCurrentSession() ? pendingOpsRef.current : []),
@@ -325,7 +338,7 @@ export function useOutbox(options: UseOutboxOptions): UseOutboxResult {
         isSyncing: () => isSyncingRef.current,
         mutateQueue: updater => { if (isCurrentSession()) mutateQueue(updater) },
         mutateFailedOps: updater => { if (isCurrentSession()) mutateFailedOps(updater) },
-        resolveDispatch: op => DISPATCH[`${op.entity}:${op.type}`],
+        resolveDispatch: op => sender.DISPATCH[`${op.entity}:${op.type}`],
         setSyncing: value => {
           isSyncingRef.current = value
           if (mountedRef.current) setIsBackgroundSyncing(value)
@@ -370,8 +383,8 @@ export function useOutbox(options: UseOutboxOptions): UseOutboxResult {
           releaseUndoSnapshot(undoSnapshotsRef.current, op.entity, op.targetId)
           mutateFailedOps(previous => [...previous, op])
         },
-        getSyncSuccessToast,
-        buildUndoAction: createUndo,
+        getSyncSuccessToast: sender.getSyncSuccessToast,
+        buildUndoAction: (op, result) => createUndo(sender.buildUndoAction, op, result),
         remapUndoSnapshot: (entity, fromTargetId, toTargetId) => {
           if (isCurrentSession()) remapUndoSnapshotTarget(undoSnapshotsRef.current, entity, fromTargetId, toTargetId)
         },
@@ -390,7 +403,7 @@ export function useOutbox(options: UseOutboxOptions): UseOutboxResult {
           // batch; without the reason the user sees every row snap back and cannot tell why.
           const reason = err instanceof Error && err.message.trim() ? ` ${err.message.trim()}` : ''
           void triggerHaptic([25, 45, 25])
-          current.showToast(`Couldn't sync ${describeFailedOp(op)} — removed from queue.${reason}`, 'Sync Failed', 'error', {
+          current.showToast(`Couldn't sync ${sender.describeFailedOp(op)} — removed from queue.${reason}`, 'Sync Failed', 'error', {
             label: 'View',
             icon: Eye,
             onAction: () => current.onViewFailedOps?.(op),

@@ -19,7 +19,11 @@ const budgets = [
   { name: 'index-*.js (main application)', pattern: /^index-.*\.js$/, limitKb: 48.0 },
   // 70.0: the shared half of the entry (measured 66.83). Every screen imports it, so each change to it
   // renames them all: code that only the entry needs does not belong here.
-  { name: 'shell-*.js', pattern: /^shell-.*\.js$/, limitKb: 70.0 },
+  // 72.0: raised from 70.0 (69.22 before, 70.49 after). A queued change now waits for what it depends
+  // on and joins an add that never left, which is decided while it is made and while it is drawn. The
+  // code that sends changes, words the result and builds its Undo left the startup files for it (see
+  // outboxSender), so the critical path below stayed where it was.
+  { name: 'shell-*.js', pattern: /^shell-.*\.js$/, limitKb: 72.0 },
   // 60.0: raised from 58.0 (54.40 before, 57.67 after). React itself used to sit in financial-data.
   { name: 'vendor-react-*.js', pattern: /^vendor-react-.*\.js$/, limitKb: 60.0 },
   // No vendor-motion budget: that chunk holds only the part of framer-motion the startup path
@@ -303,6 +307,8 @@ const precacheFiles = walkFiles(path.join(process.cwd(), 'dist')).filter(filePat
   if (/^qrcode-.*\.js$/.test(name)) return false
   // Screens of the native apps alone.
   if (/^(PurchaseCaptureBridge|PermissionSetupHost|SourceAppsSheet)-.*\.js$/.test(name)) return false
+  // Home screen icons, which the phone reads from the network while it installs the app.
+  if (/^(icon-512.*|icon-192-maskable|apple-touch-icon)\.png$/.test(name)) return false
   // The assistant and the token list, which only the server can answer.
   if (/^(AiAssistantPanel|aiActions|PersonalApiTokensBody)-.*\.js$/.test(name)) return false
   // Vault steps only the server can carry out: uploading, resending, moving and clearing out a year.

@@ -12,7 +12,8 @@
 // backs this with a synchronous ref, not React state) so an op enqueued during
 // an `await dispatch` -- e.g. an Undo tap -- is preserved rather than clobbered.
 
-import type { QueuedOp, DispatchResult, ToastCopy, OpType } from './outbox'
+import type { QueuedOp, DispatchResult, OpType } from './outbox'
+import type { ToastCopy } from './outboxToasts'
 import type { ToastAction } from '../components/ui/ToastViewport'
 import {
   getErrorMessage,

@@ -1,6 +1,29 @@
-import { WELL_FORMED_ENTITY_KINDS } from './outboxToasts'
 import type { EntityKind, QueuedOp } from './outboxTypes'
 import { getOptimisticTransactionPostedAt } from './outboxTypes'
+
+/** Kept beside the validator's persisted-op shape so registration tests can detect drift. */
+export const WELL_FORMED_ENTITY_KINDS: readonly EntityKind[] = [
+  'transaction',
+  'recurringPayment',
+  'recurringOccurrence',
+  'wishlistItem',
+  'savingsGoal',
+  'category',
+  'settings',
+  'loan',
+  'ledgerAccount',
+  'ledgerAccountReconcile',
+  'investmentAccount',
+  'investmentInstrument',
+  'investmentActivity',
+  'investmentCashFlow',
+  'investmentPlan',
+  'investmentAllocation',
+  'investmentAllocationOrder',
+  'taxReliefCategory',
+  'taxReliefSharedCap',
+  'vaultDocument',
+]
 
 function isWellFormedOp(op: unknown): op is QueuedOp {
   if (!op || typeof op !== 'object') return false

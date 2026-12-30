@@ -1,4 +1,4 @@
-import type { Loan, RecurringFrequency, RecurringPayment, RecurringPaymentMode, RecurringReminderMode, RecurringReminderSettings, Transaction } from '../types'
+import type { LedgerAccount, Loan, RecurringFrequency, RecurringPayment, RecurringPaymentMode, RecurringReminderMode, RecurringReminderSettings, Transaction } from '../types'
 import { financialCalendarDate } from './financialDate'
 import { loanBillSchedule } from './loanBillSchedule'
 
@@ -256,4 +256,20 @@ export function buildReminderPreview(mode: RecurringReminderMode, leadDays: numb
   return mode === 'Daily'
     ? `Daily reminders from ${formatLeadDaysLabel(leadDays)} before until it's due.`
     : `One reminder ${formatLeadDaysLabel(leadDays)} before it's due.`
+}
+
+/**
+ * The account a due bill is paid from: the one it came due with, or the bill's own once that one is
+ * closed. With neither open there is none, and the user is asked for one.
+ */
+export function settlementAccountId(
+  accounts: readonly LedgerAccount[],
+  bucket: string,
+  ...candidates: Array<string | null | undefined>
+): string | undefined {
+  // An empty id is dropped along with a missing one: a bill authored before account attribution
+  // carries an empty string, not null.
+  const named = candidates.filter((id): id is string => Boolean(id))
+  if (accounts.length === 0) return named[0]
+  return named.find(id => accounts.some(account => account.id === id && account.bucket === bucket && !account.isArchived))
 }

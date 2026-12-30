@@ -1,4 +1,4 @@
-import type { LedgerAccount, PendingNotification, RecurringPayment, StabilityReloadAnswer, StabilityReloadIntent } from '../types'
+import type { PendingNotification, RecurringPayment, StabilityReloadAnswer, StabilityReloadIntent } from '../types'
 import { RELOAD_ANSWER_MISSING, reloadAnswer } from './stabilityReloadAnswer'
 import { formatCurrencyVal } from './utils'
 import { validPayment } from './variableBills'
@@ -43,22 +43,6 @@ export const isVariableBill = (bill: RecurringPayment | undefined): boolean =>
 
 /** Paying it takes money out of the Stability fund, so it has to say whether that goes back. */
 export const isPaidFromFund = (notification: PendingNotification): boolean => notification.ledgerCategory === 'Stability'
-
-/**
- * The account a due bill is paid from: the one it came due with, or the bill's own once that one is
- * closed. With neither open there is none, and the user is asked for one.
- */
-export function settlementAccountId(
-  accounts: readonly LedgerAccount[],
-  bucket: string,
-  ...candidates: Array<string | null | undefined>
-): string | undefined {
-  // An empty id is dropped along with a missing one: a bill authored before account attribution
-  // carries an empty string, not null.
-  const named = candidates.filter((id): id is string => Boolean(id))
-  if (accounts.length === 0) return named[0]
-  return named.find(id => accounts.some(account => account.id === id && account.bucket === bucket && !account.isArchived))
-}
 
 /** Mirrors the server's settlement rules, so the review never offers a payment it would reject. */
 export function planBillPayment(

@@ -276,12 +276,15 @@ export default defineConfig(({ mode }) => {
         // qrcode is only dynamically imported during online 2FA setup alongside api.setupTotp.
         // The assistant, the actions it asks for and the token list are the server's work too; opened
         // offline they explain themselves instead. SourceAppsSheet picks Android apps.
-        // The next release removes all of these from the server while installed apps still ask for them,
+        // The home screen icons are read once by the phone, while it installs the app from the network.
+        // Notifications use the other two, which stay.
+        // The next release removes all of these files but the icons from the server while installed apps still ask for them,
         // so each one a screen opens must load through lazyScreen, which survives a missing file.
         globIgnores: ['**/UiSpecimen-*.js', '**/pdf-*.js', '**/financial-realtime-*.js', '**/firebase-push-*.js', '**/native-plugins-*.js', '**/qrcode-*.js',
           '**/stagedDocumentUpload-*.js', '**/stagedDocumentRetry-*.js', '**/DocumentUploadSheet-*.js', '**/DocumentMoveSheet-*.js', '**/ExpiredYearDeleteModal-*.js',
           '**/PurchaseCaptureBridge-*.js', '**/PermissionSetupHost-*.js', '**/SourceAppsSheet-*.js',
-          '**/AiAssistantPanel-*.js', '**/aiActions-*.js', '**/PersonalApiTokensBody-*.js'],
+          '**/AiAssistantPanel-*.js', '**/aiActions-*.js', '**/PersonalApiTokensBody-*.js',
+          '**/icon-512*.png', '**/icon-192-maskable.png', '**/apple-touch-icon.png'],
       }
     })] : []),
     ] : []),

@@ -6,15 +6,15 @@ import { applyCrossEntityOp } from './outboxCrossEntityProjection'
 import { applyEntityOp } from './outboxEntityProjection'
 
 // The outbox is split by responsibility: `outboxTypes` (queue shape), `outboxIds`,
-// `outboxItemOrder` (canonical list ordering), `outboxToasts` (user-facing copy),
+// `outboxItemOrder` (canonical list ordering),
 // `outboxEnqueue` (queue algebra and collapsing), `outboxSettingProjection`,
 // `outboxProjectionRows` (the row set a replay mutates), `outboxCrossEntityProjection` plus
 // `outboxEntityProjection` (the replay itself) and `outboxSanitize` (cached-queue hygiene).
-// Call sites import from here, so the re-exports below are the stable public surface.
+// Call sites import from here, so the re-exports below are the stable public surface. What only
+// sending needs is left out, since every screen loads this: see `outboxSender`.
 export * from './outboxTypes'
 export * from './outboxIds'
 export * from './outboxItemOrder'
-export * from './outboxToasts'
 export * from './outboxEnqueue'
 export * from './outboxSettingProjection'
 export * from './outboxProjectionRows'

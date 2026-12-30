@@ -44,7 +44,8 @@ vi.mock('./api/documents', () => ({
   saveTaxReliefSharedCap: vi.fn(async () => undefined),
 }))
 
-import { applyOpsToList, createLocalNumericId, enqueue, ENTITY_LABELS, getSyncSuccessToast, projectFinancialSetting, projectSettingPreference, WELL_FORMED_ENTITY_KINDS, type QueuedOp } from './outbox'
+import { applyOpsToList, createLocalNumericId, enqueue, projectFinancialSetting, projectSettingPreference, WELL_FORMED_ENTITY_KINDS, type QueuedOp } from './outbox'
+import { ENTITY_LABELS, getSyncSuccessToast } from './outboxToasts'
 import { DISPATCH } from './outboxDispatch'
 import * as api from './api'
 import * as transactionBulkApi from './api/transactionBulk'

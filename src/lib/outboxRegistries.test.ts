@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
-  ENTITY_LABELS,
   sanitizeQueuedOps,
   WELL_FORMED_ENTITY_KINDS,
   type EntityKind,
   type OpType,
 } from './outbox'
+import { ENTITY_LABELS } from './outboxToasts'
 
 // Registry tests only inspect the dispatch keys. Keep the API barrel out of this test's module
 // graph so a missing handler is the failure, rather than an unrelated API implementation detail.

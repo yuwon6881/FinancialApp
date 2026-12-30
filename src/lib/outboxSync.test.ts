@@ -10,7 +10,8 @@ import {
   type DrainQueueDeps,
   type SuccessfulSyncOp,
 } from './outboxSync'
-import type { QueuedOp, DispatchResult, ToastCopy } from './outbox'
+import type { QueuedOp, DispatchResult } from './outbox'
+import type { ToastCopy } from './outboxToasts'
 import { enqueue } from './outboxEnqueue'
 
 function op(partial: Partial<QueuedOp>): QueuedOp {
