@@ -28,6 +28,24 @@ describe('FailedSyncModal', () => {
     expect(screen.queryByText('c25ed475-0ed2-419c-a799-5a7bfe01cfce')).toBeNull()
   })
 
+  it('writes the amount and the bucket of a refused entry the way the Ledger does', () => {
+    render(
+      <FailedSyncModal
+        isOpen
+        failedOps={[{
+          id: 'op-move', entity: 'transaction', type: 'add', targetId: 'tx-1', createdAt: Date.now(), retryCount: 1,
+          payload: { description: 'Transfer Rewards to Growth', amount: 1900, ledgerCategory: 'Transfer:Rewards->Growth', date: '2026-08-02' },
+        }]}
+        onClose={vi.fn()}
+        onDiscard={vi.fn()}
+        onDiscardAll={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByText('1,900.00')).toBeTruthy()
+    expect(screen.getByText('Rewards to Growth')).toBeTruthy()
+  })
+
   it('formats reconciliation objects without rendering [object Object]', () => {
     render(
       <FailedSyncModal
@@ -132,7 +150,7 @@ describe('FailedSyncModal', () => {
     expect(screen.queryByText(/2026-08-29T04:22:51/)).toBeNull()
 
     // Curated fields should be present with formatted dates
-    expect(screen.getByText('720')).not.toBeNull()
+    expect(screen.getByText('720.00')).not.toBeNull()
     // 'Paid' appears as both the date field label and the status badge
     expect(screen.getAllByText('Paid').length).toBeGreaterThanOrEqual(2)
     expect(screen.getByText('Essentials')).not.toBeNull()

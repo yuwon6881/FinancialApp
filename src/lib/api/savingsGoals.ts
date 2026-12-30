@@ -25,7 +25,9 @@ export async function addSavingsGoal(goal: Partial<SavingsGoal>, clientKey?: str
     method: 'POST',
     // clientKey is the stable outbox op id: sending it lets the server dedupe a lost-response
     // retry to the already-created row instead of inserting a duplicate goal.
-    ...jsonBody({ ...toMutationBody(goal), ...(clientKey ? { clientKey } : {}) }),
+    // One edited before it was ever sent carries this device's own number, which is too long for the
+    // server and would have the whole commitment refused.
+    ...jsonBody({ ...toMutationBody(goal), id: undefined, ...(clientKey ? { clientKey } : {}) }),
     errorMessage: 'Failed to create savings goal',
   })
   invalidateCache()
@@ -39,7 +41,7 @@ export async function addSavingsGoal(goal: Partial<SavingsGoal>, clientKey?: str
 export async function updateSavingsGoal(id: number, goal: SavingsGoal, seen?: SavingsGoal): Promise<SavingsGoal> {
   const data = await request<WireSavingsGoal>(`/savings-goals/${id}`, {
     method: 'PUT',
-    ...jsonBody({ ...toMutationBody({ ...goal, id }), ...(seen ? { seen: toMutationBody(seen) } : {}) }),
+    ...jsonBody({ ...toMutationBody({ ...goal, id }), ...(seen ? { seen: toMutationBody({ ...seen, id }) } : {}) }),
     errorMessage: 'Failed to update savings goal',
   })
   invalidateCache()
@@ -150,6 +152,7 @@ export async function restoreDeletedSavingsGoal(goal: SavingsGoal, clientKey: st
     // other amounts rather than in the shared mutation body.
     ...jsonBody({
       ...toMutationBody(goal),
+      id: undefined,
       cycleFundedAmount: obfuscateAmount(goal.cycleFundedAmount ?? 0),
       clientKey,
     }),

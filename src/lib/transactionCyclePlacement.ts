@@ -1,4 +1,4 @@
-import { getCycleYearAndMonthForDate, MONTH_NAMES } from './cycle'
+import { getCycleRangeDates, getCycleYearAndMonthForDate, MONTH_NAMES } from './cycle'
 import { getCycleLabelForDropdown } from './cycleLabels'
 
 const parseLocalDate = (value: string): Date | null => {
@@ -6,6 +6,12 @@ const parseLocalDate = (value: string): Date | null => {
   if (!match) return null
   const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12)
   return Number.isNaN(date.getTime()) ? null : date
+}
+
+/** The year of the cycle, named on both ends when it runs into the next one, as the server words it. */
+function withYear(label: string, year: number, monthIndex: number, cycleDay: number): string {
+  const endYear = getCycleRangeDates(year, monthIndex, cycleDay).end.getFullYear()
+  return endYear === year ? `${label}, ${year}` : `${label.replace(' ~ ', `, ${year} ~ `)}, ${endYear}`
 }
 
 export interface TransactionCyclePlacement {
@@ -23,7 +29,7 @@ export function getTransactionCyclePlacement(dateValue: string, cycleDay: number
   return {
     month,
     year: cycle.year,
-    label: `${getCycleLabelForDropdown(month, cycle.year, cycleDay)}, ${cycle.year}`,
+    label: withYear(getCycleLabelForDropdown(month, cycle.year, cycleDay), cycle.year, cycle.monthIndex, cycleDay),
   }
 }
 

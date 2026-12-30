@@ -253,6 +253,22 @@ describe('drainQueue — success path', () => {
     expect(h.queue).toHaveLength(0)
   })
 
+  it('gives a waiting change of focus the saved number of the reward it took the focus from', async () => {
+    const focusTakenFrom: unknown[] = []
+    const h = makeHarness({
+      resolveDispatch: () => vi.fn(async (o: QueuedOp): Promise<DispatchResult> => {
+        if (o.type === 'update') focusTakenFrom.push(o.payload?.focusTakenFrom)
+        return o.type === 'add' ? ({ id: 99 } as unknown as DispatchResult) : undefined
+      }),
+    }, [
+      op({ id: 'add', entity: 'wishlistItem', type: 'add', targetId: '1756000000000123' }),
+      op({ id: 'upd', entity: 'wishlistItem', type: 'update', targetId: '5', payload: { isActive: true, focusTakenFrom: 1756000000000123 } }),
+      op({ id: 'other', entity: 'wishlistItem', type: 'update', targetId: '6', payload: { isActive: true, focusTakenFrom: 5 } }),
+    ])
+    await drainQueue(h.deps)
+    expect(focusTakenFrom).toEqual([99, 5])
+  })
+
   // Same remap, for savingsGoal. It was omitted from the entity check, so an update
   // queued while the add was in flight (too late for enqueue to fold it into the add
   // payload) dispatched against the local placeholder and 404'd every time.

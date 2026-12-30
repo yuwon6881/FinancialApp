@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { WishlistItem } from '../../types'
 import { deobfuscateAmount } from './amounts'
-import { deleteWishlistItem, purchaseWishlistItem, updateWishlistItem } from './wishlist'
+import { addWishlistItem, deleteWishlistItem, purchaseWishlistItem, updateWishlistItem } from './wishlist'
 
 describe('wishlist API contract', () => {
   afterEach(() => {
@@ -23,6 +23,20 @@ describe('wishlist API contract', () => {
     expect(deobfuscateAmount(body.price)).toBe(199)
     expect(deobfuscateAmount(body.seen.price)).toBe(250)
     expect(body).toMatchObject({ id: 7, name: 'Camera', focusReturnsTo: 3, seen: { id: 7, name: 'Camera', isActive: true } })
+  })
+
+  it('never sends the number this device gave a reward that was not saved yet', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, headers: { get: () => null }, json: async () => ({ ...reward }) })
+    vi.stubGlobal('fetch', fetchMock)
+    const local = 1_798_655_685_002_818
+
+    // Added and corrected before it was sent, then corrected again while the add was on its way.
+    await addWishlistItem({ ...reward, id: local }, 'op-1')
+    await updateWishlistItem(7, { ...reward, id: local, price: 199 }, { ...reward, id: local })
+
+    const [added, edited] = fetchMock.mock.calls.map(call => JSON.parse(String(call[1].body)))
+    expect(added).not.toHaveProperty('id')
+    expect([edited.id, edited.seen.id]).toEqual([7, 7])
   })
 
   it('reads the reward a delete answers with, and copes with an answer that has none', async () => {

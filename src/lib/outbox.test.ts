@@ -4,6 +4,8 @@ import { describe, it, expect, vi } from 'vitest'
 // without loading the API client in this unit test.
 vi.mock('./api', () => ({
   toggleRecurringPayment: vi.fn(async () => ({})),
+  addRecurringPayment: vi.fn(),
+  deleteRecurringPayment: vi.fn(),
   updateTransaction: vi.fn(async () => undefined),
   updateRecurringPayment: vi.fn(async () => ({})),
   updateWishlistItem: vi.fn(async () => undefined),
@@ -126,14 +128,28 @@ describe('DISPATCH idempotency wiring', () => {
     await DISPATCH['recurringPayment:toggle'](makeOp({
       entity: 'recurringPayment', type: 'toggle', targetId: 'rec-1', payload: { active: false },
     }))
-    expect(api.toggleRecurringPayment).toHaveBeenCalledWith('rec-1', false)
+    expect(api.toggleRecurringPayment).toHaveBeenCalledWith('rec-1', false, expect.any(String))
   })
 
   it('omits the active arg for a legacy toggle op with no payload (server relative-flips)', async () => {
     await DISPATCH['recurringPayment:toggle'](makeOp({
       entity: 'recurringPayment', type: 'toggle', targetId: 'rec-1', payload: undefined,
     }))
-    expect(api.toggleRecurringPayment).toHaveBeenCalledWith('rec-1', undefined)
+    expect(api.toggleRecurringPayment).toHaveBeenCalledWith('rec-1', undefined, expect.any(String))
+  })
+
+  it('says which day a bill was added, changed, paused or deleted, however late it is sent', async () => {
+    const made = { entity: 'recurringPayment', targetId: 'rec-1', createdAt: Date.parse('2026-12-27T17:00:00.000Z') } as const
+    await DISPATCH['recurringPayment:add'](makeOp({ ...made, type: 'add', payload: { name: 'Water' } }))
+    await DISPATCH['recurringPayment:update'](makeOp({ ...made, type: 'update', payload: { name: 'Water' } }))
+    await DISPATCH['recurringPayment:toggle'](makeOp({ ...made, type: 'toggle', payload: { active: false } }))
+    await DISPATCH['recurringPayment:delete'](makeOp({ ...made, type: 'delete' }))
+
+    // Past midnight in Malaysia, though still the 27th in UTC.
+    expect(vi.mocked(api.addRecurringPayment).mock.lastCall?.[1]).toBe('2026-12-28')
+    expect(vi.mocked(api.updateRecurringPayment).mock.lastCall?.[3]).toBe('2026-12-28')
+    expect(vi.mocked(api.toggleRecurringPayment).mock.lastCall?.[2]).toBe('2026-12-28')
+    expect(vi.mocked(api.deleteRecurringPayment).mock.lastCall?.[1]).toBe('2026-12-28')
   })
 
   it('passes the stable op id as the wishlist add idempotency key', async () => {
