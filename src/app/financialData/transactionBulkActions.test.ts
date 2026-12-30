@@ -51,4 +51,15 @@ describe('buildBulkTransactionDeleteRequest', () => {
       expect.objectContaining({ id: 'tx-1' }),
     ])
   })
+
+  it('keeps the accounts of a salary, read from the rows that are deleted with it', () => {
+    const salary = transaction('salary', { ledgerCategory: 'Income', amount: 100 })
+    const legs = ['Essentials', 'Growth', 'Stability', 'Rewards'].map(bucket => transaction(`salary-split-${bucket}`, {
+      ledgerCategory: `Transfer:Income->${bucket}`, amount: 25, accountId: `acct-${bucket}`,
+    }))
+    const request = buildBulkTransactionDeleteRequest([salary], [salary, ...legs])
+    expect(request?.payload.transactions).toEqual([expect.objectContaining({
+      splitAccountIds: { Essentials: 'acct-Essentials', Growth: 'acct-Growth', Stability: 'acct-Stability', Rewards: 'acct-Rewards' },
+    })])
+  })
 })

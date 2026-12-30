@@ -277,4 +277,23 @@ describe('FailedSyncModal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Discard All' }))
     expect(onDiscardAll).toHaveBeenCalledTimes(2)
   })
+
+  it('offers to correct a refused entry in the drafts, and only an entry', () => {
+    const onReturnToDrafts = vi.fn()
+    const refused = (id: string, type: 'add' | 'update') => ({
+      id, entity: 'transaction' as const, type, targetId: id, payload: { description: id, amount: -5 }, createdAt: 1, retryCount: 1,
+    })
+    render(
+      <FailedSyncModal
+        isOpen
+        failedOps={[refused('lunch', 'add'), refused('dinner', 'update')]}
+        onClose={vi.fn()}
+        onDiscard={vi.fn()}
+        onDiscardAll={vi.fn()}
+        onReturnToDrafts={onReturnToDrafts}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Edit in drafts' }))
+    expect(onReturnToDrafts).toHaveBeenCalledWith('lunch')
+  })
 })

@@ -1,4 +1,5 @@
-import type { Transaction } from '../../types'
+import type { LedgerAccount, Transaction } from '../../types'
+import { withSplitAccounts } from '../../lib/incomeSplitProjection'
 import type { OutboxPayload } from '../../lib/outbox'
 
 const splitParentId = (id: string) => {
@@ -42,10 +43,12 @@ export function buildParentTransactionSnapshots(
 /** Builds one serializable operation for a canonical set of Ledger parent rows. */
 export function buildBulkTransactionDeleteRequest(
   transactions: readonly Transaction[],
+  loadedRows: readonly Transaction[] = transactions,
+  accounts: readonly LedgerAccount[] = [],
 ): BulkTransactionDeleteRequest | null {
   const snapshots = buildParentTransactionSnapshots(
     transactions.filter(transaction => transaction.savingsGoalId == null),
-  )
+  ).map(snapshot => withSplitAccounts(snapshot, loadedRows, accounts))
   if (snapshots.length === 0 || snapshots.length > 100) return null
 
   const targetId = `bulk-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`

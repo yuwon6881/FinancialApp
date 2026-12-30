@@ -4,6 +4,7 @@ import { ModalActions } from './ui/ModalActions'
 import type { QueuedOp } from '../lib/outbox'
 import { BottomSheet } from './ui/BottomSheet'
 import { investmentPlanFailureFields } from '../lib/investmentPlanFailureFields'
+import { canReturnToDrafts } from '../lib/outboxRetry'
 
 interface FailedSyncModalProps {
   isOpen: boolean
@@ -13,6 +14,7 @@ interface FailedSyncModalProps {
   onDiscardAll: () => void
   onRetry?: (id: string) => void
   onRetryAll?: () => void
+  onReturnToDrafts?: (id: string) => void
   onOpenAccountReview?: () => void
 }
 
@@ -293,7 +295,7 @@ function getPayloadEntries(op: QueuedOp): Array<[string, unknown]> {
 // Component
 // ---------------------------------------------------------------------------
 
-export function FailedSyncModal({ isOpen, failedOps, onClose, onDiscard, onDiscardAll, onRetry, onRetryAll, onOpenAccountReview }: FailedSyncModalProps) {
+export function FailedSyncModal({ isOpen, failedOps, onClose, onDiscard, onDiscardAll, onRetry, onRetryAll, onReturnToDrafts, onOpenAccountReview }: FailedSyncModalProps) {
   const [confirmingDiscardAll, setConfirmingDiscardAll] = useState(false)
 
   useEffect(() => {
@@ -303,13 +305,9 @@ export function FailedSyncModal({ isOpen, failedOps, onClose, onDiscard, onDisca
   if (failedOps.length === 0) return null
 
   const retryableCount = failedOps.filter(op => !op.needsAccountReview).length
-  const hasImmediateFailures = failedOps.some(op => op.retryCount < 5)
-  const hasAccountReviews = failedOps.some(op => op.needsAccountReview)
-  const failureSummary = hasAccountReviews
-    ? 'Some offline changes need an explicit live account before they can be sent. Review the account setup first; the original operation and its attachments are preserved.'
-    : hasImmediateFailures
-    ? 'These changes were not saved and were removed from the sync queue. Permanent errors stop immediately; temporary failures retry up to five times. Discard this notice or re-enter the changes.'
-    : 'These changes were not saved after five sync attempts and were removed from the queue. Discard this notice or re-enter them.'
+  const failureSummary = failedOps.some(op => op.needsAccountReview)
+    ? 'Some of these need an open account before they can be saved. Choose one first; the change and its files are kept.'
+    : 'These changes were not saved. Correct an entry in your drafts, try again, or discard what you no longer need.'
 
   return (
     <BottomSheet
@@ -446,7 +444,12 @@ export function FailedSyncModal({ isOpen, failedOps, onClose, onDiscard, onDisca
                     Review account setup
                   </Button>
                 )}
-                <div className="flex items-center justify-end gap-2">
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  {onReturnToDrafts && canReturnToDrafts(op) && (
+                    <Button variant="secondary" size="sm" className="shrink-0 whitespace-nowrap" onClick={() => onReturnToDrafts(op.id)}>
+                      Edit in drafts
+                    </Button>
+                  )}
                   {!op.needsAccountReview && onRetry && (
                     <Button variant="secondary" size="sm" className="shrink-0 whitespace-nowrap" onClick={() => onRetry(op.id)}>
                       Retry

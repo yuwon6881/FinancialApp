@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import type { AppTab, DraftTransaction, LedgerAccount, SavingsGoal, Transaction, TransactionCategory, TransactionDocumentChanges } from '../../types'
 import * as api from '../../lib/api'
-import { createFinalId } from '../../lib/outbox'
+import { createFinalId, type QueuedOp } from '../../lib/outbox'
 import { triggerHaptic } from '../../lib/haptics'
 import { getErrorMessage } from '../../lib/errors'
 import { buildMutationSuccessToast, buildUndoSuccessToast } from '../../lib/mutationToast'
@@ -10,6 +10,7 @@ import type { AppDialogs } from '../useAppDialogs'
 import type { ToastAction, ToastTone } from '../../components/ui/ToastViewport'
 import { collectRefreshHints } from '../../lib/refreshSlices'
 import { isSessionSafeDraft, markSessionSafeDrafts } from '../../lib/sessionSafeDrafts'
+import { withSplitAccounts } from '../../lib/incomeSplitProjection'
 
 interface TransactionActionDependencies {
   username: string
@@ -41,6 +42,8 @@ interface TransactionActionDependencies {
   enqueue: UseOutboxResult['enqueue']
   mutateQueue: UseOutboxResult['mutateQueue']
   mutateQueueDurably: UseOutboxResult['mutateQueueDurably']
+  mutateFailedOps: UseOutboxResult['mutateFailedOps']
+  getFailedOps: UseOutboxResult['getFailedOps']
   snapshotForUndo: UseOutboxResult['snapshotForUndo']
   pendingTransactionDocumentsRef: React.MutableRefObject<Map<string, TransactionDocumentChanges>>
   pendingTransactionDocumentDeletesRef: React.MutableRefObject<Map<string, number[]>>
@@ -80,6 +83,8 @@ export function useTransactionActions(deps: TransactionActionDependencies) {
     enqueue,
     mutateQueue,
     mutateQueueDurably,
+    mutateFailedOps,
+    getFailedOps,
     snapshotForUndo,
     pendingTransactionDocumentsRef,
     pendingTransactionDocumentDeletesRef,
@@ -128,6 +133,43 @@ export function useTransactionActions(deps: TransactionActionDependencies) {
     markSessionSafeDrafts(drafts.map(draft => draft.id))
     void triggerHaptic(15)
     return drafts
+  }
+
+  /**
+   * Puts an entry the server refused back among the drafts, files included, so it can be corrected
+   * instead of typed again. It keeps its Ledger id, so an entry that did arrive after all is still
+   * recorded once. Answers whether it is there now.
+   */
+  const handleReturnRefusedToDrafts = async (operationId: string): Promise<boolean> => {
+    const refused = getFailedOps().find(op => op.id === operationId)
+    if (!refused || !guardSensitiveRef.current()) return false
+    const ledgerId = refused.targetId
+    // An edit made while the entry was on its way was refused along with it.
+    const isPartOfIt = (op: QueuedOp) => op.entity === 'transaction' && op.targetId === ledgerId && op.type !== 'delete'
+    const entry = { ...Object.assign({}, ...getFailedOps().filter(isPartOfIt).map(op => op.payload ?? {})) } as Record<string, unknown>
+    for (const key of ['id', 'undoSnapshot', 'isPendingSync', 'pendingSyncOperationId', 'postedAt']) delete entry[key]
+    const id = createLocalId('draft')
+    try {
+      const documents = await import('../../lib/draftTransactionDocuments')
+      const changes = pendingTransactionDocumentsRef.current.get(ledgerId)
+        ?? await documents.loadDraftTransactionDocumentChanges(username, ledgerId)
+      if (changes.pending.length > 0 || changes.unlinkIds.length > 0) {
+        await documents.saveDraftTransactionDocumentChanges(username, id, changes)
+      }
+      // Sent again, discarded or returned from another window while the files were read.
+      if (!getFailedOps().some(op => op.id === operationId)) return false
+      addDraftTransactions([{ ...entry, id, ledgerId, isPendingSync: true } as DraftTransaction])
+      markSessionSafeDrafts([id])
+      mutateFailedOps(previous => previous.filter(op => !isPartOfIt(op)))
+      pendingTransactionDocumentsRef.current.delete(ledgerId)
+      await documents.deleteDraftTransactionDocumentChanges(username, ledgerId)
+    } catch (error) {
+      if (getDraftTransactions().some(draft => draft.id === id)) return true
+      showToast(getErrorMessage(error, 'This entry could not be put back in your drafts. Try again.'), 'Drafts', 'error')
+      return false
+    }
+    void triggerHaptic(15)
+    return true
   }
 
   const handleUpdateDraftTransaction = async (
@@ -370,7 +412,8 @@ export function useTransactionActions(deps: TransactionActionDependencies) {
       })()
       return
     }
-    snapshotForUndo('transaction', deleteId, transaction)
+    const undoSnapshot = transaction && withSplitAccounts(transaction, allTransactions, allAccounts)
+    snapshotForUndo('transaction', deleteId, undoSnapshot)
     // Any queued attachment work for this row is void now, and would otherwise upload a file to a
     // transaction that is on its way out.
     pendingTransactionDocumentsRef.current.delete(deleteId)
@@ -383,7 +426,7 @@ export function useTransactionActions(deps: TransactionActionDependencies) {
     }
     mutateQueue(prev => enqueue(prev, 'transaction', 'delete', deleteId, {
       description: transaction?.description,
-      undoSnapshot: transaction,
+      undoSnapshot,
       documentIdsToDelete,
       // Read only by the success toast, so it can say plainly that the files are gone for good
       // while the Undo beside it restores the transaction.
@@ -400,7 +443,8 @@ export function useTransactionActions(deps: TransactionActionDependencies) {
   ) => {
     if (!guardSensitive()) return
     void triggerHaptic(15)
-    const previousTransaction = allTransactions.find(t => String(t.id) === String(id)) ?? original
+    const saved = allTransactions.find(t => String(t.id) === String(id)) ?? original
+    const previousTransaction = saved && withSplitAccounts(saved, allTransactions, allAccounts)
     snapshotForUndo('transaction', String(id), previousTransaction)
     if (documentChanges && (documentChanges.replacesStaged || documentChanges.pending.length > 0 || documentChanges.unlinkIds.length > 0)) {
       const staged = stageTransactionDocumentChanges(id, documentChanges)
@@ -419,6 +463,7 @@ export function useTransactionActions(deps: TransactionActionDependencies) {
   return {
     handleAddTransaction,
     handleStageDraftTransactions,
+    handleReturnRefusedToDrafts,
     handleUpdateDraftTransaction,
     loadDraftTransactionDocumentChanges,
     loadStagedTransactionDocumentChanges,

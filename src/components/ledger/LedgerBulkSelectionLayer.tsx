@@ -127,7 +127,7 @@ export function LedgerBulkSelectionLayer({
             setIsConfirmOpen(false)
             return
           }
-          const request = buildBulkTransactionDeleteRequest(bulk.selectedTransactions)
+          const request = buildBulkTransactionDeleteRequest(bulk.selectedTransactions, allTransactions, listProps.accounts)
           if (!request || !app.queueMutation?.('transaction', 'bulkDelete', request.targetId, request.payload)) return
           bulk.leaveSelection()
           setIsConfirmOpen(false)

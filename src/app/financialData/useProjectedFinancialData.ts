@@ -15,6 +15,7 @@ import { projectAccountBalances, projectAccountBalancesFromTransactions } from '
 import { projectLoanStates } from '../../lib/loanProjection'
 import { loanEndDate } from '../../lib/loanTermSchedule'
 import type { QueuedOp } from '../../lib/outbox'
+import { withUnloadedTransactions } from '../../lib/unloadedTransactions'
 import type { useLoanData } from './useLoanData'
 
 interface ProjectionDependencies {
@@ -42,7 +43,7 @@ export function useProjectedFinancialData(deps: ProjectionDependencies) {
     selectedMonth,
     selectedYear,
     dashboardData,
-    transactions,
+    transactions: loadedTransactions,
     pendingLedgerTransactions,
     recurringPayments,
     wishlist,
@@ -51,6 +52,11 @@ export function useProjectedFinancialData(deps: ProjectionDependencies) {
     loanData,
   } = deps
 
+  const setting = dashboardData?.setting
+  const transactions = useMemo(
+    () => withUnloadedTransactions(loadedTransactions, activeOps, { allocations: setting, history: setting?.planHistory }),
+    [activeOps, loadedTransactions, setting],
+  )
   const optimisticDashboardData = useOptimisticDashboard(dashboardData, activeOps, transactions)
 
   // A queued salary generates four bucket rows server-side; projecting them needs the plan
@@ -134,8 +140,8 @@ export function useProjectedFinancialData(deps: ProjectionDependencies) {
   const queuedAccounts = useOptimisticList(accounts, activeOps, 'ledgerAccount')
   const allAccounts = useMemo(
     () => projectAccountBalances(
-      queuedAccounts, activeOps, transactions, incomeSplitOptions.incomeAllocations, incomeSplitOptions.incomePlanHistory),
-    [activeOps, incomeSplitOptions, queuedAccounts, transactions],
+      queuedAccounts, activeOps, loadedTransactions, incomeSplitOptions.incomeAllocations, incomeSplitOptions.incomePlanHistory),
+    [activeOps, incomeSplitOptions, queuedAccounts, loadedTransactions],
   )
   const optimisticDashboardWithAccounts = useMemo(() => {
     if (!optimisticDashboardData) return null

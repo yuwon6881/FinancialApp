@@ -33,6 +33,7 @@ const DOM_TS_TESTS = [
   'src/lib/motionPreference.test.ts',
   'src/lib/native/*.test.ts',
   'src/lib/outbox.test.ts',
+  'src/lib/outboxWindows.test.ts',
   'src/lib/pageIdle.test.ts',
   'src/lib/push/*.test.ts',
   'src/lib/scanJobIds.test.ts',

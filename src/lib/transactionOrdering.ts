@@ -16,12 +16,21 @@ function transactionTime(transaction: TransactionPosition): number {
   return transactionDay(transaction)
 }
 
+/**
+ * What a timestamp says below the millisecond, which a Date drops. The server sorts by it, and two
+ * rows it writes together, like the corrections of one reconciliation, can differ only there.
+ */
+function withinMillisecond(transaction: TransactionPosition): number {
+  const fraction = /\.\d{3}(\d{1,4})/.exec(transaction.postedAt ?? '')?.[1]
+  return fraction ? Number(fraction.padEnd(4, '0')) : 0
+}
+
 /** Newest calendar date first, then newest creation timestamp within that date. */
 export function compareTransactionsNewestFirst(a: TransactionPosition, b: TransactionPosition): number {
   const dayDiff = transactionDay(b) - transactionDay(a)
   if (dayDiff !== 0) return dayDiff
 
-  const timeDiff = transactionTime(b) - transactionTime(a)
+  const timeDiff = transactionTime(b) - transactionTime(a) || withinMillisecond(b) - withinMillisecond(a)
   if (timeDiff !== 0) return timeDiff
 
   // Sync state must never affect position. Existing rows temporarily become

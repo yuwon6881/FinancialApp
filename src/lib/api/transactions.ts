@@ -138,40 +138,52 @@ export async function fetchPagedTransactions(params: TransactionQuery & { page: 
   }
 }
 
+const withWireAmounts = <T extends Pick<Transaction, 'amount' | 'stabilityRecoveryTopUpAmount'>>(transaction: T) => ({
+  ...transaction,
+  amount: obfuscateAmount(transaction.amount),
+  stabilityRecoveryTopUpAmount: transaction.stabilityRecoveryTopUpAmount == null
+    ? transaction.stabilityRecoveryTopUpAmount
+    : obfuscateAmount(transaction.stabilityRecoveryTopUpAmount),
+})
+
 export async function addTransaction(transaction: Omit<Transaction, 'id'> & { id?: string }): Promise<Transaction> {
   const data = await request<WireTransaction>('/transactions', {
     method: 'POST',
-    ...jsonBody({
-      ...transaction,
-      amount: obfuscateAmount(transaction.amount),
-      stabilityRecoveryTopUpAmount: transaction.stabilityRecoveryTopUpAmount == null
-        ? transaction.stabilityRecoveryTopUpAmount
-        : obfuscateAmount(transaction.stabilityRecoveryTopUpAmount),
-    }),
+    ...jsonBody(withWireAmounts(transaction)),
     errorMessage: 'Failed to add transaction',
   })
   invalidateCache()
   return deobfuscateTransaction(data)
 }
 
-export async function deleteTransaction(id: string): Promise<void> {
-  await requestVoid(`/transactions/${id}`, {
+/** Answers with the row as the server held it, or nothing when it was already gone. */
+export async function deleteTransaction(id: string): Promise<Transaction | undefined> {
+  const deleted = await request<WireTransaction | undefined>(`/transactions/${id}`, {
     method: 'DELETE',
     errorMessage: 'Failed to delete transaction',
   })
   invalidateCache()
+  return deleted ? deobfuscateTransaction(deleted) : undefined
 }
 
-export async function updateTransaction(id: string, transaction: Omit<Transaction, 'id'>): Promise<void> {
+/** The part of an entry an edit can change, as this device last had it. */
+const asSeen = ({
+  date, description, category, ledgerCategory, amount, accountId, counterAccountId,
+  stabilityRecoveryTopUpAmount, stabilityReloadIntent, stabilityRepaymentCycles, postsNextStatement,
+}: Transaction) => withWireAmounts({
+  date, description, category, ledgerCategory, amount, accountId, counterAccountId,
+  stabilityRecoveryTopUpAmount, stabilityReloadIntent, stabilityRepaymentCycles, postsNextStatement,
+})
+
+/**
+ * `seen` is the entry as it was when this edit was made. With it the server keeps what another
+ * device changed in the meantime and this edit left alone.
+ */
+export async function updateTransaction(id: string, transaction: Omit<Transaction, 'id'>, seen?: Transaction): Promise<void> {
   await requestVoid(`/transactions/${id}`, {
     method: 'PUT',
-    ...jsonBody({
-      ...transaction,
-      amount: obfuscateAmount(transaction.amount),
-      stabilityRecoveryTopUpAmount: transaction.stabilityRecoveryTopUpAmount == null
-        ? transaction.stabilityRecoveryTopUpAmount
-        : obfuscateAmount(transaction.stabilityRecoveryTopUpAmount),
-    }),
+    // A copy kept by an older version of the app can lack what the server asks of an entry.
+    ...jsonBody({ ...withWireAmounts(transaction), ...(seen?.date && seen.category && seen.ledgerCategory ? { seen: asSeen(seen) } : {}) }),
     errorMessage: 'Failed to update transaction',
   })
   invalidateCache()

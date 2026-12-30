@@ -36,7 +36,11 @@ const HANDLERS: Record<string, (op: QueuedOp) => Promise<DispatchResult>> = {
   'transaction:bulkRestore': dispatchBulkTransaction,
   'transaction:bulkMove': dispatchBulkTransaction,
   'transaction:add': (op) => api.addTransaction({ ...(withoutUndoSnapshot(op.payload) as Partial<Transaction>), id: op.targetId } as Omit<Transaction, 'id'> & { id?: string }),
-  'transaction:update': (op) => api.updateTransaction(op.targetId, withoutUndoSnapshot(op.payload) as unknown as Omit<Transaction, 'id'>),
+  'transaction:update': (op) => api.updateTransaction(
+    op.targetId,
+    withoutUndoSnapshot(op.payload) as unknown as Omit<Transaction, 'id'>,
+    op.payload?.undoSnapshot as Transaction | undefined,
+  ),
   'transaction:delete': (op) => api.deleteTransaction(op.targetId),
 
   'recurringPayment:add': (op) => api.addRecurringPayment({ ...(op.payload as Partial<RecurringPayment>), id: op.targetId } as Omit<RecurringPayment, 'id'> & { id?: string }),

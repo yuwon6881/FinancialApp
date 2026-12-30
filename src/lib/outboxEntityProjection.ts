@@ -1,4 +1,4 @@
-import { preserveHistoricalIncomeSplitRows, projectIncomeSplitRows } from './incomeSplitProjection'
+import { moveIncomeSplitRows, preserveHistoricalIncomeSplitRows, projectIncomeSplitRows } from './incomeSplitProjection'
 import { getCurrentCycleYearAndMonth, getCycleYearAndMonthForDate } from './cycle'
 import type { Transaction } from '../types'
 import { financialDate } from './financialDate'
@@ -125,7 +125,12 @@ export function applyEntityOp<T extends ProjectionRow>(
       }
     }
     const cycleDay = options?.cycleDay
-    const preserved = entity === 'transaction' && cycleDay
+    // A move to another date changes that date and nothing else, the bucket rows included. Splitting
+    // the salary again here showed today's plan on it until the next refresh.
+    const moved = entity === 'transaction' && op.payload?.date !== undefined && op.payload.amount === undefined
+      ? moveIncomeSplitRows(rows.rows, targetStr, String(op.payload.date), splitRowState(op))
+      : null
+    const preserved = moved ?? (entity === 'transaction' && cycleDay
       ? preserveHistoricalIncomeSplitRows(
           rows.rows,
           before,
@@ -142,7 +147,7 @@ export function applyEntityOp<T extends ProjectionRow>(
             ? op.payload.splitAccountIds as Record<string, string>
             : undefined,
         )
-      : null
+      : null)
     if (preserved) {
       rows.rows = preserved
     } else if (entity === 'transaction') {

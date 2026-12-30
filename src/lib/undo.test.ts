@@ -488,4 +488,55 @@ describe('undo helpers', () => {
       nextDueDate: '2026-03-01',
     }))
   })
+
+  it('puts a deleted salary back into the accounts it was paid into, as the server held it', () => {
+    const enqueue = vi.fn()
+    const loaded = {
+      id: 'salary', date: '2026-06-15', description: 'Salary', category: 'Salary', ledgerCategory: 'Income', amount: 1000,
+      splitAccountIds: { Essentials: 'old', Growth: 'growth', Stability: 'stability', Rewards: 'rewards' },
+    }
+    const deleted = {
+      ...loaded, amount: 1200, splitAccountIds: { Essentials: 'essentials', Growth: 'growth', Rewards: 'rewards' },
+    } as unknown as DispatchResult
+    const expected = {
+      amount: 1200, splitAccountIds: { Essentials: 'essentials', Growth: 'growth', Stability: 'stability', Rewards: 'rewards' },
+    }
+
+    buildUndoAction(new Map(), op('transaction', 'delete', 'salary', { undoSnapshot: loaded }), deleted, enqueue)?.onAction()
+    expect(enqueue).toHaveBeenLastCalledWith('transaction', 'add', 'salary', expect.objectContaining(expected))
+
+    buildUndoAction(
+      new Map(),
+      op('transaction', 'bulkDelete', 'bulk-1', { transactionIds: ['salary'], transactions: [loaded] }),
+      { deleted: [deleted], restored: [] } as unknown as DispatchResult,
+      enqueue,
+    )?.onAction()
+    expect(enqueue).toHaveBeenLastCalledWith('transaction', 'bulkRestore', 'bulk-1', { transactions: [expect.objectContaining(expected)] })
+  })
+
+  it('still undoes a delete when the server answers with nothing, as an older one does', () => {
+    const enqueue = vi.fn()
+    const before = { id: 'tx-1', date: '2026-06-15', description: 'Lunch', category: 'Food', ledgerCategory: 'Essentials', amount: -10 }
+    buildUndoAction(new Map(), op('transaction', 'delete', 'tx-1', { undoSnapshot: before }), undefined, enqueue)?.onAction()
+    expect(enqueue).toHaveBeenLastCalledWith('transaction', 'add', 'tx-1', before)
+  })
+
+  it('offers to undo the delete of an entry this device never had loaded', () => {
+    const enqueue = vi.fn()
+    const deleted = { id: 'tx-1', date: '2026-06-15', description: 'Lunch', category: 'Food', ledgerCategory: 'Essentials', amount: -10 }
+    buildUndoAction(new Map(), op('transaction', 'delete', 'tx-1', {}), deleted as DispatchResult, enqueue)?.onAction()
+    expect(enqueue).toHaveBeenLastCalledWith('transaction', 'add', 'tx-1', expect.objectContaining({ amount: -10 }))
+  })
+
+  it('takes back a reimbursement that an edit added to a salary that never had an answer', () => {
+    const enqueue = vi.fn()
+    const before = { id: 'salary', date: '2026-06-15', description: 'Salary', category: 'Salary', ledgerCategory: 'Income', amount: 1000 }
+    buildUndoAction(new Map(), op('transaction', 'update', 'salary', { stabilityRecoveryTopUpAmount: 80, undoSnapshot: before }), undefined, enqueue)?.onAction()
+    expect(enqueue).toHaveBeenLastCalledWith('transaction', 'update', 'salary', {
+      ...before,
+      stabilityRecoveryTopUpAmount: 0,
+      // Sent as what this device last saw, so a change made elsewhere since is not undone with it.
+      undoSnapshot: { ...before, stabilityRecoveryTopUpAmount: 80 },
+    })
+  })
 })

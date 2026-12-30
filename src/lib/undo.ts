@@ -41,6 +41,21 @@ export function snapshotForUndo(
   snapshots.set(key, clean)
 }
 
+/**
+ * A deleted entry as the server held it, which can be newer than the copy this device had on screen.
+ * The copy still answers for a salary's buckets that received nothing, which the server has no row for.
+ */
+function deletedTransaction(deleted: Transaction, loaded: UndoSnapshot | undefined): OutboxPayload {
+  const loadedAccounts = loaded && 'splitAccountIds' in loaded ? loaded.splitAccountIds : undefined
+  const splitAccountIds = deleted.splitAccountIds || loadedAccounts
+    ? { ...loadedAccounts, ...deleted.splitAccountIds }
+    : undefined
+  return { ...loaded, ...deleted, splitAccountIds }
+}
+
+const isTransactionResult = (result: DispatchResult): result is Transaction =>
+  Boolean(result && typeof result === 'object' && 'ledgerCategory' in result && 'date' in result && 'id' in result)
+
 const DOCUMENT_AMOUNT_FIELDS = ['amount', 'amountCurrency', 'amountStatus'] as const
 
 /**
@@ -127,9 +142,10 @@ export function buildUndoAction(
       const deleted = result && typeof result === 'object' && 'deleted' in result && Array.isArray(result.deleted)
         ? result.deleted
         : op.payload?.transactions
-      return Array.isArray(deleted) && deleted.length > 0
-        ? action('transaction', 'bulkRestore', String(op.targetId), { transactions: deleted })
-        : undefined
+      if (!Array.isArray(deleted) || deleted.length === 0) return undefined
+      const loaded = Array.isArray(op.payload?.transactions) ? op.payload.transactions as Transaction[] : []
+      const transactions = deleted.map((row: Transaction) => deletedTransaction(row, loaded.find(item => String(item.id) === String(row.id))))
+      return action('transaction', 'bulkRestore', String(op.targetId), { transactions })
     }
     case 'transaction:bulkMove': {
       const snapshots = Array.isArray(op.payload?.beforeSnapshots) ? op.payload.beforeSnapshots : []
@@ -184,6 +200,8 @@ export function buildUndoAction(
     // honest for the optimistic projection: `before.snapshot` is the correct pre-edit amortisation
     // state, and `isRecalculating` is stripped from every snapshot at enqueue.
     case 'transaction:delete':
+      if (isTransactionResult(result)) return action('transaction', 'add', String(op.targetId), deletedTransaction(result, before))
+      return before ? action('transaction', 'add', String(before.id), toPayload(before)) : undefined
     case 'recurringPayment:delete':
     case 'ledgerAccount:delete':
     case 'loan:delete':
@@ -279,7 +297,17 @@ export function buildUndoAction(
         ...(released ? { earmarkedAmount: held, leavesReleasedMoneyFree: true } : {}),
       })
     }
-    case 'transaction:update':
+    case 'transaction:update': {
+      if (!before) return undefined
+      const payload = toPayload(before)
+      // Left out, the server keeps what the edit put back into the emergency fund.
+      if (payload.ledgerCategory === 'Income') payload.stabilityRecoveryTopUpAmount ??= 0
+      // What the edit made of the entry, so only what it changed is taken back.
+      const edited: OutboxPayload = { ...toPayload(before), ...op.payload }
+      delete edited.undoSnapshot
+      payload.undoSnapshot = edited
+      return action('transaction', 'update', String(op.targetId), payload)
+    }
     case 'recurringPayment:update':
     case 'ledgerAccount:update':
     case 'loan:update':

@@ -298,7 +298,7 @@ export async function clearLocalFinancialData(): Promise<void> {
   }
   for (const key of [
     'draft_transactions', 'pending_operations_backup', 'pending_transactions_backup',
-    'draft_transactions_backup', 'failed_operations', 'failed_operations_backup',
+    'draft_transactions_backup', 'failed_operations', 'failed_operations_backup', 'outbox_in_flight',
     ...scopedBackupKeys,
     ...allScanJobIdsStorageKeys(),
   ]) {

@@ -2,6 +2,7 @@ import { useEffect, useRef, useCallback } from 'react'
 import type { QueuedOp } from '../../lib/outbox'
 import type { LedgerAccount, RecurringPayment } from '../../types'
 import type { AccountPlacementSelections } from '../../lib/accountPlacementMigration'
+import { requeueRefused } from '../../lib/outboxRetry'
 import type { ToastAction, ToastTone } from '../../components/ui/ToastViewport'
 
 export interface UseAccountPlacementReviewOptions {
@@ -70,9 +71,7 @@ export function useAccountPlacementReview(options: UseAccountPlacementReviewOpti
     const operation = getFailedOps().find(item => item.id === id)
     if (!operation || operation.needsAccountReview) return
     mutateFailedOps(previous => previous.filter(item => item.id !== id))
-    mutateQueue(previous => previous.some(item => item.id === operation.id)
-      ? previous
-      : [...previous, { ...operation, retryCount: 0, lastError: undefined }])
+    mutateQueue(previous => requeueRefused(previous, [operation]))
     // Deliberately user-initiated. accountPlacementMigration documents why automatically
     // requeuing unchanged failures from an effect can create a render/sync loop.
     void processQueue()
@@ -83,13 +82,7 @@ export function useAccountPlacementReview(options: UseAccountPlacementReviewOpti
     if (retryable.length === 0) return
     const retryableIds = new Set(retryable.map(item => item.id))
     mutateFailedOps(previous => previous.filter(item => !retryableIds.has(item.id)))
-    mutateQueue(previous => {
-      const existingIds = new Set(previous.map(item => item.id))
-      const requeued = retryable
-        .filter(item => !existingIds.has(item.id))
-        .map(item => ({ ...item, retryCount: 0, lastError: undefined }))
-      return requeued.length > 0 ? [...previous, ...requeued] : previous
-    })
+    mutateQueue(previous => requeueRefused(previous, retryable))
     void processQueue()
   }, [getFailedOps, mutateFailedOps, mutateQueue, processQueue])
 

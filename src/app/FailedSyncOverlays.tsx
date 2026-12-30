@@ -15,7 +15,10 @@ export interface FailedSyncOverlaysProps {
     | 'failedOps' | 'discardFailedOp' | 'discardAllFailedOps' | 'retryFailedOp'
     | 'allAccounts' | 'allRecurringPayments' | 'resolveAccountPlacementOps'> & {
       retryAllFailedOps?: () => void
+      handleReturnRefusedToDrafts?: (operationId: string) => Promise<boolean>
     }
+  /** Opens the drafts. Left out where there are none to open yet, as before the first account. */
+  onOpenDrafts?: () => void
 }
 
 /**
@@ -23,7 +26,7 @@ export interface FailedSyncOverlaysProps {
  * review it can open. Mounted by the app shell and by the first-run account gate alike, because a
  * rejected write can surface on either.
  */
-export function FailedSyncOverlays({ dialogs, financial, hideSensitive }: FailedSyncOverlaysProps) {
+export function FailedSyncOverlays({ dialogs, financial, hideSensitive, onOpenDrafts }: FailedSyncOverlaysProps) {
   const [isAccountReviewOpen, setIsAccountReviewOpen] = useState(false)
   const visibleFailedOps = hideSensitive
     ? financial.failedOps.filter(canReviewFailedOpWhileMasked).map(op => ({
@@ -51,6 +54,13 @@ export function FailedSyncOverlays({ dialogs, financial, hideSensitive }: Failed
           ? () => visibleFailedOps.forEach(op => financial.discardFailedOp(op.id))
           : financial.discardAllFailedOps}
         onRetry={financial.retryFailedOp}
+        onReturnToDrafts={hideSensitive || !onOpenDrafts || !financial.handleReturnRefusedToDrafts ? undefined : id => {
+          void financial.handleReturnRefusedToDrafts!(id).then(returned => {
+            if (!returned) return
+            dialogs.setShowFailedOpsModal(false)
+            onOpenDrafts()
+          })
+        }}
         onRetryAll={hideSensitive
           ? () => visibleFailedOps.filter(op => !op.needsAccountReview).forEach(op => financial.retryFailedOp(op.id))
           : financial.retryAllFailedOps ?? (() => visibleFailedOps.filter(op => !op.needsAccountReview).forEach(op => financial.retryFailedOp(op.id)))}

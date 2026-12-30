@@ -69,6 +69,12 @@ export function getMissingBuckets(err: unknown): string[] | undefined {
   return buckets.length > 0 ? buckets : undefined
 }
 
+/** The row of a batch the server stopped at, when it said so. */
+export function getFailedIndex(err: unknown): number | undefined {
+  if (!err || typeof err !== 'object' || !('failedIndex' in err)) return undefined
+  return typeof err.failedIndex === 'number' ? err.failedIndex : undefined
+}
+
 export function hasHttpStatus(err: unknown, expected: number): boolean {
   const status = getStatus(err)
   if (status !== undefined) return status === expected

@@ -1005,4 +1005,58 @@ describe('drainQueue — settle', () => {
     // The queued op keeps its snapshot: it is still projection and Undo input locally.
     expect(h.refreshArgs[0][0].op.payload?.undoSnapshot).toEqual({ amount: -12.5 })
   })
+
+  it('records the rows before a refused one, reports that one alone and sends the rest together', async () => {
+    const sent: string[] = []
+    const h = makeHarness({
+      resolveDispatch: () => async operation => {
+        const rows = operation.type === 'bulkAdd'
+          ? (operation.payload?.transactions as Array<{ id: string }>).map(row => row.id)
+          : [operation.targetId]
+        sent.push(`${operation.type}:${rows.join(',')}`)
+        const refused = rows.indexOf('tx-2')
+        if (refused >= 0) throw Object.assign(new Error('Closed account'), { status: 400, failedIndex: operation.type === 'bulkAdd' ? refused : undefined })
+      },
+    }, ['tx-0', 'tx-1', 'tx-2', 'tx-3', 'tx-4'].map(id => op({ id: `op-${id}`, targetId: id, payload: { description: id } })))
+
+    await drainQueue(h.deps)
+
+    expect(sent).toEqual(['bulkAdd:tx-0,tx-1,tx-2,tx-3,tx-4', 'add:tx-2', 'bulkAdd:tx-3,tx-4'])
+    expect(h.failedOps).toMatchObject([{ targetId: 'tx-2', lastError: 'Closed account' }])
+    expect(h.refreshArgs[0].map(done => done.op.targetId)).toEqual(['tx-0', 'tx-1', 'tx-3', 'tx-4'])
+    expect(h.emittedToasts).toHaveLength(2)
+    expect(h.queue).toHaveLength(0)
+  })
+
+  it('does not send a failing batch again for every row in it', async () => {
+    let batches = 0
+    const h = makeHarness({
+      resolveDispatch: () => async operation => {
+        if (operation.type !== 'bulkAdd') return
+        batches += 1
+        throw Object.assign(new Error('Server error'), { status: 500 })
+      },
+    }, Array.from({ length: 6 }, (_, index) => op({ id: `op-${index}`, targetId: `tx-${index}`, payload: {} })))
+    await drainQueue(h.deps)
+    expect(batches).toBe(1)
+    expect(h.refreshArgs[0]).toHaveLength(6)
+  })
+
+  it('offers Undo for a batch, but not for entries an Undo brought back', async () => {
+    const h = makeHarness({ resolveDispatch: () => async () => undefined }, [
+      op({ id: 'a', targetId: 'tx-1', isUndo: true }), op({ id: 'b', targetId: 'tx-2', isUndo: true }),
+      op({ id: 'c', targetId: 'tx-3' }), op({ id: 'd', targetId: 'tx-4' }),
+    ])
+    await drainQueue(h.deps)
+    expect(h.emittedToasts.map(toast => toast.hasUndo)).toEqual([false, true])
+  })
+
+  it('lets go of an older refused edit once a newer one of the same entry is saved', async () => {
+    const failed = [op({ id: 'old', type: 'update', createdAt: 1, payload: { amount: -5 } })]
+    const h = makeHarness({
+      mutateFailedOps: update => { failed.splice(0, failed.length, ...update(failed)) },
+    }, [op({ id: 'new', type: 'update', createdAt: 2, payload: { amount: -9 } })])
+    await drainQueue(h.deps)
+    expect(failed).toEqual([])
+  })
 })

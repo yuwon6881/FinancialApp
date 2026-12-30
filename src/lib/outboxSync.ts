@@ -17,6 +17,7 @@ import type { ToastAction } from '../components/ui/ToastViewport'
 import {
   getErrorMessage,
   getErrorName,
+  getFailedIndex,
   getRetryAfterMs,
   getStatus,
   isAuthError,
@@ -31,9 +32,10 @@ import {
   computeBackoffMs,
 } from './outboxRetryConstants'
 import {
-  MAX_BULK_ADD_BATCH,
   type SuccessfulSyncOp,
   accountReviewFlags,
+  asBulkAdd,
+  collectAddBatch,
   isNetworkFailure,
   isPayEarlyResult,
   isRecurringSettlementResult,
@@ -43,6 +45,7 @@ import {
   OFFLINE_SYNC_ISSUE,
   type SyncIssue,
 } from './outboxDrainHelpers'
+import { isSupersededBy } from './outboxRetry'
 import { beginRefreshHintCollection, type RefreshHintSummary } from './refreshSlices'
 
 export * from './outboxRetryConstants'
@@ -142,6 +145,24 @@ export async function drainQueue(deps: DrainQueueDeps): Promise<void> {
   let processedAny = false
   let needsCanonicalRefresh = false
   const successfulOps: SuccessfulSyncOp[] = []
+  /** Rows of a batch the server refused, which go out one by one from there on. */
+  const sentAlone = new Set<string>()
+
+  const recordBatch = (ops: readonly QueuedOp[]) => {
+    const ids = new Set(ops.map(operation => operation.id))
+    deps.mutateQueue(prev => prev.filter(item => !ids.has(item.id)))
+    for (const operation of ops) {
+      deps.addRecentlyCompleted({ ...operation, isCompleted: true })
+      successfulOps.push({ op: operation, result: undefined })
+    }
+    clearBackoffAttempts()
+    deps.setSyncIssue(null)
+    processedAny = true
+    deps.setActiveSyncId(null)
+    const recorded = ops.length === 1 ? ops[0] : asBulkAdd(ops)
+    const toastMsg = deps.getSyncSuccessToast(recorded)
+    if (toastMsg) deps.emitToast(toastMsg, recorded.isUndo ? undefined : deps.buildUndoAction(recorded, undefined))
+  }
 
   try {
     while (true) {
@@ -184,70 +205,29 @@ export async function drainQueue(deps: DrainQueueDeps): Promise<void> {
         }
 
         // --- Batch consecutive transaction:add ops into a single bulk call ---
-        if (nextOp.entity === 'transaction' && nextOp.type === 'add') {
-          const batchOps: QueuedOp[] = [nextOp]
-          for (let i = 1; i < queue.length && batchOps.length < MAX_BULK_ADD_BATCH; i++) {
-            const candidate = queue[i]
-            if (candidate.entity !== 'transaction' || candidate.type !== 'add') break
-            if (candidate.targetId === editingId || candidate.id === editingId) break
-            batchOps.push(candidate)
-          }
-
-          if (batchOps.length > 1) {
-            const bulkDispatchFn = deps.resolveDispatch({
-              ...nextOp, type: 'bulkAdd' as OpType,
-            })
-            if (bulkDispatchFn) {
-              const batchIds = new Set(batchOps.map(operation => operation.id))
-              deps.setActiveSyncOpIds?.(batchIds)
-              try {
-                const syntheticOp: QueuedOp = {
-                  ...nextOp,
-                  type: 'bulkAdd' as OpType,
-                  payload: {
-                    // `undoSnapshot` is stripped per item rather than by the dispatch boundary
-                    // that normally guarantees it: that boundary only sees this synthetic op's own
-                    // top-level payload, so a snapshot nested one level down inside `transactions`
-                    // sails past it and puts the cleartext amount on the wire beside the
-                    // obfuscated one.
-                    transactions: batchOps.map(o => {
-                      const itemPayload = { ...(o.payload ?? {}) }
-                      delete itemPayload.undoSnapshot
-                      return { ...itemPayload, id: o.targetId }
-                    }),
-                  },
-                }
-                await bulkDispatchFn(syntheticOp)
-
-                // Success: remove all constituent ops from the queue.
-                deps.mutateQueue(prev => prev.filter(item => !batchIds.has(item.id)))
-
-                for (const batchedOp of batchOps) {
-                  deps.addRecentlyCompleted({ ...batchedOp, isCompleted: true })
-                  successfulOps.push({ op: batchedOp, result: undefined })
-                }
-
-                clearBackoffAttempts()
-                deps.setSyncIssue(null)
-                processedAny = true
-                deps.setActiveSyncId(null)
-
-                const toastMsg = deps.getSyncSuccessToast(syntheticOp)
-                if (toastMsg) {
-                  deps.emitToast(toastMsg, undefined)
-                }
-                continue
-              } catch {
-                // Deliberately swallows every failure and falls through to dispatch the head op
-                // individually. Batching is an optimisation layered over a path that already
-                // works, so it must never be able to strand a change the per-op path could have
-                // synced: a 5xx or a deploy skew that only `bulk-create` hits would otherwise
-                // retry the same doomed batch until the queue gave up on valid work. Anything
-                // already committed server-side is idempotent -- client-authored ids come back as
-                // Existing/200 -- so a partially applied batch replays without duplicating rows,
-                // and a failure that is genuinely about auth, the lock or the network simply
-                // recurs on the single op and lands in the taxonomy below.
-              }
+        const batchOps = nextOp.entity === 'transaction' && nextOp.type === 'add' && !sentAlone.has(nextOp.id)
+          ? collectAddBatch(queue, editingId, sentAlone)
+          : []
+        const sendBatch = batchOps.length > 1
+          ? deps.resolveDispatch({ ...nextOp, type: 'bulkAdd' as OpType })
+          : undefined
+        if (sendBatch) {
+          deps.setActiveSyncOpIds?.(new Set(batchOps.map(operation => operation.id)))
+          try {
+            await sendBatch(asBulkAdd(batchOps))
+            recordBatch(batchOps)
+            continue
+          } catch (err: unknown) {
+            // Never decides anything by itself: batching sits on top of a path that already works, so
+            // whatever is wrong is left to come up again on the row it belongs to, sent alone below.
+            // The server records a batch in order and names the row it stopped at. The ones before it
+            // are in the Ledger, and the ones after it can still travel together.
+            const refusedAt = getFailedIndex(err)
+            const named = refusedAt === undefined ? undefined : batchOps[refusedAt]
+            for (const operation of named ? [named] : batchOps) sentAlone.add(operation.id)
+            if (named && refusedAt) {
+              recordBatch(batchOps.slice(0, refusedAt))
+              continue
             }
           }
         }
@@ -307,6 +287,11 @@ export async function drainQueue(deps: DrainQueueDeps): Promise<void> {
         })
 
         deps.addRecentlyCompleted({ ...completedOp, isCompleted: true })
+        if (completedOp.type === 'update' || completedOp.type === 'delete') {
+          deps.mutateFailedOps?.(failed => failed.some(refused => isSupersededBy(refused, completedOp))
+            ? failed.filter(refused => !isSupersededBy(refused, completedOp))
+            : failed)
+        }
 
         clearBackoffAttempts()
         deps.setSyncIssue(null)

@@ -114,3 +114,37 @@ export function isRecurringSettlementResult(result: DispatchResult): result is R
  * doubled them, permanently, for exactly the backlog it exists to serve.
  */
 export const MAX_BULK_ADD_BATCH = 100
+
+/** New entries at the head of the queue that can go out in one request. */
+export function collectAddBatch(
+  queue: readonly QueuedOp[],
+  editingId: string | null,
+  sentAlone: ReadonlySet<string>,
+): QueuedOp[] {
+  const batch: QueuedOp[] = []
+  for (const operation of queue) {
+    if (batch.length === MAX_BULK_ADD_BATCH || operation.entity !== 'transaction' || operation.type !== 'add') break
+    if (operation.targetId === editingId || operation.id === editingId || sentAlone.has(operation.id)) break
+    // Entries brought back by an Undo say so in their message, so they never share one with new entries.
+    if (batch.length > 0 && Boolean(operation.isUndo) !== Boolean(batch[0].isUndo)) break
+    batch.push(operation)
+  }
+  return batch
+}
+
+export function asBulkAdd(ops: readonly QueuedOp[]): QueuedOp {
+  return {
+    ...ops[0],
+    type: 'bulkAdd',
+    payload: {
+      // `undoSnapshot` is stripped per item: the dispatch boundary that normally does so only sees
+      // the batch's own payload, and one nested in here would put the cleartext amount on the wire
+      // beside the obfuscated one.
+      transactions: ops.map(operation => {
+        const itemPayload = { ...(operation.payload ?? {}) }
+        delete itemPayload.undoSnapshot
+        return { ...itemPayload, id: operation.targetId }
+      }),
+    },
+  }
+}

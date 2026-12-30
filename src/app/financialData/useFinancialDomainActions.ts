@@ -29,6 +29,8 @@ export interface UseFinancialDomainActionsOptions {
   guardSensitive: () => boolean
   mutateQueue: (modifier: (ops: QueuedOp[]) => QueuedOp[]) => void
   mutateQueueDurably: (modifier: (ops: QueuedOp[]) => QueuedOp[]) => void
+  mutateFailedOps: (modifier: (ops: QueuedOp[]) => QueuedOp[]) => void
+  getFailedOps: () => QueuedOp[]
   unconfirmedSettingWritesRef: React.MutableRefObject<Map<string, unknown>>
   setDashboardData: React.Dispatch<React.SetStateAction<DashboardData | null>>
   allCategories: TransactionCategory[]
@@ -187,6 +189,8 @@ export function useFinancialDomainActions(options: UseFinancialDomainActionsOpti
     enqueue,
     mutateQueue,
     mutateQueueDurably: options.mutateQueueDurably,
+    mutateFailedOps: options.mutateFailedOps,
+    getFailedOps: options.getFailedOps,
     snapshotForUndo,
     pendingTransactionDocumentsRef,
     pendingTransactionDocumentDeletesRef,

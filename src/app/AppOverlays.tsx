@@ -211,7 +211,12 @@ export function AppOverlays({
         />
       )}
 
-      <FailedSyncOverlays hideSensitive={prefs.hideSensitive} dialogs={dialogs} financial={financial} />
+      <FailedSyncOverlays
+        hideSensitive={prefs.hideSensitive}
+        dialogs={dialogs}
+        financial={financial}
+        onOpenDrafts={() => prefs.setActiveTab('drafts')}
+      />
 
       <PasswordPromptModal
         isOpen={session.showPasswordPrompt}

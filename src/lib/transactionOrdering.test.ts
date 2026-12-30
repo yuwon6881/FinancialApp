@@ -91,4 +91,10 @@ describe('transaction ordering', () => {
     expect([...rows].sort((a, b) => compareTransactions(a, b, 'amount-asc')).map(item => item.id))
       .toEqual(['small', 'refund', 'large'])
   })
+
+  it('keeps two rows the server wrote in the same millisecond in the order the server sorts them', () => {
+    const at = (id: string, postedAt: string) => ({ id, date: '2026-06-15', postedAt })
+    const rows = [at('b', '2026-06-15T01:00:00.1230001Z'), at('a', '2026-06-15T01:00:00.1239Z'), at('c', '2026-06-15T01:00:00.123Z')]
+    expect(rows.sort(compareTransactionsNewestFirst).map(row => row.id)).toEqual(['a', 'b', 'c'])
+  })
 })

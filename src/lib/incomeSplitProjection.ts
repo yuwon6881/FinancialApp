@@ -13,7 +13,7 @@
 // split — an offline replay against a balance that has since moved — can shift them, and the
 // refresh corrects that the same way it corrects every other projection.
 
-import type { Transaction } from '../types'
+import type { LedgerAccount, Transaction } from '../types'
 
 /** Same order as `FinancialConstants.BudgetCategories` and the `IncomeSplit:` spec. */
 const BUCKETS = ['Essentials', 'Growth', 'Stability', 'Rewards']
@@ -123,6 +123,28 @@ export function splitParentId(transactionId: string): string | null {
 }
 
 /**
+ * A salary together with the account each of its buckets was paid into, which the server asks for
+ * whenever it records or changes one. The saved row carries no accounts itself, only its bucket rows
+ * do, so a copy kept for an Undo has to collect them or that Undo is refused. A bucket that received
+ * nothing has no row; any open account there will do, since no money lands in it.
+ */
+export function withSplitAccounts<T extends Transaction>(
+  transaction: T,
+  rows: readonly Transaction[],
+  accounts: readonly LedgerAccount[],
+): T {
+  if (transaction.ledgerCategory !== 'Income') return transaction
+  const splitAccountIds = { ...transaction.splitAccountIds }
+  for (const bucket of BUCKETS) {
+    if (splitAccountIds[bucket]) continue
+    const accountId = rows.find(row => row.id === `${transaction.id}-split-${bucket}`)?.accountId
+      ?? accounts.find(account => account.bucket === bucket && !account.isArchived)?.id
+    if (accountId) splitAccountIds[bucket] = accountId
+  }
+  return { ...transaction, splitAccountIds }
+}
+
+/**
  * Replace the generated bucket rows belonging to one transaction.
  *
  * Rebuilding from scratch keeps the projection idempotent across replays and covers the edits
@@ -175,6 +197,18 @@ export function preserveHistoricalIncomeSplitRows<T extends { id: string | numbe
       ...rowState,
     }
   })
+}
+
+/** The bucket rows of a moved salary on their new date, or null when none of them is loaded. */
+export function moveIncomeSplitRows<T extends { id: string | number }>(
+  list: T[],
+  parentId: string,
+  date: string,
+  rowState: Partial<Transaction>,
+): T[] | null {
+  const prefix = `${parentId}-split-`
+  if (!list.some(item => String(item.id).startsWith(prefix))) return null
+  return list.map(item => String(item.id).startsWith(prefix) ? { ...item, date, ...rowState } : item)
 }
 
 export function projectIncomeSplitRows<T extends { id: string | number }>(

@@ -46,7 +46,7 @@ describe('completeGoal', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(completeSavingsGoal).mockResolvedValue({ goal, transaction })
-    vi.mocked(deleteTransaction).mockResolvedValue()
+    vi.mocked(deleteTransaction).mockResolvedValue(undefined)
   })
 
   it('refreshes the ledger and exposes a working completion undo', async () => {

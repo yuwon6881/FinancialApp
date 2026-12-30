@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { buildIncomeSplitRows, projectIncomeSplitRows } from './incomeSplitProjection'
+import { buildIncomeSplitRows, moveIncomeSplitRows, projectIncomeSplitRows, withSplitAccounts } from './incomeSplitProjection'
 import { computeIncomeLedgerCategory } from './incomeSplit'
+import type { LedgerAccount, Transaction } from '../types'
 
 const allocations = {
   essentialsAlloc: 0.5,
@@ -37,6 +38,37 @@ describe('which rows are generated', () => {
     expect(idsFor('Essentials')).toEqual([])
     expect(idsFor('IncomeSplit:50,50')).toEqual([])
     expect(buildIncomeSplitRows(income, undefined)).toEqual([])
+  })
+})
+
+describe('withSplitAccounts', () => {
+  const account = (id: string, bucket: LedgerAccount['bucket'], isArchived = false): LedgerAccount =>
+    ({ id, name: id, bucket, kind: 'Bank', isArchived, remaining: 0, createdAt: '', updatedAt: '' })
+  const salary: Transaction = { ...income, category: 'Salary' }
+  const leg = (bucket: string, accountId: string): Transaction =>
+    ({ ...salary, id: `tx-1-split-${bucket}`, ledgerCategory: `Transfer:Income->${bucket}`, amount: 10, accountId })
+
+  it('reads each bucket from its row and gives an empty bucket an open account of its own', () => {
+    expect(withSplitAccounts(
+      salary,
+      [leg('Essentials', 'e2'), leg('Growth', 'g1'), leg('Rewards', 'r1')],
+      [account('e1', 'Essentials'), account('s-closed', 'Stability', true), account('s1', 'Stability')],
+    ).splitAccountIds).toEqual({ Essentials: 'e2', Growth: 'g1', Stability: 's1', Rewards: 'r1' })
+  })
+
+  it('leaves every other entry as it is', () => {
+    const lunch = { ...salary, ledgerCategory: 'Essentials', amount: -5 }
+    expect(withSplitAccounts(lunch, [], [account('e1', 'Essentials')])).toBe(lunch)
+  })
+})
+
+describe('moveIncomeSplitRows', () => {
+  it('moves the rows a salary already has and answers with nothing when none is loaded', () => {
+    const rows = [{ id: 'tx-1', date: '2026-08-07' }, { id: 'tx-1-split-Growth', date: '2026-08-07', amount: 123 }]
+    expect(moveIncomeSplitRows(rows, 'tx-1', '2026-07-01', { isPendingSync: true })).toEqual([
+      rows[0], { id: 'tx-1-split-Growth', date: '2026-07-01', amount: 123, isPendingSync: true },
+    ])
+    expect(moveIncomeSplitRows([rows[0]], 'tx-1', '2026-07-01', {})).toBeNull()
   })
 })
 

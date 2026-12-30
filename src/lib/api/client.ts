@@ -20,6 +20,8 @@ export class ApiError extends Error {
   code?: string
   /** The buckets the refusal names, so the fix can say which accounts are missing. */
   missingBuckets?: string[]
+  /** Which row of a batch was refused. The server has recorded every row before it. */
+  failedIndex?: number
   constructor(
     message: string,
     status: number,
@@ -281,7 +283,7 @@ export async function throwApiError(
 ): Promise<never> {
   const body = await response.json().catch(() => ({})) as Record<string, unknown>
   const message = body[messageField]
-  throw new ApiError(
+  const error = new ApiError(
     typeof message === 'string' && message ? message : fallbackMessage,
     response.status,
     parseRetryAfter(response.headers.get('Retry-After')),
@@ -290,6 +292,8 @@ export async function throwApiError(
       ? body.missingBuckets.filter((bucket): bucket is string => typeof bucket === 'string')
       : undefined,
   )
+  if (typeof body.index === 'number') error.failedIndex = body.index
+  throw error
 }
 
 interface RequestOptions extends RequestInit {

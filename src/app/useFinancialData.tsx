@@ -435,6 +435,8 @@ export function useFinancialData(options: Omit<UseFinancialDataOptions, 'usernam
     currency: optimisticDashboardWithAccounts?.setting?.currency || 'USD',
     enqueue,
     mutateQueueDurably,
+    mutateFailedOps,
+    getFailedOps,
     setSavingsGoals,
     addPendingLedgerTransaction,
     replacePendingLedgerTransaction,
