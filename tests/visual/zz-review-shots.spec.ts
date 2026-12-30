@@ -29,7 +29,7 @@ const drafts = [
   draft('d1', { description: 'Weekend market', amount: -42.5 }),
   draft('d2', { description: 'Annual family dinner at the seafood restaurant by the river with everyone', amount: -386.4 }),
   draft('d3', {
-    description: 'Transfer Rewards to Growth', category: 'Transfer', ledgerCategory: 'Transfer:Rewards:Growth', amount: 900,
+    description: 'Transfer Rewards to Growth', category: 'Transfer', ledgerCategory: 'Transfer:Rewards->Growth', amount: 900,
     accountId: 'account-visual-rewards', counterAccountId: 'account-visual-growth',
   }),
   draft('d4', { description: 'Weekend market', amount: -42.5 }),
