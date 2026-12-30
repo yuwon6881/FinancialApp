@@ -85,6 +85,11 @@ test('ask ai missing', async ({ page }) => {
   await page.goto('/ledger', { waitUntil: 'domcontentloaded' })
   await expect(page.getByText('Neighbourhood Grocer', { exact: true })).toBeVisible({ timeout: 20_000 })
   await waitForStableLayout(page)
+  const reloaded = page.waitForEvent('load')
+  await page.getByRole('button', { name: 'Ask AI', exact: true }).click()
+  await reloaded
+  await expect(page.getByText('Neighbourhood Grocer', { exact: true })).toBeVisible({ timeout: 20_000 })
+  await waitForStableLayout(page)
   await page.getByRole('button', { name: 'Ask AI', exact: true }).click()
   await expect(page.getByText('That did not load')).toBeVisible()
   await shot(page, '09-ask-ai-missing')

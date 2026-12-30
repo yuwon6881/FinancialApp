@@ -87,6 +87,13 @@ test('the app opens without the Ask AI file, and Ask AI explains itself', async 
   await page.goto('/ledger', { waitUntil: 'domcontentloaded' })
   await expect(page.getByText('Neighbourhood Grocer', { exact: true })).toBeVisible({ timeout: 20_000 })
   await waitForStableLayout(page)
+
+  // Without a worker in charge a reload is the update, and one is enough to know.
+  const reloaded = page.waitForEvent('load')
+  await page.getByRole('button', { name: 'Ask AI', exact: true }).click()
+  await reloaded
+  await expect(page.getByText('Neighbourhood Grocer', { exact: true })).toBeVisible({ timeout: 20_000 })
+  await waitForStableLayout(page)
   await page.getByRole('button', { name: 'Ask AI', exact: true }).click()
   await expect(page.getByText('That did not load')).toBeVisible()
   await expect(page.getByText('Neighbourhood Grocer', { exact: true })).toBeVisible()

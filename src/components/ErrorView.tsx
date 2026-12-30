@@ -81,7 +81,7 @@ function describeCrash(screen: boolean, retryFailed: boolean, reloaded: boolean,
   if (!screen && !retryFailed) {
     return {
       title: 'This page ran into a problem',
-      text: 'Everything you saved is safe, and the rest of the app still works.',
+      text: 'Everything you saved is safe. The rest of the app still works.',
       action: { label: 'Try again', run: onRetry },
     }
   }
@@ -195,7 +195,7 @@ export function ErrorView({ error, variant, retryFailed, onRetry }: ErrorViewPro
           ? <span className="grid size-11 place-items-center rounded-full bg-card text-muted-foreground ring-1 ring-border/70 dark:bg-surface-3"><Icon aria-hidden="true" className="size-5" /></span>
           : <AppLogo animated className="size-11 rounded-xl" />}
         <h2 className="mt-4 text-section text-balance text-foreground">{title}</h2>
-        <p className="mt-1.5 max-w-xs text-body text-pretty text-muted-foreground">{text}</p>
+        <p className="mt-1.5 max-w-xs text-body text-balance text-muted-foreground">{text}</p>
         {controls && <div className="mt-6 flex w-full max-w-56 flex-col items-center">{controls}</div>}
       </Panel>
     )
@@ -211,7 +211,7 @@ export function ErrorView({ error, variant, retryFailed, onRetry }: ErrorViewPro
         <div className="row-start-2 flex max-w-xs flex-col items-center">
           <AppLogo animated={!action} className="size-14 rounded-2xl" />
           <h1 className="mt-6 text-title text-balance">{title}</h1>
-          <p className="mt-2 text-body text-pretty text-muted-foreground">{text}</p>
+          <p className="mt-2 text-body text-balance text-muted-foreground">{text}</p>
         </div>
         <div className="row-start-3 w-full max-w-64 pt-7">{controls}</div>
       </div>
