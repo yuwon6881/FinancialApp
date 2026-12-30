@@ -18,6 +18,7 @@ import {
   type LineChoice,
 } from '../../lib/receiptSplitPlan'
 import { formatCurrencyVal } from '../../lib/utils'
+import { formatOccurrenceDate } from '../../lib/formatOccurrenceDate'
 import { BottomSheet } from '../ui/BottomSheet'
 import { DatePicker } from '../ui/DatePicker'
 import { Button } from '../ui/Button'
@@ -43,6 +44,11 @@ const MODE_OPTIONS = [
   { value: 'items', label: 'Pick my items' },
   { value: 'even', label: 'Split evenly' },
 ] as const
+
+/** The closed Receipt details row read "2026-12-28" while the date field under it read "Dec 28, 2026". */
+function readableDate(value: string | null | undefined): string | null {
+  return value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? formatOccurrenceDate(value) : value ?? null
+}
 
 /** The receipt's own currency when it differs from the ledger's; the share then needs a rate. */
 function foreignCurrency(receipt: ReceiptSplitScanResult | null, accountCurrency: string): string | null {
@@ -515,7 +521,7 @@ export function ReceiptSplitSheet({
               <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 text-body font-medium text-foreground">
                 <span className="shrink-0">Receipt details</span>
                 <span className="flex min-w-0 items-center gap-2 text-caption font-normal text-muted-foreground">
-                  <span className="truncate">{[receipt.description, receipt.date].filter(Boolean).join(' · ')}</span>
+                  <span className="truncate">{[receipt.description, readableDate(receipt.date)].filter(Boolean).join(' · ')}</span>
                   <ChevronDown className="size-4 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
                 </span>
               </summary>

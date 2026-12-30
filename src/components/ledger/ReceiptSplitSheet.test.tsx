@@ -311,4 +311,8 @@ describe('ReceiptSplitSheet', () => {
 
     expect(screen.getByTestId('receipt-share-context').textContent).toMatch(/23\.20/)
   })
+  it('shows the receipt date in words on the closed details row', () => {
+    renderSheet()
+    expect(screen.getByText(/Shared Dinner · Jul 28, 2026/)).toBeTruthy()
+  })
 })
