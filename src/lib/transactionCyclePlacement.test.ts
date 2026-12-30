@@ -15,6 +15,12 @@ describe('transaction cycle placement', () => {
     })
   })
 
+  it('names both years when the cycle runs into the next one', () => {
+    expect(getTransactionCyclePlacement('2026-12-31', 28)?.label).toBe('Dec 28th, 2026 ~ Jan 27th, 2027')
+    expect(getTransactionCyclePlacement('2027-01-27', 28)).toMatchObject({ month: 'Dec', year: 2026 })
+    expect(getTransactionCyclePlacement('2026-12-31', 1)?.label).toBe('Dec 1st ~ Dec 31st, 2026')
+  })
+
   it('compares the transaction cycle with the selected cycle', () => {
     expect(isTransactionOutsideCycle('2026-08-20', 'Mar', 2026, 1)).toBe(true)
     expect(isTransactionOutsideCycle('2026-08-20', 'Aug', 2026, 1)).toBe(false)

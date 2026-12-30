@@ -5,6 +5,7 @@ import type { QueuedOp } from '../lib/outbox'
 import { BottomSheet } from './ui/BottomSheet'
 import { investmentPlanFailureFields } from '../lib/investmentPlanFailureFields'
 import { canReturnToDrafts } from '../lib/outboxRetry'
+import { displayLedgerCategory } from '../lib/utils'
 
 interface FailedSyncModalProps {
   isOpen: boolean
@@ -207,13 +208,20 @@ function statusLabel(status: string): string {
   return status
 }
 
+const moneyValue = (value: number) => value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+/** The bucket as it reads elsewhere: "Rewards to Growth" for a transfer, never the code it is stored as. */
+const bucketValue = (ledgerCategory: string) => ledgerCategory.startsWith('Transfer:')
+  ? ledgerCategory.slice('Transfer:'.length).replace('->', ' to ')
+  : displayLedgerCategory(ledgerCategory)
+
 function getCuratedFields(op: QueuedOp): StatField[] | null {
   const p = op.payload
   if (!p) return null
 
   if (op.entity === 'recurringPayment' || op.entity === 'recurringOccurrence') {
     const fields: StatField[] = []
-    if (p.amount != null) fields.push({ label: 'Amount', value: String(Math.abs(p.amount)) })
+    if (p.amount != null) fields.push({ label: 'Amount', value: moneyValue(Math.abs(Number(p.amount))) })
     if (p.occurrenceDate) fields.push({ label: 'Due date', value: formatDateValue(String(p.occurrenceDate)) })
     if (p.paidDate) fields.push({ label: 'Paid', value: formatDateValue(String(p.paidDate)) })
     else if (p.date) fields.push({ label: 'Date', value: formatDateValue(String(p.date)) })
@@ -227,7 +235,7 @@ function getCuratedFields(op: QueuedOp): StatField[] | null {
   if (op.entity === 'vaultDocument') {
     const fields: StatField[] = []
     if (p.name) fields.push({ label: 'Document', value: String(p.name) })
-    if (typeof p.amount === 'number') fields.push({ label: 'Amount', value: `${p.amount.toFixed(2)}${p.amountCurrency === 'OTHER' ? ' (other currency)' : ''}` })
+    if (typeof p.amount === 'number') fields.push({ label: 'Amount', value: `${moneyValue(p.amount)}${p.amountCurrency === 'OTHER' ? ' (other currency)' : ''}` })
     if (p.taxYear != null) fields.push({ label: 'Tax year', value: String(p.taxYear) })
     // Stored as an id, which would mean nothing here.
     if (p.reliefCategory) fields.push({ label: 'Also changed', value: 'Tax relief category' })
@@ -237,17 +245,17 @@ function getCuratedFields(op: QueuedOp): StatField[] | null {
   if (op.entity === 'taxReliefCategory' || op.entity === 'taxReliefSharedCap') {
     const fields: StatField[] = []
     if (p.name) fields.push({ label: op.entity === 'taxReliefCategory' ? 'Relief' : 'Shared cap', value: String(p.name) })
-    if (typeof p.limit === 'number') fields.push({ label: 'Limit', value: p.limit.toFixed(2) })
+    if (typeof p.limit === 'number') fields.push({ label: 'Limit', value: moneyValue(p.limit) })
     if (p.taxYear != null) fields.push({ label: 'Tax year', value: String(p.taxYear) })
     return fields.length > 0 ? fields : null
   }
 
   if (op.entity === 'transaction') {
     const fields: StatField[] = []
-    if (p.amount != null) fields.push({ label: 'Amount', value: String(p.amount) })
+    if (p.amount != null) fields.push({ label: 'Amount', value: moneyValue(Number(p.amount)) })
     if (p.date) fields.push({ label: 'Date', value: formatDateValue(String(p.date)) })
     if (p.category) fields.push({ label: 'Category', value: String(p.category) })
-    if (p.ledgerCategory) fields.push({ label: 'Bucket', value: String(p.ledgerCategory) })
+    if (p.ledgerCategory) fields.push({ label: 'Bucket', value: bucketValue(String(p.ledgerCategory)) })
     return fields.length > 0 ? fields : null
   }
 
