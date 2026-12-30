@@ -135,10 +135,13 @@ export function outflowUsesCommitments({ shortfall, needs: { goals, target } }: 
 export function describeOutflowWarning(
   { bucket, shortfall, needs: { bills, goals, target }, commitments }: BucketOutflowWarning,
   money: (value: number) => string,
+  /** Set for a transfer that waits for "Move it anyway", so the last sentence says what to do rather than that it can be saved. */
+  options: { mustConfirm?: boolean } = {},
 ): { title: string; detail: string } {
+  const goAhead = options.mustConfirm ? 'Tick Move it anyway to go ahead.' : 'You can still save it.'
   const setAside = `${money(goals)} set aside for ${nameCommitments(commitments)}`
   if (bills <= 0 && goals <= 0 && target <= 0) {
-    return { title: `${money(shortfall)} more than ${bucket} has left`, detail: 'You can still save it. The bucket will go below zero.' }
+    return { title: `${money(shortfall)} more than ${bucket} has left`, detail: `${goAhead} The bucket will go below zero.` }
   }
   if (target > 0 && target >= goals) {
     // Only what is left once the target gives way reaches the money set aside for goals.
@@ -148,13 +151,13 @@ export function describeOutflowWarning(
       detail: [
         `Your target is ${money(target)}${bills > 0 ? `, and ${money(bills)} in bills still has to come out` : ''}.`,
         reachesGoals ? `This also uses some of the ${setAside}.` : '',
-        'You can still save it.',
+        goAhead,
       ].filter(Boolean).join(' '),
     }
   }
   const covers = [bills > 0 ? `${money(bills)} in bills` : '', goals > 0 ? setAside : ''].filter(Boolean)
   return {
     title: `${money(shortfall)} short for ${bills > 0 && goals > 0 ? 'bills and commitments' : bills > 0 ? 'bills' : 'commitments'}`,
-    detail: `${bucket} still has to cover ${covers.join(' and ')}. You can still save it.`,
+    detail: `${bucket} still has to cover ${covers.join(' and ')}. ${goAhead}`,
   }
 }

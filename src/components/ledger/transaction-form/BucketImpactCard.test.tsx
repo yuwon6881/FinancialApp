@@ -25,4 +25,11 @@ describe('BucketImpactCard', () => {
     expect(container.textContent).not.toMatch(/\d/)
     expect(container.querySelector('.text-red-600')).toBeNull()
   })
+  it('tells a transfer that waits for the tick to tick it, not that it can be saved', () => {
+    render(<BucketImpactCard impact={impact} warning={warning} currency="MYR" masked={false}
+      commitmentTransfer={{ required: true, confirmed: false, setConfirmed: () => {} }} />)
+    const alert = screen.getByRole('alert')
+    expect(alert.textContent).toMatch(/Tick Move it anyway to go ahead\./)
+    expect(alert.textContent).not.toMatch(/You can still save it/)
+  })
 })

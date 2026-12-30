@@ -24,7 +24,7 @@ export function BucketImpactCard({ impact, warning, currency, masked, commitment
   commitmentTransfer?: { required: boolean; confirmed: boolean; setConfirmed: (confirmed: boolean) => void }
 }) {
   const overdrawn = !masked && impact.after < 0
-  const notice = !masked && warning ? describeOutflowWarning(warning, value => formatCurrencyVal(value, currency)) : null
+  const notice = !masked && warning ? describeOutflowWarning(warning, value => formatCurrencyVal(value, currency), { mustConfirm: commitmentTransfer?.required }) : null
   return (
     <div className="rounded-control inset-group">
       <div role="status" aria-live="polite" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3.5 py-3 text-label">
