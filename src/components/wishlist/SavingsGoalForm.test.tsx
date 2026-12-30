@@ -87,16 +87,15 @@ describe('SavingsGoalForm repeat toggle', () => {
 })
 
 describe('SavingsGoalForm funding bucket', () => {
-  it('offers all four buckets and names the chosen one in the pace hint', () => {
-    const { props } = renderForm({ fundingBucket: 'Growth' })
+  it('offers only Essentials and Rewards and names the chosen one in the pace hint', () => {
+    const { props } = renderForm({ fundingBucket: 'Essentials' })
 
-    expect(screen.getByText(/of your Growth each cycle/)).toBeDefined()
+    expect(screen.getByText(/of your Essentials each cycle/)).toBeDefined()
     fireEvent.click(screen.getByRole('combobox', { name: 'Commitment funding bucket' }))
-    expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual(
-      expect.arrayContaining(['Essentials', 'Growth', 'Stability', 'Rewards']),
-    )
-    fireEvent.click(screen.getByRole('option', { name: 'Stability' }))
-    expect(props.onFundingBucketChange).toHaveBeenCalledWith('Stability')
+    // Stability is safety money and Growth is for investing, so neither holds a commitment.
+    expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual(['Essentials', 'Rewards'])
+    fireEvent.click(screen.getByRole('option', { name: 'Rewards' }))
+    expect(props.onFundingBucketChange).toHaveBeenCalledWith('Rewards')
   })
 
   it('renders JSX-returning formatSensitive in the lower-target hint without [object Object]', () => {

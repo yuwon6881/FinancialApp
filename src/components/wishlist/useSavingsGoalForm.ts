@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react'
 import type { SavingsGoal, SavingsGoalFundingBucket } from '../../types'
-import { SAVINGS_GOAL_FUNDING_BUCKETS } from '../../lib/ledgerCategories'
+import { COMMITMENT_BUCKET_MESSAGE, COMMITMENT_FUNDING_BUCKETS, isCommitmentFundingBucket } from '../../lib/ledgerCategories'
 import { useFormDraft } from '../../lib/useFormDraft'
 import { focusFirstInvalidField } from '../ui/formValidation'
 import { financialCalendarDate, financialDate } from '../../lib/financialDate'
@@ -58,9 +58,11 @@ export function useSavingsGoalForm(options: UseSavingsGoalFormOptions) {
     const lower = value.toLowerCase()
     return lower === 'high' ? 'High' : lower === 'low' ? 'Low' : 'Medium'
   }
-  const normalizeBucket = (value: string): SavingsGoalFundingBucket => {
-    const match = SAVINGS_GOAL_FUNDING_BUCKETS.find(bucket => bucket.toLowerCase() === value.toLowerCase())
-    return match ?? 'Rewards'
+  // Only Essentials and Rewards can fund a commitment, so a draft or an Ask AI suggestion that
+  // names another bucket falls back to the one the commitment already has, or to Rewards.
+  const normalizeBucket = (value: string, fallback: SavingsGoalFundingBucket = 'Rewards'): SavingsGoalFundingBucket => {
+    const match = COMMITMENT_FUNDING_BUCKETS.find(bucket => bucket.toLowerCase() === value.toLowerCase())
+    return match ?? fallback
   }
 
   const resetFields = useCallback(() => {
@@ -131,7 +133,7 @@ export function useSavingsGoalForm(options: UseSavingsGoalFormOptions) {
     setNameInput(readText(changes, 'name', goal.name))
     setTargetInput(readNumber(changes, 'targetAmount', goal.targetAmount.toFixed(2)))
     setDateInput(readText(changes, 'targetDate', goal.targetDate))
-    setFundingBucketInput(normalizeBucket(readText(changes, 'fundingBucket', goal.fundingBucket)))
+    setFundingBucketInput(normalizeBucket(readText(changes, 'fundingBucket', goal.fundingBucket), goal.fundingBucket))
     setPriorityInput(normalizePriority(readText(changes, 'priority', goal.priority)))
     setIsRecurringInput(readBoolean(changes, 'isRecurring', goal.isRecurring))
     setRecurrenceMonthsInput(readNumber(changes, 'recurrenceMonths', String(goal.recurrenceMonths || 12)))
@@ -186,7 +188,7 @@ export function useSavingsGoalForm(options: UseSavingsGoalFormOptions) {
       setNameInput(draft.nameInput)
       setTargetInput(draft.targetInput)
       setDateInput(draft.dateInput)
-      setFundingBucketInput(normalizeBucket(draft.fundingBucketInput ?? goal.fundingBucket))
+      setFundingBucketInput(normalizeBucket(draft.fundingBucketInput ?? goal.fundingBucket, goal.fundingBucket))
       setPriorityInput(draft.priorityInput)
       setIsRecurringInput(draft.isRecurringInput)
       setRecurrenceMonthsInput(draft.recurrenceMonthsInput)
@@ -232,6 +234,9 @@ export function useSavingsGoalForm(options: UseSavingsGoalFormOptions) {
     if (isRecurringInput && (!Number.isFinite(recurrence) || recurrence < 1 || recurrence > 120)) {
       nextErrors.recurrence = 'Repeat every 1–120 months.'
     }
+
+    // A commitment saved in Stability or Growth before the rule has to move to save an edit.
+    if (!isCommitmentFundingBucket(fundingBucketInput)) nextErrors.fundingBucket = COMMITMENT_BUCKET_MESSAGE
 
     // Moving bucket takes the money already set aside along, so the new bucket has to have room.
     // The save goes through the offline queue, where the server's refusal would arrive much later.

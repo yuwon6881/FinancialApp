@@ -43,18 +43,27 @@ describe('CommitmentsSection', () => {
   it('lists each commitment under the bucket that pays for it, with that bucket\'s own figures and action', () => {
     const onFundCycle = vi.fn()
     renderSection([
-      { bucket: 'Growth', balance: 1000, bills: 100, goals: [goal({ id: 2, name: 'Course fees', fundingBucket: 'Growth' })] },
+      { bucket: 'Essentials', balance: 1000, bills: 100, goals: [goal({ id: 2, name: 'Course fees', fundingBucket: 'Essentials' })] },
       { bucket: 'Rewards', balance: 5000, goals: [goal()] },
     ], { onFundCycle })
 
-    const growth = within(screen.getByRole('region', { name: 'Growth' }))
-    expect(growth.getByText('Course fees')).toBeTruthy()
-    expect(growth.queryByText('Car service')).toBeNull()
+    const essentials = within(screen.getByRole('region', { name: 'Essentials' }))
+    expect(essentials.getByText('Course fees')).toBeTruthy()
+    expect(essentials.queryByText('Car service')).toBeNull()
     const claims = [...document.querySelectorAll('section')][0].querySelectorAll('dl > div')
     expect([...claims].map(row => row.textContent)).toEqual(['Set aside$200.00', 'Bills to pay$100.00', 'Free$700.00'])
 
-    fireEvent.click(growth.getByRole('button', { name: 'Set aside $300.00' }))
-    expect(onFundCycle).toHaveBeenCalledExactlyOnceWith('Growth')
+    fireEvent.click(essentials.getByRole('button', { name: 'Set aside $300.00' }))
+    expect(onFundCycle).toHaveBeenCalledExactlyOnceWith('Essentials')
+  })
+
+  it('offers no set-aside for a commitment saved in Growth before the rule', () => {
+    renderSection([
+      { bucket: 'Growth', balance: 1000, goals: [goal({ id: 2, name: 'Course fees', fundingBucket: 'Growth' })] },
+    ])
+    const growth = within(screen.getByRole('region', { name: 'Growth' }))
+    expect(growth.getByText('Course fees')).toBeTruthy()
+    expect(growth.queryByRole('button', { name: /Set aside/ })).toBeNull()
   })
 
   it('names only what can move, and says what the bucket cannot give yet', () => {

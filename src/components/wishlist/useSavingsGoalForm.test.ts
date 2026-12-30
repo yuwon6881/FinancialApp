@@ -62,17 +62,41 @@ describe('useSavingsGoalForm', () => {
   })
 
   it('only moves a commitment to a bucket with room for what is already set aside', async () => {
-    const { result, onUpdateGoal } = setup(bucket => bucket === 'Growth' ? 399.99 : 400)
+    const { result, onUpdateGoal } = setup(bucket => bucket === 'Essentials' ? 399.99 : 400)
     act(() => { result.current.handleOpenEditModal(goal) })
-    act(() => { result.current.setFundingBucketInput('Growth') })
+    act(() => { result.current.setFundingBucketInput('Essentials') })
     await act(async () => { await result.current.handleSaveEdit(submitEvent()) })
-    expect(result.current.errors.fundingBucket).toBe('Growth does not have enough free money for what is already set aside.')
+    expect(result.current.errors.fundingBucket).toBe('Essentials does not have enough free money for what is already set aside.')
     expect(onUpdateGoal).not.toHaveBeenCalled()
 
     // Lowering the target shrinks what has to move with it.
     act(() => { typeAmount(result.current, '390') })
     await act(async () => { await result.current.handleSaveEdit(submitEvent()) })
-    expect(onUpdateGoal).toHaveBeenCalledWith(7, expect.objectContaining({ fundingBucket: 'Growth', targetAmount: 390 }))
+    expect(onUpdateGoal).toHaveBeenCalledWith(7, expect.objectContaining({ fundingBucket: 'Essentials', targetAmount: 390 }))
+  })
+
+  it('opens an Ask AI draft that names Stability on Rewards instead', () => {
+    // Built once, as the app hands it over: a new draft on every render would open it again each time.
+    const options = {
+      goals: [goal], hideSensitive: false, cycleDay: 1, freeInBucket: () => 0, onAddGoal: vi.fn(), onUpdateGoal: vi.fn(),
+      aiDraft: { nonce: 1, fields: { name: 'Road tax', targetAmount: 300, fundingBucket: 'Stability' } },
+    }
+    const view = renderHook(() => useSavingsGoalForm(options))
+    expect(view.result.current.fundingBucketInput).toBe('Rewards')
+  })
+
+  it('asks a commitment saved in Growth before the rule to move before an edit saves', async () => {
+    const { result, onUpdateGoal } = setup(() => 400)
+    // One saved in Growth before the rule opens as it is, and has to move before an edit saves.
+    act(() => { result.current.handleOpenEditModal({ ...goal, fundingBucket: 'Growth' }) })
+    expect(result.current.fundingBucketInput).toBe('Growth')
+    await act(async () => { await result.current.handleSaveEdit(submitEvent()) })
+    expect(result.current.errors.fundingBucket).toBe('Commitments can only be funded from Essentials or Rewards.')
+    expect(onUpdateGoal).not.toHaveBeenCalled()
+
+    act(() => { result.current.setFundingBucketInput('Rewards') })
+    await act(async () => { await result.current.handleSaveEdit(submitEvent()) })
+    expect(onUpdateGoal).toHaveBeenCalledWith(7, expect.objectContaining({ fundingBucket: 'Rewards' }))
   })
 
   // Lowering the target releases the surplus — SavingsGoalService.UpdateGoalAsync clamps the

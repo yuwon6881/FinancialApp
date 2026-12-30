@@ -134,8 +134,9 @@ export function AccountsSection({
   }, [hideSensitive, disabled])
 
   // Rewards always holds bills aside, since rewards are claimed from what is free. Any other bucket
-  // does once a commitment holds part of it: commitments can be funded from all four buckets, and a
-  // balance correction must not spend what they hold.
+  // does once a commitment holds part of it: Essentials can fund commitments too, one saved in
+  // Stability or Growth before the rule may still hold money, and a balance correction must not
+  // spend what they hold.
   const holds = useMemo(() => Object.fromEntries(bucketGroups.map(({ bucket }) => [
     bucket,
     bucketPending && (bucket === 'Rewards' || bucketEarmarked(savingsGoals, bucket) > 0)

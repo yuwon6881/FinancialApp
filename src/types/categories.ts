@@ -41,7 +41,8 @@ type SavingsGoalStatus = 'active' | 'completed'
 export type SavingsGoalFundingBucket = 'Essentials' | 'Growth' | 'Stability' | 'Rewards'
 
 /**
- * A dated savings commitment funded out of any of the four buckets (Essentials, Growth, Stability, or Rewards).
+ * A dated savings commitment funded out of Essentials or Rewards. Stability and Growth hold none,
+ * though one saved there before that rule may still name them.
  *
  * It is not a fifth budget bucket — the four ledger allocations are untouched. `earmarkedAmount`
  * is a claim on money that already exists in `fundingBucket`; the sum of active claims in that

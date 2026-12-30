@@ -2,6 +2,7 @@ import React from 'react'
 import { AlertTriangle, History } from 'lucide-react'
 import type { GoalPoolSummary } from '../../lib/savingsGoals'
 import { getCategoryChartColor } from '../../lib/categoryColors'
+import { isCommitmentFundingBucket } from '../../lib/ledgerCategories'
 import { cn } from '../../lib/utils'
 import { CommitmentIcon } from '../semanticIcons'
 import { Badge } from '../ui/Badge'
@@ -45,7 +46,8 @@ export function CommitmentPoolPanel({
   const color = getCategoryChartColor(bucket)
   const cycleDone = pool.outstandingThisCycleTotal <= 0
   // The amount named is the amount that will move, which stops at what is free.
-  const canFund = !cycleDone && (pool.fundableNow > 0 || isFunding)
+  // A commitment saved in Stability or Growth before the rule takes no more money there.
+  const canFund = isCommitmentFundingBucket(bucket) && !cycleDone && (pool.fundableNow > 0 || isFunding)
 
   const claims = [
     { label: 'Set aside', value: pool.totalEarmarked, color },

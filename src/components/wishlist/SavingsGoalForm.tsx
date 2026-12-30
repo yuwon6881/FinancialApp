@@ -10,7 +10,7 @@ import { FormField } from '../ui/FormField'
 import { Button } from '../ui/Button'
 import { ModalActions } from '../ui/ModalActions'
 import { cn } from '../../lib/utils'
-import { SAVINGS_GOAL_FUNDING_BUCKETS } from '../../lib/ledgerCategories'
+import { COMMITMENT_FUNDING_BUCKETS } from '../../lib/ledgerCategories'
 import type { SavingsGoalFundingBucket } from '../../types'
 
 interface SavingsGoalFormProps {
@@ -117,7 +117,7 @@ export function SavingsGoalForm(props: SavingsGoalFormProps) {
               props.onFundingBucketChange(value)
               props.onClearError('fundingBucket')
             }}
-            options={SAVINGS_GOAL_FUNDING_BUCKETS.map(value => ({ value, label: value }))}
+            options={COMMITMENT_FUNDING_BUCKETS.map(value => ({ value, label: value }))}
             className="w-full"
           />
         </FormField>
