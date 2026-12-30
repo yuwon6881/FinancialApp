@@ -31,7 +31,7 @@ test.beforeEach(async () => {
     }
     const file = exists ? requested : path.join(root, 'index.html')
     response.setHeader('Content-Type', types[path.extname(file)] || 'application/octet-stream')
-    response.setHeader('Cache-Control', pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'public, max-age=0, must-revalidate')
+    response.setHeader('Cache-Control', pathname.includes('AiAssistantPanel') ? 'no-store' : pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'public, max-age=0, must-revalidate')
     response.end(readFileSync(file))
   })
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
@@ -72,6 +72,9 @@ async function untilTakenOver(page: Page, label: string) {
 }
 async function strand(page: Page) {
   await install(page)
+  await expect(page.getByText('Neighbourhood Grocer', { exact: true })).toBeVisible({ timeout: 20_000 })
+  await expect.poll(() => page.evaluate(async () => (await (await caches.open('app-assets')).keys()).map(request => request.url).join()), { timeout: 20_000 }).toContain('AiAssistantPanel')
+  await page.waitForTimeout(1_000)
   await page.evaluate(async () => { await caches.delete('app-assets'); localStorage.setItem('probe', 'kept') })
   root = path.resolve('dist')
 }
