@@ -119,7 +119,7 @@ test('a transaction for another cycle says where it went only once it is in the 
   await establishSession(page)
   await page.addInitScript(value => localStorage.setItem('draft_transactions', JSON.stringify(value)), [{
     id: 'draft-last-cycle', date: '2026-01-05', description: 'Late receipt', category: 'Food',
-    ledgerCategory: 'Essentials', amount: -18, accountId: 'acct-essentials',
+    ledgerCategory: 'Essentials', amount: -18, accountId: 'account-visual-essentials',
   }])
   await mockApi(page)
   await page.goto('/drafts', { waitUntil: 'domcontentloaded' })

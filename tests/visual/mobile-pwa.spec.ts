@@ -268,7 +268,7 @@ test('draft recording order control persists at every responsive size', async ({
       category: 'Food',
       ledgerCategory: 'Essentials',
       amount: -42.5,
-      accountId: 'acct-essentials',
+      accountId: 'account-visual-essentials',
     },
     {
       id: 'draft-order-2',
@@ -277,7 +277,7 @@ test('draft recording order control persists at every responsive size', async ({
       category: 'Transport',
       ledgerCategory: 'Essentials',
       amount: -30,
-      accountId: 'acct-essentials',
+      accountId: 'account-visual-essentials',
     },
   ])
   await mockApi(page)
@@ -316,7 +316,7 @@ test('mobile draft review queue clears fixed navigation at keyboard height', asy
     category: 'Food',
     ledgerCategory: 'Essentials',
     amount: -42.5,
-    accountId: 'acct-essentials',
+    accountId: 'account-visual-essentials',
   }])
   await mockApi(page)
   await page.setViewportSize({ width: 390, height: 500 })

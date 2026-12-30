@@ -4,12 +4,12 @@ import { establishSession, mockApi, waitForStableLayout } from './visualTestSupp
 
 const ready = {
   id: 'draft-ready', date: '2026-08-02', description: 'Weekend market', category: 'Food',
-  ledgerCategory: 'Essentials', amount: -42.5, accountId: 'acct-essentials',
+  ledgerCategory: 'Essentials', amount: -42.5, accountId: 'account-visual-essentials',
 }
 // Money out of Stability has to say whether it will be put back.
 const unanswered = {
   id: 'draft-unanswered', date: '2026-08-02', description: 'Car repair', category: 'Transport',
-  ledgerCategory: 'Stability', amount: -380, accountId: 'acct-stability', stabilityReloadIntent: 'Unanswered',
+  ledgerCategory: 'Stability', amount: -380, accountId: 'account-visual-stability', stabilityReloadIntent: 'Unanswered',
 }
 
 async function openDrafts(page: Page, drafts: object[]) {
