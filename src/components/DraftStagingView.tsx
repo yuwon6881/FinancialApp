@@ -1,9 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Reorder } from 'framer-motion'
 import { AlertTriangle, CheckCircle2, FileText, Paperclip, Plus } from 'lucide-react'
-import type { Transaction, TransactionCategory, TransactionDocumentChanges } from '../types'
+import type { DraftTransaction, TransactionCategory, TransactionDocumentChanges } from '../types'
 import { cn, formatCurrencyVal } from '../lib/utils'
+import { getErrorMessage } from '../lib/errors'
 import { getDraftTransactionIssues } from '../lib/draftTransactionValidation'
+import { balancesBeforeDraft, describeDraftShortfall, reviewDraftBuckets, totalDrafts } from '../lib/draftQueue'
+import { draftDuplicateNotice } from '../lib/draftDuplicates'
+import { getCurrentCycleEndDate } from '../lib/cycle'
+import { useFinancialToday } from '../lib/useFinancialToday'
 import { useSessionSafeDraftIds } from '../lib/sessionSafeDrafts'
 import type { SensitivePreferenceStatus } from '../app/useAppPreferences'
 import { useHighlightedElement } from './ui/useHighlightedElement'
@@ -35,11 +40,11 @@ type EditorProps = Omit<TransactionFormSheetProps,
 >
 
 interface DraftStagingViewProps {
-  draftTransactions: Transaction[]
-  onUpdateDraftTransaction: (id: string, updated: Omit<Transaction, 'id'>, documentChanges: TransactionDocumentChanges) => Promise<void> | void
+  draftTransactions: DraftTransaction[]
+  onUpdateDraftTransaction: (id: string, updated: Omit<DraftTransaction, 'id'>, documentChanges: TransactionDocumentChanges) => Promise<void> | void
   onLoadDraftDocumentChanges: (id: string) => Promise<TransactionDocumentChanges>
   onDeleteDraftTransaction: (id: string) => void
-  onReorderDraftTransactions: (drafts: Transaction[]) => void
+  onReorderDraftTransactions: (drafts: DraftTransaction[]) => void
   onSyncDraftBatch: () => Promise<void> | void
   categories: TransactionCategory[]
   hideSensitive: boolean
@@ -53,6 +58,7 @@ interface DraftStagingViewProps {
 }
 
 const RECORDING_ORDER = 'The top draft records first. In the Ledger’s default newest-first view, same-day drafts appear in reverse order.'
+const CONFIRM_COMMITMENT_MOVE = 'This takes money set aside for commitments. Open it and tick Move it anyway, or move less.'
 
 export function DraftStagingView({
   draftTransactions, highlightedDraftId = null, onClearHighlightedDraft,
@@ -70,9 +76,28 @@ export function DraftStagingView({
   const sessionSafeDraftIds = useSessionSafeDraftIds()
   const canEditDraft = (id: string) => !hideSensitive || sessionSafeDraftIds.has(id)
 
-  const issuesById = useMemo(() => new Map(
-    draftTransactions.map(draft => [draft.id, getDraftTransactionIssues(draft, categories)]),
-  ), [categories, draftTransactions])
+  const [openDraftId, setOpenDraftId] = useState<string | null>(null)
+  const { accounts, transactions, cycleDay, ledgerSummaries, savingsGoals, reservedBills, activeRecurringPayments } = editorProps
+  const { essentialsAlloc, growthAlloc, stabilityAlloc, rewardsAlloc, stabilityTarget } = editorProps
+  const cycleEnd = getCurrentCycleEndDate(cycleDay, useFinancialToday())
+
+  // An Ask AI salary has no split yet; the plan's shares stand in for it so it can pay for the rest.
+  const countedDrafts = useMemo(() => {
+    const plan = `IncomeSplit:${[essentialsAlloc, growthAlloc, stabilityAlloc, rewardsAlloc].map(share => share * 100).join(',')}`
+    return draftTransactions.map(draft => draft.ledgerCategory === 'Income' ? { ...draft, ledgerCategory: plan } : draft)
+  }, [draftTransactions, essentialsAlloc, growthAlloc, rewardsAlloc, stabilityAlloc])
+  const bucketReviews = useMemo(() => reviewDraftBuckets(countedDrafts, {
+    categories: ledgerSummaries, savingsGoals, reservedBills, activeRecurringPayments, targetStabilityFund: stabilityTarget, cycleEnd,
+  }), [activeRecurringPayments, countedDrafts, cycleEnd, ledgerSummaries, reservedBills, savingsGoals, stabilityTarget])
+  // The open draft starts from what the others leave, so the form and the queue never disagree.
+  const openDraftSummaries = useMemo(() => ledgerSummaries && openDraftId
+    ? balancesBeforeDraft(countedDrafts, openDraftId, ledgerSummaries, cycleEnd)
+    : ledgerSummaries, [countedDrafts, cycleEnd, ledgerSummaries, openDraftId])
+
+  const issuesById = useMemo(() => new Map(draftTransactions.map(draft => [draft.id, [
+    ...getDraftTransactionIssues(draft, categories, accounts),
+    ...(bucketReviews.get(draft.id)?.needsConfirmation ? [CONFIRM_COMMITMENT_MOVE] : []),
+  ]])), [accounts, bucketReviews, categories, draftTransactions])
   const actionableDrafts = hideSensitive
     ? draftTransactions.filter(draft => canEditDraft(draft.id))
     : draftTransactions
@@ -81,7 +106,8 @@ export function DraftStagingView({
   const primaryBlockedByPrivacy = hideSensitive && draftTransactions.length > 0 && (
     actionableDrafts.length === 0 || (invalidCount > 0 && !firstInvalidDraft)
   )
-  const draftTotal = useMemo(() => draftTransactions.reduce((sum, draft) => sum + Math.abs(draft.amount), 0), [draftTransactions])
+  const totals = useMemo(() => totalDrafts(draftTransactions), [draftTransactions])
+  const money = (value: number) => formatCurrencyVal(value, currency)
   const attachmentCount = useMemo(() => Object.values(documentCounts).reduce((sum, count) => sum + count, 0), [documentCounts])
 
   const draftIdsKey = useMemo(
@@ -114,13 +140,14 @@ export function DraftStagingView({
 
   useHighlightedElement(highlightedDraftId ? `draft-row-${highlightedDraftId}` : null, onClearHighlightedDraft)
 
-  const openDraft = (draft: Transaction) => {
+  const openDraft = (draft: DraftTransaction) => {
+    setOpenDraftId(draft.id)
     void formRef.current?.handleStartDraft(draft).catch(() => setDocumentLoadError('This draft’s attachments could not be opened. Please retry.'))
   }
 
   const handleUpdateDraft = async (
     id: string,
-    updated: Omit<Transaction, 'id'>,
+    updated: Omit<DraftTransaction, 'id'>,
     documentChanges: TransactionDocumentChanges,
   ) => {
     await onUpdateDraftTransaction(id, updated, documentChanges)
@@ -135,14 +162,14 @@ export function DraftStagingView({
     setIsSubmitting(true)
     try {
       await onSyncDraftBatch()
-    } catch {
-      setSubmitError('Could not add these drafts to the Ledger. Please try again.')
+    } catch (error) {
+      setSubmitError(getErrorMessage(error, 'Could not add these drafts to the Ledger. Please try again.'))
     } finally {
       setIsSubmitting(false)
     }
   }
 
-  const handleReorderDrafts = (reordered: Transaction[]) => {
+  const handleReorderDrafts = (reordered: DraftTransaction[]) => {
     if (hideSensitive && draftTransactions.some(draft => !canEditDraft(draft.id)
       && reordered.findIndex(item => item.id === draft.id) !== draftTransactions.findIndex(item => item.id === draft.id))) return
     onReorderDraftTransactions(reordered)
@@ -158,6 +185,11 @@ export function DraftStagingView({
     if (!moved) return
     reordered.splice(targetIndex, 0, moved)
     handleReorderDrafts(reordered)
+  }
+
+  const shortfallOf = (id: string) => {
+    const warning = hideSensitive ? undefined : bucketReviews.get(id)?.warning
+    return warning ? describeDraftShortfall(warning, money) : null
   }
 
   // One draft says everything on its own card. A total, an order and a summary only help a queue.
@@ -205,12 +237,18 @@ export function DraftStagingView({
               className={cn(panelClass, 'flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3.5 sm:px-5')}
               aria-label="Queue summary"
             >
-              <div className="mr-auto min-w-0">
-                <span className="block text-label text-muted-foreground">Total</span>
-                <span className="block truncate text-title text-foreground tabular-nums">
-                  {hideSensitive ? <SensitiveMask /> : formatCurrencyVal(draftTotal, currency)}
-                </span>
-              </div>
+              <dl className="mr-auto flex min-w-0 flex-wrap gap-x-6 gap-y-2">
+                {([['Money out', totals.moneyOut], ['Money in', totals.moneyIn], ['Moved', totals.moved]] as const)
+                  .filter(([, value]) => value > 0)
+                  .map(([label, value]) => (
+                    <div key={label} className="min-w-0">
+                      <dt className="text-label text-muted-foreground">{label}</dt>
+                      <dd className="truncate text-title text-foreground tabular-nums">
+                        {hideSensitive ? <SensitiveMask /> : money(value)}
+                      </dd>
+                    </div>
+                  ))}
+              </dl>
               <span className={cn('inline-flex items-center gap-1.5 text-label font-medium', invalidCount > 0 ? 'text-amber-700 dark:text-amber-300' : 'text-emerald-700 dark:text-emerald-300')}>
                 {invalidCount > 0
                   ? <AlertTriangle className="size-3.5" aria-hidden="true" />
@@ -236,7 +274,7 @@ export function DraftStagingView({
           <Reorder.Group axis="y" values={draftTransactions} onReorder={handleReorderDrafts} className="space-y-3" aria-label="Draft transaction recording order">
             {draftTransactions.map((draft, index) => (
               <DraftReorderItem key={draft.id} value={draft} position={index + 1} count={draftTransactions.length} disabled={!canEditDraft(draft.id)} onMove={direction => moveDraft(draft.id, direction)}>
-                {grip => <DraftQueueCard draft={draft} grip={grip} issues={issuesById.get(draft.id) ?? []} documentCount={documentCounts[draft.id] ?? 0} currency={currency} hideSensitive={hideSensitive} canEdit={canEditDraft(draft.id)} hint={index === 0} onEdit={() => openDraft(draft)} onDelete={() => { if (canEditDraft(draft.id)) onDeleteDraftTransaction(draft.id) }} />}
+                {grip => <DraftQueueCard draft={draft} grip={grip} issues={issuesById.get(draft.id) ?? []} shortfall={shortfallOf(draft.id)} duplicate={hideSensitive ? null : draftDuplicateNotice(draft, draftTransactions, transactions, activeRecurringPayments)} documentCount={documentCounts[draft.id] ?? 0} currency={currency} hideSensitive={hideSensitive} canEdit={canEditDraft(draft.id)} hint={index === 0} onEdit={() => openDraft(draft)} onDelete={() => { if (canEditDraft(draft.id)) onDeleteDraftTransaction(draft.id) }} />}
               </DraftReorderItem>
             ))}
           </Reorder.Group>
@@ -262,7 +300,7 @@ export function DraftStagingView({
         </>
       )}
 
-      <TransactionFormSheet ref={formRef} {...editorProps} categories={categories} currency={currency} hideSensitive={hideSensitive} sensitivePreferenceStatus={sensitivePreferenceStatus} onAddTransaction={() => undefined} onUpdateDraftTransaction={handleUpdateDraft} onLoadDraftDocumentChanges={onLoadDraftDocumentChanges} />
+      <TransactionFormSheet ref={formRef} {...editorProps} ledgerSummaries={openDraftSummaries} categories={categories} currency={currency} hideSensitive={hideSensitive} sensitivePreferenceStatus={sensitivePreferenceStatus} onAddTransaction={() => undefined} onUpdateDraftTransaction={handleUpdateDraft} onLoadDraftDocumentChanges={onLoadDraftDocumentChanges} />
     </section>
   )
 }

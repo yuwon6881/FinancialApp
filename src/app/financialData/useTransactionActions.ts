@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
-import type { AppTab, SavingsGoal, Transaction, TransactionCategory, TransactionDocumentChanges } from '../../types'
+import type { AppTab, DraftTransaction, LedgerAccount, SavingsGoal, Transaction, TransactionCategory, TransactionDocumentChanges } from '../../types'
 import * as api from '../../lib/api'
 import { createFinalId } from '../../lib/outbox'
 import { triggerHaptic } from '../../lib/haptics'
@@ -16,8 +16,11 @@ interface TransactionActionDependencies {
   selectedMonth: string
   selectedYear: number
   editingPendingId: string | null
-  draftTransactions: Transaction[]
+  draftTransactions: DraftTransaction[]
+  getDraftTransactions: () => DraftTransaction[]
+  addDraftTransactions: (drafts: readonly DraftTransaction[]) => void
   allTransactions: Transaction[]
+  allAccounts: LedgerAccount[]
   allCategories: TransactionCategory[]
   allSavingsGoals: SavingsGoal[]
   hideSensitive: boolean
@@ -37,10 +40,11 @@ interface TransactionActionDependencies {
   removePendingLedgerTransaction: (id: string) => void
   enqueue: UseOutboxResult['enqueue']
   mutateQueue: UseOutboxResult['mutateQueue']
+  mutateQueueDurably: UseOutboxResult['mutateQueueDurably']
   snapshotForUndo: UseOutboxResult['snapshotForUndo']
   pendingTransactionDocumentsRef: React.MutableRefObject<Map<string, TransactionDocumentChanges>>
   pendingTransactionDocumentDeletesRef: React.MutableRefObject<Map<string, number[]>>
-  setDraftTransactions: React.Dispatch<React.SetStateAction<Transaction[]>>
+  setDraftTransactions: (action: React.SetStateAction<DraftTransaction[]>) => void
   setDeletingTxId: (id: string | null) => void
   setEditingPendingId: (id: string | null) => void
   setConfirmModalData: AppDialogs['setConfirmModalData']
@@ -59,7 +63,10 @@ export function useTransactionActions(deps: TransactionActionDependencies) {
     selectedYear,
     editingPendingId,
     draftTransactions,
+    getDraftTransactions,
+    addDraftTransactions,
     allTransactions,
+    allAccounts,
     allCategories,
     allSavingsGoals,
     hideSensitive,
@@ -72,6 +79,7 @@ export function useTransactionActions(deps: TransactionActionDependencies) {
     removePendingLedgerTransaction,
     enqueue,
     mutateQueue,
+    mutateQueueDurably,
     snapshotForUndo,
     pendingTransactionDocumentsRef,
     pendingTransactionDocumentDeletesRef,
@@ -90,7 +98,7 @@ export function useTransactionActions(deps: TransactionActionDependencies) {
   const canMutateDraft = (id: string) => isSessionSafeDraft(id) || guardSensitiveRef.current()
 
   const handleAddTransaction = async (
-    newTx: Omit<Transaction, 'id'>,
+    newTx: Omit<DraftTransaction, 'id'>,
     setActiveTab: (tab: AppTab) => void,
     documentChanges?: TransactionDocumentChanges,
   ) => {
@@ -109,30 +117,36 @@ export function useTransactionActions(deps: TransactionActionDependencies) {
     return drafts[0].id
   }
 
-  const handleStageDraftTransactions = (newTransactions: Omit<Transaction, 'id'>[]) => {
+  const handleStageDraftTransactions = (newTransactions: Omit<DraftTransaction, 'id'>[]) => {
     if (newTransactions.length === 0) return []
     const drafts = newTransactions.map(transaction => ({
       ...transaction,
       id: createLocalId('draft'),
       isPendingSync: true,
     }))
+    addDraftTransactions(drafts)
     markSessionSafeDrafts(drafts.map(draft => draft.id))
-    setDraftTransactions(prev => [...prev, ...drafts])
     void triggerHaptic(15)
     return drafts
   }
 
   const handleUpdateDraftTransaction = async (
     id: string,
-    updated: Omit<Transaction, 'id'>,
+    updated: Omit<DraftTransaction, 'id'>,
     documentChanges: TransactionDocumentChanges = { pending: [], unlinkIds: [] },
   ) => {
     if (!canMutateDraft(id)) return
+    // Recorded or deleted in another window while this form was open.
+    if (!getDraftTransactions().some(draft => draft.id === id)) {
+      throw new Error('This draft is no longer waiting: it was added to the Ledger or deleted in another window.')
+    }
     const documents = await import('../../lib/draftTransactionDocuments')
     if (!canMutateDraft(id)) return
     await documents.saveDraftTransactionDocumentChanges(username, id, documentChanges)
     if (!canMutateDraft(id)) return
-    setDraftTransactions(prev => prev.map(t => t.id === id ? { ...updated, id, isPendingSync: true } : t))
+    setDraftTransactions(prev => prev.map(t => t.id === id
+      ? { ...updated, id, ledgerId: t.ledgerId, isPendingSync: true }
+      : t))
     void triggerHaptic(15)
   }
 
@@ -225,7 +239,7 @@ export function useTransactionActions(deps: TransactionActionDependencies) {
       return []
     }
     const { getDraftTransactionIssues } = await import('../../lib/draftTransactionValidation')
-    const invalidDraft = drafts.find(draft => getDraftTransactionIssues(draft, allCategories).length > 0)
+    const invalidDraft = drafts.find(draft => getDraftTransactionIssues(draft, allCategories, allAccounts).length > 0)
     if (invalidDraft) {
       showToast(
         `Review “${invalidDraft.description || 'transaction'}” before adding this batch to the Ledger.`,
@@ -250,13 +264,18 @@ export function useTransactionActions(deps: TransactionActionDependencies) {
       drafts = drafts.filter(draft => isSessionSafeDraft(draft.id))
       if (drafts.length === 0) return []
     }
+    // Reading the files took a moment: one recorded, deleted or edited meanwhile counts as it is now.
+    const current = new Map(getDraftTransactions().map(draft => [draft.id, draft]))
+    drafts = drafts.flatMap(draft => current.get(draft.id) ?? [])
+    if (drafts.length === 0) return []
     void triggerHaptic([25, 45, 25])
     const batchPostedAt = Date.now()
     const firstDraftPostedAt = batchPostedAt - Math.max(0, drafts.length - 1)
     // Ids are fixed before queueing so each draft's attachment changes can be re-filed durably
     // under its transaction before the draft's own record is deleted. Held only in memory, a
     // reload before the add synced lost every attached file and detach.
-    const finalIds = new Map(drafts.map(draft => [draft.id, createFinalId('transaction')] as const))
+    // They come from the draft itself, so recording it again names the same entry.
+    const finalIds = new Map(drafts.map(draft => [draft.id, draft.ledgerId ?? createFinalId('transaction')] as const))
     try {
       const { saveDraftTransactionDocumentChanges } = await import('../../lib/draftTransactionDocuments')
       await Promise.all(drafts.map(draft => {
@@ -269,10 +288,13 @@ export function useTransactionActions(deps: TransactionActionDependencies) {
       showToast(getErrorMessage(error, 'Draft attachments could not be saved for syncing. Try again before adding these transactions.'), 'Draft files unavailable', 'error')
       return []
     }
-    mutateQueue(prev => {
+    const { draftToTransaction } = await import('../../lib/draftQueue')
+    // Throws when the device cannot hold the queue, which leaves every draft where it is.
+    mutateQueueDurably(prev => {
       let nextQueue = prev
       drafts.forEach((d, index) => {
         const finalId = finalIds.get(d.id)!
+        if (prev.some(op => op.entity === 'transaction' && op.type === 'add' && op.targetId === finalId)) return
         const documentChanges = documentChangesByDraft.get(d.id)
         if (documentChanges && (documentChanges.pending.length > 0 || documentChanges.unlinkIds.length > 0)) {
           pendingTransactionDocumentsRef.current.set(finalId, documentChanges)
@@ -280,8 +302,7 @@ export function useTransactionActions(deps: TransactionActionDependencies) {
         // The outbox drains from the top draft down. Give each later record a later timestamp so
         // the Ledger's default newest-first view intentionally displays a same-day batch in the
         // reverse order: the draft recorded first appears last, and the one recorded last is first.
-        const payload = { ...d, id: finalId, postedAt: new Date(firstDraftPostedAt + index).toISOString() }
-        delete payload.isPendingSync
+        const payload = { ...draftToTransaction(d, finalId, new Date(firstDraftPostedAt + index).toISOString()) }
         nextQueue = enqueue(nextQueue, 'transaction', 'add', finalId, payload)
       })
       return nextQueue

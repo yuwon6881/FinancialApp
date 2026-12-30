@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DraftStagingView } from './DraftStagingView'
-import type { Transaction } from '../types'
+import type { DraftTransaction, Transaction } from '../types'
+import { financialDate } from '../lib/financialDate'
 import { SENSITIVE_AMOUNT_MASK } from '../lib/utils'
 import { clearSessionSafeDrafts, markSessionSafeDrafts } from '../lib/sessionSafeDrafts'
 
@@ -202,6 +203,91 @@ describe('DraftStagingView', () => {
 
     expect(await screen.findByRole('heading', { name: 'Edit Draft' })).toBeTruthy()
     expect(onSyncDraftBatch).not.toHaveBeenCalled()
+  })
+
+  describe('against the buckets', () => {
+    const summaries = [
+      { name: 'Essentials', remaining: 100 }, { name: 'Growth', remaining: 0 }, { name: 'Stability', remaining: 0 }, { name: 'Rewards', remaining: 300 },
+    ] as unknown as React.ComponentProps<typeof DraftStagingView>['editorProps']['ledgerSummaries']
+    const accounts = [
+      { id: 'acct-essentials', name: 'Main', bucket: 'Essentials', isArchived: false },
+      { id: 'acct-rewards', name: 'Fun', bucket: 'Rewards', isArchived: false },
+      { id: 'acct-growth', name: 'Broker', bucket: 'Growth', isArchived: false },
+    ] as unknown as React.ComponentProps<typeof DraftStagingView>['editorProps']['accounts']
+    const holiday = { id: 1, name: 'Holiday', fundingBucket: 'Rewards', earmarkedAmount: 280, targetAmount: 500, status: 'active' }
+    const withBuckets = {
+      ...editorProps, stabilityTarget: 0, accounts, ledgerSummaries: summaries, savingsGoals: [holiday], reservedBills: {}, activeRecurringPayments: [],
+    } as unknown as React.ComponentProps<typeof DraftStagingView>['editorProps']
+    const today = financialDate()
+    const spend = (id: string, amount: number): DraftTransaction => ({ ...draft, id, description: id, amount, date: today })
+    const transfer: DraftTransaction = {
+      ...draft, id: 'move', description: 'Invest a bit', amount: 50, date: today, category: 'Transfer',
+      ledgerCategory: 'Transfer:Rewards->Growth', accountId: 'acct-rewards', counterAccountId: 'acct-growth',
+    }
+
+    it('says which draft the queue runs short at, and still lets a spend be added', async () => {
+      const props = renderView({ draftTransactions: [spend('Fuel', -60), spend('Groceries', -70)], editorProps: withBuckets })
+      await waitForAttachmentCheck('Add 2 drafts to Ledger')
+
+      expect(screen.getAllByText(/below zero/)).toHaveLength(1)
+      expect(screen.getByText(/Takes Essentials .*30\.00 below zero/)).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: 'Add 2 drafts to Ledger' }))
+      await waitFor(() => expect(props.onSyncDraftBatch).toHaveBeenCalled())
+    })
+
+    it('asks before a transfer takes commitment money, in the queue and in the form it opens', async () => {
+      const props = renderView({ draftTransactions: [transfer], editorProps: withBuckets })
+      await waitForAttachmentCheck('Review Invest a bit')
+      expect(screen.getByText(/This takes money set aside for commitments/)).toBeTruthy()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Review Invest a bit' }))
+      fireEvent.click(await screen.findByRole('checkbox', { name: 'Move it anyway' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Save Draft' }))
+
+      await waitFor(() => expect(props.onUpdateDraftTransaction).toHaveBeenCalled())
+      expect(vi.mocked(props.onUpdateDraftTransaction).mock.calls[0][1].confirmedCommitmentMove)
+        .toEqual({ source: 'Rewards', amount: 50, shortfall: 30 })
+    })
+
+    it('does not ask again for the transfer already agreed to', async () => {
+      renderView({
+        draftTransactions: [{ ...transfer, confirmedCommitmentMove: { source: 'Rewards', amount: 50, shortfall: 30 } }],
+        editorProps: withBuckets,
+      })
+      await waitForAttachmentCheck('Add 1 draft to Ledger')
+      expect(screen.getByText(/Leaves Rewards .*30\.00 short for commitments/)).toBeTruthy()
+
+      fireEvent.click(screen.getAllByRole('button', { name: 'Edit Invest a bit' })[0])
+      expect((await screen.findByRole('checkbox', { name: 'Move it anyway' }) as HTMLInputElement).checked).toBe(true)
+    })
+
+    it('shows the open draft what the drafts before it leave', async () => {
+      renderView({ draftTransactions: [spend('Fuel', -60), spend('Groceries', -30)], editorProps: withBuckets })
+      fireEvent.click(screen.getAllByRole('button', { name: 'Edit Groceries' })[0])
+      const impact = await screen.findByText(/left this cycle/)
+      expect(impact.closest('[role="status"]')?.textContent).toMatch(/40\.00.*10\.00/)
+    })
+
+    it('hides every amount it adds when balances are hidden', async () => {
+      renderView({ draftTransactions: [spend('Fuel', -160), transfer], editorProps: withBuckets, hideSensitive: true })
+      expect(screen.queryByText(/below zero|short for/)).toBeNull()
+      await screen.findByText('No attachments')
+    })
+  })
+
+  it('totals spending, income and transfers separately', async () => {
+    renderView({ draftTransactions: [
+      draft, { ...draft, id: 'in', amount: 500, ledgerCategory: 'Rewards' }, { ...draft, id: 'move', amount: 20, ledgerCategory: 'Transfer:Rewards->Growth' },
+    ] })
+    const summary = screen.getByRole('region', { name: 'Queue summary' })
+    expect(summary.textContent).toMatch(/Money out.*30\.00.*Money in.*500\.00.*Moved.*20\.00/)
+    await screen.findByText('No attachments')
+  })
+
+  it('points out a draft of something already recorded, without blocking it', async () => {
+    renderView({ editorProps: { ...editorProps, transactions: [{ ...draft, id: 'tx-1', description: 'PETRONAS' }] } })
+    await waitForAttachmentCheck('Add 1 draft to Ledger')
+    expect(screen.getByText('PETRONAS is already in the Ledger for the same amount on this day.')).toBeTruthy()
   })
 
   it('adds a valid reviewed batch to the Ledger', async () => {

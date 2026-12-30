@@ -46,6 +46,17 @@ export interface Transaction {
   postsNextStatement?: boolean
 }
 
+/** A new entry waiting in the review queue on this device. The extra fields never leave it. */
+export interface DraftTransaction extends Transaction {
+  /**
+   * The id this draft will have in the Ledger, fixed when it is staged. Confirming it twice, from a
+   * second window or after the app was closed half way, then names one entry instead of making two.
+   */
+  ledgerId?: string
+  /** The "Move it anyway" already given for this transfer. */
+  confirmedCommitmentMove?: { source: string; amount: number; shortfall: number } | null
+}
+
 export type LedgerAccountKind = 'Bank' | 'EWallet' | 'Cash' | 'Card' | 'CreditCard' | 'Other'
 
 export interface LedgerAccount {

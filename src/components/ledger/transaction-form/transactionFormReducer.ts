@@ -1,5 +1,6 @@
 import type { StabilityReloadIntent, Transaction } from '../../../types'
 import { isCalendarDate } from '../../../lib/financialDate'
+import type { ConfirmedCommitmentMove } from '../../../lib/draftQueue'
 
 export type TransactionType = 'inflow' | 'outflow' | 'transfer'
 export type TransferBucket = 'Essentials' | 'Growth' | 'Stability' | 'Rewards'
@@ -50,6 +51,8 @@ export interface TransactionFormState {
   stabilityReloadIntent: StabilityReloadIntent
   /** A card purchase made just before a statement close that the bank posted on the next statement. */
   postsNextStatement: boolean
+  /** The transfer the person ticked "Move it anyway" for; see `coversCommitmentMove`. */
+  confirmedCommitmentMove: ConfirmedCommitmentMove | null
   /** True when category was explicitly supplied by an OCR scan or AI draft. */
   categoryFromReceipt: boolean
   /** True while the amount is the one a scan filled in, so the next scan does not mistake it for a typed one. */
@@ -63,7 +66,7 @@ export type TransactionFormAction =
   | { type: 'OPEN_CREATE'; payload?: { defaultCategory: string; todayDate: string } }
   | { type: 'RESUME_ENTRY'; entry: Partial<TransactionFormState>; todayDate: string }
   | { type: 'OPEN_EDIT'; payload: { originalTransaction?: Transaction; id: string; description: string; amount: string; date: string; category: string; ledgerCategory: string; txType: TransactionType; transferSource?: TransferBucket | ''; transferTarget?: TransferBucket | ''; accountId?: string | null; counterAccountId?: string | null; splitAccountIds?: Record<string, string> | null; stabilityRecoveryTopUpAmount?: number | null; stabilityRepaymentCycles?: number | null; stabilityReloadIntent?: StabilityReloadIntent; postsNextStatement?: boolean } }
-  | { type: 'OPEN_DRAFT'; payload: { id: string; description: string; amount: string; date: string; category: string; ledgerCategory: string; txType: TransactionType; transferSource?: TransferBucket | ''; transferTarget?: TransferBucket | ''; accountId?: string | null; counterAccountId?: string | null; splitAccountIds?: Record<string, string> | null; stabilityRecoveryTopUpAmount?: number | null; stabilityRepaymentCycles?: number | null; stabilityReloadIntent?: StabilityReloadIntent; postsNextStatement?: boolean } }
+  | { type: 'OPEN_DRAFT'; payload: { id: string; description: string; amount: string; date: string; category: string; ledgerCategory: string; txType: TransactionType; transferSource?: TransferBucket | ''; transferTarget?: TransferBucket | ''; accountId?: string | null; counterAccountId?: string | null; splitAccountIds?: Record<string, string> | null; stabilityRecoveryTopUpAmount?: number | null; stabilityRepaymentCycles?: number | null; stabilityReloadIntent?: StabilityReloadIntent; postsNextStatement?: boolean; confirmedCommitmentMove?: ConfirmedCommitmentMove | null } }
   | { type: 'SET_FIELD'; field: keyof TransactionFormState; value: any }
   | { type: 'SET_SPLIT_ACCOUNT'; bucket: TransferBucket; accountId: string }
   /** The account on record for a part of a saved salary; it never replaces one already chosen. */
@@ -104,6 +107,7 @@ export const getInitialState = (todayDate: string, defaultCategory: string): Tra
   stabilityTopUpAmount: '',
   stabilityReloadIntent: 'Unanswered',
   postsNextStatement: false,
+  confirmedCommitmentMove: null,
   sessionNonce: 0,
   errors: {},
 })
@@ -154,6 +158,7 @@ export function transactionFormReducer(state: TransactionFormState, action: Tran
         stabilityRepaymentCycles: undefined,
         stabilityReloadIntent: 'Unanswered',
         postsNextStatement: false,
+        confirmedCommitmentMove: null,
         sessionNonce: state.sessionNonce + 1,
         errors: {},
       }
@@ -205,6 +210,7 @@ export function transactionFormReducer(state: TransactionFormState, action: Tran
         stabilityReloadIntent: normalizeReloadIntent(action.payload.stabilityReloadIntent),
         stabilityRepaymentCycles: action.payload.stabilityRepaymentCycles ?? undefined,
         postsNextStatement: action.payload.postsNextStatement === true,
+        confirmedCommitmentMove: (action.type === 'OPEN_DRAFT' && action.payload.confirmedCommitmentMove) || null,
         errors: {},
       }
     case 'SET_FIELD': {

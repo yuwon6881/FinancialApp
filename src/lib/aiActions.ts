@@ -11,6 +11,7 @@ import type { AiUiAction } from './api/ai'
 import { fetchTransactionById } from './api/transactions'
 import { isPaidFromFund } from './billReview'
 import { capitalizeWords } from './utils'
+import { getErrorMessage } from './errors'
 import { dispatchAiRecurringSettingAction } from './aiRecurringActions'
 import type { LedgerAccount, PendingNotification, RecurringPayment, Transaction, TransactionCategory, WishlistItem } from '../types'
 import type {
@@ -240,6 +241,17 @@ async function requestAiLedgerDelete(
   })
 }
 
+/** False when the device could not keep the drafts, having said so. */
+function stageDrafts(drafts: Omit<Transaction, 'id'>[], deps: AiActionsDeps): boolean {
+  try {
+    deps.stageAiLedgerDrafts(drafts)
+    return true
+  } catch (error) {
+    deps.showToast(getErrorMessage(error, 'The drafts could not be kept on this device.'), 'Drafts not created', 'error')
+    return false
+  }
+}
+
 /** Route AI UI actions within the shared four-action server contract. */
 export async function dispatchAiActions(actions: AiUiAction[], deps: AiActionsDeps): Promise<void> {
   const candidates = actions.slice(0, 50)
@@ -263,8 +275,7 @@ export async function dispatchAiActions(actions: AiUiAction[], deps: AiActionsDe
       deps.showToast('No valid ledger transactions were found in the AI response.', 'Drafts not created', 'warning')
       return
     }
-    deps.stageAiLedgerDrafts(drafts)
-    deps.navigate({ tab: 'drafts' })
+    if (stageDrafts(drafts, deps)) deps.navigate({ tab: 'drafts' })
     return
   }
 
@@ -366,7 +377,7 @@ export async function dispatchAiActions(actions: AiUiAction[], deps: AiActionsDe
         deps.showToast('No valid ledger transactions were found in the AI response.', 'Drafts not created', 'warning')
         continue
       }
-      deps.stageAiLedgerDrafts(drafts)
+      if (!stageDrafts(drafts, deps)) continue
       setDestination({ tab: 'drafts' })
       finalDestination.locked = true
     } else if (action.type === 'openAddRecurringDraft') {

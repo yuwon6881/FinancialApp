@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, type Dispatch, type SetStateAction, type MutableRefObject, type RefObject } from 'react'
-import type { LedgerAccount, Transaction, TransactionDocumentChanges, VaultDocument } from '../../../types'
+import type { DraftTransaction, LedgerAccount, Transaction, TransactionDocumentChanges, VaultDocument } from '../../../types'
 import type { TransactionFormAction, TransactionFormState, TransferBucket, SelectableLedgerCategory } from './transactionFormReducer'
 import type { TransactionPrefillDraft } from '../TransactionFormSheet'
 import type { TransactionDocumentsFieldRef } from './TransactionDocumentsField'
@@ -167,7 +167,7 @@ export function useTransactionFormLifecycle(options: UseTransactionFormLifecycle
     openTransactionForm()
   }, [accounts, deriveIncomeSplitAccountIds, hideSensitive, suggestions, documentLookupRef, onFetchTransactionById, onLoadStagedDocumentChanges, onStartEditPending, onShowAlert, openTransactionForm, setExistingDocuments, setInitialDocumentChanges, setDocumentFieldRevision, dispatch, descriptionRef, autocompletedDescriptionRef])
 
-  const handleStartDraft = useCallback(async (draft: Transaction) => {
+  const handleStartDraft = useCallback(async (draft: DraftTransaction) => {
     if (hideSensitiveRef.current && !isSessionSafeDraft(draft.id)) return
     const lookupId = ++documentLookupRef.current
     let changes: TransactionDocumentChanges = { pending: [], unlinkIds: [] }
@@ -209,6 +209,7 @@ export function useTransactionFormLifecycle(options: UseTransactionFormLifecycle
         stabilityReloadIntent: draft.stabilityReloadIntent,
         postsNextStatement: draft.postsNextStatement === true,
         stabilityRepaymentCycles: draft.stabilityRepaymentCycles,
+        confirmedCommitmentMove: draft.confirmedCommitmentMove,
       },
     })
     descriptionRef.current = draft.description

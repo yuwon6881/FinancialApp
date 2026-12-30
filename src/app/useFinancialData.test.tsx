@@ -209,6 +209,7 @@ describe('useFinancialData', () => {
   it('blocks editing, deleting, and syncing prior-session drafts while sensitive mode is active', async () => {
     const draft = {
       id: 'draft-previous-session',
+      ledgerId: 'tx-draft-previous-session',
       description: 'Earlier purchase',
       amount: -30,
       date: '2026-07-13',
@@ -236,6 +237,7 @@ describe('useFinancialData', () => {
   it('uses the latest sensitive guard when a draft update is awaiting document storage', async () => {
     const draft = {
       id: 'draft-remasked-during-save',
+      ledgerId: 'tx-draft-remasked-during-save',
       description: 'Earlier purchase',
       amount: -30,
       date: '2026-07-13',
@@ -318,6 +320,7 @@ describe('useFinancialData', () => {
   it('syncs current-session drafts while keeping prior-session drafts queued in sensitive mode', async () => {
     const earlierDraft = {
       id: 'draft-earlier-session',
+      ledgerId: 'tx-draft-earlier-session',
       description: 'Earlier purchase',
       amount: -30,
       date: '2026-07-13',
@@ -330,6 +333,7 @@ describe('useFinancialData', () => {
     const currentDraft = {
       ...earlierDraft,
       id: 'draft-current-session',
+      ledgerId: 'tx-current-session',
       description: 'Current purchase',
     }
     localStorage.setItem('draft_transactions', JSON.stringify([earlierDraft, currentDraft]))
@@ -358,6 +362,87 @@ describe('useFinancialData', () => {
     expect(result.current.pendingOps).toHaveLength(1)
     expect(result.current.pendingOps[0].payload).toMatchObject({ description: 'Current purchase' })
     expect(guardSensitive).not.toHaveBeenCalled()
+  })
+
+  describe('recording a draft once', () => {
+    const waiting = {
+      id: 'draft-lunch', ledgerId: 'tx-lunch', description: 'Lunch', amount: -12, date: '2026-07-13',
+      category: 'Transport', ledgerCategory: 'Essentials', accountId: 'acct-essentials', isPendingSync: true,
+    }
+    const withCategory = () => {
+      mockHappyApi()
+      vi.spyOn(api, 'addTransaction').mockReturnValue(new Promise(() => undefined) as any)
+      vi.mocked(api.fetchBootstrap).mockResolvedValue({
+        month: 'July', year: 2026, dashboard, insights, transactions: [], recurringPayments: [],
+        categories: [{ id: 'transport', name: 'Transport', type: 'outflow' }], wishlist: [], autocomplete: [], walletBalance: 100,
+      } as any)
+    }
+
+    it('sends the draft under the id it was staged with, and nothing that belongs to this device', async () => {
+      localStorage.setItem('draft_transactions', JSON.stringify([
+        { ...waiting, confirmedCommitmentMove: { source: 'Rewards', amount: 12, shortfall: 3 } },
+      ]))
+      withCategory()
+      const { result } = renderFinancialData()
+      await waitFor(() => expect(result.current.allCategories).toHaveLength(1))
+      await act(async () => { await result.current.handleSyncDraftBatch() })
+
+      expect(result.current.pendingOps[0]).toMatchObject({ entity: 'transaction', type: 'add', targetId: 'tx-lunch' })
+      expect(result.current.pendingOps[0].payload).toMatchObject({ id: 'tx-lunch', description: 'Lunch' })
+      for (const field of ['ledgerId', 'confirmedCommitmentMove', 'isPendingSync']) {
+        expect(result.current.pendingOps[0].payload).not.toHaveProperty(field)
+      }
+    })
+
+    it('drops a draft the app was closed on after it had been queued', async () => {
+      localStorage.setItem('draft_transactions', JSON.stringify([waiting, { ...waiting, id: 'draft-tea', ledgerId: 'tx-tea', description: 'Tea' }]))
+      localStorage.setItem('pending_operations', JSON.stringify([{
+        id: 'op-1', entity: 'transaction', type: 'add', targetId: 'tx-lunch', payload: { ...waiting, id: 'tx-lunch' }, createdAt: Date.now(), retryCount: 0,
+      }]))
+      withCategory()
+      const { result } = renderFinancialData()
+
+      await waitFor(() => expect(result.current.draftTransactions.map(draft => draft.id)).toEqual(['draft-tea']))
+    })
+
+    it('follows the other window when the queue is recorded or added to there', async () => {
+      localStorage.setItem('draft_transactions', JSON.stringify([waiting]))
+      withCategory()
+      const { result } = renderFinancialData()
+      await waitFor(() => expect(result.current.draftTransactions).toHaveLength(1))
+
+      const other = { ...waiting, id: 'draft-other', ledgerId: 'tx-other', description: 'From the home screen app' }
+      act(() => {
+        localStorage.setItem('draft_transactions', JSON.stringify([other]))
+        window.dispatchEvent(new StorageEvent('storage', { key: 'draft_transactions' }))
+      })
+
+      expect(result.current.draftTransactions.map(draft => draft.id)).toEqual(['draft-other'])
+      await act(async () => {
+        await expect(result.current.handleUpdateDraftTransaction('draft-lunch', waiting)).rejects.toThrow(/no longer waiting/)
+      })
+    })
+
+    it('keeps every draft waiting when this device cannot hold the queue', async () => {
+      localStorage.setItem('draft_transactions', JSON.stringify([waiting]))
+      withCategory()
+      const { result } = renderFinancialData()
+      await waitFor(() => expect(result.current.allCategories).toHaveLength(1))
+      const setItem = Storage.prototype.setItem
+      const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key: string, value: string) {
+        if (key === 'pending_operations' || key === 'draft_transactions') throw new DOMException('full', 'QuotaExceededError')
+        setItem.call(this, key, value)
+      })
+      try {
+        await act(async () => { await expect(result.current.handleSyncDraftBatch()).rejects.toThrow(/Free some space/) })
+        expect(result.current.draftTransactions).toHaveLength(1)
+        expect(result.current.pendingOps).toHaveLength(0)
+        expect(() => result.current.handleStageDraftTransactions([waiting])).toThrow(/Free some space/)
+        expect(result.current.draftTransactions).toHaveLength(1)
+      } finally {
+        full.mockRestore()
+      }
+    })
   })
 
   it('restores a deleted draft at its original position through toast Undo', async () => {

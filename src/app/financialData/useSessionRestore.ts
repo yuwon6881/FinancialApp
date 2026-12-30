@@ -1,14 +1,15 @@
 import { useCallback } from 'react'
-import type { DashboardData, LedgerAccount, RecurringPayment, SavingsGoal, Transaction, TransactionCategory, TransactionDocumentChanges, WishlistItem } from '../../types'
+import type { DashboardData, DraftTransaction, LedgerAccount, RecurringPayment, SavingsGoal, Transaction, TransactionCategory, TransactionDocumentChanges, WishlistItem } from '../../types'
 import { CACHE_KEYS, clearDisposableFinancialCaches, sanitizeTransactions, setCachedJSON } from '../../lib/cache'
 import { forgetFreshness } from '../../lib/financialFreshness'
 import { backupModalDraftsOnLogout, clearAllModalDrafts, restoreModalDraftsOnLogin } from '../../lib/modalDrafts'
 import { sanitizeQueuedOps } from '../../lib/outbox'
 import type { UseOutboxResult } from '../../lib/useOutbox'
+import { withLedgerIds } from './useDraftTransactionsState'
 import type { ToastAction, ToastTone } from '../../components/ui/ToastViewport'
 
 interface SessionRestoreDependencies {
-  draftTransactions: Transaction[]
+  draftTransactions: DraftTransaction[]
   loanReset: () => void
   showToast: (message: string, title?: string, tone?: ToastTone, action?: ToastAction) => void
   getPendingOps: UseOutboxResult['getPendingOps']
@@ -25,7 +26,7 @@ interface SessionRestoreDependencies {
   setWalletBalance: React.Dispatch<React.SetStateAction<number | null>>
   setTransactions: React.Dispatch<React.SetStateAction<Transaction[]>>
   setRecurringPayments: React.Dispatch<React.SetStateAction<RecurringPayment[]>>
-  setDraftTransactions: React.Dispatch<React.SetStateAction<Transaction[]>>
+  setDraftTransactions: (action: React.SetStateAction<DraftTransaction[]>) => void
   setCategoriesList: React.Dispatch<React.SetStateAction<TransactionCategory[]>>
   setWishlist: React.Dispatch<React.SetStateAction<WishlistItem[]>>
   setSavingsGoals: React.Dispatch<React.SetStateAction<SavingsGoal[]>>
@@ -200,7 +201,8 @@ export function useSessionRestore(deps: SessionRestoreDependencies) {
       const backedUpOps = sanitizeQueuedOps(parsed.ops || parsed.transactions)
       if (backedUpOps.length > 0) {
         mutateQueue(prev => {
-          const merged = [...prev, ...backedUpOps]
+          const known = new Set(prev.map(op => op.id))
+          const merged = [...prev, ...backedUpOps.filter(op => !known.has(op.id))]
           setCachedJSON(CACHE_KEYS.pendingOperations, merged)
           return merged
         })
@@ -211,7 +213,8 @@ export function useSessionRestore(deps: SessionRestoreDependencies) {
       const backedUpDrafts = sanitizeTransactions(parsed.transactions)
       if (backedUpDrafts.length > 0) {
         setDraftTransactions(prev => {
-          const merged = [...prev, ...backedUpDrafts]
+          // A second window can have kept them signed in, or backed the same ones up.
+          const merged = withLedgerIds([...prev, ...backedUpDrafts])
           localStorage.setItem('draft_transactions', JSON.stringify(merged))
           return merged
         })

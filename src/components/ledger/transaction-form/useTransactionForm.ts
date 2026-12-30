@@ -1,6 +1,7 @@
 import { useReducer, useMemo, useCallback, useEffect, useRef, useState } from 'react'
 import { transactionFormReducer, getInitialState, type SelectableLedgerCategory, type TransferBucket } from './transactionFormReducer'
-import { getTodayDateString } from './transactionFormMapping'
+import { formatDateForApi } from '../../../lib/cycle'
+import { useFinancialToday } from '../../../lib/useFinancialToday'
 import { useTransactionSuggestions } from './useTransactionSuggestions'
 import { useReceiptScanDraft } from './useReceiptScanDraft'
 import { useAutoOpenModal } from '../../../lib/useAutoOpenModal'
@@ -29,6 +30,8 @@ import { usePurchaseCaptureActions } from '../../../contexts/PurchaseCaptureCont
 import { rememberedAccountForDescription } from '../../../lib/transactionAccountMemory'
 import { reviewReceiptScan } from '../../../lib/receiptScanReview'
 import { outflowUsesCommitments } from '../../../lib/transactionBucketWarnings'
+import { bucketAmount } from '../../../lib/bucketAttribution'
+import { coversCommitmentMove } from '../../../lib/draftQueue'
 
 export type { UseTransactionFormOptions } from './useTransactionFormOptions'
 
@@ -91,7 +94,9 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
     return derived
   }, [transactions, stabilityTopUpContext?.transactions])
 
-  const todayDate = getTodayDateString()
+  // Read through the hook: called while rendering, the plain date is kept from the day the page was
+  // first drawn, and a form opened after midnight would still be dated yesterday.
+  const todayDate = formatDateForApi(useFinancialToday())
 
   const [state, dispatch] = useReducer(transactionFormReducer, getInitialState(todayDate, ''))
 
@@ -426,17 +431,21 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
   const { bucketOutflowWarning, bucketImpact } = useTransactionOutflowWarning(state, transactions, options)
   // A transfer between buckets is a choice, not a record of money already spent, so one that takes
   // money set aside for commitments waits for a tick. The tick holds only for the transfer it was
-  // given for: changing the source or the amount asks again.
-  const transferUsesCommitments = state.transactionType === 'transfer'
+  // given for: changing the source or the amount asks again. A saved transfer that takes no more
+  // than it already did, such as one being renamed, has nothing new to agree to.
+  const alreadyTaken = state.mode === 'edit' && state.originalTransaction && state.transferSource
+    ? Math.max(0, -bucketAmount(state.originalTransaction, state.transferSource))
+    : 0
+  const commitmentMove = state.transactionType === 'transfer' && state.transferSource
     && bucketOutflowWarning !== null && outflowUsesCommitments(bucketOutflowWarning)
-  const commitmentTransferKey = transferUsesCommitments
-    ? `${state.transferSource}:${state.amount}:${bucketOutflowWarning?.shortfall}`
+    && Number(state.amount) > alreadyTaken
+    ? { source: state.transferSource, amount: Number(state.amount), shortfall: bucketOutflowWarning.shortfall }
     : null
-  const [confirmedCommitmentTransfer, setConfirmedCommitmentTransfer] = useState<string | null>(null)
   const commitmentTransfer = {
-    required: transferUsesCommitments,
-    confirmed: commitmentTransferKey !== null && confirmedCommitmentTransfer === commitmentTransferKey,
-    setConfirmed: (confirmed: boolean) => setConfirmedCommitmentTransfer(confirmed ? commitmentTransferKey : null),
+    required: commitmentMove !== null,
+    confirmed: commitmentMove !== null && coversCommitmentMove(state.confirmedCommitmentMove, commitmentMove),
+    setConfirmed: (confirmed: boolean) =>
+      dispatch({ type: 'SET_FIELD', field: 'confirmedCommitmentMove', value: confirmed ? commitmentMove : null }),
   }
 
   const { handleSubmit, isSubmitting } = useTransactionFormSubmit({
@@ -463,6 +472,7 @@ export function useTransactionForm(options: UseTransactionFormOptions) {
     scanner,
     reopenForAnother,
     commitmentTransferUnconfirmed: commitmentTransfer.required && !commitmentTransfer.confirmed,
+    confirmedCommitmentMove: commitmentTransfer.confirmed ? state.confirmedCommitmentMove : null,
   })
 
   const canDiscardCapture = state.mode === 'create' && Boolean(state.captureId && capture?.discard)

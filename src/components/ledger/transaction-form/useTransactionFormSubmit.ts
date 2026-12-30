@@ -13,6 +13,8 @@ import type { UseTransactionFormOptions } from './useTransactionFormOptions'
 import { usePurchaseCaptureActions } from '../../../contexts/PurchaseCaptureContext'
 import { isSessionSafeDraft } from '../../../lib/sessionSafeDrafts'
 import { formCardStatementClose } from './cardStatementForm'
+import type { DraftTransaction } from '../../../types'
+import type { ConfirmedCommitmentMove } from '../../../lib/draftQueue'
 
 export interface UseTransactionFormSubmitOptions extends Pick<
   UseTransactionFormOptions,
@@ -42,6 +44,8 @@ export interface UseTransactionFormSubmitOptions extends Pick<
   reopenForAnother?: (date: string, transactionType: TransactionFormState['transactionType']) => void
   /** A transfer takes money set aside for commitments and has not been confirmed yet. */
   commitmentTransferUnconfirmed?: boolean
+  /** The tick given for this transfer, which stays with its draft until the draft is recorded. */
+  confirmedCommitmentMove?: ConfirmedCommitmentMove | null
 }
 
 /** The submit control that asks to keep the sheet open for the next entry carries this attribute. */
@@ -73,6 +77,7 @@ export function useTransactionFormSubmit(options: UseTransactionFormSubmitOption
     scanner,
     reopenForAnother,
     commitmentTransferUnconfirmed = false,
+    confirmedCommitmentMove = null,
   } = options
 
   // Saving is not always instant — attached documents upload before the transaction resolves — and
@@ -176,6 +181,8 @@ export function useTransactionFormSubmit(options: UseTransactionFormSubmitOption
       cardNearClose: formCardStatementClose(state, accounts) !== null,
     })
 
+    const draft: Omit<DraftTransaction, 'id'> = confirmedCommitmentMove ? { ...mapped, confirmedCommitmentMove } : mapped
+
     const documentChanges = documentsFieldRef.current?.getChanges() ?? { pending: [], unlinkIds: [] }
 
     submittingRef.current = true
@@ -184,12 +191,12 @@ export function useTransactionFormSubmit(options: UseTransactionFormSubmitOption
       if (state.mode === 'edit' && state.editingId) {
         await onUpdateTransaction?.(state.editingId, mapped, documentChanges, state.originalTransaction)
       } else if (state.mode === 'draft' && state.editingId) {
-        await onUpdateDraftTransaction?.(state.editingId, mapped, documentChanges)
+        await onUpdateDraftTransaction?.(state.editingId, draft, documentChanges)
       } else if (state.captureId) {
         if (!capture) throw new Error('Transaction detection is unavailable. Close and reopen the review.')
         await capture.save(state.captureId, mapped)
       } else {
-        await onAddTransaction(mapped, documentChanges, { addAnother })
+        await onAddTransaction(draft, documentChanges, { addAnother })
       }
       // Everything else only reaches the review queue, and says where it went once it is confirmed.
       // An edit that leaves the transaction in the cycle it was already in moved nothing.

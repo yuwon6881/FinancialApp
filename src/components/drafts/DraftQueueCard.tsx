@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { AlertTriangle, CheckCircle2, Paperclip, Pencil, Trash2 } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Info, Paperclip, Pencil, Trash2 } from 'lucide-react'
 import type { Transaction } from '../../types'
 import { formatOccurrenceDate } from '../../lib/formatOccurrenceDate'
 import { LedgerAllocationBadge } from '../ledger/LedgerAllocationBadge'
@@ -14,6 +14,10 @@ interface DraftQueueCardProps {
   draft: Transaction
   grip: ReactNode
   issues: string[]
+  /** What recording this, with the drafts before it, leaves its bucket short of. */
+  shortfall?: string | null
+  /** The entry, bill or draft this may be a second copy of. */
+  duplicate?: string | null
   documentCount: number
   currency: string
   hideSensitive: boolean
@@ -23,7 +27,7 @@ interface DraftQueueCardProps {
   onDelete: () => void
 }
 
-export function DraftQueueCard({ draft, grip, issues, documentCount, currency, hideSensitive, canEdit, hint, onEdit, onDelete }: DraftQueueCardProps) {
+export function DraftQueueCard({ draft, grip, issues, shortfall, duplicate, documentCount, currency, hideSensitive, canEdit, hint, onEdit, onDelete }: DraftQueueCardProps) {
   const isAccountMove = draft.ledgerCategory.toLowerCase() === 'accountmove'
   const isTransfer = draft.ledgerCategory.startsWith('Transfer:') || isAccountMove
   const needsReview = issues.length > 0
@@ -74,6 +78,22 @@ export function DraftQueueCard({ draft, grip, issues, documentCount, currency, h
             <LedgerAllocationBadge ledgerCategory={draft.ledgerCategory} transactionId={draft.id} compact />
             {!isTransfer && <span className="min-w-0 max-w-full truncate text-muted-foreground" title={draft.category}>{draft.category}</span>}
           </div>
+          {(shortfall || duplicate) && (
+            <ul className="mt-2 space-y-1 text-caption text-muted-foreground">
+              {shortfall && (
+                <li className="flex items-start gap-1.5">
+                  <AlertTriangle className="mt-0.5 size-3 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                  <span className="min-w-0 tabular-nums">{shortfall}</span>
+                </li>
+              )}
+              {duplicate && (
+                <li className="flex items-start gap-1.5">
+                  <Info className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{duplicate}</span>
+                </li>
+              )}
+            </ul>
+          )}
         </div>
       </div>
       {needsReview && (

@@ -164,6 +164,12 @@ export function getCycleYearAndMonthForDate(date: Date, cycleDay: number): { yea
   return { year, monthIndex }
 }
 
+/** The last day of the cycle `today` falls in, as yyyy-mm-dd. */
+export function getCurrentCycleEndDate(cycleDay: number, today = financialCalendarDate()): string {
+  const { year, monthIndex } = getCurrentCycleYearAndMonth(cycleDay, today)
+  return formatDateForApi(getCycleRangeDates(year, monthIndex, cycleDay).end)
+}
+
 export function formatDateForApi(d: Date): string {
   const y = d.getFullYear()
   const m = String(d.getMonth() + 1).padStart(2, '0')

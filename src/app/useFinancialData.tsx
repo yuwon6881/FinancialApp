@@ -15,6 +15,7 @@ import { useProjectedFinancialData } from './financialData/useProjectedFinancial
 import { useFinancialDomainActions } from './financialData/useFinancialDomainActions'
 import { createOutboxRefreshHandler } from './financialData/useOutboxRefresh'
 import { useStagedDocumentRetry } from './financialData/useStagedDocumentRetry'
+import { useRecordedDraftCleanup } from './financialData/useRecordedDraftCleanup'
 import { useDirectSyncState } from './financialData/useDirectSyncState'
 import { useDraftTransactionsState } from './financialData/useDraftTransactionsState'
 import { useAccountPlacementReview } from './financialData/useAccountPlacementReview'
@@ -93,6 +94,8 @@ export function useFinancialData(options: Omit<UseFinancialDataOptions, 'usernam
   const {
     draftTransactions,
     setDraftTransactions,
+    getDraftTransactions,
+    addDraftTransactions,
     pendingTransactionDocumentsRef,
     pendingTransactionDocumentDeletesRef,
     stageTransactionDocumentChanges,
@@ -386,6 +389,9 @@ export function useFinancialData(options: Omit<UseFinancialDataOptions, 'usernam
     return hideSensitive ? SENSITIVE_AMOUNT_MASK : formatted
   }, [hideSensitive, optimisticDashboardData?.setting?.currency])
 
+  const recordedOps = useMemo(() => [...activeOps, ...failedOps], [activeOps, failedOps])
+  useRecordedDraftCleanup({ username, draftTransactions, allTransactions, queuedOps: recordedOps, setDraftTransactions })
+
   const totalBalance = walletBalance ?? allTransactions.reduce((acc, t) => acc + t.amount, 0)
 
   const domainActions = useFinancialDomainActions({
@@ -406,6 +412,8 @@ export function useFinancialData(options: Omit<UseFinancialDataOptions, 'usernam
     selectedYear,
     editingPendingId,
     draftTransactions,
+    getDraftTransactions,
+    addDraftTransactions,
     allTransactions,
     allSavingsGoals,
     createLocalId,
@@ -426,6 +434,7 @@ export function useFinancialData(options: Omit<UseFinancialDataOptions, 'usernam
     allWishlist,
     currency: optimisticDashboardWithAccounts?.setting?.currency || 'USD',
     enqueue,
+    mutateQueueDurably,
     setSavingsGoals,
     addPendingLedgerTransaction,
     replacePendingLedgerTransaction,

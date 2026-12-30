@@ -14,6 +14,7 @@ import type { TransactionType } from './transaction-form/transactionFormReducer'
 import type {
   ActiveRecurringPayment,
   CategorySummary,
+  DraftTransaction,
   Transaction,
   TransactionCategory,
   AutocompleteSuggestion,
@@ -122,7 +123,7 @@ export interface TransactionFormSheetRef {
   openFresh: () => void
   openWithDraft: (draft: TransactionPrefillDraft) => void
   handleStartEdit: (t: Transaction) => void
-  handleStartDraft: (t: Transaction) => Promise<void>
+  handleStartDraft: (t: DraftTransaction) => Promise<void>
   handleCloseForm: () => void
 }
 

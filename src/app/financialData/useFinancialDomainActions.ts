@@ -1,4 +1,5 @@
 import type {
+  DraftTransaction,
   Transaction,
   RecurringPayment,
   TransactionCategory,
@@ -27,6 +28,7 @@ export interface UseFinancialDomainActionsOptions {
   dashboardData: DashboardData | null
   guardSensitive: () => boolean
   mutateQueue: (modifier: (ops: QueuedOp[]) => QueuedOp[]) => void
+  mutateQueueDurably: (modifier: (ops: QueuedOp[]) => QueuedOp[]) => void
   unconfirmedSettingWritesRef: React.MutableRefObject<Map<string, unknown>>
   setDashboardData: React.Dispatch<React.SetStateAction<DashboardData | null>>
   allCategories: TransactionCategory[]
@@ -38,7 +40,9 @@ export interface UseFinancialDomainActionsOptions {
   selectedMonth: string
   selectedYear: number
   editingPendingId: string | null
-  draftTransactions: Transaction[]
+  draftTransactions: DraftTransaction[]
+  getDraftTransactions: () => DraftTransaction[]
+  addDraftTransactions: (drafts: readonly DraftTransaction[]) => void
   allTransactions: Transaction[]
   allSavingsGoals: SavingsGoal[]
   createLocalId: (prefix: string, separator?: string) => string
@@ -56,7 +60,7 @@ export interface UseFinancialDomainActionsOptions {
   removePendingLedgerTransaction: (id: string) => void
   pendingTransactionDocumentsRef: React.MutableRefObject<Map<string, TransactionDocumentChanges>>
   pendingTransactionDocumentDeletesRef: React.MutableRefObject<Map<string, number[]>>
-  setDraftTransactions: React.Dispatch<React.SetStateAction<Transaction[]>>
+  setDraftTransactions: (action: React.SetStateAction<DraftTransaction[]>) => void
   setDeletingTxId: (id: string | null) => void
   setEditingPendingId: (id: string | null) => void
   formatSensitive: (val: number) => string
@@ -108,6 +112,8 @@ export function useFinancialDomainActions(options: UseFinancialDomainActionsOpti
     selectedYear,
     editingPendingId,
     draftTransactions,
+    getDraftTransactions,
+    addDraftTransactions,
     allTransactions,
     allSavingsGoals,
     createLocalId,
@@ -164,7 +170,10 @@ export function useFinancialDomainActions(options: UseFinancialDomainActionsOpti
     selectedYear,
     editingPendingId,
     draftTransactions,
+    getDraftTransactions,
+    addDraftTransactions,
     allTransactions,
+    allAccounts,
     allCategories,
     allSavingsGoals,
     hideSensitive,
@@ -177,6 +186,7 @@ export function useFinancialDomainActions(options: UseFinancialDomainActionsOpti
     removePendingLedgerTransaction,
     enqueue,
     mutateQueue,
+    mutateQueueDurably: options.mutateQueueDurably,
     snapshotForUndo,
     pendingTransactionDocumentsRef,
     pendingTransactionDocumentDeletesRef,
