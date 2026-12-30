@@ -211,6 +211,9 @@ by `tests/visual/design-system.spec.ts`.
   `Checkbox`, `RangeInput` (takes `--range-color`), `SmartAmountInput` (keeps the inline
   calculator).
 - **Loading:** `Skeleton`, `CycleSkeleton`, the animated `AppLogo`.
+- **When something fails:** `ErrorView` (shown by `ErrorBoundary`), one message and one way on, with the
+  technical part behind Details. It never uses red: nothing the reader saved is lost. Screens load through
+  `lazyScreen`, so a file a newer release has replaced shows `MissingSheet` or `ErrorView` in its place.
 
 ## Brand
 

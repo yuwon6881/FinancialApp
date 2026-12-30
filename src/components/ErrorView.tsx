@@ -85,7 +85,8 @@ function describeCrash(screen: boolean, retryFailed: boolean, reloaded: boolean,
       action: { label: 'Try again', run: onRetry },
     }
   }
-  if (reloaded) {
+  // Without a connection there is nowhere to load them from.
+  if (reloaded && navigator.onLine) {
     return {
       title: 'Still not working',
       text: 'Load fresh copies of your data from the server. Entries waiting to sync are kept.',

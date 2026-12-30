@@ -10,7 +10,7 @@ import { buildBackgroundNotification, buildPushNotificationUrl } from './lib/pus
 import { getFirebaseConfig } from './lib/push/firebaseConfig'
 import { openFromNotification, showUnclaimedPush } from './lib/push/foregroundHandoff'
 import { isPushNotificationData } from './lib/push/notificationTag'
-import { cacheWillUpdate } from './swCachePolicy'
+import { cacheWillUpdate, fetchDidSucceed } from './swCachePolicy'
 
 declare let self: ServiceWorkerGlobalScope & { __WB_MANIFEST: Array<unknown> }
 
@@ -111,7 +111,7 @@ const fetchedAssets = new StaleWhileRevalidate({
     // every later load re-served HTML for a module and failed strict MIME checking with
     // "Expected a JavaScript-or-Wasm module script", with no network request left to recover.
     // Returning null here declines the write and lets the failure stay transient.
-    { cacheWillUpdate },
+    { cacheWillUpdate, fetchDidSucceed },
     // Bounded so superseded hashed chunks cannot accumulate indefinitely on a device.
     new ExpirationPlugin({ maxEntries: 80, maxAgeSeconds: 30 * 24 * 60 * 60, purgeOnQuotaError: true }),
   ],
