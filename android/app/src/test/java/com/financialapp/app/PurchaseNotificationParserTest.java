@@ -267,4 +267,18 @@ public class PurchaseNotificationParserTest {
         calendar.set(year, month - 1, day, 12, 0, 0);
         return calendar.getTimeInMillis();
     }
+    @Test public void readsADayAndMonthNameWithNoYearAndNeverATimeAsAYear() {
+        long lateDecember = 1798500000000L; // 29 Dec 2026
+        // "28 Sep 10:15" is 28 September at 10:15, never the year 2010.
+        assertEquals("2026-09-28", PurchaseNotificationParser.parse("Card", "Card txn RM12.50 at 7-ELEVEN on 28 Sep 10:15", lateDecember).date);
+        assertEquals("2026-09-28", PurchaseNotificationParser.parse("Card", "Card txn RM12.50 at 7-ELEVEN on 28 Sep 26 10:15", lateDecember).date);
+        assertEquals("2026-12-05", PurchaseNotificationParser.parse("Card", "Card txn RM12.50 at 7-ELEVEN on 5th Dec", lateDecember).date);
+        // A day-month still in the future reads as last year's.
+        assertEquals("2025-12-31", PurchaseNotificationParser.parse("Card", "Card txn RM12.50 at 7-ELEVEN on 31 Dec", 1798000000000L).date);
+        PurchaseNotificationParser.Result terse = PurchaseNotificationParser.parse("OCBC", "Card ending 1234: SGD 4.50 at BUS/MRT on 28 Sep", lateDecember);
+        assertNotNull(terse);
+        assertEquals("4.50", terse.amount);
+        assertEquals("BUS/MRT", terse.description);
+        assertEquals("2026-09-28", terse.date);
+    }
 }

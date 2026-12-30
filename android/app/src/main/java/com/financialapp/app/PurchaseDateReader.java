@@ -27,8 +27,12 @@ final class PurchaseDateReader {
     // after it) so NUMERIC keeps sole ownership of it -- otherwise "28/09/26" also reads its own
     // "09/26" tail as an unrelated, invalid day/month, making the real date ambiguous.
     private static final Pattern YEARLESS = Pattern.compile("(?<![0-9]/)\\b([0-9]{1,2})/([0-9]{1,2})\\b(?!\\s*/\\s*[0-9])");
+    // A two-digit year never runs into a time: "28 Sep 10:15" is 28 September at 10:15, not 2010.
     private static final Pattern DAY_MONTH = Pattern.compile(
-        "\\b([0-9]{1,2})(?:st|nd|rd|th)?[\\s.-]*" + MONTH + "[\\s.,-]*((?:20)?[0-9]{2})\\b", Pattern.CASE_INSENSITIVE);
+        "\\b([0-9]{1,2})(?:st|nd|rd|th)?[\\s.-]*" + MONTH + "[\\s.,-]*((?:20)?[0-9]{2})\\b(?![:.][0-9])", Pattern.CASE_INSENSITIVE);
+    /** "28 Sep" with no year, as card alerts often write it; resolved like a bare "28/09". */
+    private static final Pattern DAY_MONTH_YEARLESS = Pattern.compile(
+        "\\b([0-9]{1,2})(?:st|nd|rd|th)?[\\s.-]*" + MONTH + "\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern MONTH_DAY = Pattern.compile(
         "\\b" + MONTH + "[\\s.-]*([0-9]{1,2})(?:st|nd|rd|th)?,?\\s+(20[0-9]{2})\\b", Pattern.CASE_INSENSITIVE);
     /** A due, expiry or validity date is about the future, not when the payment happened. */
@@ -49,8 +53,14 @@ final class PurchaseDateReader {
             if (m.group(1) != null) add(text, m, m.group(1), m.group(2), m.group(3), dates);
             else add(text, m, m.group(4), m.group(5), m.group(6), dates);
         }
-        for (Matcher m = DAY_MONTH.matcher(text); m.find();) add(text, m, m.group(1), month(m.group(2)), m.group(3), dates);
-        for (Matcher m = MONTH_DAY.matcher(text); m.find();) add(text, m, m.group(2), month(m.group(1)), m.group(3), dates);
+        java.util.List<int[]> named = new java.util.ArrayList<>();
+        for (Matcher m = DAY_MONTH.matcher(text); m.find();) { named.add(new int[] {m.start(), m.end()}); add(text, m, m.group(1), month(m.group(2)), m.group(3), dates); }
+        for (Matcher m = MONTH_DAY.matcher(text); m.find();) { named.add(new int[] {m.start(), m.end()}); add(text, m, m.group(2), month(m.group(1)), m.group(3), dates); }
+        for (Matcher m = DAY_MONTH_YEARLESS.matcher(text); m.find();) {
+            boolean partOfFullDate = false;
+            for (int[] span : named) if (m.start() < span[1] && m.end() > span[0]) partOfFullDate = true;
+            if (!partOfFullDate) addYearless(text, m, m.group(1), month(m.group(2)), referenceTimeMillis, dates);
+        }
         for (Matcher m = YEARLESS.matcher(text); m.find();) addYearless(text, m, m.group(1), m.group(2), referenceTimeMillis, dates);
         String only = dates.size() == 1 ? dates.iterator().next() : null;
         return only == null || only.startsWith("invalid:") ? null : only;
