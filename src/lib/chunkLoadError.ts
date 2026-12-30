@@ -5,5 +5,6 @@ export function isChunkLoadError(error: Error): boolean {
     || message.includes('module script failed')
     || message.includes('chunkloaderror')
     || message.includes('loading chunk')
+    || message.includes('unable to preload css')
     || message === 'typeerror load failed'
 }

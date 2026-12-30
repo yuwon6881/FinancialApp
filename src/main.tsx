@@ -4,6 +4,7 @@ import { LazyMotion, MotionConfig } from 'framer-motion'
 import './index.css'
 import App from './App.tsx'
 import { ErrorBoundary } from './components/ErrorBoundary'
+import { watchForUpdates } from './lib/appUpdate'
 
 // Framer Motion's feature bundle, loaded off the critical path.
 //
@@ -23,6 +24,8 @@ import { ErrorBoundary } from './components/ErrorBoundary'
 // before anything animates; until then `m` components render at their initial state.
 // See lib/motionFeatures for why the bundle is not imported from the package root.
 const loadMotionFeatures = () => import('./lib/motionFeatures').then(mod => mod.default)
+
+watchForUpdates()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

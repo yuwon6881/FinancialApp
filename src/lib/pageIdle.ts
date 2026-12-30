@@ -41,6 +41,9 @@ export function trackPageEdits() {
   document.addEventListener('click', noteEdit, true)
 }
 
+/** Whether replacing the page now would throw away something being typed or read in a dialog. */
+export const hasUnsavedWork = () => editedPathname === window.location.pathname || isDialogInUse()
+
 const isPageIdle = () =>
   !hasUserActivation() || (
     document.visibilityState === 'hidden'

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react'
+import { useState, useEffect, useRef, useCallback, Suspense } from 'react'
 import TopNav from "./TopNav.tsx"
 import * as api from './lib/api'
 import { ToastHost } from './components/ui/ToastHost'
@@ -8,9 +8,10 @@ import { consumeNativeSystemHandoff } from './lib/native/systemHandoff'
 import { NativeAppResumeLock } from './lib/nativeAppLifecyclePolicy'
 import { setNativeFinancialContentHidden } from './lib/native/privacyScreen'
 import { getStatus } from './lib/errors'
-import { lazyOnline } from './lib/lazyOnline'
+import { lazyScreen } from './lib/lazyScreen'
 import { AppProvider } from './contexts/AppProvider'
 import { AppErrorBanner, SyncPendingBanner } from './app/AppStatusBanner'
+import { MissingPart, MissingSheet } from './components/MissingScreen'
 import { getSyncBannerState } from './app/syncBannerState'
 
 // Domain Hooks
@@ -43,16 +44,19 @@ import { PermissionSetupBoundary } from './app/PermissionSetupBoundary'
 import type { PurchaseCaptureOptions } from './app/usePurchaseCapture'
 import { useNativeNavigation } from './lib/useNativeNavigation'
 
-const AiAssistantPanel = lazyOnline(
+const AiAssistantPanel = lazyScreen(
   () => import('./components/AiAssistantPanel').then(m => ({ default: m.AiAssistantPanel })),
-  () => import('./components/AskAiOffline'),
+  MissingSheet,
 )
-const RuntimeBackgroundBridges = lazy(() => import('./app/RuntimeBackgroundBridges').then(module => ({ default: module.RuntimeBackgroundBridges })))
+const RuntimeBackgroundBridges = lazyScreen(
+  () => import('./app/RuntimeBackgroundBridges').then(module => ({ default: module.RuntimeBackgroundBridges })),
+  MissingPart,
+)
 const enableRuntimeBackgroundBridges = import.meta.env.MODE !== 'test'
 
 import { useAppModalState } from './app/useAppModalState'
 
-const AppOverlays = lazy(() => import('./app/AppOverlays').then(module => ({ default: module.AppOverlays })))
+const AppOverlays = lazyScreen(() => import('./app/AppOverlays').then(module => ({ default: module.AppOverlays })), MissingPart)
 
 function App() {
   useNativeNavigation()

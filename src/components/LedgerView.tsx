@@ -40,9 +40,11 @@ import { hasEffectiveAmountFilter } from './ledger/view/ledgerViewTypes'
 import { getCycleLabelForDropdown } from '../lib/cycleLabels'
 import { describeLedgerScope } from '../lib/ledgerScopeLabel'
 import type { StabilityTopUpContext, UseTransactionFormOptions } from './ledger/transaction-form/useTransactionFormOptions'
+import { lazyScreen } from '../lib/lazyScreen'
+import { MissingSheet } from './MissingScreen'
 
-const LedgerExportModal = React.lazy(() =>
-  import('./ledger/LedgerExportModal').then(module => ({ default: module.LedgerExportModal })))
+const LedgerExportModal = lazyScreen(() =>
+  import('./ledger/LedgerExportModal').then(module => ({ default: module.LedgerExportModal })), MissingSheet)
 
 interface LedgerViewProps {
   transactions: Transaction[]

@@ -2,7 +2,7 @@
 
 import { initializeApp } from 'firebase/app'
 import { getMessaging, onBackgroundMessage } from 'firebase/messaging/sw'
-import { cleanupOutdatedCaches, createHandlerBoundToURL, precacheAndRoute } from 'workbox-precaching'
+import { cleanupOutdatedCaches, PrecacheController, PrecacheRoute } from 'workbox-precaching'
 import { NavigationRoute, registerRoute } from 'workbox-routing'
 import { StaleWhileRevalidate } from 'workbox-strategies'
 import { ExpirationPlugin } from 'workbox-expiration'
@@ -15,7 +15,39 @@ import { cacheWillUpdate } from './swCachePolicy'
 declare let self: ServiceWorkerGlobalScope & { __WB_MANIFEST: Array<unknown> }
 
 cleanupOutdatedCaches()
-precacheAndRoute(self.__WB_MANIFEST)
+
+const precache = new PrecacheController()
+precache.addToCacheList(self.__WB_MANIFEST as Parameters<PrecacheController['addToCacheList']>[0])
+registerRoute(new PrecacheRoute(precache))
+
+/** The files of the release this worker replaced, for pages still open on it. */
+const REPLACED_FILES = 'replaced-release-files'
+
+const isAsset = (url: string) => new URL(url).pathname.startsWith('/assets/')
+
+// Taking over removes the previous release from the install, and the server no longer has it either.
+// A page still open on it would then fail at the next screen it opens, or when it syncs.
+async function keepReplacedFiles() {
+  await caches.delete(REPLACED_FILES)
+  const kept = await caches.open(REPLACED_FILES)
+  const installed = await caches.open(precache.strategy.cacheName)
+  const current = new Set(precache.getCachedURLs())
+  await Promise.all((await installed.keys()).map(async request => {
+    if (!isAsset(request.url) || current.has(request.url)) return
+    const file = await installed.match(request)
+    if (file) await kept.put(request, file)
+  }))
+}
+
+self.addEventListener('install', event => {
+  event.waitUntil((async () => {
+    await precache.install(event)
+    // Workers before this one could strand an app: after a release it asked for a file the server
+    // had already dropped, crashed, and never told the next worker to take over. That app cannot ask
+    // for this one either, so it takes over by itself, once. Later ones wait for the app's word.
+    if (self.registration.active && !await caches.has(REPLACED_FILES)) void self.skipWaiting()
+  })())
+})
 
 // Navigation preload is disabled: since this is an SPA that always serves index.html
 // directly from the Workbox precache, it never consumes the preloaded network response.
@@ -25,6 +57,9 @@ precacheAndRoute(self.__WB_MANIFEST)
 // cannot leave an enabled preload request behind after this worker takes over.
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
+    // A full disk must not keep the new version from starting.
+    await keepReplacedFiles().catch(() => undefined)
+    await precache.activate(event)
     if (self.registration.navigationPreload) {
       await self.registration.navigationPreload.disable()
     }
@@ -59,33 +94,35 @@ self.addEventListener('message', event => {
 // API content can also be opened as a navigation by a PDF/image iframe. Keep it
 // on the network so the SPA fallback cannot turn an authenticated document response
 // into index.html rendered inside the preview sheet.
-registerRoute(new NavigationRoute(createHandlerBoundToURL('index.html'), {
+registerRoute(new NavigationRoute(precache.createHandlerBoundToURL('index.html'), {
   denylist: [/^\/api(?:\/|$)/],
 }))
 
 // The install precache includes emitted JS/CSS so every route works offline immediately.
-// This route is the fallback for assets from a newer deployment or otherwise absent from the
-// active worker's manifest. Content-hashed filenames make stale-while-revalidate safe.
+// This route is the fallback for assets the install leaves out, or from another deployment.
+// Content-hashed filenames make stale-while-revalidate safe.
+const fetchedAssets = new StaleWhileRevalidate({
+  cacheName: 'app-assets',
+  plugins: [
+    // A chunk request that the host cannot satisfy must never be stored, and the host answers
+    // it with the SPA shell rather than a 404 unless its rewrite excludes the asset directory
+    // (vercel.json does). A 200 carrying `text/html` is what Workbox would otherwise cache
+    // under the `.js` URL, turning one deploy-race miss into a permanently poisoned entry:
+    // every later load re-served HTML for a module and failed strict MIME checking with
+    // "Expected a JavaScript-or-Wasm module script", with no network request left to recover.
+    // Returning null here declines the write and lets the failure stay transient.
+    { cacheWillUpdate },
+    // Bounded so superseded hashed chunks cannot accumulate indefinitely on a device.
+    new ExpirationPlugin({ maxEntries: 80, maxAgeSeconds: 30 * 24 * 60 * 60, purgeOnQuotaError: true }),
+  ],
+})
 registerRoute(
   ({ request, url, sameOrigin }) =>
     sameOrigin
     && !url.pathname.startsWith('/api')
     && (request.destination === 'script' || request.destination === 'style' || request.destination === 'font'),
-  new StaleWhileRevalidate({
-    cacheName: 'app-assets',
-    plugins: [
-      // A chunk request that the host cannot satisfy must never be stored, and the host answers
-      // it with the SPA shell rather than a 404 unless its rewrite excludes the asset directory
-      // (vercel.json does). A 200 carrying `text/html` is what Workbox would otherwise cache
-      // under the `.js` URL, turning one deploy-race miss into a permanently poisoned entry:
-      // every later load re-served HTML for a module and failed strict MIME checking with
-      // "Expected a JavaScript-or-Wasm module script", with no network request left to recover.
-      // Returning null here declines the write and lets the failure stay transient.
-      { cacheWillUpdate },
-      // Bounded so superseded hashed chunks cannot accumulate indefinitely on a device.
-      new ExpirationPlugin({ maxEntries: 80, maxAgeSeconds: 30 * 24 * 60 * 60, purgeOnQuotaError: true }),
-    ],
-  }),
+  async options =>
+    await caches.match(options.request, { cacheName: REPLACED_FILES, ignoreVary: true }) ?? fetchedAssets.handle(options),
 )
 
 // API GETs are deliberately NOT cached here.

@@ -18,6 +18,7 @@ const DOM_TS_TESTS = [
   'src/lib/api.test.ts',
   'src/lib/api/*.test.ts',
   'src/lib/appLocation.test.ts',
+  'src/lib/appUpdate.test.ts',
   'src/lib/auth/tokenStore.test.ts',
   'src/lib/breakpoints.test.ts',
   'src/lib/cache.test.ts',
@@ -273,7 +274,9 @@ export default defineConfig(({ mode }) => {
         // files that waited for a connection, moving a selection, clearing out an old year.
         // qrcode is only dynamically imported during online 2FA setup alongside api.setupTotp.
         // The assistant, the actions it asks for and the token list are the server's work too; opened
-        // offline they explain themselves instead (see lazyOnline). SourceAppsSheet picks Android apps.
+        // offline they explain themselves instead. SourceAppsSheet picks Android apps.
+        // The next release removes all of these from the server while installed apps still ask for them,
+        // so each one a screen opens must load through lazyScreen, which survives a missing file.
         globIgnores: ['**/UiSpecimen-*.js', '**/pdf-*.js', '**/financial-realtime-*.js', '**/firebase-push-*.js', '**/native-plugins-*.js', '**/qrcode-*.js',
           '**/stagedDocumentUpload-*.js', '**/stagedDocumentRetry-*.js', '**/DocumentUploadSheet-*.js', '**/DocumentMoveSheet-*.js', '**/ExpiredYearDeleteModal-*.js',
           '**/PurchaseCaptureBridge-*.js', '**/PermissionSetupHost-*.js', '**/SourceAppsSheet-*.js',

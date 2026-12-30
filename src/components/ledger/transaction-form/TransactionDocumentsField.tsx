@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import React, { Suspense, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { UploadCloud } from 'lucide-react'
 import {
   type PendingVaultDocument,
@@ -27,10 +27,12 @@ import {
   oversizeUploadMessage,
   taxYearFilingRange,
 } from '../../../lib/documentUploadTypes'
+import { lazyScreen } from '../../../lib/lazyScreen'
+import { MissingSheet } from '../../MissingScreen'
 
 // The preview pulls in the PDF renderer; the form only pays for it when a document is opened.
-const DocumentPreviewSheet = lazy(() =>
-  import('../../documents/view/DocumentPreviewSheet').then(module => ({ default: module.DocumentPreviewSheet })))
+const DocumentPreviewSheet = lazyScreen(() =>
+  import('../../documents/view/DocumentPreviewSheet').then(module => ({ default: module.DocumentPreviewSheet })), MissingSheet)
 
 interface PendingDocument extends PendingVaultDocument {
   previewUrl: string | null

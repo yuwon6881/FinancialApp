@@ -1,7 +1,9 @@
-import { lazy, Suspense, useState } from 'react'
+import { Suspense, useState } from 'react'
 import type { ToastViewportProps } from './ToastViewport'
+import { lazyScreen } from '../../lib/lazyScreen'
+import { MissingPart } from '../MissingScreen'
 
-const ToastViewport = lazy(() => import('./ToastViewport').then(module => ({ default: module.ToastViewport })))
+const ToastViewport = lazyScreen(() => import('./ToastViewport').then(module => ({ default: module.ToastViewport })), MissingPart)
 
 /**
  * The toast stack, fetched the first time there is something to say rather than with the shell: no
