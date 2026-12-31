@@ -103,7 +103,7 @@ describe('useRecurringPaymentsView form', () => {
     expect(onUpdatePayment).toHaveBeenCalledWith('rp-1', expect.objectContaining({ accountId: 'second' }), expect.objectContaining({ id: 'rp-1' }))
   })
 
-  it('keeps the next due date of a bill paid ahead unless its schedule changes', () => {
+  it('keeps the months a bill is paid ahead for when it is edited or moved', () => {
     // Due on the 20th, and paid far ahead of today.
     const bill = payment({ accountId: 'daily', category: 'Bills' })
     const { form, submit, onUpdatePayment } = open({ payments: [bill] })
@@ -117,7 +117,7 @@ describe('useRecurringPaymentsView form', () => {
     submit()
     const moved = onUpdatePayment.mock.calls.at(-1)?.[1] as RecurringPayment
     expect(moved.dueDate).toBe(25)
-    expect(moved.nextDueDate! < '2099').toBe(true)
+    expect(moved.nextDueDate).toBe('2099-08-25')
   })
 
   it('matches Ask AI’s category to the list, and refuses one that isn’t there or a day that isn’t', () => {

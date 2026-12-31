@@ -27,6 +27,8 @@ export interface RecurringPayment {
   nextPaidAmount?: number
   nextAccountId?: string | null
   nextDueDate: string | null
+  /** The first day the bill can be asked for on its schedule. A month before it has its date already. */
+  trackedFrom?: string | null
   dueDate: number // Day of month (1-31)
   startDate: string // Date (yyyy-MM-dd)
   active: boolean

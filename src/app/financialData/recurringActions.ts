@@ -3,7 +3,8 @@ import { createFinalId, enqueue as rawEnqueue, type OutboxPayload } from '../../
 import { triggerHaptic } from '../../lib/haptics'
 import { financialDate } from '../../lib/financialDate'
 import { BILL_FIELD_GROUPS, withNewestCopy } from '../../lib/newestCopy'
-import { computeNextOccurrenceDate, computeOccurrenceOnOrAfter, settlementAccountId } from '../../lib/recurringPayments'
+import { dateAfterNext, toggledBillDates } from '../../lib/billReschedule'
+import { settlementAccountId } from '../../lib/recurringPayments'
 import type { UseOutboxResult } from '../../lib/useOutbox'
 import type { AppDialogs } from '../useAppDialogs'
 import type { ToastAction, ToastTone } from '../../components/ui/ToastViewport'
@@ -43,7 +44,7 @@ export function createRecurringActions(deps: RecurringActionDependencies) {
     // Settling an overdue occurrence must not advance a nextDueDate that already points at a later period.
     if (payment.nextDueDate && billingDate !== payment.nextDueDate) return undefined
     // Null when this was the last one: left out, the bill went on showing the date it was just paid for.
-    return computeNextOccurrenceDate(payment)
+    return dateAfterNext(payment)
   }
 
   const handleConfirmSubscription = (noti: PendingNotification, paidDate: string, amount?: number, confirmVariable = false, reload?: StabilityReloadAnswer) => {
@@ -134,12 +135,11 @@ export function createRecurringActions(deps: RecurringActionDependencies) {
       )
       return
     }
-    const trackingStart = financialDate()
     const payload = current ? {
       active: nextActive,
       name: current.name,
-      nextDueDate: nextActive ? computeOccurrenceOnOrAfter(current, trackingStart) : null,
-      // Toggling recomputes nextDueDate, so Undo needs the prior one to restore: rebuilding
+      ...toggledBillDates(current, nextActive, financialDate()),
+      // Toggling recomputes its dates, so Undo needs the prior one to restore: rebuilding
       // { active, name } alone left the recomputed date in place until the next server refresh.
       undoSnapshot: current,
     } : undefined
@@ -252,7 +252,7 @@ export function createRecurringActions(deps: RecurringActionDependencies) {
       amount: isPartial || (payment.amountMode && payment.amountMode !== 'Fixed') ? amount : undefined,
       confirmedTotal: (previousPaid ?? 0) + paidAmount,
       confirmVariable: !!payment.amountMode && payment.amountMode !== 'Fixed' && !isPartial,
-      optimisticNextOccurrenceDate: isPartial ? undefined : computeNextOccurrenceDate(payment),
+      optimisticNextOccurrenceDate: isPartial ? undefined : dateAfterNext(payment),
       optimisticTransaction: pendingTransaction,
     }))
   }

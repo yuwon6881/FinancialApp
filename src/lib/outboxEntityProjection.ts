@@ -229,6 +229,7 @@ export function applyEntityOp<T extends ProjectionRow>(
         ...(op.payload && Object.prototype.hasOwnProperty.call(op.payload, 'nextDueDate')
           ? { nextDueDate: op.payload.nextDueDate }
           : {}),
+        ...(op.payload?.trackedFrom ? { trackedFrom: op.payload.trackedFrom } : {}),
         isPendingSync: !op.isCompleted,
         pendingSyncOperationId: op.isCompleted ? undefined : op.id,
       }

@@ -90,7 +90,7 @@ const SUPPRESSED_KEYS = new Set([
   'actions', 'beforeSnapshots', 'transactions', 'transactionIds', 'moves',
   'name', 'description',
   // Scheduling metadata shown via curated fields or irrelevant to the user
-  'optimisticNextOccurrenceDate', 'settledOccurrenceDate',
+  'optimisticNextOccurrenceDate', 'settledOccurrenceDate', 'trackedFrom',
   'purchaseTransactionId', 'replacementCategoryId',
   'insertFallbackPayload',
 ])

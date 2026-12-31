@@ -2,7 +2,8 @@ import type { ToastAction } from '../components/ui/ToastViewport'
 import type { LedgerAccount, Loan, RecurringPayment, SavingsGoal, Transaction, TransactionCategory, VaultDocument, WishlistItem } from '../types'
 import { changeDay } from './changeDay'
 import { financialDate } from './financialDate'
-import { computeOccurrenceOnOrAfter, DEFAULT_REMINDER_SETTINGS } from './recurringPayments'
+import { toggledBillDates } from './billReschedule'
+import { DEFAULT_REMINDER_SETTINGS } from './recurringPayments'
 import { settingWrites } from './outboxSettingProjection'
 import { createFinalId, createLocalNumericId, type DispatchResult, type EntityKind, type OutboxPayload, type QueuedOp } from './outbox'
 import { withUnsentEdit } from './unsentEdit'
@@ -189,10 +190,10 @@ export function buildUndoAction(
       if (isBillResult(result)) {
         // Deleting ends the schedule, so the server's copy no longer says when the next one was due.
         const loaded = before && 'recentBills' in before ? { recentBills: before.recentBills } : {}
-        const nextDueDate = before && 'nextDueDate' in before
-          ? before.nextDueDate
-          : result.active ? computeOccurrenceOnOrAfter(result, financialDate()) : null
-        return action('recurringPayment', 'add', String(op.targetId), { ...toPayload(result), ...loaded, nextDueDate })
+        const dates = before && 'nextDueDate' in before
+          ? { nextDueDate: before.nextDueDate, trackedFrom: before.trackedFrom }
+          : toggledBillDates(result, result.active, financialDate())
+        return action('recurringPayment', 'add', String(op.targetId), { ...toPayload(result), ...loaded, ...dates })
       }
       return before ? action('recurringPayment', 'add', String(before.id), toPayload(before)) : undefined
     case 'loan:delete': {
@@ -393,6 +394,7 @@ export function buildUndoAction(
         // showing. Only send the key when we actually have the old value -- the projection applies
         // it by key presence, so an undefined would blank a date we do not know.
         ...(restored && 'nextDueDate' in restored ? { nextDueDate: restored.nextDueDate } : {}),
+        ...(restored?.trackedFrom ? { trackedFrom: restored.trackedFrom } : {}),
       })
     }
     case 'category:cleanup': {

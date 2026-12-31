@@ -5,6 +5,7 @@ import { useSyncStatus } from '../../lib/useOptimisticList'
 import { useAutoOpenModal } from '../../lib/useAutoOpenModal'
 import { canOpenBlankMutationForm } from '../../lib/quickAddAvailability'
 import { buildRecurringYearProjection, computeOccurrenceOnOrAfter, normalizeRecurringFrequency } from '../../lib/recurringPayments'
+import { rescheduleBill } from '../../lib/billReschedule'
 import { financialDate, isCalendarDate } from '../../lib/financialDate'
 import { useFinancialToday } from '../../lib/useFinancialToday'
 import { formatDateForApi } from '../../lib/cycle'
@@ -25,11 +26,6 @@ export type RecurringPaymentModeSelection = RecurringPaymentMode | ''
 
 function isRecurringPaymentMode(value: string): value is RecurringPaymentMode {
   return value === 'AutoDeduct' || value === 'Manual'
-}
-
-function nextDate(date: string): string {
-  const [year, month, day] = date.slice(0, 10).split('-').map(Number)
-  return new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10)
 }
 
 export interface UseRecurringPaymentsViewOptions {
@@ -326,23 +322,18 @@ export function useRecurringPaymentsView(options: UseRecurringPaymentsViewOption
       startDate: startDateInput,
       endDate: endDateInput || undefined,
     }
-    const trackingStart = editingPayment ? nextDate(financialDate()) : financialDate()
-    // A bill paid ahead is next due later than its schedule alone says. Only a new schedule changes that.
-    const keepsSchedule = editingPayment != null
-      && normalizeRecurringFrequency(editingPayment.frequency) === frequency
-      && editingPayment.dueDate === dueDay
-      && editingPayment.startDate === startDateInput
-      && (editingPayment.endDate || '') === endDateInput
-      && editingPayment.nextDueDate != null && editingPayment.nextDueDate >= trackingStart
+    const today = financialDate()
+    const dates = editingPayment ? rescheduleBill(editingPayment, schedule, today) : {
+      nextDueDate: computeOccurrenceOnOrAfter(schedule, today),
+      trackedFrom: startDateInput > today ? startDateInput : today,
+    }
     const paymentData = {
       name: name.trim(),
       amount: -Math.abs(parsedAmount), // Excel outlays are stored as negative
       frequency,
       category,
       ledgerCategory,
-      nextDueDate: editingPayment?.active === false ? null
-        : keepsSchedule ? editingPayment.nextDueDate
-          : computeOccurrenceOnOrAfter(schedule, trackingStart),
+      ...dates,
       dueDate: dueDay,
       startDate: startDateInput,
       endDate: endDateInput || undefined,

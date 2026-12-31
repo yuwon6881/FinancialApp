@@ -81,6 +81,17 @@ describe('undoing a delete that took the place of an edit never sent', () => {
     expect(bringBack('recurringPayment', bill, { active: false, name: 'Gym', nextDueDate: null }, bill, 'toggle')).toMatchObject({ active: false })
   })
 
+  it('brings back a deleted bill without the month it was already paid for', () => {
+    vi.setSystemTime('2026-08-12T04:00:00Z')
+    const put = vi.fn()
+    // Paid on the 5th, then moved to the 20th. The server's answer no longer says when it is due next.
+    const deleted = { id: 'rec-1', name: 'Gym', amount: -90, frequency: 'Monthly', startDate: '2026-08-20', dueDate: 20,
+      active: true, nextDueDate: null, trackedFrom: '2026-09-01', accountId: 'main', paymentMode: 'Manual', category: 'Bills', ledgerCategory: 'Essentials' }
+    buildUndoAction(new Map(), op('recurringPayment', 'delete', 'rec-1'), deleted as unknown as DispatchResult, put)?.onAction()
+    vi.useRealTimers()
+    expect(put).toHaveBeenCalledWith('recurringPayment', 'add', 'rec-1', expect.objectContaining({ nextDueDate: '2026-09-20', trackedFrom: '2026-09-01' }))
+  })
+
   it('never brings a commitment back holding more than its lowered target', () => {
     const goal = { id: 5, name: 'Laptop', targetAmount: 900, earmarkedAmount: 200, targetDate: '2027-01-01', isRecurring: false }
     expect(bringBack('savingsGoal', goal, { targetAmount: 150 }, { ...goal })).toMatchObject({ targetAmount: 150, earmarkedAmount: 150 })
@@ -645,12 +656,12 @@ describe('undo helpers', () => {
   it('restores the previous due date when undoing a bill toggle', () => {
     const snapshots = new Map<string, UndoSnapshot>()
     snapshotForUndo(snapshots, 'recurringPayment', 'rp-1', {
-      id: 'rp-1', name: 'Rent', active: false, nextDueDate: '2026-03-01',
+      id: 'rp-1', name: 'Rent', active: false, nextDueDate: '2026-03-01', trackedFrom: '2026-03-01',
     } as unknown as UndoSnapshot)
     const enqueue = vi.fn()
     const action = buildUndoAction(
       snapshots,
-      op('recurringPayment', 'toggle', 'rp-1', { active: true, name: 'Rent', nextDueDate: '2026-09-01' }),
+      op('recurringPayment', 'toggle', 'rp-1', { active: true, name: 'Rent', nextDueDate: '2026-09-01', trackedFrom: '2026-08-10' }),
       undefined,
       enqueue,
     )
@@ -659,6 +670,7 @@ describe('undo helpers', () => {
     expect(enqueue).toHaveBeenCalledWith('recurringPayment', 'toggle', 'rp-1', expect.objectContaining({
       active: false,
       nextDueDate: '2026-03-01',
+      trackedFrom: '2026-03-01',
     }))
   })
 
