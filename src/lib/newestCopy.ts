@@ -6,7 +6,7 @@ export const TRANSACTION_FIELD_GROUPS = [
 
 export const BILL_FIELD_GROUPS = [
   ['amountMode', 'amount'],
-  ['frequency', 'dueDate', 'startDate', 'nextDueDate'],
+  ['frequency', 'dueDate', 'startDate', 'nextDueDate', 'trackedFrom'],
   ['ledgerCategory', 'accountId'],
 ] as const
 

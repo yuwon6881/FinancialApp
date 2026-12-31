@@ -192,6 +192,7 @@ export function enqueue(
               ...op.payload,
               active: nextActive,
               ...(payload && 'nextDueDate' in payload ? { nextDueDate: payload.nextDueDate } : {}),
+              ...(payload && 'trackedFrom' in payload ? { trackedFrom: payload.trackedFrom } : {}),
             },
           }
         }
