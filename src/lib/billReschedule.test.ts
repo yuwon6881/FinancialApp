@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { RecurringPayment } from '../types'
 import { applyOpsToList, enqueue } from './outbox'
-import { dateAfterNext, rescheduleBill, toggledBillDates } from './billReschedule'
+import { dateAfterNext, dateLeftOnOldDay, rescheduleBill, toggledBillDates } from './billReschedule'
 
 const bill = (overrides: Partial<RecurringPayment> = {}): RecurringPayment => ({
   id: 'rec-1', name: 'Internet', amount: -100, frequency: 'Monthly', category: 'Bills', ledgerCategory: 'Essentials',
@@ -62,6 +62,41 @@ describe('rescheduleBill', () => {
     const open = bill({ nextDueDate: '2026-08-05', trackedFrom: '2026-10-01', startDate: '2026-07-05' })
     expect(move(open, '2026-07-20', '2026-08-03')).toEqual({ nextDueDate: '2026-08-20', trackedFrom: '2026-10-01' })
     expect(dateAfterNext({ ...open, ...moved('2026-07-20', open), nextDueDate: '2026-08-20' })).toBe('2026-10-20')
+  })
+
+  describe('with this month still to come and a new day that has passed', () => {
+    const owed = bill({ nextDueDate: '2026-08-20', startDate: '2025-08-20', dueDate: 20 })
+
+    it.each(['2026-08-05', '2025-08-05', '2026-09-05'])('stays on its old day this month when it starts on %s', start => {
+      expect(move(owed, start, '2026-08-10')).toEqual({ nextDueDate: '2026-08-20', trackedFrom: '2026-09-01' })
+      const after = { ...moved(start, owed), nextDueDate: '2026-08-20', trackedFrom: '2026-09-01' }
+      expect(dateAfterNext(after)).toBe('2026-09-05')
+      // Through a rename, and until it is moved to a day still to come.
+      expect(rescheduleBill(after, after, '2026-08-11')).toEqual({ nextDueDate: '2026-08-20', trackedFrom: '2026-09-01' })
+      expect(move(after, '2026-08-25', '2026-08-11').nextDueDate).toBe('2026-08-25')
+      expect(move(after, '2025-08-20', '2026-08-11').nextDueDate).toBe('2026-08-20')
+    })
+
+    it('is not asked for when the bill ends before it, or was only about to begin', () => {
+      expect(rescheduleBill(owed, { ...moved('2025-08-05', owed), endDate: '2026-08-12' }, '2026-08-10').nextDueDate).toBeNull()
+      expect(move(bill({ ...owed, startDate: '2026-08-20', trackedFrom: '2026-08-10' }), '2026-09-05', '2026-08-10').nextDueDate)
+        .toBe('2026-09-05')
+    })
+
+    it('stays for a yearly bill unless its new day is later this year', () => {
+      const yearly = bill({ ...owed, frequency: 'Annually' })
+      expect(move(yearly, '2026-03-05', '2026-08-10').nextDueDate).toBe('2026-08-20')
+      expect(move(yearly, '2026-10-05', '2026-08-10').nextDueDate).toBe('2026-10-05')
+      expect(rescheduleBill(owed, { ...moved('2026-08-05', owed), frequency: 'Annually' }, '2026-08-10').nextDueDate).toBe('2026-08-20')
+      expect(rescheduleBill(owed, { ...moved('2026-11-05', owed), frequency: 'Annually' }, '2026-08-10').nextDueDate).toBe('2026-11-05')
+    })
+
+    it('says so only when the date isn’t one of the new schedule', () => {
+      expect(dateLeftOnOldDay(owed, moved('2026-08-05', owed), '2026-08-10')).toBe('2026-08-20')
+      expect(dateLeftOnOldDay(owed, moved('2026-08-25', owed), '2026-08-10')).toBeNull()
+      expect(dateLeftOnOldDay(owed, owed, '2026-08-10')).toBeNull()
+      expect(dateLeftOnOldDay(bill({ ...owed, active: false }), moved('2026-08-05', owed), '2026-08-10')).toBeNull()
+    })
   })
 
   it('asks for a yearly bill again only in another month', () => {
