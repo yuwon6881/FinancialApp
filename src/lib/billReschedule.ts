@@ -30,21 +30,44 @@ const isSetAhead = (bill: RecurringPayment, from: string): bill is RecurringPaym
   bill.trackedFrom != null && bill.trackedFrom > from && bill.trackedFrom.endsWith('-01') && bill.trackedFrom !== bill.startDate
 
 /**
+ * Whether an unpaid date to come this month stays where it was, because the changed schedule has no other
+ * day to ask for it on: the new day has passed, or the bill now starts next month.
+ */
+function staysOnOldDay(bill: RecurringPayment, schedule: BillSchedule, date: string, tomorrow: string): boolean {
+  if (schedule.endDate && schedule.endDate < date) return false
+  const month = monthStart(date)
+  const inMonth = (from: string) => {
+    const due = computeOccurrenceOnOrAfter(schedule, from)
+    return due != null && monthStart(due) === month
+  }
+  if (inMonth(later(tomorrow, month))) return false
+  if (inMonth(month)) return true
+  const yearly = normalizeRecurringFrequency(schedule.frequency) === 'Annually'
+  if (yearly !== (normalizeRecurringFrequency(bill.frequency) === 'Annually')) return false
+  // A yearly bill moved to a month that is still to come this year is asked for then.
+  if (yearly) return (computeOccurrenceOnOrAfter(schedule, `${date.slice(0, 4)}-01-01`) ?? tomorrow) < tomorrow
+  // A bill only about to begin is put off instead.
+  return (bill.trackedFrom ?? '') > date || lastDateBefore(bill, bill.startDate, date) != null
+}
+
+/**
  * When a changed bill is next asked for, before the server answers. A bill is asked for once in a
  * calendar month: a month that has a date already, whether paid, skipped, part paid or still open, is
- * not asked for again on a new day. Mirrors RecurringOccurrenceLedgerService.
+ * not asked for again on a new day, and one still to come this month isn't lost when the new day has
+ * passed. Mirrors RecurringOccurrenceLedgerService.
  */
 export function rescheduleBill(bill: RecurringPayment, schedule: BillSchedule, today: string): BillDates {
   const tomorrow = nextCalendarDay(today)
   const before = normalizeRecurringFrequency(bill.frequency)
   const after = normalizeRecurringFrequency(schedule.frequency)
   const next = bill.active ? bill.nextDueDate : null
-  // Due today or part paid, it stays on its own date and answers for its month.
-  const stays = next != null && next >= today && (next === today || (bill.nextPaidAmount ?? 0) > 0)
+  // Due today or part paid, or with no other day this month, it stays on its own date and answers for its month.
+  const stays = next != null && next >= today && (next === today || (bill.nextPaidAmount ?? 0) > 0
+    || (monthStart(next) === monthStart(today) && staysOnOldDay(bill, schedule, next, tomorrow)))
 
   let trackedFrom = tomorrow
   // A bill made yearly is a new arrangement, which nothing paid until then answers for.
-  if (before === after || after === 'Monthly') {
+  if (stays || before === after || after === 'Monthly') {
     if (isSetAhead(bill, tomorrow)) trackedFrom = bill.trackedFrom
     const answered = !bill.active ? null
       : stays ? next
@@ -60,6 +83,12 @@ export function rescheduleBill(bill: RecurringPayment, schedule: BillSchedule, t
     if (open && monthStart(open) === monthStart(next)) return { nextDueDate: open, trackedFrom }
   }
   return { nextDueDate: computeOccurrenceOnOrAfter(schedule, trackedFrom), trackedFrom }
+}
+
+/** The date a changed bill is still due on although its new schedule doesn't have it, or null. */
+export function dateLeftOnOldDay(bill: RecurringPayment, schedule: BillSchedule, today: string): string | null {
+  const next = rescheduleBill(bill, schedule, today).nextDueDate
+  return next && computeOccurrenceOnOrAfter(schedule, next) !== next ? next : null
 }
 
 /** The dates of a bill that is paused or resumed today. */

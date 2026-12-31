@@ -6,6 +6,11 @@ import type { LedgerAccount, RecurringFrequency, RecurringPayment, TransactionCa
 // transaction form's select: money-out categories only, and never an app-owned name.
 import { isSelectableTransactionCategory } from '../../lib/categoryFlow'
 import { RECURRING_PAYMENT_MODE_LABELS } from '../../lib/recurringPayments'
+import { dateLeftOnOldDay } from '../../lib/billReschedule'
+import { formatDateForApi } from '../../lib/cycle'
+import { isCalendarDate } from '../../lib/financialDate'
+import { useFinancialToday } from '../../lib/useFinancialToday'
+import { formatBillDate } from './formatters'
 import { MAX_NAME_LENGTH } from '../../lib/nameLimits'
 import { getCurrencySymbol } from '../../lib/utils'
 import { CustomSelect } from '../ui/CustomSelect'
@@ -84,7 +89,12 @@ export const RecurringPaymentFormSheet: React.FC<RecurringPaymentFormSheetProps>
   onSubmit,
   onCancel,
 }) => {
+  const today = formatDateForApi(useFinancialToday())
   if (!isOpen) return null
+
+  const stillDue = editingPayment && isCalendarDate(startDateInput) ? dateLeftOnOldDay(editingPayment, {
+    frequency, dueDate: Number(startDateInput.slice(8)), startDate: startDateInput, endDate: endDateInput || undefined,
+  }, today) : null
 
   return (
     <BottomSheet
@@ -217,6 +227,7 @@ export const RecurringPaymentFormSheet: React.FC<RecurringPaymentFormSheetProps>
           label="Recurring start date"
           required
           error={errors.startDate}
+          hint={stillDue ? `Still due ${formatBillDate(stillDue)}. The new day starts after that.` : undefined}
         >
           <DatePicker
             value={startDateInput}
