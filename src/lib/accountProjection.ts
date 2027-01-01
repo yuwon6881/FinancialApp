@@ -1,7 +1,7 @@
 import type { LedgerAccount, Transaction } from '../types'
 import type { IncomeAllocations } from './incomeSplitProjection'
 import { buildIncomeSplitRows } from './incomeSplitProjection'
-import { accountAmount, getAccountBalances } from './accountAttribution'
+import { accountAmount } from './accountAttribution'
 import { chargeCountsSinceStatement } from './cardStatementDates'
 import { roundMoney } from './money'
 import type { QueuedOp } from './outbox'
@@ -251,27 +251,4 @@ function applyReconciliation(
 
     balances.set(id, targetBalance)
   }
-}
-
-/**
- * Applies the selected-cycle transaction delta to a server account snapshot. The snapshot may be
- * cumulative while the client only has one cycle of rows, so the base effect is removed before
- * the projected effect is added; replaying the selected rows from zero would undercount history.
- */
-export function projectAccountBalancesFromTransactions(
-  snapshot: ReadonlyArray<LedgerAccount>,
-  baseTransactions: ReadonlyArray<Transaction>,
-  projectedTransactions: ReadonlyArray<Transaction>,
-): LedgerAccount[] {
-  const baseEffects = getAccountBalances(baseTransactions, snapshot)
-  const projectedEffects = getAccountBalances(
-    projectedTransactions.filter(transaction => !transaction.isPendingDelete),
-    snapshot,
-  )
-  return snapshot.map(account => ({
-    ...account,
-    remaining: roundMoney(account.remaining
-      + (projectedEffects.get(account.id) ?? 0)
-      - (baseEffects.get(account.id) ?? 0)),
-  }))
 }

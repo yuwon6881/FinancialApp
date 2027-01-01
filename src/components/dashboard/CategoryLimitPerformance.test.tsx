@@ -20,6 +20,17 @@ describe('CategoryLimitPerformance', () => {
     expect(screen.getByLabelText('Food: share of limit used')).toBeTruthy()
   })
 
+  it('draws the same empty bar for every category while amounts are masked', () => {
+    prefs.hideSensitive = true
+    const overspent = { ...item, category: 'Travel', spent: 500, remaining: -100, percentUsed: 1.25, status: 'Exceeded' } as CategoryLimitProgress
+    render(<CategoryLimitPerformance items={[item, overspent]} formatSensitive={() => '••••'} />)
+
+    const food = screen.getByLabelText('Food: share of limit used')
+    const travel = screen.getByLabelText('Travel: share of limit used')
+    expect(food.innerHTML).toBe(travel.innerHTML)
+    expect(screen.queryByText(/Projected end-of-cycle total/)).toBeNull()
+  })
+
   it('announces the share when amounts are visible', () => {
     prefs.hideSensitive = false
     render(<CategoryLimitPerformance items={[item]} formatSensitive={value => String(value)} />)

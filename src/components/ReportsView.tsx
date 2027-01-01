@@ -95,8 +95,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   // Reread at midnight, so a page left open past the end of a cycle offers the one that just closed.
   const today = useFinancialToday()
   const selectedMonthIndex = MONTH_NAMES.indexOf(view.activeSettings.selectedMonth) + 1
-  const selectedCycleEnded = selectedMonthIndex > 0 &&
-    getCycleProgress(view.activeSettings.selectedYear, selectedMonthIndex, view.activeSettings.cycleDay, today).phase === 'ended'
+  const selectedCyclePhase = selectedMonthIndex > 0
+    ? getCycleProgress(view.activeSettings.selectedYear, selectedMonthIndex, view.activeSettings.cycleDay, today).phase
+    : null
+  const selectedCycleEnded = selectedCyclePhase === 'ended'
   const openCycleSummary = () => {
     const current = getCurrentCycleYearAndMonth(view.activeSettings.cycleDay, today)
     const target = selectedCycleEnded
@@ -149,6 +151,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   )
   const currency = view.activeSettings.currency || 'USD'
 
+  // The trend stops at today's cycle, so for a later one the figure above it does too: what is
+  // already entered for the future is not on the line.
+  const selectedGrowthBalance = view.categories.find(category => category.name === 'Growth')?.remaining ?? 0
+  const growthBalance = selectedCyclePhase === 'upcoming'
+    ? dashboardData?.last3TrendPoints?.at(-1)?.balance ?? selectedGrowthBalance
+    : selectedGrowthBalance
+
   if (isSwitchingCycle) return <CycleSkeleton variant="reports" />
 
   return (
@@ -196,6 +205,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
         <BucketsSection
           categories={view.categories}
           isCurrentCycle={isCurrentCycle}
+          isUpcomingCycle={selectedCyclePhase === 'upcoming'}
           cycleLabel={view.cycleLabel}
           pendingDeductionsByCategory={view.pendingDeductionsByCategory}
           savingsGoals={savingsGoals}
@@ -244,10 +254,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       </>}
 
       {section === 'trends' && (
-        <TrendLineChart
-          dashboardData={dashboardData}
-          growthBalance={view.categories.find(category => category.name === 'Growth')?.remaining ?? 0}
-        />
+        <TrendLineChart dashboardData={dashboardData} growthBalance={growthBalance} />
       )}
     </div>
   )

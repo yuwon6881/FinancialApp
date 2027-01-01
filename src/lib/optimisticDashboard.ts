@@ -1,5 +1,5 @@
 import type { DashboardData, Transaction } from '../types'
-import { applyOpsToList, projectFinancialSetting, type QueuedOp } from './outbox'
+import { applyOpsToList, incomeAllocationsAt, projectFinancialSetting, type QueuedOp } from './outbox'
 import { getCycleRangeDates, MONTH_NAMES } from './cycle'
 import type { IncomeAllocations } from './incomeSplitProjection'
 import { getAccountBalances } from './accountAttribution'
@@ -11,6 +11,8 @@ import { pendingBucketBills } from './freeRewards'
 import { isReportableIncome, isReportableInflow, isReportableOutflow } from './transactionReportSemantics'
 import { buildStabilityPlanPoints, projectStabilityRecovery } from './stabilityRecovery'
 import { projectCategoryLimitProgress } from './optimisticCategoryLimits'
+import { financialDayEnd, plannedTargets } from './planTargets'
+import { occurrencePaidSoFar } from './recurringPayments'
 
 export interface OptimisticDashboardInputs {
   activeOps: QueuedOp[]
@@ -45,15 +47,16 @@ export function projectAlternateCycle(
     cycleDay: setting.cycleDay,
   }).filter(transaction => !transaction.isPendingDelete)
   return {
-    dashboardData: dashboardData && {
-      ...dashboardData,
-      categories: projectCycleAccounts(dashboardData.categories, transactions, projectedRows, end),
-    },
+    dashboardData,
     transactions: projectedRows.filter(transaction => transaction.date >= start && transaction.date <= end),
   }
 }
 
-/** Moves each bucket's account balances by what the waiting changes do to them by the cycle's end. */
+/**
+ * Moves each bucket's account balances by what the waiting changes do to them by the cycle's end,
+ * from the same rows that move the bucket itself, so the two always add up. A row dated after the
+ * cycle belongs to neither.
+ */
 function projectCycleAccounts(
   categories: DashboardData['categories'],
   baseRows: readonly Transaction[],
@@ -77,6 +80,82 @@ function projectCycleAccounts(
 
 const dateKey = (date: Date) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+
+/**
+ * Moves what each bucket was meant to receive with the income that is waiting to be sent, and the
+ * share beside it with a change of plan. Growth otherwise read "0% of plan" under the very salary
+ * that had filled it, until the server answered.
+ */
+function applyPlannedShares(
+  data: DashboardData,
+  server: DashboardData,
+  activeOps: QueuedOp[],
+  baseIncome: readonly Transaction[],
+  projectedIncome: readonly Transaction[],
+  cycleEnd: string,
+): void {
+  const { essentialsAlloc, growthAlloc, stabilityAlloc, rewardsAlloc, planHistory } = server.setting
+  const allocations: IncomeAllocations = { essentialsAlloc, growthAlloc, stabilityAlloc, rewardsAlloc }
+  const planAt = (ops: QueuedOp[], postedAt: number) =>
+    incomeAllocationsAt(allocations, ops, postedAt, planHistory) ?? allocations
+  const closingAt = cycleEnd < financialDate() ? financialDayEnd(cycleEnd) : Date.now()
+  // Income the server already has keeps its posting time and its plan: a change of plan that is
+  // still waiting takes effect after it, however long ago the change was made.
+  const recorded = new Map(baseIncome.map(row => [String(row.id), row.postedAt ?? row.date]))
+  const before = plannedTargets(baseIncome, postedAt => planAt([], postedAt), closingAt)
+  const after = plannedTargets(projectedIncome, (postedAt, row) => {
+    const known = row && recorded.get(String(row.id))
+    return known ? planAt([], Date.parse(known)) : planAt(activeOps, postedAt)
+  }, closingAt)
+  for (const category of data.categories) {
+    const bucket = (Object.keys(after.targets) as (keyof typeof after.targets)[])
+      .find(name => name.toLowerCase() === category.name.toLowerCase())
+    if (!bucket) continue
+    const moved = after.targets[bucket] - before.targets[bucket]
+    if (Math.abs(moved) >= 0.005) category.target = roundMoney(category.target + moved)
+    if (Math.abs(after.shares[bucket] - before.shares[bucket]) > 1e-9) category.allocation = after.shares[bucket]
+  }
+}
+
+/**
+ * Deleting a bill's payment, or lowering it, makes the bill owed again, as the server works out when
+ * the change arrives. Without it the money came back to the bucket with nothing held for the bill.
+ */
+function applyChangedBillPayments(
+  data: DashboardData,
+  baseRows: readonly Transaction[],
+  projectedRows: readonly Transaction[],
+): void {
+  const projectedById = new Map(projectedRows.map(row => [String(row.id), row]))
+  const changes = new Map<string, number>()
+  for (const row of baseRows) {
+    if (!row.recurringPaymentId || !row.recurringOccurrenceDate) continue
+    const after = projectedById.get(String(row.id))
+    const change = Math.abs(after?.amount ?? 0) - Math.abs(row.amount)
+    if (Math.abs(change) < 0.005) continue
+    const key = `${row.recurringPaymentId}|${row.recurringOccurrenceDate.slice(0, 10)}`
+    changes.set(key, (changes.get(key) ?? 0) + change)
+  }
+  if (changes.size === 0) return
+  data.activeRecurringPayments = data.activeRecurringPayments.map(payment => {
+    const change = changes.get(`${payment.recurringPaymentId}|${payment.dueDate.slice(0, 10)}`)
+    if (change === undefined || payment.status === 'Discarded' || payment.status === 'SettledByLoanPayoff') return payment
+    const scheduled = payment.scheduledAmount == null ? null : Math.abs(payment.scheduledAmount)
+    const already = payment.paidAmount ?? occurrencePaidSoFar(baseRows, payment.recurringPaymentId, payment.dueDate)
+    const paidAmount = Math.max(0, roundMoney(already + change))
+    const status = paidAmount <= 0 ? 'Pending' : !scheduled || paidAmount >= scheduled ? 'Paid' : 'PartiallyPaid'
+    const remainingAmount = scheduled === null ? undefined : Math.max(0, roundMoney(scheduled - paidAmount))
+    return {
+      ...payment,
+      status,
+      isPaid: status === 'Paid',
+      paidAmount,
+      remainingAmount,
+      amount: status === 'PartiallyPaid' ? remainingAmount ?? null : scheduled ?? payment.amount,
+      paidDate: status === 'Paid' ? payment.paidDate : null,
+    }
+  })
+}
 
 /** A closed cycle is measured against the target it closed with, as the server measures it. */
 function stabilityReached(data: DashboardData, balance: number | undefined) {
@@ -193,6 +272,10 @@ export function computeOptimisticDashboard(
         today: financialDate(),
       })
     }
+    if (hasSettingsProjection) {
+      const income = transactions.filter(row => inSelectedCycle(row) && isReportableIncome(row))
+      applyPlannedShares(data, dashboardData, activeOps, income, income, selectedEnd)
+    }
     if (hasSettingsProjection && data.stabilityRecovery) {
       const cycleTransactions = transactions.filter(inSelectedCycle)
       projectRecovery(cycleTransactions, cycleTransactions, data.stabilityRecovery.currentBalance)
@@ -242,6 +325,14 @@ export function computeOptimisticDashboard(
   const projectedBucketTransactions = bucketTransactions(projectedCycleTransactions)
   const baseCarryTransactions = bucketTransactions(transactions.filter(transaction => transaction.date < selectedStart))
   const projectedCarryTransactions = bucketTransactions(projectedTransactions.filter(transaction => transaction.date < selectedStart))
+  applyPlannedShares(
+    data, dashboardData, activeOps,
+    baseCycleTransactions.filter(isReportableIncome),
+    projectedCycleTransactions.filter(isReportableIncome),
+    selectedEnd,
+  )
+  applyChangedBillPayments(data, transactions, projectedTransactions)
+  data.categories = projectCycleAccounts(data.categories, transactions, projectedTransactions, selectedEnd)
   const buckets = ['Essentials', 'Growth', 'Stability', 'Rewards'] as const
   const bucketDeltas = new Map<string, number>()
 
@@ -252,23 +343,26 @@ export function computeOptimisticDashboard(
     bucketDeltas.set(bucket, delta + carryDelta)
     const category = data.categories.find(item => item.name.toLowerCase() === bucket.toLowerCase())
     if (!category) continue
-    category.netChange += delta
-    category.remaining += delta + carryDelta
-    category.spent = projectedCycleTransactions
+    // Whole cents, as the server sends them: what is left over from adding could read as a balance
+    // just under zero.
+    category.budget = roundMoney(category.budget + carryDelta)
+    category.netChange = roundMoney(category.netChange + delta)
+    category.remaining = roundMoney(category.remaining + delta + carryDelta)
+    category.spent = roundMoney(projectedCycleTransactions
       .filter(transaction =>
         isReportableOutflow(transaction) &&
         transaction.ledgerCategory.toLowerCase() === bucket.toLowerCase())
-      .reduce((sum, transaction) => sum + Math.abs(transaction.amount), 0)
-    category.incomeAllocated = projectedBucketTransactions
+      .reduce((sum, transaction) => sum + Math.abs(transaction.amount), 0))
+    category.incomeAllocated = roundMoney(projectedBucketTransactions
       .filter(transaction => transaction.amount > 0 && (
         transaction.ledgerCategory.toLowerCase().startsWith('incomesplit:') ||
         transaction.ledgerCategory.toLowerCase().startsWith('transfer:income->')))
-      .reduce((sum, transaction) => sum + netBucketAmount([transaction], bucket), 0)
+      .reduce((sum, transaction) => sum + netBucketAmount([transaction], bucket), 0))
   }
 
-  data.stats.totalBalance += (bucketDeltas.get('Essentials') || 0) +
+  data.stats.totalBalance = roundMoney(data.stats.totalBalance + (bucketDeltas.get('Essentials') || 0) +
     (bucketDeltas.get('Stability') || 0) +
-    (bucketDeltas.get('Rewards') || 0)
+    (bucketDeltas.get('Rewards') || 0))
   data.stats.monthlyInflow = projectedCycleTransactions.filter(isReportableInflow)
     .reduce((sum, transaction) => sum + transaction.amount, 0)
   data.stats.monthlyExpenses = projectedCycleTransactions.filter(isReportableOutflow)

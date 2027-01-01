@@ -8,6 +8,7 @@ interface LedgerFilterSortCase {
   id: string
   why: string
   input: {
+    accounts?: { id: string; bucket: string }[]
     rows: Transaction[]
     criteria: TransactionFilterCriteria
     sort?: TransactionSort
@@ -23,7 +24,10 @@ describe('ledger filter and sort parity', () => {
 
   for (const { id, why, input, expected } of cases) {
     it(`[${id}] ${why}`, () => {
-      const matching = input.rows.filter(row => matchesTransactionFilters(row, input.criteria))
+      const matching = input.rows.filter(row => matchesTransactionFilters(row, {
+        ...input.criteria,
+        accountBuckets: new Map(input.accounts?.map(account => [account.id, account.bucket])),
+      }))
       expect(matching.map(row => String(row.id))).toEqual(expected.matchingIds)
 
       if (expected.orderedIds) {

@@ -1,8 +1,9 @@
 import { CycleReportHero } from './reports/CycleReportHero'
 import { Button } from './ui/Button'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { ReportsView } from './ReportsView'
+import type { DashboardData } from '../types'
 
 vi.mock('./dashboard/useDashboardView', () => ({
   useDashboardView: () => ({
@@ -32,14 +33,16 @@ vi.mock('./dashboard/useDashboardView', () => ({
 }))
 
 vi.mock('./reports/BucketsSection', () => ({
-  BucketsSection: ({ onNavigate }: { onNavigate?: (tab: string) => void }) => (
-    <div>
+  BucketsSection: ({ onNavigate, isUpcomingCycle }: { onNavigate?: (tab: string) => void; isUpcomingCycle?: boolean }) => (
+    <div data-testid="buckets" data-upcoming={isUpcomingCycle}>
       Buckets report
       <Button variant="tertiary" onClick={() => onNavigate?.('investments')}>View Growth Investments</Button>
     </div>
   ),
 }))
-vi.mock('./dashboard/TrendLineChart', () => ({ TrendLineChart: () => <div>Trend report</div> }))
+vi.mock('./dashboard/TrendLineChart', () => ({
+  TrendLineChart: ({ growthBalance }: { growthBalance: number }) => <div>Trend report<data value={growthBalance} data-testid="trend-balance" /></div>,
+}))
 vi.mock('./reports/OutflowCategories', () => ({ OutflowCategories: () => <div>Category report</div> }))
 vi.mock('./dashboard/CycleCalendar', () => ({
   CycleCalendar: ({
@@ -96,6 +99,23 @@ describe('ReportsView', () => {
     // The skipped gym bill is not one of the cycle's bills.
     fireEvent.click(screen.getByRole('button', { name: /^Bills 0 of 1 paid.*Some payment statuses are unknown/ }))
     expect(onNavigate).toHaveBeenCalledWith('recurring')
+  })
+
+  it('heads the trend with the last point of its line in a cycle that has not started', () => {
+    const dashboardData = { last3TrendPoints: [{ cycleKey: '2026-04', month: 'Apr', balance: 300 }, { cycleKey: '2026-05', month: 'May', balance: 350 }] } as unknown as DashboardData
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-05-10T04:00:00Z') })
+    try {
+      const { rerender } = render(<ReportsView section="trends" dashboardData={dashboardData} transactions={[]} hideBalanceAmounts={false} />)
+      expect(screen.getByTestId('trend-balance').getAttribute('value')).toBe('350')
+      rerender(<ReportsView dashboardData={dashboardData} transactions={[]} hideBalanceAmounts={false} isCurrentCycle={false} />)
+      expect(screen.getByTestId('buckets').getAttribute('data-upcoming')).toBe('true')
+    } finally {
+      vi.useRealTimers()
+    }
+    cleanup()
+    // June has started by now, so its own balance is the one to show.
+    render(<ReportsView section="trends" dashboardData={dashboardData} transactions={[]} hideBalanceAmounts={false} />)
+    expect(screen.getByTestId('trend-balance').getAttribute('value')).toBe('400')
   })
 
   it('links a calendar date back to the addressable ledger', () => {
@@ -306,6 +326,17 @@ describe('CycleReportHero', () => {
     hero({})
     expect(screen.getByText('Bills RM 45')).toBeTruthy()
     expect(screen.getByText('Average per day').nextElementSibling?.textContent).toBe('RM 0')
+  })
+
+  it('draws the same bar for every cycle while amounts are hidden', () => {
+    const bars = [45, 2100].map(monthlyExpenses => {
+      const { unmount } = hero({ isMasked: true, stats: { monthlyIncome: 100, monthlyInflow: 100, monthlyExpenses } })
+      const bar = screen.getByRole('img', { name: 'Outflow against inflow this cycle' }).outerHTML
+      unmount()
+      return bar
+    })
+    expect(bars[0]).not.toContain('width')
+    expect(bars[1]).toBe(bars[0])
   })
 
   it('says when the Stability fund paid for part of a deficit', () => {
