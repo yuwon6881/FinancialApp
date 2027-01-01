@@ -24,7 +24,7 @@ const bill = (id: string, name: string, amount: number, nextDueDate: string) => 
   accountId: 'bank', dueDate: Number(nextDueDate.slice(8)), startDate: '2026-01-01', active: true, paymentMode: 'AutoDeduct',
 })
 
-test('Accounts gives each account one line and opens the rest in place', async ({ page }) => {
+test('Accounts gives each account one line and opens the rest in a panel', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date('2026-07-30T10:00:00+08:00'))
   await establishSession(page)
@@ -62,16 +62,30 @@ test('Accounts gives each account one line and opens the rest in place', async (
   expect(violations.map(violation => `${violation.id}: ${violation.nodes[0]?.target}`)).toEqual([])
   await expect(page).toHaveScreenshot('accounts-page.png', { fullPage: true })
 
-  await page.getByRole('button', { name: 'Details for Everyday bank' }).click()
-  await page.getByRole('button', { name: 'Details for Visa Platinum' }).click()
+  // The rest of an account opens over the list, so no line moves, and closing it returns to that line.
   const essentials = page.locator('#bucket-account-group-Essentials')
-  await expect(essentials.getByText('2 bills paid from here')).toBeVisible()
-  await expect(essentials.getByRole('button', { name: 'Pay Visa Platinum' })).toBeVisible()
-  expect(await essentials.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1)
-  const opened = await new AxeBuilder({ page }).include('#bucket-account-group-Essentials').withTags(['wcag2a', 'wcag2aa']).analyze()
-  expect(opened.violations.map(violation => `${violation.id}: ${violation.nodes[0]?.target}`)).toEqual([])
-  await waitForStableLayout(page)
-  await expect(essentials).toHaveScreenshot('accounts-opened.png')
+  const tops = () => lines.evaluateAll(elements => elements.map(element => element.getBoundingClientRect().top + window.scrollY))
+  const before = await tops()
+  for (const [name, kind] of [['Everyday bank', 'bank'], ['Visa Platinum', 'card']] as const) {
+    const line = page.getByRole('button', { name: `Details for ${name}` })
+    await line.click()
+    const panel = page.getByRole('dialog', { name })
+    await expect(panel.getByRole('button', { name: `Edit ${name}` })).toBeVisible()
+    await waitForStableLayout(page)
+    expect(await tops()).toEqual(before)
+    // Opening must not leave Pay card or Delete one Enter away.
+    expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('DIV')
+    expect(await panel.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1)
+    for (const button of await panel.getByRole('button').all()) {
+      if (width < 1024) expect((await button.boundingBox())!.height, await button.innerText()).toBeGreaterThanOrEqual(44)
+    }
+    const opened = await new AxeBuilder({ page }).include('[role="dialog"]').withTags(['wcag2a', 'wcag2aa']).analyze()
+    expect(opened.violations.map(violation => `${violation.id}: ${violation.nodes[0]?.target}`)).toEqual([])
+    await expect(panel).toHaveScreenshot(`account-panel-${kind}.png`)
+    await page.keyboard.press('Escape')
+    await expect(panel).toHaveCount(0)
+    await expect(line).toBeFocused()
+  }
 
   // The bucket and its total stay in sight, below the phone's top bar, while its accounts scroll by.
   await page.setViewportSize({ width, height: Math.min(height, 520) })
@@ -82,4 +96,35 @@ test('Accounts gives each account one line and opens the rest in place', async (
     const { x, y, width: across, height: down } = element.getBoundingClientRect()
     return element.contains(document.elementFromPoint(x + Math.min(across, 40) / 2, y + down / 2))
   })).toBe(true)
+})
+
+test('Back closes the panel a link opened, once, and editing returns to it', async ({ page }) => {
+  test.skip(test.info().project.name.endsWith('-dark'), 'Moving between panels is theme-independent.')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.setFixedTime(new Date('2026-07-30T10:00:00+08:00'))
+  await establishSession(page)
+  await mockApi(page, { accounts })
+  await page.goto('/dashboard', { waitUntil: 'domcontentloaded' })
+  await page.getByRole('button', { name: 'Search your records' }).click()
+  await page.getByRole('combobox', { name: 'Search query' }).fill('Visa Platinum')
+  await page.getByRole('option', { name: /^Visa Platinum / }).click()
+
+  const panel = page.getByRole('dialog', { name: 'Visa Platinum' })
+  await expect(panel).toBeVisible({ timeout: 10_000 })
+  await expect(page).not.toHaveURL(/account=/)
+  await panel.getByRole('button', { name: 'Edit Visa Platinum' }).click()
+  const form = page.getByRole('dialog', { name: 'Edit account' })
+  await expect(form).toBeVisible()
+  await page.goBack()
+  await expect(form).toHaveCount(0)
+  await expect(panel).toBeVisible()
+
+  await page.goBack()
+  await expect(panel).toHaveCount(0)
+  await expect(page).toHaveURL(/\/wealth\/accounts/)
+  // Long enough for a link still in the address to have opened it again.
+  await page.waitForTimeout(600)
+  await expect(panel).toHaveCount(0)
+  await page.goBack()
+  await expect(page).toHaveURL(/\/today/)
 })

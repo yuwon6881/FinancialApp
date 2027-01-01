@@ -10,6 +10,7 @@ import type {
   PendingNotification,
   RecurringPayment,
   RecurringSettlementResult,
+  SkippedBill,
   Transaction,
   TrendPoint,
   TodayPlanInsights,
@@ -146,14 +147,17 @@ export type WireRecurringSettlementResult = Omit<RecurringSettlementResult, 'occ
   transaction?: WireTransaction | null
 }
 
-export type WireTrendPoint = Omit<TrendPoint, 'balance'> & {
+export type WireTrendPoint = Omit<TrendPoint, 'balance' | 'balances'> & {
   balance: WireAmount
+  balances?: Record<string, WireAmount>
 }
 
 export type WirePendingNotification = Omit<PendingNotification, 'amount' | 'paidAmount'> & {
   amount: WireAmount
   paidAmount?: WireAmount
 }
+
+export type WireSkippedBill = WirePendingNotification & Pick<SkippedBill, 'transactionId'>
 
 export type WireCategoryBreakdown = Omit<CategoryBreakdown, 'amount'> & {
   amount: WireAmount
@@ -287,6 +291,7 @@ export type WireDashboardData = Omit<
   | 'last6TrendPoints'
   | 'allTimeTrendPoints'
   | 'pendingNotifications'
+  | 'skippedBills'
   | 'monthlyCategoryBreakdown'
   | 'categoryLimitAverages'
   | 'last3CategoryBreakdown'
@@ -307,6 +312,7 @@ export type WireDashboardData = Omit<
   last6TrendPoints: WireTrendPoint[]
   allTimeTrendPoints?: WireTrendPoint[]
   pendingNotifications: WirePendingNotification[]
+  skippedBills?: WireSkippedBill[]
   monthlyCategoryBreakdown: WireCategoryBreakdown[]
   todayPlanInsights?: WireTodayPlanInsights
   categoryLimitProgress?: WireCategoryLimitProgress[]

@@ -548,6 +548,28 @@ describe('computeOptimisticDashboard', () => {
     }
   })
 
+  it('moves each bucket\'s own trend by its own queued changes', () => {
+    const source = dashboard()
+    const balances = { Essentials: 500, Growth: 100, Stability: 900, Rewards: 60 }
+    source.trendPoints = [
+      { cycleKey: '2026-07', month: 'Jul', balance: 100, balances: { ...balances } },
+      { cycleKey: '2026-08', month: 'Aug', balance: 100, balances: { ...balances } },
+    ]
+    const result = computeOptimisticDashboard(source, {
+      activeOps: [
+        op({ targetId: 'food-2', payload: { ...transaction({ id: 'food-2', amount: -25, ledgerCategory: 'Essentials' }) } }),
+        op({ id: 'op-2', targetId: 'to-rewards', payload: { ...transaction({ id: 'to-rewards', amount: 10, category: 'Deposit', ledgerCategory: 'Rewards', date: '2026-07-10' }) } }),
+      ],
+      transactions: baseTransactions(),
+    })!
+    expect(result.trendPoints).toEqual([
+      { cycleKey: '2026-07', month: 'Jul', balance: 100, balances: { ...balances, Rewards: 70 } },
+      { cycleKey: '2026-08', month: 'Aug', balance: 100, balances: { ...balances, Essentials: 475, Rewards: 70 } },
+    ])
+    // What the server sent is left as it was.
+    expect(source.trendPoints[1].balances).toEqual(balances)
+  })
+
   it.each([false, true])('projects a selected-cycle recurring settlement and clears its alert (variable %s)', variable => {
     const source = dashboard()
     source.activeRecurringPayments = [{
@@ -651,5 +673,97 @@ describe('computeOptimisticDashboard', () => {
     })!
 
     expect(result.pendingNotifications[0].amount).toBe(30)
+  })
+
+  describe('a skipped bill', () => {
+    const rent = {
+      id: 'occ', recurringPaymentId: 'rent', name: 'Rent', amount: 50, category: 'Bills',
+      ledgerCategory: 'Essentials', billingDate: '2026-08-12', year: 2026, month: 8, cycleLabel: 'Aug',
+    }
+    const row = {
+      id: 'occ', recurringPaymentId: 'rent', name: 'Rent', amount: 50, scheduledAmount: 50, paidAmount: 0, remainingAmount: 50,
+      category: 'Bills', ledgerCategory: 'Essentials', dueDate: '2026-08-12',
+    }
+    const marker = transaction({
+      id: 'marker', amount: 0, category: 'Bills', ledgerCategory: 'Discarded',
+      recurringPaymentId: 'rent', recurringOccurrenceDate: '2026-08-12',
+    })
+    const skip = (overrides: Partial<QueuedOp> = {}) => op({
+      id: 'skip', entity: 'recurringOccurrence', type: 'settle', targetId: 'occ', createdAt: 1,
+      payload: { recurringPaymentId: 'rent', occurrenceDate: '2026-08-12', status: 'Discarded', optimisticTransaction: marker },
+      ...overrides,
+    })
+    const undo = (overrides: Partial<QueuedOp> = {}) => op({
+      id: 'undo', entity: 'transaction', type: 'delete', targetId: 'marker', createdAt: 2, isUndo: true,
+      payload: { name: 'Rent', undoSnapshot: marker, restoredBill: rent }, ...overrides,
+    })
+    const waiting = (): DashboardData => ({
+      ...dashboard(),
+      activeRecurringPayments: [{ ...row, isPaid: false, isDiscarded: false, status: 'Pending' }],
+      pendingNotifications: [rent],
+    })
+    const skipped = (): DashboardData => ({
+      ...dashboard(),
+      activeRecurringPayments: [{ ...row, isPaid: false, isDiscarded: true, status: 'Discarded', skipTransactionId: 'marker' }],
+      skippedBills: [{ ...rent, status: 'Discarded', transactionId: 'marker' }],
+    })
+    const project = (source: DashboardData, activeOps: QueuedOp[], transactions = baseTransactions()) =>
+      computeOptimisticDashboard(source, { activeOps, transactions })!
+
+    it('moves to the skipped list at once, with what undoes it', () => {
+      const result = project(waiting(), [skip()])
+      expect(result.pendingNotifications).toEqual([])
+      expect(result.skippedBills).toEqual([{ ...rent, status: 'Discarded', transactionId: 'marker' }])
+      expect(result.activeRecurringPayments[0]).toMatchObject({ status: 'Discarded', skipTransactionId: 'marker' })
+    })
+
+    it('comes back to be paid as soon as the skip is undone', () => {
+      const result = project(skipped(), [undo()], [...baseTransactions(), marker])
+      expect(result.skippedBills).toEqual([])
+      expect(result.pendingNotifications).toEqual([expect.objectContaining({ id: 'occ', amount: 50, status: 'Pending' })])
+      expect(result.pendingNotifications[0]).not.toHaveProperty('transactionId')
+      expect(result.activeRecurringPayments[0]).toMatchObject({ status: 'Pending', isDiscarded: false })
+      expect(result.activeRecurringPayments[0].skipTransactionId).toBeUndefined()
+    })
+
+    it('follows the order things were done in, not the order the queue lists them', () => {
+      // A finished change is listed after the ones still waiting, however much earlier it was made.
+      const result = project(waiting(), [undo(), skip({ isCompleted: true })])
+      expect(result.skippedBills).toEqual([])
+      expect(result.pendingNotifications).toHaveLength(1)
+
+      const again = project(waiting(), [skip(), undo(), skip({ id: 'again', createdAt: 3 })])
+      expect(again.skippedBills).toHaveLength(1)
+      expect(again.pendingNotifications).toEqual([])
+    })
+
+    it('is listed once when the refreshed figures already have the undo', () => {
+      const result = project(waiting(), [undo({ isCompleted: true })])
+      expect(result.pendingNotifications).toHaveLength(1)
+    })
+
+    it('stays skipped when the refreshed figures already have a second skip', () => {
+      const second = { ...skipped(), activeRecurringPayments: [], skippedBills: [{ ...rent, status: 'Discarded', transactionId: 'marker-2' }] }
+      const result = project(second, [skip({ isCompleted: true }), undo({ isCompleted: true })])
+      expect(result.skippedBills).toHaveLength(1)
+      expect(result.pendingNotifications).toEqual([])
+    })
+
+    it('is brought back from the bill itself once it is too old for the list', () => {
+      const result = project({ ...skipped(), skippedBills: [] }, [undo()])
+      expect(result.pendingNotifications).toHaveLength(1)
+    })
+
+    it('stays away when it has been paid since', () => {
+      const paid = { ...waiting(), pendingNotifications: [], activeRecurringPayments: [{ ...row, isPaid: true, isDiscarded: false, status: 'Paid' as const }] }
+      const result = project(paid, [undo({ isCompleted: true })])
+      expect(result.pendingNotifications).toEqual([])
+      expect(result.activeRecurringPayments[0].status).toBe('Paid')
+    })
+
+    it('leaves the list with its bill when that is paused or deleted', () => {
+      const result = project(skipped(), [op({ entity: 'recurringPayment', type: 'delete', targetId: 'rent' })])
+      expect(result.skippedBills).toEqual([])
+    })
   })
 })

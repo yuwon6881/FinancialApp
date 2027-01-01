@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PendingNotification, RecurringPayment } from '../types'
-import { describeDueDistance, groupBillsByCycle, planBillPayment, upcomingBills } from './billReview'
+import { describeDueDistance, groupBillsByCycle, planBillPayment, skipConfirmation, upcomingBills } from './billReview'
 
 const notification: PendingNotification = {
   id: 'rent-7', recurringPaymentId: 'rent', name: 'Rent', amount: 870, category: 'Home', ledgerCategory: 'Essentials',
@@ -54,6 +54,22 @@ describe('planBillPayment', () => {
     expect(plan({}, { amount: 95 }, power)).toMatchObject({ amount: 95, confirmVariable: true, paying: 95 })
     expect(plan({ amount: '101.40' }, { amount: 95 }, power)).toMatchObject({ amount: 101.4, confirmVariable: true, paying: 101.4 })
     expect(plan({ amount: '' }, { amount: 95 }, power).error).toBeTruthy()
+  })
+})
+
+describe('skipConfirmation', () => {
+  const named = (name: string) => ({ name, billingDate: '2026-08-04' })
+
+  it('names what is skipped, and says where to take it back', () => {
+    const one = skipConfirmation([named('Gym')])
+    expect(one.title).toBe('Skip this bill?')
+    expect(one.message).toMatch(/^Gym due .*4.* will not be recorded as paid\. You can undo this under Skipped/)
+    expect(one.confirmText).toBe('Skip bill')
+
+    const many = skipConfirmation([named('Gym'), named('Netflix'), named('Rent')])
+    expect(many.title).toBe('Skip 3 bills?')
+    expect(many.message).toMatch(/^Gym, Netflix, and Rent will not be recorded as paid/)
+    expect(many.confirmText).toBe('Skip 3 bills')
   })
 })
 

@@ -1,5 +1,5 @@
 import type { RefObject } from 'react'
-import { ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react'
+import { CalendarRange, ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react'
 import { Button } from './Button'
 import { IconButton } from './IconButton'
 import { CustomSelect } from './CustomSelect'
@@ -24,11 +24,11 @@ export interface CycleSwitcherProps {
   surfaceLabel: string
   disabled?: boolean
   /**
-   * Why the picker cannot be used right now. Shown in place of the "back to current cycle" action,
-   * so a scope that spans every cycle disables the picker rather than unmounting it -- removing it
-   * moved the whole page up by the switcher's height on every toggle.
+   * Set while the page spans every cycle: goes back to showing one. The picker then says so and is
+   * disabled rather than unmounted -- removing it moved the whole page up by its height on every
+   * toggle of the scope.
    */
-  unavailableReason?: string
+  onPickCycle?: () => void
   /** The page these cycles belong to, which slides the way the cycle moved. */
   pageRef?: RefObject<HTMLElement | null>
   className?: string
@@ -54,11 +54,12 @@ export function CycleSwitcher({
   periodMode = 'month-year',
   surfaceLabel,
   disabled = false,
-  unavailableReason,
+  onPickCycle,
   pageRef,
   className,
 }: CycleSwitcherProps) {
-  const isDisabled = disabled || Boolean(unavailableReason)
+  const spansAllCycles = Boolean(onPickCycle)
+  const isDisabled = disabled || spansAllCycles
   const isCurrentCycle = selectedMonth === currentCycleMonth && selectedYear === currentCycleYear
   const years = availableYears.length > 0 ? availableYears : [selectedYear]
   const minYear = Math.min(...years)
@@ -107,15 +108,19 @@ export function CycleSwitcher({
             ariaLabel={`${surfaceLabel} cycle`}
             value={selectedMonth}
             onChange={month => onSelectPeriod(String(month), selectedYear)}
-            options={MONTH_NAMES.map(month => ({
-              value: month,
-              label: getCycleLabelForDropdown(month, selectedYear, cycleDay),
-            }))}
+            // A month and a year here would claim the page shows only that cycle.
+            options={spansAllCycles
+              ? [{ value: selectedMonth, label: 'All cycles' }]
+              : MONTH_NAMES.map(month => ({
+                value: month,
+                label: getCycleLabelForDropdown(month, selectedYear, cycleDay),
+              }))}
             disabled={isDisabled}
-            className="w-0 min-w-0 flex-1 sm:w-48 sm:flex-initial"
+            // As wide as the cycle and the year together while it stands in for both.
+            className={cn('w-0 min-w-0 flex-1 sm:flex-initial', spansAllCycles ? 'sm:w-72.5' : 'sm:w-48')}
           />
         )}
-        <CustomSelect
+        {!spansAllCycles && <CustomSelect
           variant="ghost"
           ariaLabel={`${surfaceLabel} cycle year`}
           value={selectedYear}
@@ -126,7 +131,7 @@ export function CycleSwitcher({
           // range beside it needs every pixel to show in full.
           className={periodMode === 'month-year' ? 'shrink-0 sm:w-24' : 'w-28 shrink-0'}
           align="right"
-        />
+        />}
         <IconButton
           label={periodMode === 'year' ? 'Next year' : 'Next cycle'}
           onClick={() => step(1)}
@@ -137,8 +142,24 @@ export function CycleSwitcher({
         </IconButton>
       </div>
 
-      {unavailableReason ? (
-        <p className="min-w-0 text-caption text-muted-foreground">{unavailableReason}</p>
+      {onPickCycle ? (
+        <Button
+          variant="secondary"
+          size="sm"
+          type="button"
+          onClick={() => {
+            onPickCycle()
+            // This button goes as the picker comes back, so the keyboard moves on to the picker.
+            requestAnimationFrame(() => swipe.ref.current?.querySelector<HTMLElement>('[role="combobox"]')?.focus())
+          }}
+          title="Show one cycle instead of all of them"
+          // A phone has the page's own scope switch right under the picker, and a second row here
+          // would move that switch on every press.
+          className="shrink-0 max-sm:hidden"
+        >
+          <CalendarRange className="size-3.5" aria-hidden />
+          <span className="whitespace-nowrap">Pick a cycle</span>
+        </Button>
       ) : !isCurrentCycle && (
         <Button
           variant="secondary"

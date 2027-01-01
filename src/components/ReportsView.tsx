@@ -2,7 +2,7 @@ import { Button } from './ui/Button'
 import { AskAiButton } from './ui/AskAiButton'
 import React from 'react'
 import { ChartNoAxesCombined } from 'lucide-react'
-import type { AppTab, DashboardData, RecurringPayment, SavingsGoal, Transaction, WishlistItem } from '../types'
+import type { AppTab, DashboardData, RecurringPayment, SavingsGoal, SavingsGoalFundingBucket, Transaction, WishlistItem } from '../types'
 import { useAppPrefs } from '../contexts/AppContext'
 import type { InsightsSection } from '../lib/appLocation'
 import { formatDateForApi, getCurrentCycleYearAndMonth, getCycleProgress, getCycleRangeDates, getPreviousCycle, MONTH_NAMES } from '../lib/cycle'
@@ -153,10 +153,16 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
   // The trend stops at today's cycle, so for a later one the figure above it does too: what is
   // already entered for the future is not on the line.
-  const selectedGrowthBalance = view.categories.find(category => category.name === 'Growth')?.remaining ?? 0
-  const growthBalance = selectedCyclePhase === 'upcoming'
-    ? dashboardData?.last3TrendPoints?.at(-1)?.balance ?? selectedGrowthBalance
-    : selectedGrowthBalance
+  const latestTrendPoint = selectedCyclePhase === 'upcoming'
+    ? dashboardData?.last3TrendPoints?.at(-1)
+    : undefined
+  const trendCategories = latestTrendPoint
+    ? view.categories.map(category => {
+      const latestBalance = latestTrendPoint.balances?.[category.name as SavingsGoalFundingBucket]
+        ?? (category.name === 'Growth' ? latestTrendPoint.balance : undefined)
+      return latestBalance == null ? category : { ...category, remaining: latestBalance }
+    })
+    : view.categories
 
   if (isSwitchingCycle) return <CycleSkeleton variant="reports" />
 
@@ -254,7 +260,10 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       </>}
 
       {section === 'trends' && (
-        <TrendLineChart dashboardData={dashboardData} growthBalance={growthBalance} />
+        <TrendLineChart
+          dashboardData={dashboardData}
+          categories={trendCategories}
+        />
       )}
     </div>
   )

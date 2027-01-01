@@ -308,6 +308,7 @@ export function useLedgerView(options: UseLedgerViewOptions) {
 
   const exportState = useLedgerExport({
     hideSensitive,
+    isOffline: options.isOffline,
     showAllCycles,
     cyclesRange,
     selectedMonth,
@@ -328,8 +329,10 @@ export function useLedgerView(options: UseLedgerViewOptions) {
     appliedTxTypeFilter: showAllCycles ? filterState.appliedTxTypeFilter : filterState.selectedTxTypeFilter,
     sortOrder,
     allCyclesRange: serverData.allCyclesRange,
+    waitingForPeriod: serverData.waitingForPeriod,
     serverResult: serverData.serverResult,
     serverIsReplacingRows: serverData.serverIsReplacingRows,
+    serverError: serverData.serverError,
     pageTransactions,
     filteredTransactions,
     filteredPendingTransactions,
@@ -370,6 +373,7 @@ export function useLedgerView(options: UseLedgerViewOptions) {
     serverIsFetching: serverData.serverIsFetching,
     serverIsReplacingRows: serverData.serverIsReplacingRows,
     serverError: serverData.serverError,
+    waitingForPeriod: serverData.waitingForPeriod,
     retryServerFetch: serverData.retryServerFetch,
     showExportModal: exportState.showExportModal,
     setShowExportModal: exportState.setShowExportModal,

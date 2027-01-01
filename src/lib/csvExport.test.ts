@@ -51,9 +51,76 @@ describe('buildCsvContent', () => {
     )
     expect(namedCsv.trim().endsWith('Everyday')).toBe(true)
 
-    // The account list is optional and omits archived accounts; the server writes "" here.
+    // Missing accounts stay blank, matching the server export.
     const unknownCsv = buildCsvContent([row({ accountId: 'acc-missing' })], [])
     expect(unknownCsv).not.toContain('acc-missing')
     expect(unknownCsv.trim().endsWith(',')).toBe(true)
+  })
+
+  it('includes both source and destination accounts for transfers and card payments', () => {
+    const csv = buildCsvContent(
+      [
+        row({
+          description: 'Pay Visa',
+          category: 'Transfer',
+          ledgerCategory: 'AccountMove',
+          amount: 320,
+          accountId: 'acc-bank',
+          counterAccountId: 'acc-card',
+        }),
+        row({
+          description: 'Save',
+          category: 'Transfer',
+          ledgerCategory: 'Transfer:Essentials->Growth',
+          amount: 500,
+          accountId: 'acc-bank',
+          counterAccountId: 'acc-growth',
+        }),
+      ],
+      [
+        { id: 'acc-bank', name: 'Main Bank' },
+        { id: 'acc-card', name: 'Visa Card' },
+        { id: 'acc-growth', name: 'Broker Cash' },
+      ],
+    )
+
+    expect(csv).toContain('2026-07-13,Pay Visa,Transfer,Between accounts,,,320.00,Main Bank -> Visa Card')
+    expect(csv).toContain('2026-07-13,Save,Transfer,Essentials -> Growth,,,500.00,Main Bank -> Broker Cash')
+  })
+
+  it('matches server report transfer semantics, case-insensitive income splits, dates, and formula guards', () => {
+    const csv = buildCsvContent(
+      [
+        row({
+          date: '2026-07-13T12:00:00Z',
+          description: 'Salary',
+          category: 'Salary',
+          ledgerCategory: 'incomesplit:50,25,15,10',
+          amount: 4000,
+        }),
+        row({
+          description: 'Manual move',
+          category: 'transfer',
+          ledgerCategory: 'Essentials',
+          amount: -50,
+          accountId: 'acc-1',
+        }),
+        row({
+          description: ' =SUM(A1)',
+          category: 'Food',
+          ledgerCategory: '=BadBucket',
+          amount: -8,
+          accountId: 'acc-formula',
+        }),
+      ],
+      [
+        { id: 'acc-1', name: 'Everyday' },
+        { id: 'acc-formula', name: '+Card' },
+      ],
+    )
+
+    expect(csv).toContain('2026-07-13,Salary,Salary,Income,,4000.00,,')
+    expect(csv).toContain('2026-07-13,Manual move,transfer,Essentials,,,50.00,Everyday')
+    expect(csv).toContain("2026-07-13,' =SUM(A1),Food,'=BadBucket,8.00,,,'+Card")
   })
 })

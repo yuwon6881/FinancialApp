@@ -1,7 +1,8 @@
 import React from 'react'
-import type { ActiveRecurringPayment, LedgerAccount, RecurringPayment, RecurringReminderSettings, Transaction } from '../../types'
+import type { ActiveRecurringPayment, LedgerAccount, RecurringPayment, RecurringReminderSettings, SkippedBill, Transaction } from '../../types'
 import { buildBillTimelineModel } from '../../lib/billTimeline'
 import { useIsExpanded } from '../../lib/breakpoints'
+import { skippedBillFrom } from '../../lib/billGroups'
 import { BillAveragesSheet } from './BillAveragesSheet'
 import { BillCycleCard } from './BillCycleCard'
 import { HistoricalBills } from './HistoricalBills'
@@ -32,6 +33,7 @@ interface BillsPanelProps {
   onUpdateReminder?: (id: string, settings: RecurringReminderSettings) => void
   onRequestPayEarly: (id: string) => void
   onNavigateToLoan?: (loanId: string) => void
+  onUndoSkip?: (bill: SkippedBill) => void
 }
 
 const MASKED_SORT_OPTIONS = [
@@ -42,7 +44,7 @@ const MASKED_SORT_OPTIONS = [
 /** Bills: what is left to pay this cycle, then the bills themselves with the unpaid ones first. */
 export function BillsPanel({
   view, payments, activeRecurringPayments, transactions, accounts, selectedMonth, selectedYear, cycleDay, currency,
-  hideSensitive, passiveMask, formatSensitive, highlightedId, onClearHighlight, ...billActions
+  hideSensitive, passiveMask, formatSensitive, highlightedId, onClearHighlight, onUndoSkip, ...billActions
 }: BillsPanelProps) {
   const isExpanded = useIsExpanded()
   const [dayFilter, setDayFilter] = React.useState<string | null>(null)
@@ -78,6 +80,11 @@ export function BillsPanel({
     setDayFilter(null)
   }, [highlightedId, clearCategoryFilters])
 
+  const undoSkip = onUndoSkip && ((occurrence: ActiveRecurringPayment) => {
+    const bill = skippedBillFrom(occurrence, cycleDay)
+    if (bill) onUndoSkip(bill)
+  })
+
   // One bill has nothing to filter or sort, but a filter left on must stay reachable to turn it off.
   const toolbar = (payments.length > 1 || view.selectedCategories.length > 0) && (
     <RecurringFilterBar
@@ -111,7 +118,7 @@ export function BillsPanel({
         />
       )}
 
-      <HistoricalBills model={model} day={dayFilter} money={formatSensitive} />
+      <HistoricalBills model={model} day={dayFilter} money={formatSensitive} hideSensitive={hideSensitive} onUndoSkip={undoSkip} />
       {isExpanded && toolbar}
 
       <RecurringBills
@@ -135,6 +142,7 @@ export function BillsPanel({
         highlightedId={highlightedId}
         onClearHighlight={onClearHighlight}
         accounts={accounts}
+        onUndoSkip={undoSkip}
         {...billActions}
       />
 

@@ -180,10 +180,12 @@ export const LedgerView: React.FC<LedgerViewProps> = (props) => {
     setIsFormOpen(open)
     onAddFormOpenChange?.(open)
   }, [onAddFormOpenChange])
+  const isOffline = app.isOffline || (typeof navigator !== 'undefined' && !navigator.onLine)
   const ledger = useLedgerView({
     ...props,
     isMobile,
     hideSensitive,
+    isOffline,
     activeSyncId,
     activeSyncIds,
     operations: app.operations,
@@ -251,6 +253,17 @@ export const LedgerView: React.FC<LedgerViewProps> = (props) => {
   const exportPageUnavailable = isServerMode && (
     !ledger.serverResult || ledger.serverIsReplacingRows || Boolean(ledger.serverError)
   )
+  const exportPageCount = ledger.pageTransactions.filter(transaction => !transaction.isPendingDelete).length
+  const exportCycleTotalCount = ledger.filteredTransactions.filter(transaction => !transaction.isPendingDelete).length
+  const fullExportDisabledReason = props.showAllCycles
+    ? (ledger.waitingForPeriod
+      ? 'Full export becomes available once the selected period finishes loading.'
+      : isOffline
+        ? 'Reconnect to export all matching transactions.'
+        : ledger.hasMatchingPendingTransactions
+          ? 'Full export becomes available after matching transactions finish syncing.'
+          : null)
+    : null
   const activeStartDate = props.showAllCycles ? ledger.appliedStartDate : ledger.selectedStartDate
   const activeEndDate = props.showAllCycles ? ledger.appliedEndDate : ledger.selectedEndDate
   const activeMinAmount = props.showAllCycles ? ledger.appliedMinAmount : ledger.selectedMinAmount
@@ -517,11 +530,12 @@ export const LedgerView: React.FC<LedgerViewProps> = (props) => {
             onClose={() => ledger.setShowExportModal(false)}
             onExportPage={ledger.handleExportPage}
             onExportAll={ledger.handleExportAll}
-            fullExportDisabled={props.showAllCycles && ledger.hasMatchingPendingTransactions}
+            fullExportDisabled={Boolean(fullExportDisabledReason)}
+            fullExportDisabledReason={fullExportDisabledReason}
             pageExportUnavailable={exportPageUnavailable}
             scopeLabel={describeLedgerScope(props)}
-            pageCount={ledger.pageTransactions.length}
-            totalCount={isServerMode ? (exportPageUnavailable ? null : serverTotal) : ledger.filteredTransactions.length}
+            pageCount={exportPageCount}
+            totalCount={isServerMode ? (exportPageUnavailable ? null : serverTotal) : exportCycleTotalCount}
             filtered={hasAnyFilter}
           />
         </React.Suspense>
@@ -536,7 +550,7 @@ export const LedgerView: React.FC<LedgerViewProps> = (props) => {
         attachedDocumentCount={ledger.attachedDocumentCount}
         alsoDeleteDocuments={ledger.alsoDeleteDocuments}
         onAlsoDeleteDocumentsChange={ledger.setAlsoDeleteDocuments}
-        isOnline={!app.isOffline && navigator.onLine}
+        isOnline={!isOffline}
         areAttachedDocumentsLoading={ledger.areAttachedDocumentsLoading}
       />
 

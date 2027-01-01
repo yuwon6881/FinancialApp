@@ -9,6 +9,7 @@ import { createFinalId } from '../../../lib/outboxIds'
 import { Button } from '../../ui/Button'
 import { Input } from '../../ui/Input'
 import { buildBucketCorrection, buildSingleAccountCorrection } from '../../../lib/accountBalanceCorrection'
+import { AccountDetailSheet } from './AccountDetailSheet'
 import { AccountFormSheet } from './AccountFormSheet'
 import { BucketAccountGroup } from './BucketAccountGroup'
 import { ClearCardBalanceSheet } from './ClearCardBalanceSheet'
@@ -16,8 +17,8 @@ import { AccountsTotalCard } from './AccountsTotalCard'
 import { UpdateBalancesSheet } from './UpdateBalancesSheet'
 import type { AccountFormSaveInput } from './view/useAccountForm'
 import { useInvestmentMarketValue } from './view/useInvestmentMarketValue'
-import { useHighlightedElement } from '../../ui/useHighlightedElement'
 import { useAccountsView } from './view/useAccountsView'
+import { useOpenAccount } from './view/useOpenAccount'
 
 interface AccountsSectionProps {
   savingsGoals?: SavingsGoal[]
@@ -90,29 +91,14 @@ export function AccountsSection({
     searchQuery,
   })
 
-  const matchingBucket = highlightedAccountId
-    ? bucketGroups.find(g => g.bucket.toLowerCase() === highlightedAccountId.toLowerCase())
-    : null
-  const highlightTargetId = highlightedAccountId
-    ? (matchingBucket
-        ? `bucket-account-group-${matchingBucket.bucket}`
-        : highlightedAccountId === '1'
-          ? 'settings-panel-accounts'
-          : `account-row-${highlightedAccountId}`)
-    : null
-  const [openAccountIds, setOpenAccountIds] = useState<ReadonlySet<string>>(new Set())
-  const toggleAccount = (id: string) => setOpenAccountIds(current => {
-    const next = new Set(current)
-    if (!next.delete(id)) next.add(id)
-    return next
+  const { openAccount, setOpenAccountId, linkTarget } = useOpenAccount({
+    accounts,
+    linkedId: highlightedAccountId,
+    onLinkArrived: () => {
+      setSearchQuery('')
+      onClearHighlightedAccount?.()
+    },
   })
-  // A link to an account (search, a card that needs paying) arrives with that account opened.
-  useEffect(() => {
-    if (!highlightedAccountId) return
-    setSearchQuery('')
-    setOpenAccountIds(current => new Set(current).add(highlightedAccountId))
-  }, [highlightedAccountId])
-  useHighlightedElement(highlightTargetId, onClearHighlightedAccount)
 
   const [editingId, setEditingId] = useState<string | null>(null)
   const [isFormOpen, setIsFormOpen] = useState(false)
@@ -275,7 +261,7 @@ export function AccountsSection({
         <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
           {bucketGroups.map(group => (
             <BucketAccountGroup
-              highlightedAccountId={highlightedAccountId}
+              highlightedAccountId={linkTarget}
               key={group.bucket}
               bucket={group.bucket}
               description={group.description}
@@ -287,14 +273,9 @@ export function AccountsSection({
               isDeleting={isDeleting}
               isSyncing={isSyncing}
               billRosters={billRosters}
-              openAccountIds={openAccountIds}
-              onToggleAccount={toggleAccount}
+              onOpenAccount={setOpenAccountId}
               onAdd={openAdd}
-              onEdit={openEdit}
-              onDelete={onRequestDeleteAccount}
               onUpdateBalances={openBalances}
-              onNavigateToRecurring={onNavigateToRecurring}
-              onClearCard={onSettleCard ? openClearCard : undefined}
               searchQuery={searchQuery}
               availability={holds[group.bucket] && bucketPending
                 ? getBucketTiedMoney(group.balance, savingsGoals, bucketPending[group.bucket], group.bucket)
@@ -304,6 +285,20 @@ export function AccountsSection({
         </div>
 
       </section>
+
+      <AccountDetailSheet
+        account={openAccount}
+        currency={currency}
+        hideSensitive={hideSensitive}
+        disabled={disabled || hideSensitive || (openAccount !== null && isDeleting(openAccount.id))}
+        isSyncing={openAccount !== null && isSyncing(openAccount.id)}
+        roster={openAccount ? billRosters.get(openAccount.id) : undefined}
+        onClose={() => setOpenAccountId(null)}
+        onEdit={openEdit}
+        onDelete={onRequestDeleteAccount}
+        onNavigateToRecurring={onNavigateToRecurring}
+        onClearCard={onSettleCard ? openClearCard : undefined}
+      />
 
       <AccountFormSheet
         isOpen={isFormOpen && !hideSensitive && (editingId === null || editingAccount !== null)}

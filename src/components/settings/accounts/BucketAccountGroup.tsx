@@ -25,15 +25,9 @@ export interface BucketAccountGroupProps {
   isDeleting: (id: string) => boolean
   isSyncing: (id: string) => boolean
   billRosters?: Map<string, AccountBillRosterType>
-  /** Accounts whose details are showing. Held by the page so a link to an account can open it. */
-  openAccountIds: ReadonlySet<string>
-  onToggleAccount: (id: string) => void
+  onOpenAccount: (id: string) => void
   onAdd: (bucket: LedgerAccount['bucket']) => void
-  onEdit: (account: LedgerAccount) => void
-  onDelete: (id: string) => void
   onUpdateBalances: (bucket: LedgerAccount['bucket']) => void
-  onNavigateToRecurring?: (recurringId: string) => void
-  onClearCard?: (card: LedgerAccount) => void
   searchQuery?: string
   highlightedAccountId?: string | null
   /** How the bucket's balance is tied up; left out when nothing holds part of it. */
@@ -51,14 +45,9 @@ export function BucketAccountGroup({
   isDeleting,
   isSyncing,
   billRosters,
-  openAccountIds,
-  onToggleAccount,
+  onOpenAccount,
   onAdd,
-  onEdit,
-  onDelete,
   onUpdateBalances,
-  onNavigateToRecurring,
-  onClearCard,
   searchQuery,
   highlightedAccountId,
   availability,
@@ -133,16 +122,10 @@ export function BucketAccountGroup({
                 account={account}
                 currency={currency}
                 hideSensitive={hideSensitive}
-                disabled={disabled}
                 isDeleting={isDeleting(account.id)}
                 isSyncing={isSyncing(account.id)}
                 roster={billRosters?.get(account.id)}
-                isOpen={openAccountIds.has(account.id)}
-                onToggle={onToggleAccount}
-                onEdit={onEdit}
-                onDelete={onDelete}
-                onNavigateToRecurring={onNavigateToRecurring}
-                onClearCard={onClearCard}
+                onOpen={onOpenAccount}
               />
             ))}
           </ul>

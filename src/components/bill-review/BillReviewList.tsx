@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import {
   billAmountFieldId, billReloadId, groupBillsByCycle, hasPartPayment, isPaidFromFund, isVariableBill, planBillPayment, type BillDraft,
 } from '../../lib/billReview'
@@ -24,8 +24,11 @@ interface BillReviewListProps {
   onClose: () => void
   onRevealSensitive?: () => void
   onConfirm: (notification: PendingNotification, paidDate: string, amount?: number, confirmVariable?: boolean, reload?: StabilityReloadAnswer) => void
-  onSkip: (notification: PendingNotification) => void
+  /** Asks before it skips, and calls back once they are skipped. */
+  onSkip: (notifications: PendingNotification[], onSkipped: () => void) => void
   onRemove: (recurringPaymentId: string) => void
+  /** Shown after the bills, inside the part that scrolls. */
+  children?: ReactNode
 }
 
 interface StoredDraft extends BillDraft {
@@ -43,7 +46,7 @@ const NO_DRAFT: Omit<StoredDraft, 'forAmount'> = {}
  */
 export function BillReviewList({
   bills, accounts, pendingNotifications, currency, cycleDay, hideSensitive, headingRef,
-  onClose, onRevealSensitive, onConfirm, onSkip, onRemove,
+  onClose, onRevealSensitive, onConfirm, onSkip, onRemove, children,
 }: BillReviewListProps) {
   // Decided once: working a list down to its last bill must not turn that bill into one a repeated
   // press on the same button would confirm.
@@ -103,8 +106,7 @@ export function BillReviewList({
     }
   }
 
-  const settle = (settled: typeof entries, send: (entry: typeof entries[number]) => void) => {
-    for (const entry of settled) send(entry)
+  const markSent = (settled: typeof entries) => {
     setDrafts(current => ({
       ...current,
       ...Object.fromEntries(settled.map(({ notification: { id, amount } }) => [id, { forAmount: amount, sent: true }])),
@@ -126,8 +128,14 @@ export function BillReviewList({
         : document.getElementById(billAmountFieldId(id)))?.focus())
       return
     }
-    settle(selected, ({ notification, plan }) => onConfirm(notification, plan.paidDate, plan.amount, plan.confirmVariable, ...(plan.reload ? [plan.reload] : [])))
+    for (const { notification, plan } of selected) {
+      onConfirm(notification, plan.paidDate, plan.amount, plan.confirmVariable, ...(plan.reload ? [plan.reload] : []))
+    }
+    markSent(selected)
   }
+
+  const requestSkip = (skipping: typeof entries) =>
+    onSkip(skipping.map(entry => entry.notification), () => markSent(skipping))
 
   const canSkipSelected = selected.every(entry => !hasPartPayment(entry.notification))
 
@@ -196,7 +204,7 @@ export function BillReviewList({
                     onToggleOpen={() => setOpenId(current => current === notification.id ? null : notification.id)}
                     onChange={patch => patchDraft(notification, patch)}
                     isSent={Boolean(draft.sent)}
-                    onSkip={() => settle([entry], ({ notification: skipped }) => onSkip(skipped))}
+                    onSkip={() => requestSkip([entry])}
                     onRemove={() => onRemove(notification.recurringPaymentId)}
                   />
                 )
@@ -204,6 +212,7 @@ export function BillReviewList({
             </div>
           </section>
         ))}
+        {children}
       </div>
 
       {/* Pulled out over the sheet's own padding, so no strip of the list shows beneath it. */}
@@ -226,7 +235,7 @@ export function BillReviewList({
           {selected.length > 1 && !hideSensitive && (
             <Button
               variant="tertiary"
-              onClick={() => settle(selected, ({ notification }) => onSkip(notification))}
+              onClick={() => requestSkip(selected)}
               disabled={!canSkipSelected}
               title={canSkipSelected ? 'Skip the selected bills without recording a payment' : 'A selected bill is already part paid, so it cannot be skipped.'}
             >

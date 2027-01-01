@@ -50,7 +50,9 @@ export function SegmentedChoice<T extends string>({ value, onChange, options, la
             aria-label={option.ariaLabel}
             onClick={() => onChange(option.value)}
             className={cn(
-              'min-w-11 flex-1 whitespace-nowrap rounded-full px-3 lg:min-h-7 lg:px-2.5',
+              // Each option is as wide as its label, so a long one keeps the same space around it as
+              // a short one. Equal shares of the row squeezed "6 cycles" and left "All" adrift.
+              'min-w-11 flex-auto whitespace-nowrap rounded-full px-3 lg:min-h-7',
               active
                 ? 'bg-card text-foreground shadow-xs ring-1 ring-border/60 hover:bg-card dark:bg-surface-3 dark:ring-transparent dark:hover:bg-surface-3'
                 : 'text-muted-foreground hover:bg-transparent hover:text-foreground',

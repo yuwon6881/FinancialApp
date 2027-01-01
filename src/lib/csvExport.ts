@@ -1,4 +1,5 @@
 import type { LedgerAccount, Transaction } from '../types'
+import { isReportTransfer } from './transactionReportSemantics'
 import { displayLedgerCategory } from './utils'
 import { Capacitor } from '@capacitor/core'
 
@@ -16,13 +17,29 @@ function escapeCsvField(val: string | number): string {
   return str
 }
 
-// User-editable text fields (description, category names) can start with a
-// formula-trigger character; spreadsheet apps (Excel/Sheets/LibreOffice)
-// evaluate a leading =, +, -, or @ as a formula (CSV injection). Prefix with
-// an apostrophe to force it to render as literal text.
+// User-editable text fields (description, category names, account names) can start with a
+// formula-trigger character; spreadsheet apps (Excel/Sheets/LibreOffice) evaluate a leading
+// =, +, -, or @ as a formula (CSV injection), including after leading spaces. Prefix with an
+// apostrophe to force it to render as literal text.
 const FORMULA_TRIGGER = /^[=+\-@\t\r]/
+const LEADING_SPACE_FORMULA = /^ +[=+\-@]/
 function escapeCsvTextField(val: string): string {
-  return escapeCsvField(FORMULA_TRIGGER.test(val) ? `'${val}` : val)
+  return escapeCsvField(FORMULA_TRIGGER.test(val) || LEADING_SPACE_FORMULA.test(val) ? `'${val}` : val)
+}
+
+function displayCsvLedgerAllocation(ledgerCategory: string): string {
+  const lower = ledgerCategory.toLowerCase()
+  if (lower === 'accountmove') return 'Between accounts'
+  if (lower.startsWith('incomesplit:')) return 'Income'
+  if (lower.startsWith('transfer:')) {
+    return ledgerCategory.substring('Transfer:'.length).replace('->', ' -> ')
+  }
+  return displayLedgerCategory(ledgerCategory)
+}
+
+function formatCsvAccount(accountName?: string, counterAccountName?: string): string {
+  if (accountName && counterAccountName) return `${accountName} -> ${counterAccountName}`
+  return accountName || counterAccountName || ''
 }
 
 export function toFilename(value: string): string {
@@ -40,27 +57,22 @@ export function buildCsvContent(rows: Transaction[], accounts: ReadonlyArray<Pic
   const dataRows = rows.map(t => {
     const isOutflow = t.amount < 0
     const ledgerCategory = t.ledgerCategory || ''
-    const isAccountMove = ledgerCategory.toLowerCase() === 'accountmove'
-    // Case-insensitive, matching the server export and `ledgerTotals`. A case-only difference put
-    // the same row in the movement column on one path and in debit/credit on the other.
-    const isTransfer = ledgerCategory.toLowerCase().startsWith('transfer:') || isAccountMove
-    const ledgerAllocation = isAccountMove
-      ? 'Between accounts'
-      : isTransfer
-      ? ledgerCategory.substring('Transfer:'.length).replace('->', ' -> ')
-      : displayLedgerCategory(ledgerCategory)
+    // Shared transfer semantics matching the server export, `ledgerTotals`, and `txType=transfer`.
+    const isTransfer = isReportTransfer(t)
+    const ledgerAllocation = displayCsvLedgerAllocation(ledgerCategory)
+    const accountName = t.accountId ? accountNames.get(t.accountId) : undefined
+    const counterAccountName = t.counterAccountId ? accountNames.get(t.counterAccountId) : undefined
     return [
-      escapeCsvField(t.date),
+      escapeCsvField((t.date || '').slice(0, 10)),
       escapeCsvTextField(t.description),
       escapeCsvTextField(t.category),
-      escapeCsvField(ledgerAllocation),
+      escapeCsvTextField(ledgerAllocation),
       !isTransfer && isOutflow ? escapeCsvField(Math.abs(t.amount).toFixed(2)) : '',
       !isTransfer && !isOutflow ? escapeCsvField(t.amount.toFixed(2)) : '',
       isTransfer ? escapeCsvField(Math.abs(t.amount).toFixed(2)) : '',
-      // The name or nothing — never the id. The account list is optional here and omits archived
-      // accounts, so falling back to the id spilled opaque identifiers into a column the server
-      // export leaves blank in exactly the same situation.
-      escapeCsvTextField((t.accountId && accountNames.get(t.accountId)) || ''),
+      // The name or nothing — never the id. Missing accounts stay blank just as the server export does,
+      // and transfers / account moves name both source and destination accounts.
+      escapeCsvTextField(formatCsvAccount(accountName, counterAccountName)),
     ]
   })
   return [headers.join(','), ...dataRows.map(e => e.join(','))].join('\n')

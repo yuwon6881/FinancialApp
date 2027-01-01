@@ -31,6 +31,29 @@ describe('LedgerExportModal scope summary', () => {
     expect((screen.getByRole('button', { name: 'Export This Page' }) as HTMLButtonElement).disabled).toBe(true)
     expect((screen.getByRole('button', { name: 'Export Entire Result' }) as HTMLButtonElement).disabled).toBe(false)
   })
+
+  it('disables both export actions when the result is known to be empty', () => {
+    render(<LedgerExportModal {...baseProps} scopeLabel="current cycle" filtered pageCount={0} totalCount={0} />)
+    expect(screen.getByText('No transactions match the current view.')).toBeTruthy()
+    expect((screen.getByRole('button', { name: 'Export This Page' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('button', { name: 'Export Entire Result' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('shows a custom reason when full export is disabled', () => {
+    render(
+      <LedgerExportModal
+        {...baseProps}
+        scopeLabel="all cycles"
+        pageCount={10}
+        totalCount={50}
+        fullExportDisabled
+        fullExportDisabledReason="Reconnect to export all matching transactions."
+      />,
+    )
+    expect(screen.getByText('Reconnect to export all matching transactions.')).toBeTruthy()
+    expect((screen.getByRole('button', { name: 'Export Entire Result' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('button', { name: 'Export This Page' }) as HTMLButtonElement).disabled).toBe(false)
+  })
 })
 
 describe('describeLedgerScope', () => {

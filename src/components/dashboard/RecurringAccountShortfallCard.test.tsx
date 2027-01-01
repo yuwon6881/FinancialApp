@@ -45,6 +45,19 @@ describe('RecurringAccountShortfallCard', () => {
     expect(screen.getByText(/Transfer at least \$900\.00 to avoid a missed auto-deduction/)).toBeTruthy()
   })
 
+  it.each([
+    ['an account', {}, 'Transfer money in'],
+    ['a card', { isCreditCard: true }, 'Pay some of the card off'],
+  ])('keeps the balance and the gap of %s to itself while balances are hidden', (_kind, overrides, advice) => {
+    const { container } = render(
+      <RecurringAccountShortfallCard shortfalls={[{ ...sampleShortfall, ...overrides }]} formatSensitive={formatSensitive} isBalanceHidden />
+    )
+
+    expect(container.textContent).toContain('which needs $1200.00')
+    expect(container.textContent).toContain(advice)
+    expect(container.textContent).not.toMatch(/\$300|\$900/)
+  })
+
   it('renders Due today badge for offsetDays = 0', () => {
     render(
       <RecurringAccountShortfallCard

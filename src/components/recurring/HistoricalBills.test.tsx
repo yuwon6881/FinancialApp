@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { fireEvent, render, screen } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
 import type { ActiveRecurringPayment } from '../../types'
 import type { BillTimelineModel } from '../../lib/billTimeline'
 import { HistoricalBills } from './HistoricalBills'
@@ -31,6 +31,16 @@ describe('HistoricalBills', () => {
     expect(screen.getByText('RM 500.00')).toBeTruthy()
     expect(screen.getByText(/Original bill and settlement status unavailable/)).toBeTruthy()
     expect(screen.getByText(/Recorded/).textContent).toContain('RM 40.00')
+  })
+
+  it('offers to undo a skip, unless the bill is no longer asked for', () => {
+    const onUndoSkip = vi.fn()
+    const skipped = bill({ id: 'a', status: 'Discarded', isDiscarded: true, skipTransactionId: 'skip-1' })
+    const stopped = { ...skipped, id: 'b', name: 'Water', isActiveSchedule: false }
+    render(<HistoricalBills model={model(new Date(2016, 0, 31).getTime(), [skipped, stopped])} day={null} money={money} onUndoSkip={onUndoSkip} />)
+
+    fireEvent.click(screen.getByRole('button', { name: /^Undo skip of/ }))
+    expect(onUndoSkip).toHaveBeenCalledExactlyOnceWith(skipped)
   })
 
   it('stays out of the way for the current cycle', () => {

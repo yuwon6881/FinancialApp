@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test'
-import type { ActiveRecurringPayment, AutocompleteSuggestion, DashboardData, DashboardInsights, InvestmentActivity, Loan, PendingNotification, RecurringPayment, SavingsGoal, TaxReliefCategoryDefinition, Transaction, VaultDocument, WishlistItem } from '../../src/types'
+import type { ActiveRecurringPayment, AutocompleteSuggestion, DashboardData, DashboardInsights, InvestmentActivity, Loan, PendingNotification, RecurringPayment, SavingsGoal, SkippedBill, TaxReliefCategoryDefinition, Transaction, VaultDocument, WishlistItem } from '../../src/types'
 
 const transaction = {
   id: 'tx-visual-1',
@@ -258,6 +258,7 @@ interface MockApiOptions {
   insights?: Partial<DashboardInsights>
   currentCycleBills?: ActiveRecurringPayment[]
   pendingNotifications?: PendingNotification[]
+  skippedBills?: SkippedBill[]
   recurringPayments?: RecurringPayment[]
   loans?: Loan[]
   /** Overrides account settings for tests that need one stable privacy presentation. */
@@ -287,6 +288,7 @@ export async function mockApi(page: Page, options: MockApiOptions = {}) {
       ...bootstrap.dashboard,
       ...options.dashboard,
       pendingNotifications: options.pendingNotifications ?? bootstrap.dashboard.pendingNotifications,
+      ...(options.skippedBills ? { skippedBills: options.skippedBills } : {}),
       setting: { ...bootstrap.dashboard.setting, ...options.setting, darkMode },
       ...(options.stabilityRecovery ? { stabilityRecovery: options.stabilityRecovery } : {}),
     },

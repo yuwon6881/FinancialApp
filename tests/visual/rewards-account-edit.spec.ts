@@ -60,7 +60,7 @@ test('Rewards account edit takes the real balance, shows what stays free, and cl
   await expect(rewardsGroup.getByText(/565\.18/)).toBeVisible()
 
   await rewardsGroup.getByRole('button', { name: 'Details for RYT Reward', exact: true }).click()
-  await rewardsGroup.getByRole('button', { name: 'Edit RYT Reward', exact: true }).click()
+  await page.getByRole('dialog', { name: 'RYT Reward' }).getByRole('button', { name: 'Edit RYT Reward', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Edit account' })
   const balance = dialog.getByRole('textbox', { name: /^Balance today/ })
   await expect(balance).toHaveValue('1052.43')

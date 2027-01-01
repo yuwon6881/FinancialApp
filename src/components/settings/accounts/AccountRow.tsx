@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import { ChevronDown, CircleHelp } from 'lucide-react'
+import { ChevronRight, CircleHelp } from 'lucide-react'
 import type { LedgerAccount } from '../../../types'
 import type { AccountBillRoster as AccountBillRosterType } from '../../../lib/accountBillRoster'
 import { accountRowStatus } from '../../../lib/accountRowStatus'
@@ -7,10 +7,8 @@ import { getCategoryChartColor } from '../../../lib/categoryColors'
 import { cardOwed, isCreditCard } from '../../../lib/creditCards'
 import { cn, formatCurrencyVal } from '../../../lib/utils'
 import { Button } from '../../ui/Button'
-import { CollapsibleBody } from '../../ui/CollapsibleBody'
 import { RowSyncStatus } from '../../ui/RowSyncBadge'
 import { SensitiveAmount } from '../../ui/SensitiveAmount'
-import { AccountDetails } from './AccountDetails'
 import { ACCOUNT_KIND_ICONS, ACCOUNT_KIND_LABELS } from './accountOptions'
 
 const STATUS_TONES = {
@@ -23,40 +21,26 @@ export interface AccountRowProps {
   account: LedgerAccount
   currency: string
   hideSensitive: boolean
-  disabled?: boolean
   isDeleting: boolean
   isSyncing: boolean
   roster?: AccountBillRosterType
-  isOpen: boolean
-  onToggle: (id: string) => void
-  onEdit: (account: LedgerAccount) => void
-  onDelete: (id: string) => void
-  onNavigateToRecurring?: (recurringId: string) => void
-  onClearCard?: (card: LedgerAccount) => void
+  onOpen: (id: string) => void
 }
 
 /**
  * One line per account, the way a bank lists them: its name and balance, then its kind with the one
- * thing worth knowing now. The whole line opens the rest in place: a card's credit and statement,
- * the bills paid from here, and what can be done to the account.
+ * thing worth knowing now. The whole line opens the rest in a panel of its own.
  */
 export function AccountRow({
   account,
   currency,
   hideSensitive,
-  disabled = false,
   isDeleting,
   isSyncing,
   roster,
-  isOpen,
-  onToggle,
-  onEdit,
-  onDelete,
-  onNavigateToRecurring,
-  onClearCard,
+  onOpen,
 }: AccountRowProps) {
   const summaryId = useId()
-  const detailsId = useId()
   const AccountIcon = ACCOUNT_KIND_ICONS[account.kind] ?? CircleHelp
   const bucketColor = getCategoryChartColor(account.bucket)
   const owed = cardOwed(account)
@@ -70,9 +54,8 @@ export function AccountRow({
       <div className="relative -mx-4 px-4 py-2.5 transition-colors has-[>button:hover]:bg-surface-2/60 sm:-mx-5 sm:px-5">
         <Button
           variant="tertiary"
-          onClick={() => onToggle(account.id)}
-          aria-expanded={isOpen}
-          aria-controls={detailsId}
+          onClick={() => onOpen(account.id)}
+          aria-haspopup="dialog"
           aria-label={`Details for ${account.name}`}
           aria-describedby={summaryId}
           className="absolute inset-0 z-0 size-full min-h-0 rounded-none p-0 hover:bg-transparent focus-visible:-outline-offset-2"
@@ -120,24 +103,10 @@ export function AccountRow({
             />
             {cardNote && <span className="mt-0.5 block text-caption text-muted-foreground">{cardNote}</span>}
           </div>
-          <ChevronDown aria-hidden="true" className={cn('size-4 shrink-0 text-muted-foreground transition-transform duration-(--duration-enter) ease-fluid', isOpen && 'rotate-180')} />
+          <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
           </div>
         </div>
       </div>
-
-      <CollapsibleBody id={detailsId} open={isOpen} lazy>
-        <AccountDetails
-          account={account}
-          currency={currency}
-          hideSensitive={hideSensitive}
-          disabled={disabled || isDeleting}
-          roster={roster}
-          onEdit={onEdit}
-          onDelete={onDelete}
-          onNavigateToRecurring={onNavigateToRecurring}
-          onClearCard={onClearCard}
-        />
-      </CollapsibleBody>
     </li>
   )
 }

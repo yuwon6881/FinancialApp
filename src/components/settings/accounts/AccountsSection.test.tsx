@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { describe, expect, it, vi } from 'vitest'
 import { AccountsSection } from './AccountsSection'
 
-/** An account's actions are inside its line. */
+/** An account's actions are in the panel its line opens. */
 const openAccount = (name: string) => fireEvent.click(screen.getByRole('button', { name: `Details for ${name}` }))
 const openUpdateBalances = (bucket: string) => {
   fireEvent.click(screen.getByRole('button', { name: `More actions for ${bucket} accounts` }))
@@ -25,11 +25,13 @@ describe('AccountsSection', () => {
       openAccount('Visa')
       fireEvent.click(screen.getByRole('button', { name: action }))
     }
-    expect(screen.getByRole('dialog')).toBeTruthy()
+    const form = { name: action === 'Edit Visa' ? 'Edit account' : 'Update Essentials balances' }
+    expect(screen.getByRole('dialog', form)).toBeTruthy()
     rerender(<AccountsSection {...props} hideSensitive />)
-    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByRole('dialog', form)).toBeNull()
+    expect(screen.queryByText(/280\.00/)).toBeNull()
     rerender(<AccountsSection {...props} />)
-    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByRole('dialog', form)).toBeNull()
   })
   it('removes an open payment sheet when sensitive mode turns on', () => {
     const props = {
@@ -284,7 +286,7 @@ describe('AccountsSection', () => {
     expect(within(editor).queryByRole('textbox', { name: /^Free to spend/ })).toBeNull()
   })
 
-  it('clears a local account filter and opens the account when a link leads to it', () => {
+  it('clears a local account filter and opens the account when a link leads to it', async () => {
     const accounts = [
       { id: 'acc-maybank', name: 'Maybank', bucket: 'Essentials', kind: 'Bank', remaining: 100, isArchived: false },
       { id: 'acc-cash', name: 'Travel cash', bucket: 'Rewards', kind: 'Cash', remaining: 20, isArchived: false },
@@ -297,6 +299,7 @@ describe('AccountsSection', () => {
       onUpdateAccount: vi.fn(),
       onRequestDeleteAccount: vi.fn(),
       onReconcileAccounts: vi.fn(),
+      onClearHighlightedAccount: vi.fn(),
     }
     const { rerender } = render(<AccountsSection {...props} />)
 
@@ -304,15 +307,70 @@ describe('AccountsSection', () => {
     expect(screen.queryByText('Maybank')).toBeNull()
 
     rerender(<AccountsSection {...props} highlightedAccountId="acc-maybank" />)
-    expect(screen.getByText('Maybank')).toBeTruthy()
     expect(screen.getByRole<HTMLInputElement>('searchbox', { name: 'Filter accounts' }).value).toBe('')
-    expect(screen.getByRole('button', { name: 'Edit Maybank' })).toBeTruthy()
+    expect(within(screen.getByRole('dialog', { name: 'Maybank' })).getByRole('button', { name: 'Edit Maybank' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Edit Travel cash' })).toBeNull()
+    // The address forgets the account before the panel opens, or Back would close it and open it again.
+    expect(props.onClearHighlightedAccount).toHaveBeenCalledTimes(1)
 
-    // It stays open once the highlight fades, and closes again by hand.
+    // It stays open once the link is forgotten, and closes again by hand.
     rerender(<AccountsSection {...props} highlightedAccountId={null} />)
-    expect(screen.getByRole('button', { name: 'Edit Maybank' })).toBeTruthy()
-    openAccount('Maybank')
-    expect(screen.getByRole('button', { name: 'Edit Maybank' }).closest('[inert]')).toBeTruthy()
+    expect(screen.getByRole('dialog', { name: 'Maybank' })).toBeTruthy()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  describe('the panel an account opens', () => {
+    type Account = React.ComponentProps<typeof AccountsSection>['accounts'][number]
+    const bank = { id: 'bank', name: 'Bank', bucket: 'Essentials', kind: 'Bank', remaining: 2000, isArchived: false } as Account
+    const visa = { id: 'visa', name: 'Visa', bucket: 'Essentials', kind: 'CreditCard', remaining: -280, creditLimit: 4000, isArchived: false } as Account
+    const props = {
+      accounts: [bank, visa], currency: 'MYR', hideSensitive: false,
+      onAddAccount: vi.fn(), onUpdateAccount: vi.fn(), onRequestDeleteAccount: vi.fn(), onReconcileAccounts: vi.fn(), onSettleCard: vi.fn(),
+    }
+
+    it('shows one account at a time and follows its balance while open', () => {
+      const { rerender } = render(<AccountsSection {...props} />)
+      expect(screen.queryByRole('dialog')).toBeNull()
+      openAccount('Visa')
+      const panel = screen.getByRole('dialog', { name: 'Visa' })
+      expect(panel.textContent).toMatch(/Owed.*280\.00/)
+      expect(panel.textContent).not.toContain('2,000.00')
+      rerender(<AccountsSection {...props} accounts={[bank, { ...visa, remaining: -95 }]} />)
+      expect(panel.textContent).toMatch(/Owed.*95\.00/)
+    })
+
+    it('stays underneath while the account is edited, then shows what changed', async () => {
+      render(<AccountsSection {...props} />)
+      openAccount('Visa')
+      fireEvent.click(screen.getByRole('button', { name: 'Edit Visa' }))
+      expect(screen.getByRole('dialog', { name: 'Edit account' })).toBeTruthy()
+      fireEvent.keyDown(document, { key: 'Escape' })
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit account' })).toBeNull())
+      expect(screen.getByRole('dialog', { name: 'Visa' })).toBeTruthy()
+    })
+
+    it('closes when its account is deleted and stays closed if the account comes back', async () => {
+      const { rerender } = render(<AccountsSection {...props} />)
+      openAccount('Visa')
+      fireEvent.click(screen.getByRole('button', { name: 'Delete Visa' }))
+      expect(props.onRequestDeleteAccount).toHaveBeenCalledWith('visa')
+      rerender(<AccountsSection {...props} accounts={[bank]} />)
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      rerender(<AccountsSection {...props} />)
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+
+    it('opens from a link that arrives before the accounts do', () => {
+      const { rerender } = render(<AccountsSection {...props} accounts={[]} highlightedAccountId="visa" />)
+      expect(screen.queryByRole('dialog')).toBeNull()
+      rerender(<AccountsSection {...props} highlightedAccountId={null} />)
+      expect(screen.getByRole('dialog', { name: 'Visa' })).toBeTruthy()
+    })
+
+    it.each(['Essentials', '1'])('opens nothing for a link to %s', target => {
+      render(<AccountsSection {...props} accounts={[bank, { ...visa, id: '1' }]} highlightedAccountId={target} />)
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
   })
 })

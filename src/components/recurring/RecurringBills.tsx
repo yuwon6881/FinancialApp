@@ -49,6 +49,7 @@ interface RecurringBillsProps {
   onUpdateReminder?: (id: string, settings: RecurringReminderSettings) => void
   onRequestPayEarly?: (id: string) => void
   onNavigateToLoan?: (loanId: string) => void
+  onUndoSkip?: (occurrence: ActiveRecurringPayment) => void
   accounts?: LedgerAccount[]
 }
 

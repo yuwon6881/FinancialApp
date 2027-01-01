@@ -13,6 +13,8 @@ import { buildStabilityPlanPoints, projectStabilityRecovery } from './stabilityR
 import { projectCategoryLimitProgress } from './optimisticCategoryLimits'
 import { financialDayEnd, plannedTargets } from './planTargets'
 import { occurrencePaidSoFar } from './recurringPayments'
+import { projectSkippedBill, projectUndoneSkip, undoneSkip } from './optimisticSkippedBills'
+import { settledTransactionId } from './skippedBills'
 
 export interface OptimisticDashboardInputs {
   activeOps: QueuedOp[]
@@ -183,6 +185,7 @@ function applyQueuedBillSchedules(data: DashboardData, activeOps: readonly Queue
   })
   data.pendingNotifications = data.pendingNotifications.filter(notification =>
     asksFor.get(notification.recurringPaymentId) !== false)
+  data.skippedBills = data.skippedBills?.filter(bill => asksFor.get(bill.recurringPaymentId) !== false)
 }
 
 export function computeOptimisticDashboard(
@@ -402,28 +405,40 @@ export function computeOptimisticDashboard(
     selectedRange.end,
   )
 
-  // Each trend point is the Growth balance at the end of its own cycle, so it moves by exactly the
-  // queued Growth changes dated on or before that end. Shifting every point from the selected cycle
+  // Each trend point holds the balances at the end of its own cycle, so it moves by exactly the
+  // queued changes dated on or before that end. Shifting every point from the selected cycle
   // on left a backdated change out of the earlier points and pulled a later-dated one into them.
-  const baseGrowthTimeline = bucketTransactions(transactions)
-  const projectedGrowthTimeline = bucketTransactions(projectedTransactions)
-  const growthDeltaByCycle = new Map<string, number>()
-  const growthDeltaThrough = (cycleKey: string) => {
-    const cached = growthDeltaByCycle.get(cycleKey)
-    if (cached !== undefined) return cached
+  const baseTimeline = bucketTransactions(transactions)
+  const projectedTimeline = bucketTransactions(projectedTransactions)
+  const trendDeltaByCycle = new Map<string, Record<(typeof buckets)[number], number>>()
+  const trendDeltaThrough = (cycleKey: string) => {
+    const cached = trendDeltaByCycle.get(cycleKey)
+    if (cached) return cached
     const [year, month] = cycleKey.split('-').map(Number)
-    let delta = 0
+    const delta = { Essentials: 0, Growth: 0, Stability: 0, Rewards: 0 }
     if (year && month) {
       const end = dateKey(getCycleRangeDates(year, month, data.setting.cycleDay).end)
-      const through = (items: Transaction[]) => netBucketAmount(items.filter(transaction => transaction.date <= end), 'Growth')
-      delta = through(projectedGrowthTimeline) - through(baseGrowthTimeline)
+      const before = baseTimeline.filter(transaction => transaction.date <= end)
+      const after = projectedTimeline.filter(transaction => transaction.date <= end)
+      for (const bucket of buckets) delta[bucket] = netBucketAmount(after, bucket) - netBucketAmount(before, bucket)
     }
-    growthDeltaByCycle.set(cycleKey, delta)
+    trendDeltaByCycle.set(cycleKey, delta)
     return delta
   }
   const adjustTrend = (points: DashboardData['trendPoints']) => points.map(point => {
-    const delta = growthDeltaThrough(point.cycleKey)
-    return delta === 0 ? point : { ...point, balance: point.balance + delta }
+    const delta = trendDeltaThrough(point.cycleKey)
+    if (buckets.every(bucket => delta[bucket] === 0)) return point
+    const { balances } = point
+    return {
+      ...point,
+      balance: point.balance + delta.Growth,
+      ...(balances && { balances: {
+        Essentials: balances.Essentials + delta.Essentials,
+        Growth: balances.Growth + delta.Growth,
+        Stability: balances.Stability + delta.Stability,
+        Rewards: balances.Rewards + delta.Rewards,
+      } }),
+    }
   })
   data.trendPoints = adjustTrend(data.trendPoints)
   data.last3TrendPoints = adjustTrend(data.last3TrendPoints)
@@ -437,8 +452,14 @@ export function computeOptimisticDashboard(
 
   // A completed outbox operation can still be present when the refreshed ledger arrives.
   const baseTransactionIds = new Set(transactions.map(transaction => String(transaction.id)))
-  // Occurrence state is also visible independently from its projected Ledger row.
-  for (const operation of activeOps) {
+  // Occurrence state is also visible independently from its projected Ledger row. In the order it was
+  // done: a bill can be skipped, brought back and skipped again before any of it is sent.
+  for (const operation of [...activeOps].sort((left, right) => left.createdAt - right.createdAt)) {
+    const undone = undoneSkip(operation)
+    if (undone) {
+      projectUndoneSkip(data, operation, undone)
+      continue
+    }
     if (operation.entity !== 'recurringOccurrence' || operation.type !== 'settle') continue
     const result = operation.payload?.resultTransaction
     if (operation.isCompleted && result && typeof result === 'object' && 'id' in result &&
@@ -498,6 +519,7 @@ export function computeOptimisticDashboard(
         paidDate: status === 'Paid' && typeof operation.payload?.paidDate === 'string'
           ? operation.payload.paidDate
           : null,
+        skipTransactionId: status === 'Discarded' ? settledTransactionId(operation.payload) : undefined,
       }
     }
     // A part-paid bill still needs reviewing, so its prompt stays with the remaining amount.
@@ -512,6 +534,7 @@ export function computeOptimisticDashboard(
         }
       }
     } else {
+      if (status === 'Discarded') projectSkippedBill(data, noti, settledTransactionId(operation.payload))
       data.pendingNotifications = data.pendingNotifications.filter(notification =>
         notification.recurringPaymentId !== paymentId || notification.billingDate !== occurrenceDate)
     }

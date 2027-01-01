@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { CheckCircle2 } from 'lucide-react'
 import { describeDueDistance, isVariableBill, upcomingBills } from '../../lib/billReview'
 import { formatDateForApi } from '../../lib/cycle'
@@ -15,10 +16,12 @@ interface BillReviewEmptyProps {
   onClose: () => void
   onViewBills: () => void
   onAddBill: () => void
+  /** Shown above what is coming up. */
+  children?: ReactNode
 }
 
 /** Nothing is waiting: say so, then show what will be waiting next. */
-export function BillReviewEmpty({ bills, currency, hideSensitive, onClose, onViewBills, onAddBill }: BillReviewEmptyProps) {
+export function BillReviewEmpty({ bills, currency, hideSensitive, onClose, onViewBills, onAddBill, children }: BillReviewEmptyProps) {
   const today = formatDateForApi(useFinancialToday())
   const upcoming = upcomingBills(bills, today)
   const hasBills = bills.length > 0
@@ -36,6 +39,8 @@ export function BillReviewEmpty({ bills, currency, hideSensitive, onClose, onVie
             : 'Add a bill and it will wait here on the day it is due, so you can confirm what was paid.'}
         </p>
       </div>
+
+      {children}
 
       {upcoming.length > 0 && (
         <section aria-labelledby="bill-review-upcoming">

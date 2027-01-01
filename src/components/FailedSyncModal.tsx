@@ -85,7 +85,7 @@ function describeOp(op: QueuedOp): string {
 // undo snapshots, and fields already shown in the card header.
 const SUPPRESSED_KEYS = new Set([
   'id', 'isPendingSync', 'syncVersion',
-  'undoSnapshot', 'undoReconciliation',
+  'undoSnapshot', 'undoReconciliation', 'restoredBill',
   'optimisticTransaction', 'resultTransaction',
   'actions', 'beforeSnapshots', 'transactions', 'transactionIds', 'moves',
   'name', 'description',
@@ -198,12 +198,13 @@ function statusBadgeClass(status: string): string {
   const s = status.toLowerCase()
   if (s === 'paid' || s === 'paid off' || s === 'settledbyloanpayoff') return 'bg-emerald-500/15 text-emerald-500'
   if (s === 'part paid' || s === 'partiallypaid') return 'bg-primary/15 text-accent-ink'
-  if (s === 'discarded') return 'bg-muted text-muted-foreground'
+  if (s === 'skipped') return 'bg-muted text-muted-foreground'
   return 'bg-amber-500/15 text-amber-500'
 }
 
 function statusLabel(status: string): string {
   if (status === 'PartiallyPaid') return 'Part paid'
+  if (status === 'Discarded') return 'Skipped'
   if (status === 'SettledByLoanPayoff') return 'Paid off'
   return status
 }

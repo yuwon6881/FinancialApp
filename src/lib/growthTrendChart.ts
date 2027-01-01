@@ -2,7 +2,7 @@ import type { TrendPoint } from '../types'
 import { MONTH_NAMES } from './cycle'
 import { roundMoney } from './money'
 
-/** Plot area inside the Growth trend's 500x120 view box. */
+/** Plot area inside the bucket trend's 500x120 view box. */
 export const TREND_PLOT = { left: 15, right: 485, top: 15, bottom: 105 } as const
 
 /** Months since year 0 for a `yyyy-MM` cycle key; null when the key is missing or malformed. */
@@ -13,20 +13,29 @@ export function cycleOrdinal(cycleKey: string | undefined): number | null {
   return month >= 1 && month <= 12 ? Number(match[1]) * 12 + month : null
 }
 
+const trendRange = (points: readonly TrendPoint[]) => {
+  const balances = points.map(point => point.balance)
+  return { min: Math.min(0, ...balances), max: Math.max(0, ...balances) }
+}
+
+/** Where zero sits on the plot: its floor, unless a balance goes below it. */
+export function trendZeroLine(points: readonly TrendPoint[]): number {
+  const { min, max } = trendRange(points)
+  return max === min ? TREND_PLOT.bottom : TREND_PLOT.bottom - (-min / (max - min)) * (TREND_PLOT.bottom - TREND_PLOT.top)
+}
+
 /**
- * Plot positions for the Growth trend.
+ * Plot positions for a bucket's trend.
  *
  * x follows the cycle each point belongs to, not its index: the all-time series thins to one point
  * per year past two years and ends on the selected cycle, so an index axis would squeeze the last
- * few months into the same width as a whole year. y spans the points' own range (with zero kept in
- * view when every balance is positive, since this is a running balance); it never pads the top to
- * an arbitrary floor that flattened small balances.
+ * few months into the same width as a whole year. y spans the points' own range with zero always
+ * kept in view, since this is a running balance that may also be overdrawn; it never pads the top
+ * to an arbitrary floor that flattened small balances.
  */
 export function trendPositions(points: readonly TrendPoint[]): Array<{ x: number; y: number }> {
   if (points.length === 0) return []
-  const balances = points.map(point => point.balance)
-  const min = Math.min(0, ...balances)
-  const max = Math.max(...balances)
+  const { min, max } = trendRange(points)
   const span = max - min
   const ordinals = points.map(point => cycleOrdinal(point.cycleKey))
   const dated = ordinals.every((ordinal): ordinal is number => ordinal !== null)
@@ -37,10 +46,7 @@ export function trendPositions(points: readonly TrendPoint[]): Array<{ x: number
   return points.map((point, index) => {
     const position = dated ? (ordinals[index] as number) - first : index
     const x = last === first ? (TREND_PLOT.left + TREND_PLOT.right) / 2 : TREND_PLOT.left + (position / (last - first)) * width
-    // A flat series sits mid-height rather than on the floor, unless it is flat at zero.
-    const y = span === 0
-      ? (max === 0 ? TREND_PLOT.bottom : TREND_PLOT.top + height / 2)
-      : TREND_PLOT.bottom - ((point.balance - min) / span) * height
+    const y = span === 0 ? TREND_PLOT.bottom : TREND_PLOT.bottom - ((point.balance - min) / span) * height
     return { x, y }
   })
 }

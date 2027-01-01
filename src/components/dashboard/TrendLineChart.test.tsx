@@ -22,11 +22,11 @@ describe('TrendLineChart sensitive accessibility', () => {
         darkMode: false,
         formatSensitive: () => '••••',
       }}>
-        <TrendLineChart dashboardData={dashboardData} growthBalance={1_250} />
+        <TrendLineChart dashboardData={dashboardData} categories={[{ name: 'Growth', remaining: 1_250 }]} />
       </AppPrefsContext.Provider>,
     )
 
-    expect(screen.getByText('Growth balance trend values are hidden.')).toBeTruthy()
+    expect(screen.getByText('Growth balances are hidden.')).toBeTruthy()
     expect(container.querySelector('svg')?.closest('[aria-hidden="true"]')).toBeTruthy()
     expect(container.querySelector('table')?.textContent).not.toMatch(/\$|[+−]|250/)
     expect(container.textContent).not.toContain('$1,000')
@@ -42,7 +42,7 @@ describe('TrendLineChart ranges', () => {
       darkMode: false,
       formatSensitive: (value: number) => `USD ${value}`,
     }}>
-      <TrendLineChart dashboardData={dashboardData as never} growthBalance={0} />
+      <TrendLineChart dashboardData={dashboardData as never} categories={[{ name: 'Growth', remaining: 1_200 }, { name: 'Essentials', remaining: -50 }]} />
     </AppPrefsContext.Provider>,
   )
 
@@ -63,6 +63,45 @@ describe('TrendLineChart ranges', () => {
       ['Feb 2026', '$1,250.00', '+$250.00'],
       ['Jan 2026', '$1,000.00', '—'],
     ])
+  })
+
+  const balances = (Essentials: number, Growth: number, Stability: number, Rewards: number) => ({ Essentials, Growth, Stability, Rewards })
+  const allBuckets = {
+    setting: { selectedYear: 2026 },
+    trendPoints: [
+      { month: 'Jan', cycleKey: '2026-01', balance: 1_000, balances: balances(300, 1_000, 5_000, 40) },
+      { month: 'Feb', cycleKey: '2026-02', balance: 1_200, balances: balances(-50, 1_200, 5_100, 40) },
+    ],
+    last3TrendPoints: [{ month: 'Feb', cycleKey: '2026-02', balance: 1_200, balances: balances(-50, 1_200, 5_100, 40) }],
+    last6TrendPoints: [],
+  }
+
+  it('starts on Growth and shows whichever bucket is picked, in the chart and month by month', () => {
+    renderChart(allBuckets)
+    const picker = within(screen.getByRole('group', { name: 'Bucket' }))
+    expect(picker.getAllByRole('button').map(button => button.textContent)).toEqual(['Essentials', 'Growth', 'Stability', 'Rewards'])
+    expect(picker.getByRole('button', { name: 'Growth' }).getAttribute('aria-pressed')).toBe('true')
+
+    fireEvent.click(picker.getByRole('button', { name: 'Essentials' }))
+    const chart = within(screen.getByRole('region', { name: 'Essentials over time' }))
+    expect(chart.getByRole('img').getAttribute('aria-label')).toContain('Essentials balance over the full year, from Jan 2026 at USD 300 to Feb 2026 at USD -50')
+    expect(chart.getByText('Balance').parentElement?.textContent).toMatch(/−\$50\.00/)
+    const table = within(screen.getByRole('region', { name: 'Month by month' }))
+    expect(table.getAllByRole('row').slice(1).map(row => [...row.children].map(cell => cell.textContent))).toEqual([
+      ['Feb 2026', '−$50.00', '−$350.00'],
+      ['Jan 2026', '$300.00', '—'],
+    ])
+
+    // Changing the range keeps the bucket.
+    fireEvent.click(screen.getByRole('button', { name: 'Last 3 cycles' }))
+    expect(screen.getByRole('region', { name: 'Essentials over time' })).toBeTruthy()
+  })
+
+  // Figures saved before the server sent every bucket hold Growth alone; the others are unknown, not zero.
+  it('offers no choice of bucket while only Growth is known', () => {
+    renderChart({ ...allBuckets, trendPoints: allBuckets.trendPoints.map(({ balances: _balances, ...point }) => point), last3TrendPoints: [] })
+    expect(screen.queryByRole('group', { name: 'Bucket' })).toBeNull()
+    expect(screen.getByRole('region', { name: 'Growth over time' })).toBeTruthy()
   })
 
   it('offers an all-time range drawn from the year-end series', () => {

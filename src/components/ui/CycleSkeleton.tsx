@@ -128,7 +128,7 @@ export const CycleSkeleton: React.FC<CycleSkeletonProps> = ({ variant, fullPage 
         {section === 'spending' && <><ReportSpendingSkeleton /><CycleCalendarSkeleton /></>}
         {section === 'trends' && (
           <div className="grid gap-8 @4xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @4xl:gap-6">
-            {['h-56', 'h-96'].map(height => (
+            {['h-104', 'h-96'].map(height => (
               <div key={height} className="space-y-3">
                 <div className="space-y-2"><Skeleton className="h-5 w-40" /><Skeleton className="h-3.5 w-48" /></div>
                 <PanelSkeleton height={height} />

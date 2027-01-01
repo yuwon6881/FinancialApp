@@ -1,18 +1,23 @@
 import type { ReactNode } from 'react'
+import type { ActiveRecurringPayment } from '../../types'
 import { financialCalendarDate } from '../../lib/financialDate'
 import { getBillTimelineAmount, type BillTimelineModel } from '../../lib/billTimeline'
 import { formatOccurrenceDate } from './formatters'
 import { panelClass } from '../ui/panelStyles'
+import { UndoSkipButton } from './UndoSkipButton'
+import { canUndoSkip } from '../../lib/billGroups'
 
 const labels = {
   Paid: 'Paid', PartiallyPaid: 'Part paid', Pending: 'Outstanding',
   Discarded: 'Skipped', SettledByLoanPayoff: 'Closed by loan settlement',
 }
 
-export function HistoricalBills({ model, day, money }: {
+export function HistoricalBills({ model, day, money, hideSensitive = false, onUndoSkip }: {
   model: BillTimelineModel
   day: string | null
   money: (amount: number) => ReactNode
+  hideSensitive?: boolean
+  onUndoSkip?: (occurrence: ActiveRecurringPayment) => void
 }) {
   if (model.endTime >= financialCalendarDate().getTime()) return null
   const rows = model.timelineNodes.filter(node => !day || node.dueDate === day).flatMap(node => node.bills)
@@ -34,6 +39,11 @@ export function HistoricalBills({ model, day, money }: {
                 </p>
               </div>
               <span className="tabular-nums">{fallback && 'Recorded '}{amount == null ? 'Unavailable' : money(amount)}</span>
+              {onUndoSkip && canUndoSkip(row) && (
+                <div className="flex w-full justify-end">
+                  <UndoSkipButton name={row.name} dueDate={row.dueDate} disabled={hideSensitive} onClick={() => onUndoSkip(row)} />
+                </div>
+              )}
             </li>
           )
         })}

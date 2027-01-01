@@ -1,10 +1,11 @@
-import type { LedgerAccount, PendingNotification, RecurringPayment, RecurringReminderSettings, StabilityReloadAnswer, Transaction } from '../../types'
+import type { LedgerAccount, PendingNotification, RecurringPayment, RecurringReminderSettings, SkippedBill, StabilityReloadAnswer, Transaction } from '../../types'
 import { createFinalId, enqueue as rawEnqueue, type OutboxPayload } from '../../lib/outbox'
 import { triggerHaptic } from '../../lib/haptics'
 import { financialDate } from '../../lib/financialDate'
 import { BILL_FIELD_GROUPS, withNewestCopy } from '../../lib/newestCopy'
 import { dateAfterNext, toggledBillDates } from '../../lib/billReschedule'
 import { settlementAccountId } from '../../lib/recurringPayments'
+import { undoSkipPayload } from '../../lib/skippedBills'
 import type { UseOutboxResult } from '../../lib/useOutbox'
 import type { AppDialogs } from '../useAppDialogs'
 import type { ToastAction, ToastTone } from '../../components/ui/ToastViewport'
@@ -91,8 +92,9 @@ export function createRecurringActions(deps: RecurringActionDependencies) {
     }))
   }
 
-  const handleDiscardSubscription = (noti: PendingNotification) => {
-    if (!guardSensitive()) return
+  /** Skips one bill. False when it was not, because amounts are hidden. */
+  const handleDiscardSubscription = (noti: PendingNotification): boolean => {
+    if (!guardSensitive()) return false
     const transactionId = createFinalId('transaction')
     const postedAt = new Date().toISOString()
     const payment = allRecurringPayments.find(item => item.id === noti.recurringPaymentId)
@@ -115,6 +117,12 @@ export function createRecurringActions(deps: RecurringActionDependencies) {
       isPendingSync: true,
       },
     }))
+    return true
+  }
+
+  const handleUndoSkip = (bill: SkippedBill) => {
+    if (!guardSensitive()) return
+    mutateQueue(prev => enqueue(prev, 'transaction', 'delete', bill.transactionId, undoSkipPayload(bill), true))
   }
 
   const handleAddPayment = (newPay: Omit<RecurringPayment, 'id'>) => {
@@ -260,6 +268,7 @@ export function createRecurringActions(deps: RecurringActionDependencies) {
   return {
     handleConfirmSubscription,
     handleDiscardSubscription,
+    handleUndoSkip,
     handleAddPayment,
     handleToggleActive,
     handleUpdatePayment,

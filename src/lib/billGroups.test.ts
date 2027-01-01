@@ -43,6 +43,16 @@ describe('getBillCycleState', () => {
     expect(getBillCycleState(bill({ nextDueDate: null }), [], today)).toMatchObject({ group: 'upcoming', date: null })
   })
 
+  it('keeps hold of a bill skipped this cycle, so it can be brought back', () => {
+    const skip = occ({ id: 'skip', dueDate: '2026-10-05', status: 'Discarded', isDiscarded: true })
+    const state = getBillCycleState(bill({ nextDueDate: '2026-11-05' }), [skip], today)
+    expect(state).toMatchObject({ group: 'upcoming', occurrence: null, skipped: skip, date: '2026-11-05' })
+    expect(describeBillDue(state, fmt)).toBe('Skipped 2026-10-05')
+    // One still owed, or paid, is what the row is about instead.
+    expect(getBillCycleState(bill(), [skip, occ()], today).skipped).toBeNull()
+    expect(getBillCycleState(bill(), [skip, occ({ status: 'Paid', isPaid: true })], today).skipped).toBeNull()
+  })
+
   it('files paused and ended bills together, whatever they owe', () => {
     expect(getBillCycleState(bill({ active: false }), [occ({ dueDate: '2026-10-01' })], today).group).toBe('paused')
     const ended = getBillCycleState(bill({ endDate: '2026-09-30' }), [], today)

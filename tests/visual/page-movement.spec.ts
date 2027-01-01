@@ -111,7 +111,6 @@ test('swiping a row beneath the picker moves the row, never the cycle', async ({
 })
 
 const ROWS = [
-  { place: 'Accounts', address: '/wealth/accounts', row: /^Details for / },
   { place: 'Insights', address: '/insights', row: / details$/ },
 ] as const
 

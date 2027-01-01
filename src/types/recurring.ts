@@ -210,4 +210,6 @@ export interface ActiveRecurringPayment {
   isDiscarded: boolean
   status: "Pending" | "PartiallyPaid" | "Paid" | "Discarded" | "SettledByLoanPayoff"
   paidDate?: string | null
+  /** The ledger row a skipped bill left. Removing it undoes the skip. */
+  skipTransactionId?: string | null
 }

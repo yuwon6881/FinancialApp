@@ -1576,6 +1576,41 @@ describe('enqueue', () => {
   })
 })
 
+describe('undoing a skipped bill', () => {
+  const marker = (id: string) => ({ id, amount: 0, ledgerCategory: 'Discarded', recurringPaymentId: 'rec-1', recurringOccurrenceDate: '2026-09-15' })
+  const skip = (queue: QueuedOp[], id: string) => enqueue(queue, 'recurringOccurrence', 'settle', 'rec-1:2026-09-15', {
+    recurringPaymentId: 'rec-1', occurrenceDate: '2026-09-15', status: 'Discarded', optimisticTransaction: marker(id),
+  })
+  const undo = (queue: QueuedOp[], id: string, inFlight?: ReadonlySet<string>) =>
+    enqueue(queue, 'transaction', 'delete', id, { name: 'Gym', undoSnapshot: marker(id) }, true, inFlight)
+  const kinds = (queue: QueuedOp[]) => queue.map(op => `${op.entity}:${op.type}:${op.targetId}`)
+
+  it('sends neither when the skip has not left the device', () => {
+    const other = makeOp({ id: 'other', entity: 'recurringOccurrence', type: 'settle', targetId: 'rec-2:2026-09-15', payload: { status: 'Discarded' } })
+    expect(undo(skip([other], 'skip-1'), 'skip-1')).toEqual([other])
+  })
+
+  it('goes out after a skip that may have reached the server', () => {
+    const queued = skip([], 'skip-1')
+    const both = ['recurringOccurrence:settle:rec-1:2026-09-15', 'transaction:delete:skip-1']
+    expect(kinds(undo(queued.map(op => ({ ...op, wasSent: true })), 'skip-1'))).toEqual(both)
+    expect(kinds(undo(queued, 'skip-1', new Set([queued[0].id])))).toEqual(both)
+  })
+
+  it('lets the same bill be skipped again while the undo is still waiting', () => {
+    const undone = undo(skip([], 'skip-1').map(op => ({ ...op, wasSent: true })), 'skip-1')
+    const again = skip(undone, 'skip-2')
+    expect(again).toHaveLength(3)
+    // A second press is still only one skip.
+    expect(skip(again, 'skip-3')).toHaveLength(3)
+  })
+
+  it('says the bill is back, not that a transaction was deleted', () => {
+    const [op] = undo([], 'skip-1')
+    expect(getSyncSuccessToast(op)).toMatchObject({ title: 'Skip undone', message: '"Gym" is back in Bills to review.' })
+  })
+})
+
 describe('a bill with payments waiting beside it', () => {
   const add = makeOp({ id: 'add', entity: 'recurringPayment', type: 'add', targetId: 'rec-1', payload: { name: 'Rent', dueDate: 15, active: true } })
   const update = makeOp({ id: 'update', entity: 'recurringPayment', type: 'update', targetId: 'rec-1', payload: { dueDate: 20, active: true } })

@@ -28,6 +28,20 @@ const wireDashboard = (cycleSummaryInsights: unknown): WireDashboardData => ({
   cycleSummaryInsights,
 } as unknown as WireDashboardData)
 
+describe('mapDashboardCore trend points', () => {
+  it('decodes every bucket, and leaves them absent when the server sent Growth alone', () => {
+    const growthOnly = { cycleKey: '2026-07', month: 'Jul', balance: obfuscateAmount(100) }
+    const everyBucket = {
+      cycleKey: '2026-08', month: 'Aug', balance: obfuscateAmount(120),
+      balances: { Essentials: obfuscateAmount(-50.25), Growth: obfuscateAmount(120), Stability: obfuscateAmount(900), Rewards: obfuscateAmount(0) },
+    }
+    const core = mapDashboardCore({ ...wireDashboard(null), trendPoints: [growthOnly, everyBucket], allTimeTrendPoints: [everyBucket] })
+    expect(core.trendPoints[0].balances).toBeUndefined()
+    expect(core.trendPoints[1].balances).toEqual({ Essentials: -50.25, Growth: 120, Stability: 900, Rewards: 0 })
+    expect(core.allTimeTrendPoints?.[0].balances?.Stability).toBe(900)
+  })
+})
+
 describe('mapDashboardCore cycle summary insights', () => {
   // A cycle with no reportable expenses sends these as explicit nulls. Decoding a null as an
   // amount produced 0, so the report card claimed a real "$0.00 per day" average and a $0.00

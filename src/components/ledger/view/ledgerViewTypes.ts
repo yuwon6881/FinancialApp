@@ -111,6 +111,7 @@ export interface UseLedgerViewOptions {
   onAiExportRequestConsumed?: () => void
   aiExportRequest?: any
   hideSensitive: boolean
+  isOffline?: boolean
   formRef: React.RefObject<any>
   preferredPageSize?: number
   preferredSortOrder?: TransactionSort

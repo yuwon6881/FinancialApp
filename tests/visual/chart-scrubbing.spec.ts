@@ -58,6 +58,6 @@ test('line chart readouts stay outside the plot while the pointer scrubs', async
   await expect(forecast).toHaveCount(0)
 
   await page.goto('/insights?section=trends', { waitUntil: 'domcontentloaded' })
-  const trend = page.getByRole('region', { name: 'Growth ledger balance' })
+  const trend = page.getByRole('region', { name: 'Growth over time' })
   await checkScrubbing(page, trend.getByRole('img'), trend.locator('[data-chart-point-readout]'))
 })

@@ -1,5 +1,6 @@
 import type { EntityKind, OpType, QueuedOp } from './outboxTypes'
 import { buildMutationSuccessToast, buildUndoSuccessToast } from './mutationToast'
+import { undoneSkip } from './optimisticSkippedBills'
 
 type ToastTone = 'info' | 'success' | 'warning' | 'error'
 
@@ -168,6 +169,10 @@ export function describeFailedOp(op: QueuedOp): string {
 }
 
 export function getSyncSuccessToast(op: QueuedOp): ToastCopy | null {
+  if (undoneSkip(op)) {
+    const name = op.payload?.name?.trim()
+    return { title: 'Skip undone', message: `${name ? `"${name}"` : 'The bill'} is back in Bills to review.`, tone: 'success' }
+  }
   if (op.isUndo) {
     const entityName = ENTITY_LABELS[op.entity] || 'Item'
     const itemName = [op.payload?.description, op.payload?.name, op.payload?.symbol]

@@ -141,7 +141,7 @@ export function BillReviewDetails({
           Remove
         </Button>
         <Button
-          variant="secondary"
+          variant="tertiary"
           size="sm"
           onClick={onSkip}
           disabled={hideSensitive || partPaid}

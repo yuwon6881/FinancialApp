@@ -74,9 +74,81 @@ describe('fetchPagedTransactions', () => {
 
     await exportTransactionsCsv({ search: '  coffee  ', sort: 'amount-asc' })
 
-    const url = new URL(String(fetchMock.mock.calls[0][0]))
+    const url = new URL(String(fetchMock.mock.calls[0][0]), 'https://example.test')
+    expect(url.pathname).toMatch(/\/transactions\/export$/)
     expect(url.searchParams.get('search')).toBe('coffee')
     expect(url.searchParams.get('sort')).toBe('amount-asc')
+  })
+
+  it('forwards modern ledger filters, parses UTF-8 filenames, and surfaces API errors on export', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      headers: { get: () => "attachment; filename*=UTF-8''ledger%202026.csv" },
+      blob: async () => new Blob(['Date,Description\n']),
+    }).mockResolvedValueOnce({
+      ok: false,
+      status: 503,
+      headers: { get: () => null },
+      json: async () => ({ message: 'Export temporarily unavailable' }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const result = await exportTransactionsCsv({
+      search: 'visa',
+      searchMode: 'terms',
+      ledgerCategories: ['Essentials', 'Stability'],
+      categories: ['Food'],
+      txType: ['outflow', 'transfer'],
+      reloadFilter: 'needs-put-back',
+      accountIds: ['acc-1', 'acc-2'],
+      startDate: '2026-01-01',
+      endDate: '2026-06-30',
+      minAmount: 10,
+      maxAmount: 200,
+      recurringFilter: 'exclude',
+      wishlistFilter: 'only',
+      sort: 'date-asc',
+    })
+
+    expect(result.filename).toBe('ledger 2026.csv')
+    const url = new URL(String(fetchMock.mock.calls[0][0]), 'https://example.test')
+    expect(url.searchParams.get('searchMode')).toBe('terms')
+    expect(url.searchParams.get('ledgerCategory')).toBe('Essentials,Stability')
+    expect(url.searchParams.get('category')).toBe('Food')
+    expect(url.searchParams.get('txType')).toBe('outflow,transfer')
+    expect(url.searchParams.get('reloadFilter')).toBe('needs-put-back')
+    expect(url.searchParams.get('accountId')).toBe('acc-1,acc-2')
+    expect(url.searchParams.get('recurringFilter')).toBe('exclude')
+    expect(url.searchParams.get('wishlistFilter')).toBe('only')
+
+    await expect(exportTransactionsCsv({})).rejects.toThrow('Export temporarily unavailable')
+  })
+
+  it('does not crash when API_BASE_URL is a relative production proxy path', async () => {
+    vi.resetModules()
+    vi.doMock('./client', async () => {
+      const actual = await vi.importActual<typeof import('./client')>('./client')
+      return {
+        ...actual,
+        API_BASE_URL: '/api',
+        apiFetch: vi.fn(async (path: string) => {
+          expect(path).toBe('/transactions/export?all=true&sort=date-desc')
+          return new Response('Date\n', {
+            status: 200,
+            headers: { 'content-disposition': 'attachment; filename="prod.csv"' },
+          })
+        }),
+      }
+    })
+    try {
+      const { exportTransactionsCsv: prodExport } = await import('./transactions')
+      const res = await prodExport({ sort: 'date-desc' })
+      expect(res.filename).toBe('prod.csv')
+    } finally {
+      vi.doUnmock('./client')
+      vi.resetModules()
+    }
   })
 })
 

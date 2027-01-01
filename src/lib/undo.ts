@@ -163,7 +163,7 @@ export function buildUndoAction(
         ? result.transaction
         : undefined
       return transaction && typeof transaction === 'object' && 'id' in transaction && transaction.id != null
-        ? action('transaction', 'delete', String(transaction.id), { undoSnapshot: transaction })
+        ? action('transaction', 'delete', String(transaction.id), { name: op.payload?.name, undoSnapshot: transaction })
         : undefined
     }
     case 'taxReliefCategory:add': {

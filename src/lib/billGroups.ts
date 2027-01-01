@@ -1,6 +1,7 @@
-import type { ActiveRecurringPayment, RecurringPayment } from '../types'
+import type { ActiveRecurringPayment, RecurringPayment, SkippedBill } from '../types'
 import { financialCalendarDate } from './financialDate'
 import { hasBillingEnded } from './recurringPayments'
+import { getTransactionCyclePlacement } from './transactionCyclePlacement'
 
 /** Where a bill sits on the Bills list: what needs paying first comes first. */
 export type BillGroupId = 'overdue' | 'due-soon' | 'later' | 'paid' | 'upcoming' | 'paused'
@@ -21,6 +22,8 @@ export interface BillCycleState {
   group: BillGroupId
   /** The occurrence this cycle the row is about: the first one still owed, else the latest settled. */
   occurrence: ActiveRecurringPayment | null
+  /** The bill skipped this cycle, when nothing else of it is owed or paid. */
+  skipped: ActiveRecurringPayment | null
   /** The date the row talks about (yyyy-MM-dd), when there is one. */
   date: string | null
   /** Whole days from today to `date`; negative when it has passed. */
@@ -58,15 +61,16 @@ export function getBillCycleState(
     .sort((left, right) => left.dueDate.localeCompare(right.dueDate))
   const owed = own.find(occurrence => isOwed(occurrence.status)) ?? null
   const settled = [...own].reverse().find(occurrence => isSettled(occurrence.status)) ?? null
+  const skipped = owed || settled ? null : [...own].reverse().find(occurrence => occurrence.status === 'Discarded') ?? null
   const now = todayNumber(today)
   const away = (date: string | null) => (date ? dayNumber(date) - now : null)
 
   if (!payment.active || (ended && !owed)) {
-    return { group: 'paused', occurrence: owed ?? settled, date: ended ? payment.endDate ?? null : null, daysAway: null, ended }
+    return { group: 'paused', occurrence: owed ?? settled, skipped, date: ended ? payment.endDate ?? null : null, daysAway: null, ended }
   }
   if (!owed && settled) {
     const date = settled.paidDate?.slice(0, 10) || settled.dueDate
-    return { group: 'paid', occurrence: settled, date, daysAway: away(date), ended }
+    return { group: 'paid', occurrence: settled, skipped, date, daysAway: away(date), ended }
   }
 
   const date = owed?.dueDate ?? payment.nextDueDate ?? null
@@ -76,7 +80,7 @@ export function getBillCycleState(
     : daysAway != null && daysAway < DUE_SOON_DAYS
       ? 'due-soon'
       : owed ? 'later' : 'upcoming'
-  return { group, occurrence: owed, date, daysAway, ended }
+  return { group, occurrence: owed, skipped, date, daysAway, ended }
 }
 
 /** The short line under a bill's name: when it is due, or when it was paid. */
@@ -88,6 +92,7 @@ export function describeBillDue(state: BillCycleState, formatDate: (iso: string)
     const prefix = state.occurrence?.status === 'SettledByLoanPayoff' ? 'Paid off' : 'Paid'
     return state.date ? `${prefix} ${formatDate(state.date)}` : prefix
   }
+  if (state.skipped) return `Skipped ${formatDate(state.skipped.dueDate)}`
   if (state.date == null || state.daysAway == null) return 'No date this cycle'
   if (state.daysAway < -1) return `${-state.daysAway} days overdue`
   if (state.daysAway === -1) return 'Due yesterday'
@@ -102,4 +107,27 @@ export function groupBills<T extends { state: BillCycleState }>(rows: readonly T
   return BILL_GROUP_ORDER
     .map(id => ({ id, label: BILL_GROUP_LABELS[id], rows: rows.filter(row => row.state.group === id) }))
     .filter(group => group.rows.length > 0)
+}
+
+/** A paused or deleted bill is never asked for, so bringing one of its bills back would show nothing. */
+export const canUndoSkip = (row: ActiveRecurringPayment): boolean =>
+  row.status === 'Discarded' && Boolean(row.skipTransactionId) && row.isActiveSchedule !== false
+
+/** A skipped bill as one cycle's list holds it, or null when there is nothing to undo it with. */
+export function skippedBillFrom(row: ActiveRecurringPayment, cycleDay: number): SkippedBill | null {
+  if (!row.skipTransactionId || !canUndoSkip(row)) return null
+  const [year, month] = row.dueDate.split('-').map(Number)
+  return {
+    id: row.id,
+    recurringPaymentId: row.recurringPaymentId,
+    name: row.name,
+    amount: Math.abs(row.scheduledAmount ?? row.amount ?? 0),
+    category: row.category,
+    ledgerCategory: row.ledgerCategory,
+    billingDate: row.dueDate,
+    year,
+    month,
+    cycleLabel: getTransactionCyclePlacement(row.dueDate, cycleDay)?.label ?? '',
+    transactionId: row.skipTransactionId,
+  }
 }

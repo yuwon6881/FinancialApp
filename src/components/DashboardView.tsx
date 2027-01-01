@@ -128,6 +128,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <RecurringAccountShortfallCard
             shortfalls={view.recurringAccountShortfalls}
             formatSensitive={view.formatSensitive}
+            isBalanceHidden={view.areBalanceAmountsMasked}
             onTransferMoney={onNavigateToTransfer}
             onPayCard={onNavigateToAccounts}
             onNavigateToRecurring={openBill}

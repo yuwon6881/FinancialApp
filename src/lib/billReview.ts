@@ -1,4 +1,5 @@
 import type { PendingNotification, RecurringPayment, StabilityReloadAnswer, StabilityReloadIntent } from '../types'
+import { formatOccurrenceDate } from './formatOccurrenceDate'
 import { RELOAD_ANSWER_MISSING, reloadAnswer } from './stabilityReloadAnswer'
 import { formatCurrencyVal } from './utils'
 import { validPayment } from './variableBills'
@@ -91,6 +92,19 @@ export const canPayPartially = (notification: PendingNotification): boolean => n
 /** Part of the bill is already in the ledger, so the occurrence can no longer be skipped. */
 export const hasPartPayment = (notification: PendingNotification): boolean =>
   notification.status === 'PartiallyPaid' || (notification.paidAmount ?? 0) > 0
+
+/** What to ask before skipping bills, wherever the request came from. */
+export function skipConfirmation(bills: readonly Pick<PendingNotification, 'name' | 'billingDate'>[]) {
+  const [first] = bills
+  const due = bills.length === 1 ? ` due ${formatOccurrenceDate(first.billingDate, { month: 'short', day: 'numeric' })}` : ''
+  const names = new Intl.ListFormat('en', { type: 'conjunction' }).format(bills.map(bill => bill.name))
+  return {
+    title: bills.length === 1 ? 'Skip this bill?' : `Skip ${bills.length} bills?`,
+    message: `${names}${due} will not be recorded as paid. You can undo this under Skipped in Bills to review.`,
+    confirmText: bills.length === 1 ? 'Skip bill' : `Skip ${bills.length} bills`,
+    variant: 'primary' as const,
+  }
+}
 
 /** Oldest first, split by cycle; one cycle needs no heading. */
 export function groupBillsByCycle(

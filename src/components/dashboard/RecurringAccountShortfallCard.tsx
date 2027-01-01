@@ -8,6 +8,8 @@ import { NoticeCard } from '../ui/NoticeCard'
 interface RecurringAccountShortfallCardProps {
   shortfalls: RecurringAccountShortfall[] | undefined
   formatSensitive: (value: number) => React.ReactNode
+  /** Balances are hidden on their own, so what the account holds, or is short by, is not said. */
+  isBalanceHidden?: boolean
   onTransferMoney?: (shortfall: RecurringAccountShortfall) => void
   onPayCard?: (accountId: string) => void
   onNavigateToRecurring?: (recurringId: string) => void
@@ -20,6 +22,7 @@ interface RecurringAccountShortfallCardProps {
 export function RecurringAccountShortfallCard({
   shortfalls,
   formatSensitive,
+  isBalanceHidden = false,
   onTransferMoney,
   onPayCard,
   onNavigateToRecurring,
@@ -50,7 +53,12 @@ export function RecurringAccountShortfallCard({
       badge={<Badge tone="urgent">{dueLabel}</Badge>}
       description={(
         <>
-          {primary.isCreditCard
+          {isBalanceHidden
+            ? <>
+                {primary.accountName} does not have enough {primary.isCreditCard ? 'credit left ' : ''}for {primary.name}, which needs {formatSensitive(primary.amount)}.{' '}
+                {primary.isCreditCard ? 'Pay some of the card off to avoid a declined charge.' : 'Transfer money in to avoid a missed auto-deduction.'}
+              </>
+            : primary.isCreditCard
             ? <>{primary.accountName} has {formatSensitive(primary.accountBalance)} of credit left, but {primary.name} needs {formatSensitive(primary.amount)}. Pay at least {formatSensitive(primary.shortfall)} off the card to avoid a declined charge.</>
             : <>{primary.accountName} has {formatSensitive(primary.accountBalance)}, but {primary.name} needs {formatSensitive(primary.amount)}. Transfer at least {formatSensitive(primary.shortfall)} to avoid a missed auto-deduction.</>}
           {othersCount > 0 && ` ${othersCount} other auto-deduction${othersCount > 1 ? 's are' : ' is'} also short on funds.`}

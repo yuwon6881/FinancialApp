@@ -367,6 +367,7 @@ export function useLedgerServerData(options: UseLedgerServerDataOptions) {
     serverIsFetching: serverIsFetching || waitingForPeriod,
     serverIsReplacingRows,
     serverError,
+    waitingForPeriod,
     recentlySyncedIds,
     allCyclesRange,
     runServerFetch,

@@ -38,7 +38,13 @@ async function openInsights(page: Page, search = '') {
         limit('Food', 842.15, 800, 'Exceeded'), limit('Transport', 310.4, 350, 'Watch'),
         limit('Entertainment', 95, 300, 'OnTrack'), limit('Health', 129.9, 400, 'OnTrack'), limit('Hobbies', 60.2, 200, 'OnTrack'),
       ],
-      trendPoints: months.map((month, index) => ({ month, cycleKey: `2026-0${index + 1}`, balance: 12_600 + index * 1_180 - (index === 4 ? 900 : 0) })),
+      trendPoints: months.map((month, index) => {
+        const growth = 12_600 + index * 1_180 - (index === 4 ? 900 : 0)
+        return {
+          month, cycleKey: `2026-0${index + 1}`, balance: growth,
+          balances: { Essentials: [900, 640, 210, -85.4, 120, 480, 496.15][index], Growth: growth, Stability: 8_200 + index * 320, Rewards: 700 - index * 45 },
+        }
+      }),
       activeRecurringPayments: Array.from({ length: 7 }, (_, index) => bill(index, index < 5)),
       cycleSummaryInsights: {
         transactionCount: 41, noSpendDays: 3, avgDailySpend: 252.22, largestExpenseAmount: 1450,
@@ -72,6 +78,30 @@ for (const [section, search] of [['overview', ''], ['spending', '&section=spendi
     await expect(page).toHaveScreenshot(`insights-${section}.png`, { fullPage: true })
   })
 }
+
+test('Trends shows whichever bucket is picked, and both choices fit their labels', async ({ page }) => {
+  await openInsights(page, '&section=trends')
+  const picker = page.getByRole('group', { name: 'Bucket' })
+  for (const group of [picker, page.getByRole('group', { name: 'Trend range' })]) {
+    for (const option of await group.getByRole('button').all()) {
+      // The space left around each label: even on both sides, and never squeezed to nothing.
+      const gap = await option.evaluate(element => {
+        const range = document.createRange()
+        range.selectNodeContents(element)
+        const text = range.getBoundingClientRect()
+        const box = element.getBoundingClientRect()
+        return { left: text.left - box.left, right: box.right - text.right }
+      })
+      expect(Math.min(gap.left, gap.right), await option.innerText()).toBeGreaterThanOrEqual(8)
+      expect(Math.abs(gap.left - gap.right)).toBeLessThanOrEqual(1.5)
+    }
+  }
+  await picker.getByRole('button', { name: 'Essentials' }).click()
+  await expect(page.getByRole('region', { name: 'Essentials over time' }).getByRole('img', { name: /^Essentials balance over the full year/ })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Month by month' }).getByText(/85/)).toBeVisible()
+  await waitForStableLayout(page)
+  await expect(page).toHaveScreenshot('insights-trends-essentials.png', { fullPage: true })
+})
 
 test('the section is part of the address, so Back returns to it', async ({ page }) => {
   await openInsights(page)

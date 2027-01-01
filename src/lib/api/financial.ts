@@ -1,4 +1,4 @@
-import type { DashboardCore, DashboardInsights } from '../../types'
+import type { DashboardCore, DashboardInsights, TrendPoint } from '../../types'
 import type {
   WireActiveRecurringPayment,
   WireCategoryBreakdown,
@@ -14,6 +14,21 @@ import { cachedGet, freshCached, invalidateCache, jsonBody, request, requestVoid
 /** Optional insight money field: absent and null both mean "not known", never zero. */
 const optionalInsightAmount = (value: string | number | null | undefined): number | undefined =>
   value == null ? undefined : deobfuscateAmount(value)
+
+const deobfuscateNotification = <T extends WirePendingNotification>(notification: T) => ({
+  ...notification,
+  amount: deobfuscateAmount(notification.amount),
+  paidAmount: notification.paidAmount === undefined ? undefined : deobfuscateAmount(notification.paidAmount),
+})
+
+const readTrendPoint = (point: WireTrendPoint): TrendPoint => ({
+  ...point,
+  balance: deobfuscateAmount(point.balance),
+  // Left absent when the server did not send them: an unknown balance is not an empty bucket.
+  balances: point.balances && Object.fromEntries(
+    Object.entries(point.balances).map(([bucket, amount]) => [bucket, deobfuscateAmount(amount)]),
+  ) as TrendPoint['balances'],
+})
 
 export function fetchDashboard(
   month?: string,
@@ -93,27 +108,12 @@ export function mapDashboardCore(data: WireDashboardData, month?: string, year?:
       activeRecurringPayments: (data.activeRecurringPayments || []).map(
         (payment: WireActiveRecurringPayment) => deobfuscateActiveRecurringPayment(payment),
       ),
-      trendPoints: (data.trendPoints || []).map((point: WireTrendPoint) => ({
-        ...point,
-        balance: deobfuscateAmount(point.balance),
-      })),
-      last3TrendPoints: (data.last3TrendPoints || []).map((point: WireTrendPoint) => ({
-        ...point,
-        balance: deobfuscateAmount(point.balance),
-      })),
-      last6TrendPoints: (data.last6TrendPoints || []).map((point: WireTrendPoint) => ({
-        ...point,
-        balance: deobfuscateAmount(point.balance),
-      })),
-      allTimeTrendPoints: (data.allTimeTrendPoints || []).map((point: WireTrendPoint) => ({
-        ...point,
-        balance: deobfuscateAmount(point.balance),
-      })),
-      pendingNotifications: (data.pendingNotifications || []).map((notification: WirePendingNotification) => ({
-        ...notification,
-        amount: deobfuscateAmount(notification.amount),
-        paidAmount: notification.paidAmount === undefined ? undefined : deobfuscateAmount(notification.paidAmount),
-      })),
+      trendPoints: (data.trendPoints || []).map(readTrendPoint),
+      last3TrendPoints: (data.last3TrendPoints || []).map(readTrendPoint),
+      last6TrendPoints: (data.last6TrendPoints || []).map(readTrendPoint),
+      allTimeTrendPoints: (data.allTimeTrendPoints || []).map(readTrendPoint),
+      pendingNotifications: (data.pendingNotifications || []).map(deobfuscateNotification),
+      skippedBills: data.skippedBills?.map(deobfuscateNotification),
       monthlyCategoryBreakdown: (data.monthlyCategoryBreakdown || []).map((category: WireCategoryBreakdown) => ({
         ...category,
         amount: deobfuscateAmount(category.amount),

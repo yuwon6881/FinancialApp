@@ -1,4 +1,4 @@
-import { Download, Loader2 } from 'lucide-react'
+import { Download } from 'lucide-react'
 import { BottomSheet } from '../ui/BottomSheet'
 import { Button } from '../ui/Button'
 import { ModalActions } from '../ui/ModalActions'
@@ -10,6 +10,7 @@ interface LedgerExportModalProps {
   onExportPage: () => void
   onExportAll: () => void
   fullExportDisabled?: boolean
+  fullExportDisabledReason?: string | null
   pageExportUnavailable?: boolean
   /** The period on screen, e.g. "current cycle" or "last 3 cycles". */
   scopeLabel?: string
@@ -32,23 +33,30 @@ export function LedgerExportModal({
   onExportPage,
   onExportAll,
   fullExportDisabled = false,
+  fullExportDisabledReason,
   pageExportUnavailable = false,
   scopeLabel,
   pageCount,
   totalCount,
   filtered = false,
 }: LedgerExportModalProps) {
+  const noMatchingRows = totalCount === 0
+  const pageExportDisabled = exportIsFetching || pageExportUnavailable || noMatchingRows || pageCount === 0
+  const entireExportDisabled = exportIsFetching || fullExportDisabled || noMatchingRows
+  const disabledReason = fullExportDisabledReason
+    ?? (fullExportDisabled ? 'Full export becomes available after matching transactions finish syncing.' : null)
+
   return (
     <BottomSheet
       isOpen={isOpen}
       onClose={onClose}
       maxWidthClassName="max-w-md"
       title={
-        <span className="flex items-center gap-2 text-accent-ink">
-          <span className="p-1.5 rounded-lg bg-primary/10 text-accent-ink">
-            <Download className="size-5" />
+        <span className="flex items-center gap-2 text-foreground">
+          <span className="grid size-8 place-items-center rounded-full bg-primary/10 text-accent-ink">
+            <Download className="size-4" aria-hidden="true" />
           </span>
-          <span className="text-foreground">Export Ledger CSV</span>
+          <span>Export Ledger CSV</span>
         </span>
       }
       footer={
@@ -57,31 +65,29 @@ export function LedgerExportModal({
             variant="secondary"
             onClick={onClose}
             disabled={exportIsFetching}
-            className="rounded-xl px-4 py-2 text-xs font-semibold"
           >
             Cancel
           </Button>
           <Button
             variant="secondary"
             onClick={onExportPage}
-            disabled={exportIsFetching || pageExportUnavailable}
-            className="rounded-xl px-4 py-2 text-xs font-semibold"
+            disabled={pageExportDisabled}
           >
             Export This Page
           </Button>
           <Button
             variant="primary"
             onClick={onExportAll}
-            disabled={exportIsFetching || fullExportDisabled}
-            className="rounded-xl px-4 py-2 text-xs font-semibold shadow-md"
+            disabled={entireExportDisabled}
+            loading={exportIsFetching}
+            loadingLabel="Exporting..."
           >
-            {exportIsFetching && <Loader2 className="size-3.5 animate-spin" />}
             Export Entire Result
           </Button>
         </ModalActions>
       }
     >
-      <div className="space-y-2 text-xs leading-relaxed text-muted-foreground">
+      <div className="space-y-3 text-label leading-relaxed text-muted-foreground">
         {scopeLabel && (
           <dl className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-label">
             <dt>Showing</dt>
@@ -102,12 +108,19 @@ export function LedgerExportModal({
             )}
           </dl>
         )}
-        {pageExportUnavailable && (
-          <p>This page can be exported after its saved transactions load.</p>
+        {noMatchingRows && (
+          <p className="text-caption text-muted-foreground">
+            No transactions match the current view.
+          </p>
         )}
-        {fullExportDisabled && (
-          <p className="text-xs font-medium text-orange-500">
-            Full export becomes available after matching transactions finish syncing.
+        {pageExportUnavailable && !noMatchingRows && (
+          <p className="text-caption text-muted-foreground">
+            This page can be exported after its saved transactions load.
+          </p>
+        )}
+        {disabledReason && !noMatchingRows && (
+          <p className="text-caption font-medium text-orange-500">
+            {disabledReason}
           </p>
         )}
       </div>

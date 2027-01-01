@@ -152,7 +152,7 @@ export const CycleCalendarDaySheet: React.FC<CycleCalendarDaySheetProps> = ({
                         !isSettled && !isPartial && 'bg-primary/15 text-accent-ink',
                       )}
                     >
-                      {status === 'Discarded' ? 'Discarded'
+                      {status === 'Discarded' ? 'Skipped'
                         : status === 'SettledByLoanPayoff' ? 'Settled by payoff'
                           : isSettled ? 'Paid' : isPartial ? 'Part paid' : 'Due'}
                     </span>

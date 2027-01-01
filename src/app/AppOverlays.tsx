@@ -127,7 +127,9 @@ export function AppOverlays({
           nav.handleQuickAction('subscription')
         }}
         onConfirm={financial.handleConfirmSubscription}
+        skippedBills={todayDashboardData?.skippedBills}
         onSkip={financial.handleDiscardSubscription}
+        onUndoSkip={financial.handleUndoSkip}
         onRemove={(recurringPaymentId) => dialogs.setConfirmModalData({
           title: 'Remove Subscription',
           message: 'Delete this subscription? Future reminders stop; past ledger entries stay.',

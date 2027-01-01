@@ -4,7 +4,7 @@ import type { StabilityReloadFilter, TransactionLinkFilter, TransactionSearchMod
 import type { WirePagedTransactionResult, WireTransaction } from '../apiTypes'
 import { getCurrentCycleYearAndMonth, MONTH_NAMES } from '../cycle'
 import { deobfuscateTransaction, obfuscateAmount } from './amounts'
-import { API_BASE_URL, apiFetch, cachedGet, invalidateAfterLedgerWrite, jsonBody, request, requestVoid } from './client'
+import { apiFetch, cachedGet, invalidateAfterLedgerWrite, jsonBody, request, requestVoid, throwApiError } from './client'
 
 const CLOSED_CYCLE_STALE_TIME = 24 * 60 * 60 * 1000
 
@@ -100,16 +100,18 @@ function appendTransactionQuery(params: URLSearchParams, query: TransactionQuery
 }
 
 export async function exportTransactionsCsv(params: TransactionQuery): Promise<{ blob: Blob; filename: string }> {
-  const url = new URL(`${API_BASE_URL}/transactions/export`)
-  url.searchParams.append('all', 'true')
-  appendTransactionQuery(url.searchParams, params)
-  const response = await apiFetch(url.toString())
-  if (!response.ok) throw new Error('Failed to export transactions')
+  const query = new URLSearchParams({ all: 'true' })
+  appendTransactionQuery(query, params)
+  // Pass a relative API path to apiFetch rather than `new URL(...)`: in production web the
+  // same-origin proxy sets API_BASE_URL to `/api`, which fails `new URL()` without a base.
+  const response = await apiFetch(`/transactions/export?${query}`)
+  if (!response.ok) await throwApiError(response, 'Failed to export transactions')
   const blob = await response.blob()
-  const disposition = response.headers.get('content-disposition') || ''
-  const match = /filename="?([^"]+)"?/i.exec(disposition)
-  const fallback = `financial_ledger_${new Date().toLocaleDateString('en-CA')}.csv`
-  return { blob, filename: match?.[1] || fallback }
+  const match = /filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i.exec(response.headers.get('content-disposition') || '')
+  const filename = match?.[1]
+    ? decodeURIComponent(match[1])
+    : match?.[2] || `financial_ledger_${new Date().toLocaleDateString('en-CA')}.csv`
+  return { blob, filename }
 }
 
 export interface PagedTransactionResult {

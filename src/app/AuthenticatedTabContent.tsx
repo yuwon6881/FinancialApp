@@ -226,7 +226,7 @@ export function AuthenticatedTabContent({
               : 'month-year'}
             surfaceLabel={prefs.activeTab === 'ledger' ? 'Ledger' : prefs.activeTab === 'reports' ? 'Report' : 'Recurring'}
             disabled={nav.isSwitchingCycle}
-            unavailableReason={ledgerSpansAllCycles ? 'Showing every saved cycle — switch back to Current cycle to pick one.' : undefined}
+            onPickCycle={ledgerSpansAllCycles ? () => nav.setLedgerShowAllCycles(false) : undefined}
           />
         </Suspense>
       )}
@@ -352,6 +352,7 @@ export function AuthenticatedTabContent({
           globalPushEnabled={push.billRemindersEnabled || push.otherDevicesBillReminders}
           thisDevicePushEnabled={push.billRemindersEnabled}
           onUpdateReminder={financial.handleUpdateReminder}
+          onUndoSkip={financial.handleUndoSkip}
           onPayEarly={financial.handlePayEarly}
           loans={financial.allLoans}
           onAddLoan={financial.handleAddLoan}

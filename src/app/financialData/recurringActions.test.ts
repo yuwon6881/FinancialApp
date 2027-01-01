@@ -124,6 +124,19 @@ describe('recurring settlement account attribution', () => {
     expect(queued.map(op => op.payload?.optimisticNextOccurrenceDate)).toEqual([null, null, null])
   })
 
+  it('undoes a skip by taking away the ledger row it left', () => {
+    const { actions, queued } = createHarness([legacyBill])
+    const skipped = { ...notification, status: 'Discarded', transactionId: 'skip-1' }
+    actions.handleUndoSkip(skipped)
+    expect(queued[0]).toMatchObject({
+      entity: 'transaction', type: 'delete', targetId: 'skip-1', isUndo: true,
+      payload: {
+        name: 'Internet',
+        undoSnapshot: { id: 'skip-1', amount: 0, ledgerCategory: 'Discarded', recurringPaymentId: 'bill-1', recurringOccurrenceDate: '2026-09-01' },
+      },
+    })
+  })
+
   describe('when the account a bill came due with is closed', () => {
     const closed = { id: 'old', bucket: 'Essentials', isArchived: true } as const
     const open = { id: 'new', bucket: 'Essentials', isArchived: false } as const

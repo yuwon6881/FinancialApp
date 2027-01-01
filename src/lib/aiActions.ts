@@ -9,7 +9,7 @@
 import type { Dispatch, ReactNode } from 'react'
 import type { AiUiAction } from './api/ai'
 import { fetchTransactionById } from './api/transactions'
-import { isPaidFromFund, isVariableBill } from './billReview'
+import { isPaidFromFund, isVariableBill, skipConfirmation } from './billReview'
 import { capitalizeWords } from './utils'
 import { getErrorMessage } from './errors'
 import { dispatchAiRecurringSettingAction } from './aiRecurringActions'
@@ -474,11 +474,11 @@ export async function dispatchAiActions(actions: AiUiAction[], deps: AiActionsDe
         continue
       }
       deps.setConfirmModalData({
-        title: isDiscard ? 'Discard Scheduled Bill' : 'Confirm Bill Paid',
-        message: isDiscard
-          ? `Discard "${pending.name}" for ${pending.billingDate}? No expense will be recorded for this cycle.`
-          : `Mark "${pending.name}" as paid on ${requestedDate || pending.billingDate}?`,
-        confirmText: isDiscard ? 'Discard' : 'Confirm Paid',
+        ...(isDiscard ? skipConfirmation([pending]) : {
+          title: 'Confirm Bill Paid',
+          message: `Mark "${pending.name}" as paid on ${requestedDate || pending.billingDate}?`,
+          confirmText: 'Confirm Paid',
+        }),
         onConfirm: () => {
           if (isDiscard) deps.handleDiscardSubscription(pending)
           else deps.handleConfirmSubscription(pending, requestedDate || pending.billingDate)

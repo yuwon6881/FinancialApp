@@ -1,4 +1,5 @@
 import type { LedgerAccountKind } from './ledger'
+import type { SavingsGoalFundingBucket } from './categories'
 import type { FinancialSetting } from './settings'
 import type { ActiveRecurringPayment } from './recurring'
 import type { StabilityRecovery } from './stability'
@@ -42,7 +43,10 @@ export interface DashboardStats {
 export interface TrendPoint {
   cycleKey: string
   month: string
+  /** The Growth balance. */
   balance: number
+  /** Every bucket's balance; absent in figures saved before the server sent them. */
+  balances?: Record<SavingsGoalFundingBucket, number>
 }
 
 export interface PendingNotification {
@@ -70,6 +74,11 @@ export interface PendingNotification {
   paymentMode?: string
 }
 
+/** A bill the user skipped, as it was waiting, with the ledger row whose removal undoes the skip. */
+export interface SkippedBill extends PendingNotification {
+  transactionId: string
+}
+
 export interface CategoryBreakdown {
   category: string
   amount: number
@@ -87,6 +96,8 @@ export interface DashboardData {
   /** Growth balance from the first cycle with activity: monthly for two years, then year-ends. */
   allTimeTrendPoints?: TrendPoint[]
   pendingNotifications: PendingNotification[]
+  /** Bills skipped in the last 30 days, latest first. Absent from a payload cached before it shipped. */
+  skippedBills?: SkippedBill[]
   monthlyCategoryBreakdown: CategoryBreakdown[]
   categoryLimitAverages?: CategoryBreakdown[]
   last3CategoryBreakdown: CategoryBreakdown[]

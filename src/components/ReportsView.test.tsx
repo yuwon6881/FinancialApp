@@ -41,7 +41,9 @@ vi.mock('./reports/BucketsSection', () => ({
   ),
 }))
 vi.mock('./dashboard/TrendLineChart', () => ({
-  TrendLineChart: ({ growthBalance }: { growthBalance: number }) => <div>Trend report<data value={growthBalance} data-testid="trend-balance" /></div>,
+  TrendLineChart: ({ categories }: { categories: Array<{ name: string; remaining: number }> }) => (
+    <div>Trend report<data value={categories.find(category => category.name === 'Growth')?.remaining ?? 0} data-testid="trend-balance" /></div>
+  ),
 }))
 vi.mock('./reports/OutflowCategories', () => ({ OutflowCategories: () => <div>Category report</div> }))
 vi.mock('./dashboard/CycleCalendar', () => ({

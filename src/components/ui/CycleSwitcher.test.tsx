@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { useState } from 'react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { isSwipeLocked } from '../../lib/swipeLock'
 import { CycleSwitcher } from './CycleSwitcher'
@@ -49,6 +50,39 @@ describe('CycleSwitcher', () => {
 
     expect(screen.queryByRole('combobox', { name: 'Ledger cycle' })).toBeNull()
     expect(screen.getByRole('combobox', { name: 'Ledger cycle year' })).toBeTruthy()
+  })
+
+  it('names no single cycle while the page spans them all, and offers the way back to one', async () => {
+    const onPickCycle = vi.fn()
+    const onSelectPeriod = renderSwitcher({ selectedMonth: 'Mar', onPickCycle })
+
+    const picker = screen.getByRole('combobox', { name: 'Ledger cycle' }) as HTMLButtonElement
+    expect(picker.textContent).toContain('All cycles')
+    expect(picker.disabled).toBe(true)
+    expect(screen.queryByRole('combobox', { name: 'Ledger cycle year' })).toBeNull()
+    expect((screen.getByRole('button', { name: 'Previous cycle' }) as HTMLButtonElement).disabled).toBe(true)
+    // "Current cycle" would name a cycle too, and only one way back is needed.
+    expect(screen.queryByRole('button', { name: /Back to current cycle/ })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pick a cycle' }))
+    expect(onPickCycle).toHaveBeenCalledOnce()
+    expect(onSelectPeriod).not.toHaveBeenCalled()
+  })
+
+  it('leaves the keyboard on the picker once it can be used', async () => {
+    function Page() {
+      const [isAll, setIsAll] = useState(true)
+      return (
+        <CycleSwitcher
+          selectedMonth="Aug" selectedYear={2026} availableYears={[2026]} cycleDay={28} onSelectPeriod={vi.fn()}
+          currentCycleMonth="Aug" currentCycleYear={2026} surfaceLabel="Ledger"
+          onPickCycle={isAll ? () => setIsAll(false) : undefined}
+        />
+      )
+    }
+    render(<Page />)
+    fireEvent.click(screen.getByRole('button', { name: 'Pick a cycle' }))
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('combobox', { name: 'Ledger cycle' })))
   })
 
   it('steps one cycle at a time with the arrows, across a year', () => {

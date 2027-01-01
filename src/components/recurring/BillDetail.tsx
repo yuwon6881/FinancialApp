@@ -1,6 +1,6 @@
 import React from 'react'
 import { ChevronRight, FastForward, Link2, Pencil, Trash2 } from 'lucide-react'
-import type { LedgerAccount, RecurringPayment, RecurringReminderSettings } from '../../types'
+import type { ActiveRecurringPayment, LedgerAccount, RecurringPayment, RecurringReminderSettings } from '../../types'
 import type { BillCycleState } from '../../lib/billGroups'
 import { hasBillingEnded, isEligibleForPayEarly, normalizeRecurringFrequency, RECURRING_PAYMENT_MODE_LABELS } from '../../lib/recurringPayments'
 import { cn } from '../../lib/utils'
@@ -13,6 +13,8 @@ import { RowSyncStatus } from '../ui/RowSyncBadge'
 import { ToggleButton } from '../ui/ToggleButton'
 import { formatOccurrenceDate, getOccurrenceStatusLabel, getRecurrenceDescription } from './formatters'
 import { ReminderControls } from './ReminderControls'
+import { UndoSkipButton } from './UndoSkipButton'
+import { canUndoSkip } from '../../lib/billGroups'
 
 export interface BillDetailProps {
   payment: RecurringPayment
@@ -29,6 +31,8 @@ export interface BillDetailProps {
   onUpdateReminder?: (id: string, settings: RecurringReminderSettings) => void
   onRequestPayEarly?: (id: string) => void
   onNavigateToLoan?: (loanId: string) => void
+  /** Brings back a bill skipped this cycle. */
+  onUndoSkip?: (occurrence: ActiveRecurringPayment) => void
   /** Ledger accounts, to name the one this bill is paid from. */
   accounts?: LedgerAccount[]
   /** The sheet on phones already titles itself with the bill's name. */
@@ -57,6 +61,7 @@ export const BillDetail: React.FC<BillDetailProps> = ({
   onUpdateReminder,
   onRequestPayEarly,
   onNavigateToLoan,
+  onUndoSkip,
   accounts,
   showTitle = true,
 }) => {
@@ -66,7 +71,7 @@ export const BillDetail: React.FC<BillDetailProps> = ({
   const isBusy = isPaymentDeleting(rp.id) || isPaymentSyncing(rp.id)
   const isEnded = hasBillingEnded(rp)
   const isAnnual = normalizeRecurringFrequency(rp.frequency) === 'Annually'
-  const occurrence = state?.occurrence ?? null
+  const occurrence = state?.occurrence ?? state?.skipped ?? null
 
   return (
     <div className="space-y-5">
@@ -137,6 +142,11 @@ export const BillDetail: React.FC<BillDetailProps> = ({
               </>
             )}
           </dl>
+          {onUndoSkip && canUndoSkip(occurrence) && (
+            <div className="mt-2 flex justify-end">
+              <UndoSkipButton name={occurrence.name} dueDate={occurrence.dueDate} disabled={hideSensitive} onClick={() => onUndoSkip(occurrence)} />
+            </div>
+          )}
         </section>
       )}
 

@@ -4,8 +4,8 @@ import type { LedgerAccount, PendingNotification, RecurringPayment } from '../..
 import { BillReviewSheet } from './BillReviewSheet'
 
 vi.mock('../ui/BottomSheet', () => ({
-  BottomSheet: ({ isOpen, title, description, children }: Record<'title' | 'description' | 'children', React.ReactNode> & { isOpen: boolean }) =>
-    isOpen ? <div role="dialog">{title}{description}{children}</div> : null,
+  BottomSheet: ({ isOpen, title, description, children, footer }: Record<'title' | 'description' | 'children' | 'footer', React.ReactNode> & { isOpen: boolean }) =>
+    isOpen ? <div role="dialog">{title}{description}{children}{footer}</div> : null,
 }))
 vi.mock('../ui/DatePicker', () => ({ DatePicker: ({ value }: { value: string }) => <span>{value}</span> }))
 
@@ -28,13 +28,14 @@ const powerBill = billFor(power, { amountMode: 'Average' })
 type Props = React.ComponentProps<typeof BillReviewSheet>
 
 function renderSheet(overrides: Partial<Props> = {}) {
+  const onSkip = vi.fn<Props['onSkip']>(() => true)
   const props: Props = {
     isOpen: true, pendingNotifications: [household], currency: 'MYR', hideSensitive: false,
-    onClose: vi.fn(), onViewBills: vi.fn(), onAddBill: vi.fn(), onConfirm: vi.fn(), onSkip: vi.fn(), onRemove: vi.fn(),
+    onClose: vi.fn(), onViewBills: vi.fn(), onAddBill: vi.fn(), onConfirm: vi.fn(), onSkip, onUndoSkip: vi.fn(), onRemove: vi.fn(),
     ...overrides,
   }
   const view = render(<BillReviewSheet {...props} />)
-  return { ...props, update: (next: Partial<Props>) => view.rerender(<BillReviewSheet {...props} {...next} />) }
+  return { ...props, onSkip, update: (next: Partial<Props>) => view.rerender(<BillReviewSheet {...props} {...next} />) }
 }
 
 const button = (name: string | RegExp) => screen.getByRole('button', { name }) as HTMLButtonElement
@@ -124,7 +125,51 @@ describe('BillReviewSheet', () => {
       fireEvent.click(button('Remove Household'))
       expect(onRemove).toHaveBeenCalledExactlyOnceWith('household-bill')
       fireEvent.click(button('Skip Household'))
-      expect(onSkip).toHaveBeenCalledExactlyOnceWith(household)
+      fireEvent.click(button('Skip bill'))
+      expect(onSkip.mock.calls.map(([skipped]) => skipped)).toEqual([household])
+    })
+
+    it('skips nothing on one press, and nothing when the answer is no', () => {
+      const { onSkip } = renderSheet()
+      fireEvent.click(button('Skip Household'))
+      expect(screen.getByText(/^Household due .* will not be recorded as paid/)).toBeTruthy()
+      fireEvent.click(button('Cancel'))
+      expect(onSkip).not.toHaveBeenCalled()
+      expect(button('Confirm paid').disabled).toBe(false)
+    })
+
+    it('stays ready to be paid when the skip was refused', () => {
+      renderSheet({ onSkip: () => false })
+      fireEvent.click(button('Skip Household'))
+      fireEvent.click(button('Skip bill'))
+      expect(button('Confirm paid').disabled).toBe(false)
+    })
+  })
+
+  describe('with bills skipped lately', () => {
+    const skippedBills = [{ ...internet, status: 'Discarded', transactionId: 'skip-1' }]
+    const undoName = /^Undo skip of Internet, /
+
+    it('keeps them folded under the bills still waiting', () => {
+      const { onUndoSkip } = renderSheet({ skippedBills })
+      const summary = screen.getByText('Skipped in the last 30 days (1)')
+      expect(summary.closest('details')?.open).toBe(false)
+      fireEvent.click(summary)
+      expect(summary.closest('details')?.open).toBe(true)
+      fireEvent.click(button(undoName))
+      expect(onUndoSkip).toHaveBeenCalledExactlyOnceWith(skippedBills[0])
+      expect(document.activeElement?.textContent).toMatch(/Bills to review/)
+    })
+
+    it('shows them at once when nothing else is waiting', () => {
+      renderSheet({ pendingNotifications: [], skippedBills })
+      expect(button(undoName).disabled).toBe(false)
+    })
+
+    it('shows no amount and changes nothing while amounts are hidden', () => {
+      renderSheet({ pendingNotifications: [], skippedBills, hideSensitive: true })
+      expect(button(undoName).disabled).toBe(true)
+      expect(screen.getByRole('dialog').textContent).not.toContain('120')
     })
   })
 
@@ -174,7 +219,8 @@ describe('BillReviewSheet', () => {
     it('skips it without a question, since nothing leaves the fund', () => {
       const { onSkip } = renderSheet({ pendingNotifications: [roadTax] })
       fireEvent.click(button('Skip Road tax'))
-      expect(onSkip).toHaveBeenCalledExactlyOnceWith(roadTax)
+      fireEvent.click(button('Skip bill'))
+      expect(onSkip.mock.calls.map(([skipped]) => skipped)).toEqual([roadTax])
     })
   })
 
@@ -236,6 +282,9 @@ describe('BillReviewSheet', () => {
 
       update(many)
       fireEvent.click(button('Skip 2'))
+      // One question covers both.
+      fireEvent.click(button('Skip 2 bills'))
+      expect(onSkip.mock.calls.map(([skipped]) => skipped)).toEqual(expect.arrayContaining([household, internet]))
       expect(onSkip).toHaveBeenCalledTimes(2)
     })
 

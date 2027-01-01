@@ -2,6 +2,7 @@ import type { EntityKind, OpType, OutboxPayload, QueuedOp } from './outboxTypes'
 import { getOptimisticTransactionPostedAt } from './outboxTypes'
 import { createOpId } from './outboxIds'
 import { changesMadeOn, needsSomethingAddedAfter } from './outboxDependents'
+import { settledTransactionId } from './skippedBills'
 
 /**
  * Keep the first `undoSnapshot` when a follow-up mutation collapses into an already-queued op.
@@ -121,6 +122,12 @@ export function enqueue(
       // Already queued for deletion: collapse the duplicate so we never fire a
       // second DELETE at a row the first one already removed (would 404).
       return queue
+    }
+    // Undoing a skip the server has not heard of: neither has anything to tell it.
+    const unsentSkip = entity === 'transaction' && queue.find(op => op.entity === 'recurringOccurrence' && op.type === 'settle'
+      && op.payload?.status === 'Discarded' && settledTransactionId(op.payload) === targetIdStr)
+    if (unsentSkip && !unsentSkip.wasSent && !activeSyncOpIds?.has(unsentSkip.id)) {
+      return queue.filter(op => op !== unsentSkip)
     }
     // Money already paid towards an unsent bill stays in the Ledger, as it does for any deleted bill,
     // and only the bill can bring it there. So the bill is still sent, and deleted right after. The
@@ -258,14 +265,14 @@ export function enqueue(
 
   if (type === 'settle') {
     // Part payments can be equal. Only the same transaction identifies a repeat submission.
-    const transactionId = (value: OutboxPayload | undefined) => {
-      const transaction = value?.optimisticTransaction
-      return transaction && typeof transaction === 'object' && 'id' in transaction ? transaction.id : undefined
-    }
-    const id = transactionId(payload)
+    const id = settledTransactionId(payload)
+    // One taken back further down the queue leaves the bill open to be settled afresh.
+    const isUndone = (op: QueuedOp) => queue.some(later => later.entity === 'transaction' && later.type === 'delete'
+      && later.targetId === settledTransactionId(op.payload))
     const duplicate = queue.some(op => sameTarget(op)
       && op.type === 'settle'
-      && (id !== undefined && transactionId(op.payload) === id
+      && !isUndone(op)
+      && (id !== undefined && settledTransactionId(op.payload) === id
         || typeof payload?.amount !== 'number' && typeof op.payload?.amount !== 'number'
           && op.payload?.status === payload?.status))
     if (duplicate) return queue

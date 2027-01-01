@@ -1,10 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import type { TrendPoint } from '../types'
-import { TREND_PLOT, cycleOrdinal, trendAxisLabels, trendChanges, trendPointLabel, trendPositions } from './growthTrendChart'
+import { TREND_PLOT, cycleOrdinal, trendAxisLabels, trendChanges, trendPointLabel, trendPositions, trendZeroLine } from './growthTrendChart'
 
 const point = (cycleKey: string, balance: number): TrendPoint => ({ cycleKey, month: cycleKey.slice(5), balance })
 
 describe('growthTrendChart', () => {
+  // A bucket can be overdrawn, so the floor of the plot is not always zero.
+  it('keeps zero on the plot and says where it is, above the floor once a balance is negative', () => {
+    expect(trendZeroLine([point('2026-01', 0), point('2026-02', 200)])).toBe(TREND_PLOT.bottom)
+    const crossing = [point('2026-01', 300), point('2026-02', -100)]
+    expect(trendPositions(crossing).map(({ y }) => y)).toEqual([TREND_PLOT.top, TREND_PLOT.bottom])
+    expect(trendZeroLine(crossing)).toBe(TREND_PLOT.bottom - 0.25 * (TREND_PLOT.bottom - TREND_PLOT.top))
+    const owed = [point('2026-01', -50), point('2026-02', -100)]
+    expect(trendZeroLine(owed)).toBe(TREND_PLOT.top)
+    expect(trendPositions(owed)[0].y).toBe((TREND_PLOT.top + TREND_PLOT.bottom) / 2)
+  })
+
   it('spaces a thinned all-time series by cycle, not by index', () => {
     const points = [point('2015-12', 100), point('2016-12', 200), point('2017-12', 300), point('2018-06', 350)]
     const xs = trendPositions(points).map(position => position.x)

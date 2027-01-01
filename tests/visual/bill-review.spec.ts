@@ -25,10 +25,12 @@ test.beforeEach(() => {
   test.skip(test.info().project.name.startsWith('medium'), 'The sheet has a phone shape and a desktop shape; medium shares the second.')
 })
 
-async function openReview(page: Page, count: number) {
+const skipped = pending.slice(5, 7).map(item => ({ ...item, status: 'Discarded', transactionId: `skip-${item.id}` }))
+
+async function openReview(page: Page, count: number, skippedBills: typeof skipped = []) {
   await page.clock.setFixedTime(new Date('2026-07-30T10:00:00+08:00'))
   await establishSession(page)
-  await mockApi(page, { pendingNotifications: pending.slice(0, count), recurringPayments: bills })
+  await mockApi(page, { pendingNotifications: pending.slice(0, count), skippedBills, recurringPayments: bills })
   // The fixture's server never settles anything, so a payment stays queued instead of coming back.
   await page.route(/\/api\/recurring.*settle/, () => undefined)
   await page.goto('/dashboard', { waitUntil: 'domcontentloaded' })
@@ -75,4 +77,35 @@ test('one bill shows its details at once and an empty list shows what is next', 
   await dialog.getByRole('button', { name: 'View all bills' }).click()
   await expect(dialog).toBeHidden()
   await expect(page).toHaveURL(/\/plan\/bills/)
+})
+
+test('a skip is asked about first, and can be taken back from the same sheet', async ({ page }) => {
+  const dialog = await openReview(page, 1)
+  await dialog.getByRole('button', { name: 'Skip Water' }).click()
+  const question = page.getByRole('dialog', { name: 'Skip this bill?' })
+  await expect(question).toHaveScreenshot('bill-review-skip-question.png')
+  await question.getByRole('button', { name: 'Cancel' }).click()
+  await expect(question).toBeHidden()
+  await expect(dialog.getByRole('button', { name: 'Confirm paid' })).toBeEnabled()
+
+  await dialog.getByRole('button', { name: 'Skip Water' }).click()
+  await question.getByRole('button', { name: 'Skip bill' }).click()
+  await expect(question).toBeHidden()
+  await expect(dialog.getByText('All caught up')).toBeVisible()
+  // The button that was pressed is gone, and the keyboard is still inside the sheet.
+  await expect.poll(() => dialog.evaluate(element => element.contains(document.activeElement))).toBe(true)
+
+  // Nothing else is waiting, so the skipped bill is already in view.
+  await dialog.getByRole('button', { name: /^Undo skip of Water/ }).click()
+  await expect(dialog.getByRole('button', { name: 'Confirm paid' })).toBeEnabled()
+  await expect(dialog.getByText(/^Skipped in the last/)).toHaveCount(0)
+})
+
+test('bills skipped lately sit under the ones still waiting', async ({ page }) => {
+  const dialog = await openReview(page, 2, skipped)
+  await dialog.getByText('Skipped in the last 30 days (2)').click()
+  await dialog.getByRole('button', { name: /^Undo skip of Gym/ }).scrollIntoViewIfNeeded()
+  await expect(dialog).toHaveScreenshot('bill-review-skipped.png')
+  await dialog.getByRole('button', { name: /^Undo skip of Gym/ }).click()
+  await expect(dialog.getByRole('article')).toHaveCount(3)
 })

@@ -491,7 +491,7 @@ test('global search reveals a closed account on the next page', async ({ page })
   const target = page.locator('#account-row-search-account-12')
   await expect(target).toHaveClass(/search-target-highlight/)
   await expect(target).toBeInViewport()
-  await expect(target.getByRole('button', { name: 'Edit Search Account 12' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Search Account 12' }).getByRole('button', { name: 'Edit Search Account 12' })).toBeVisible()
 })
 
 test('global search uses the shared highlight on the responsive Ledger row', async ({ page }) => {

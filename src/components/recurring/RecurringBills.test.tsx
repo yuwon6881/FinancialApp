@@ -71,6 +71,22 @@ it('moves a bill on to overdue when the page is left open past midnight', () => 
   }
 })
 
+it('brings back a bill skipped this cycle from its own details', () => {
+  const onUndoSkip = vi.fn()
+  const skipped: ActiveRecurringPayment = {
+    id: 'occ', recurringPaymentId: 'rp-1', name: 'Netflix', amount: 15, category: 'Entertainment', ledgerCategory: 'Essentials',
+    dueDate: '2098-12-20', isPaid: false, isDiscarded: true, status: 'Discarded', skipTransactionId: 'skip-1',
+  }
+  const { rerender } = renderCards([basePayment], { occurrences: [skipped], onUndoSkip })
+  fireEvent.click(screen.getAllByRole('button', { name: /Netflix/ })[0])
+  fireEvent.click(screen.getByRole('button', { name: /^Undo skip of Netflix/ }))
+  expect(onUndoSkip).toHaveBeenCalledExactlyOnceWith(skipped)
+
+  // Skipped before the app could say how to take it back.
+  rerender(<Bills payments={[basePayment]} occurrences={[{ ...skipped, skipTransactionId: undefined }]} onUndoSkip={onUndoSkip} />)
+  expect(screen.queryByRole('button', { name: /^Undo skip/ })).toBeNull()
+})
+
 describe('RecurringBills reminder controls', () => {
   beforeAll(() => {
     Element.prototype.scrollIntoView = vi.fn()

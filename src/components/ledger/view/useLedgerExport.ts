@@ -2,7 +2,9 @@ import { useState, useEffect } from 'react'
 import type { LedgerAccount, Transaction } from '../../../types'
 import type { PagedTransactionResult } from '../../../lib/api'
 import { downloadCsvBlob, downloadCsvRows, toFilename } from '../../../lib/csvExport'
+import { getCycleRangeDates, MONTH_NAMES } from '../../../lib/cycle'
 import { getCycleLabelForDropdown } from '../../../lib/cycleLabels'
+import { getErrorMessage } from '../../../lib/errors'
 import type { TransactionSort } from '../../../lib/transactionOrdering'
 import {
   parseTxTypes,
@@ -23,6 +25,7 @@ import {
 
 export interface UseLedgerExportOptions {
   hideSensitive: boolean
+  isOffline?: boolean
   showAllCycles: boolean
   cyclesRange?: 'monthly' | '3month' | '6month' | 'yearly' | 'all'
   selectedMonth: string
@@ -43,8 +46,10 @@ export interface UseLedgerExportOptions {
   appliedTxTypeFilter: LedgerTxType
   sortOrder: TransactionSort
   allCyclesRange: { startDate: string; endDate: string } | null
+  waitingForPeriod?: boolean
   serverResult: PagedTransactionResult | null
   serverIsReplacingRows: boolean
+  serverError?: string | null
   pageTransactions: Transaction[]
   filteredTransactions: Transaction[]
   filteredPendingTransactions: Transaction[]
@@ -58,6 +63,7 @@ export interface UseLedgerExportOptions {
 export function useLedgerExport(options: UseLedgerExportOptions) {
   const {
     hideSensitive,
+    isOffline = false,
     showAllCycles,
     cyclesRange,
     selectedMonth,
@@ -77,8 +83,10 @@ export function useLedgerExport(options: UseLedgerExportOptions) {
     appliedTxTypeFilter,
     sortOrder,
     allCyclesRange,
+    waitingForPeriod = false,
     serverResult,
     serverIsReplacingRows,
+    serverError,
     pageTransactions,
     filteredTransactions,
     filteredPendingTransactions,
@@ -110,6 +118,16 @@ export function useLedgerExport(options: UseLedgerExportOptions) {
     return ''
   }
 
+  const getCycleExportLabel = () => {
+    const cycleLabel = getCycleLabelForDropdown(selectedMonth, selectedYear, cycleDay)
+    const monthIndex = MONTH_NAMES.indexOf(selectedMonth) + 1
+    if (monthIndex <= 0 || !selectedYear) return cycleLabel
+    const endYear = getCycleRangeDates(selectedYear, monthIndex, cycleDay).end.getFullYear()
+    return endYear === selectedYear
+      ? `${cycleLabel} ${selectedYear}`
+      : `${cycleLabel.replace(' ~ ', ` ${selectedYear} ~ `)} ${endYear}`
+  }
+
   const buildFilterLabel = () => {
     const { buckets, categories: cats } = splitFilterSelections(appliedFilters)
     const categoryFilters = [...buckets, ...cats]
@@ -128,8 +146,11 @@ export function useLedgerExport(options: UseLedgerExportOptions) {
     if (appliedStartDate || appliedEndDate) {
       parts.push(`Dates ${appliedStartDate || 'Any'} to ${appliedEndDate || 'Any'}`)
     }
-    if (appliedMinAmount || appliedMaxAmount) {
-      parts.push(`Amounts ${appliedMinAmount || '0'} to ${appliedMaxAmount || 'Any'}`)
+    // Only stamp usable bounds that actually narrow the query, matching LedgerActiveFilterSummary.
+    const usableMinAmount = parseAmountFilter(appliedMinAmount)
+    const usableMaxAmount = parseAmountFilter(appliedMaxAmount)
+    if (usableMinAmount !== undefined || usableMaxAmount !== undefined) {
+      parts.push(`Amounts ${usableMinAmount ?? '0'} to ${usableMaxAmount ?? 'Any'}`)
     }
     if (appliedRecurringFilter === 'only') parts.push('Recurring')
     else if (appliedRecurringFilter === 'exclude') parts.push('Without Recurring')
@@ -143,7 +164,12 @@ export function useLedgerExport(options: UseLedgerExportOptions) {
       }
       parts.push(`Stability ${labels[reload]}`)
     }
-    if (appliedAccountIds.length > 0) parts.push(`${appliedAccountIds.length} Account${appliedAccountIds.length === 1 ? '' : 's'}`)
+    if (appliedAccountIds.length === 1) {
+      const matched = accounts?.find(account => account.id === appliedAccountIds[0])
+      parts.push(matched?.name ? `Account ${matched.name}` : '1 Account')
+    } else if (appliedAccountIds.length > 1) {
+      parts.push(`${appliedAccountIds.length} Accounts`)
+    }
     if (appliedSearch) {
       parts.push(`Search ${appliedSearch}`)
     }
@@ -153,22 +179,23 @@ export function useLedgerExport(options: UseLedgerExportOptions) {
   const getExportAllFilename = () => {
     const filterLabel = buildFilterLabel()
     if (!showAllCycles) {
-      const cycleLabel = getCycleLabelForDropdown(selectedMonth, selectedYear, cycleDay)
-      return `${toFilename([cycleLabel, filterLabel].filter(Boolean).join(' '))}.csv`
+      const cycleLabel = getCycleExportLabel()
+      const stem = toFilename([cycleLabel, filterLabel].filter(Boolean).join(' ')) || 'Ledger_Export'
+      return `${stem}.csv`
     }
 
     const rangeLabel = getCycleRangeLabel()
     const title = rangeLabel
       ? (filterLabel ? `${rangeLabel} ${filterLabel} Records` : `${rangeLabel} Records`)
       : (filterLabel ? `All ${filterLabel} Records` : 'All Records')
-    return `${toFilename(title)}.csv`
+    return `${toFilename(title) || 'Ledger_Export'}.csv`
   }
 
   const getPageExportFilename = (rows: Transaction[]) => {
     if (rows.length === 0) {
       return `Ledger_Page_${currentPage}.csv`
     }
-    const dates = rows.map(r => r.date)
+    const dates = rows.map(r => (r.date || '').slice(0, 10))
     let minDate = dates[0]
     let maxDate = dates[0]
     for (const d of dates) {
@@ -176,16 +203,17 @@ export function useLedgerExport(options: UseLedgerExportOptions) {
       if (d > maxDate) maxDate = d
     }
     const label = minDate === maxDate ? minDate : `${minDate}_to_${maxDate}`
-    return `${toFilename([label, buildFilterLabel()].filter(Boolean).join(' '))}.csv`
+    const stem = toFilename([label, buildFilterLabel()].filter(Boolean).join(' ')) || `Ledger_Page_${currentPage}`
+    return `${stem}.csv`
   }
 
   const handleExportPage = async () => {
     if (hideSensitive) return
-    if (showAllCycles && (!serverResult || serverIsReplacingRows)) {
+    if (showAllCycles && (!serverResult || serverIsReplacingRows || Boolean(serverError))) {
       onShowAlert?.('Load the saved transactions before exporting this page.', 'Export Not Ready')
       return
     }
-    const rows = pageTransactions
+    const rows = pageTransactions.filter(transaction => !transaction.isPendingDelete)
     try {
       await downloadCsvRows(rows, getPageExportFilename(rows), accounts)
       setShowExportModal(false)
@@ -196,6 +224,14 @@ export function useLedgerExport(options: UseLedgerExportOptions) {
 
   const handleExportAll = async () => {
     if (hideSensitive) return
+    if (showAllCycles && waitingForPeriod) {
+      onShowAlert?.('Wait for the selected period to finish loading before exporting.', 'Export Not Ready')
+      return
+    }
+    if (showAllCycles && isOffline) {
+      onShowAlert?.('Reconnect to export all matching transactions.', 'Export Unavailable Offline')
+      return
+    }
     if (showAllCycles && filteredPendingTransactions.length > 0) {
       onShowAlert?.('Wait for the matching transactions to finish syncing before exporting the entire result.', 'Export Not Ready')
       return
@@ -222,15 +258,16 @@ export function useLedgerExport(options: UseLedgerExportOptions) {
         })
         await downloadCsvBlob(result.blob, getExportAllFilename())
         setShowExportModal(false)
-      } catch {
-        onShowAlert?.('Failed to export transactions.', 'Export Error')
+      } catch (error) {
+        onShowAlert?.(getErrorMessage(error, 'Failed to export transactions.'), 'Export Error')
       } finally {
         setExportIsFetching(false)
       }
       return
     }
     try {
-      await downloadCsvRows(filteredTransactions, getExportAllFilename(), accounts)
+      const rows = filteredTransactions.filter(transaction => !transaction.isPendingDelete)
+      await downloadCsvRows(rows, getExportAllFilename(), accounts)
       setShowExportModal(false)
     } catch {
       onShowAlert?.('The export could not be saved or shared.', 'Export Error')

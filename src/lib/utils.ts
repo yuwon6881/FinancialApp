@@ -144,13 +144,10 @@ export const getCurrencySymbol =(currencyCode: string = 'USD') => {
 // spec, e.g. "IncomeSplit:50,25,15,10" or "Transfer:Growth-Stability") to the
 // label a user should see.
 export const displayLedgerCategory = (cat: string) => {
-  if (cat.toLowerCase() === 'accountmove') return 'Between accounts'
-  if (cat.startsWith('IncomeSplit:')) return 'Income'
-  if (cat.startsWith('Transfer:Income->')) {
-    return cat.substring(17)
-  }
-  if (cat.startsWith('Transfer:')) {
-    return 'Transfer'
-  }
+  const lower = cat.toLowerCase()
+  if (lower === 'accountmove') return 'Between accounts'
+  if (lower.startsWith('incomesplit:')) return 'Income'
+  if (lower.startsWith('transfer:income->')) return cat.slice(17)
+  if (lower.startsWith('transfer:')) return 'Transfer'
   return cat
 }

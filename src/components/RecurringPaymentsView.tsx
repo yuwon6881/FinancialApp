@@ -1,5 +1,5 @@
 import React, { Suspense } from 'react'
-import type { LedgerAccount, Loan, LoanRepaymentPreviewCycle, RecurringPayment, RecurringReminderSettings, TransactionCategory, ActiveRecurringPayment, StabilityReloadAnswer, Transaction } from '../types'
+import type { LedgerAccount, Loan, LoanRepaymentPreviewCycle, RecurringPayment, RecurringReminderSettings, SkippedBill, TransactionCategory, ActiveRecurringPayment, StabilityReloadAnswer, Transaction } from '../types'
 import { CycleSkeleton } from './ui/CycleSkeleton'
 import { LoansSectionSkeleton } from './ui/skeletons/FeatureSkeletons'
 import { useAppContext } from '../contexts/AppContext'
@@ -62,6 +62,7 @@ interface RecurringPaymentsViewProps {
   globalPushEnabled?: boolean
   thisDevicePushEnabled?: boolean
   onUpdateReminder?: (id: string, settings: RecurringReminderSettings) => void
+  onUndoSkip?: (bill: SkippedBill) => void
   onPayEarly?: (id: string, amount?: number, accountId?: string, settlesOccurrence?: boolean, previousPaid?: number, reload?: StabilityReloadAnswer) => Promise<void> | void
   loans?: Loan[]
   onNavigateToLoan?: (loanId: string) => void
@@ -110,6 +111,7 @@ export const RecurringPaymentsView: React.FC<RecurringPaymentsViewProps> = ({
   globalPushEnabled = false,
   thisDevicePushEnabled = true,
   onUpdateReminder,
+  onUndoSkip,
   onPayEarly = () => {},
   loans = [],
   onNavigateToLoan,
@@ -314,6 +316,7 @@ export const RecurringPaymentsView: React.FC<RecurringPaymentsViewProps> = ({
           onToggleActive={onToggleActive}
           onDeletePayment={onDeletePayment}
           onUpdateReminder={onUpdateReminder}
+          onUndoSkip={onUndoSkip}
           onRequestPayEarly={(id) => {
             const payment = payments.find(p => p.id === id)
             if (payment) setPayEarlyPayment(payment)
