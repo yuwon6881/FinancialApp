@@ -18,7 +18,8 @@ export interface AppDialogs {
   setConfirmModalData: React.Dispatch<React.SetStateAction<ConfirmModalData | null>>
   toasts: ToastMessage[]
   setToasts: React.Dispatch<React.SetStateAction<ToastMessage[]>>
-  showToast: (message: string, title?: string, tone?: ToastTone, action?: ToastAction) => void
+  /** Returns the toast's id, for a caller that takes it down again itself. */
+  showToast: (message: string, title?: string, tone?: ToastTone, action?: ToastAction) => string
   dismissToast: (id: string) => void
   showFailedOpsModal: boolean
   setShowFailedOpsModal: (value: boolean) => void
@@ -40,6 +41,7 @@ export function useAppDialogs(): AppDialogs {
   const showToast = useCallback((message: string, title = 'Notification', tone: ToastTone = 'info', action?: ToastAction) => {
     const id = Date.now().toString(36) + Math.random().toString(36).substring(2, 7)
     setToasts(prev => [...prev.slice(-3), { id, message, title, tone, action }])
+    return id
   }, [])
 
   const dismissToast = useCallback((id: string) => {

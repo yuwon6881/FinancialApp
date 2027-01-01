@@ -1,119 +1,171 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { isSearchShortcut } from '../../lib/search/searchShortcut'
-import { buildSearchResults, groupSearchResults, visibleSearchResults, type SearchResult, type SearchSourceData } from '../../lib/search/searchSources'
+import { useCallback, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { financialDate } from '../../lib/financialDate'
+import { MORE_RESULTS_STEP, searchRecords, startingGroups, type CycleLabels, type SearchGroup, type SearchQueryOptions } from '../../lib/search/searchRecords'
+import { buildSearchEntries, type SearchResult, type SearchSourceData } from '../../lib/search/searchSources'
+import { searchOptionId } from './searchShellStyles'
 
 export interface UseGlobalSearchOptions {
-  isOpen: boolean
   data: SearchSourceData
+  cycles?: CycleLabels
+  recentSearches: readonly string[]
+  initialQuery: string
   /** False while sensitive mode is on, so a query cannot probe a masked amount. */
   includeAmounts: boolean
-  onClose: () => void
+  /** False once search is on its way out, when nothing in it should answer any more. */
+  isListening: boolean
+  isNewestModal: () => boolean
+  onShown: () => void
+  onClose: (shouldReturnFocus?: boolean) => void
   onOpenResult: (result: SearchResult) => void
   /** Hands the raw query to the Ledger's all-cycles search. */
   onSearchAllCycles: (query: string) => void
+  /** A query led somewhere, which is what makes it worth offering again. */
+  onQueryUsed: (query: string) => void
 }
 
+/** What the arrows walk and Enter opens, in the order it is drawn. */
+type SearchRow =
+  | { type: 'result'; result: SearchResult }
+  | { type: 'more'; group: SearchGroup }
+  | { type: 'all-cycles' }
+
+const rowsOf = (groups: readonly SearchGroup[], hasQuery: boolean): SearchRow[] => [
+  ...groups.flatMap((group): SearchRow[] => [
+    ...group.results.map((result): SearchRow => ({ type: 'result', result })),
+    ...(group.totalMatched > group.results.length ? [{ type: 'more' as const, group }] : []),
+  ]),
+  // Always offered, found or not: only the loaded cycles were searched, so "no matches" here is
+  // never proof the record does not exist.
+  ...(hasQuery ? [{ type: 'all-cycles' as const }] : []),
+]
+
+const namedDays = (): Record<string, string> => {
+  const now = Date.now()
+  return { today: financialDate(new Date(now)), yesterday: financialDate(new Date(now - 24 * 60 * 60 * 1000)) }
+}
+
+const NO_LIMITS: NonNullable<SearchQueryOptions['limits']> = {}
+
 export function useGlobalSearch({
-  isOpen,
-  data,
-  includeAmounts,
-  onClose,
-  onOpenResult,
-  onSearchAllCycles,
+  data, cycles, recentSearches, initialQuery, includeAmounts, isListening, isNewestModal,
+  onShown, onClose, onOpenResult, onSearchAllCycles, onQueryUsed,
 }: UseGlobalSearchOptions) {
-  const [query, setQuery] = useState('')
-  const [activeIndex, setActiveIndex] = useState(0)
+  const [query, setQuery] = useState(initialQuery)
+  // The field answers every key at once; the list follows when there is time to draw it.
+  const listedQuery = useDeferredValue(query)
+  const [limits, setLimits] = useState(NO_LIMITS)
+  // Nothing is picked before a word is typed, so a stray Enter starts nothing.
+  const [pickedIndex, setPickedIndex] = useState(initialQuery.trim() ? 0 : -1)
+  const [days] = useState(namedDays)
   const inputRef = useRef<HTMLInputElement>(null)
-  const listRef = useRef<HTMLDivElement>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
-  // Whatever had focus when search opened, so closing returns the user where they were instead
-  // of dropping focus to the document body.
-  const restoreFocusRef = useRef<HTMLElement | null>(null)
+  const shouldScrollToActiveRef = useRef(false)
 
-  const matched = useMemo(
-    () => buildSearchResults(data, query, { includeAmounts }),
-    [data, query, includeAmounts],
+  const entries = useMemo(() => buildSearchEntries(data, { includeAmounts }), [data, includeAmounts])
+  const find = (text: string) => searchRecords(entries, text, { namedDays: days, cycles, limits })
+  const outcome = useMemo(
+    () => searchRecords(entries, listedQuery, { namedDays: days, cycles, limits }),
+    [entries, listedQuery, days, cycles, limits],
   )
-  const groups = useMemo(() => groupSearchResults(matched), [matched])
-  // The per-kind cap is applied by grouping, so the rendered rows -- not every match -- are what
-  // keyboard selection and the footer count read from.
-  const results = useMemo(() => visibleSearchResults(groups), [groups])
-  const totalMatched = matched.length
+  const starting = useMemo(() => startingGroups(recentSearches, data.actions ?? []), [recentSearches, data.actions])
 
-  const trimmedQuery = query.trim()
-  const canSearchAllCycles = trimmedQuery.length > 0
-
-  /**
-   * The all-cycles handoff is the last selectable row, so Enter reaches it by keyboard like any
-   * result. It is represented as `null` rather than a synthetic result: it navigates instead of
-   * opening a record, and giving it a fake target would put it through `onOpenResult`.
-   */
-  const selectable = useMemo<Array<SearchResult | null>>(
-    () => (canSearchAllCycles ? [...results, null] : [...results]),
-    [results, canSearchAllCycles],
-  )
+  const listedText = listedQuery.trim()
+  const hasListedQuery = listedText.length > 0
+  const groups = hasListedQuery ? outcome.groups : starting
+  const rows = useMemo(() => rowsOf(groups, hasListedQuery), [groups, hasListedQuery])
+  const isStale = listedQuery !== query
+  const activeIndex = isStale && !hasListedQuery ? -1 : Math.min(pickedIndex, rows.length - 1)
 
   useEffect(() => {
-    if (!isOpen) return
-    restoreFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    setQuery('')
-    setActiveIndex(0)
-    const frame = window.requestAnimationFrame(() => inputRef.current?.focus())
-    return () => window.cancelAnimationFrame(frame)
-  }, [isOpen])
+    onShown()
+    const input = inputRef.current
+    input?.focus({ preventScroll: true })
+    // Typing may have begun in the shell this replaces, and goes on from its end.
+    input?.setSelectionRange(input.value.length, input.value.length)
+  }, [onShown])
 
-  const close = useCallback((shouldRestoreFocus = true) => {
-    onClose()
-    const restoreTo = restoreFocusRef.current
-    restoreFocusRef.current = null
-    if (shouldRestoreFocus && restoreTo?.isConnected) {
-      restoreTo.focus({ preventScroll: true })
-    } else {
-      restoreTo?.blur?.()
+  // Only after a key. The pointer picks rows too, and a row half out of view would pull the list
+  // along under it.
+  useEffect(() => {
+    if (!shouldScrollToActiveRef.current) return
+    shouldScrollToActiveRef.current = false
+    if (activeIndex === 0) {
+      if (scrollRef.current) scrollRef.current.scrollTop = 0
+      return
     }
-  }, [onClose])
-
-  /**
-   * Escape is bound to the document, not to the panel, because the panel's own handler only sees
-   * a key pressed while focus is already inside it — and focus arrives a frame after mount, so an
-   * Escape pressed the instant search opened did nothing at all. A modal has to close on Escape
-   * whatever has focus. The shortcut that opened search closes it the same way.
-   */
-  useEffect(() => {
-    if (!isOpen) return
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || !(event.key === 'Escape' || isSearchShortcut(event))) return
-      event.preventDefault()
-      close()
-    }
-    document.addEventListener('keydown', closeOnEscape)
-    return () => document.removeEventListener('keydown', closeOnEscape)
-  }, [isOpen, close])
-
-  // Keep the active row addressable after the list shrinks under a longer query.
-  useEffect(() => {
-    setActiveIndex(current => (current >= selectable.length ? Math.max(0, selectable.length - 1) : current))
-  }, [selectable.length])
-
-  useEffect(() => {
-    const active = listRef.current?.querySelector<HTMLElement>('[data-active="true"]')
-    active?.scrollIntoView?.({ block: 'nearest' })
+    document.getElementById(searchOptionId(activeIndex))?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' })
   }, [activeIndex])
 
-  const openIndex = useCallback((index: number) => {
-    const target = selectable[index]
-    if (target === undefined) return
-    if (target === null) {
-      onSearchAllCycles(trimmedQuery)
-    } else {
-      onOpenResult(target)
-    }
-    close(false)
-  }, [selectable, onSearchAllCycles, onOpenResult, trimmedQuery, close])
+  const updateQuery = (value: string) => {
+    setQuery(value)
+    setLimits(NO_LIMITS)
+    setPickedIndex(value.trim() ? 0 : -1)
+    if (scrollRef.current) scrollRef.current.scrollTop = 0
+  }
 
-  const handleKeyDown = useCallback((event: React.KeyboardEvent) => {
-    // Escape is deliberately absent here: the document listener above owns it, so it works
-    // before focus has reached the panel too. Handling it in both places closed twice.
+  const clearQuery = () => {
+    updateQuery('')
+    inputRef.current?.focus()
+  }
+
+  const openRow = (row: SearchRow | undefined, text: string) => {
+    if (!row) return
+    switch (row.type) {
+      case 'more': {
+        // The pick stays where it is, which is now the first of the rows this brought in.
+        const { id, results } = row.group
+        setLimits(current => ({ ...current, [id]: results.length + MORE_RESULTS_STEP }))
+        return
+      }
+      case 'all-cycles':
+        onQueryUsed(text)
+        onClose(false)
+        onSearchAllCycles(text)
+        return
+      case 'result': {
+        const { target, kind } = row.result
+        if (target.to === 'query') {
+          updateQuery(target.query)
+          inputRef.current?.focus()
+          return
+        }
+        if (text && kind !== 'page' && kind !== 'action') onQueryUsed(text)
+        // An action often opens a form over the page, and closing that returns to what had focus.
+        onClose(target.to === 'action')
+        onOpenResult(row.result)
+      }
+    }
+  }
+  // Rows are memoized, so what they call has to stay the same function while it reads what is now.
+  const openRowRef = useRef<(index: number) => void>(undefined)
+  useEffect(() => {
+    openRowRef.current = index => openRow(rows[index], listedText)
+  })
+  const openIndex = useCallback((index: number) => openRowRef.current?.(index), [])
+  const pickIndex = useCallback((index: number) => setPickedIndex(index), [])
+
+  const openActive = () => {
+    if (!isStale) {
+      openRow(rows[activeIndex], listedText)
+      return
+    }
+    // Enter came before the list caught up. It means the words in the field, not the rows on screen.
+    const text = query.trim()
+    if (text) openRow(rowsOf(find(query).groups, true)[Math.max(0, pickedIndex)], text)
+  }
+
+  const moveTo = (index: number) => {
+    shouldScrollToActiveRef.current = true
+    setPickedIndex(index)
+  }
+
+  /**
+   * Heard on the document: a click on a heading or an empty part of the panel leaves nothing
+   * focused, and the arrows then did nothing while Tab walked the page behind.
+   */
+  const handleKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.isComposing || !isNewestModal()) return
     if (event.key === 'Tab') {
       const controls = Array.from(panelRef.current?.querySelectorAll<HTMLElement>(
         'input:not(:disabled), button:not(:disabled):not([tabindex="-1"])',
@@ -124,65 +176,34 @@ export function useGlobalSearch({
       controls[next]?.focus()
       return
     }
-    if (event.target !== inputRef.current || event.nativeEvent.isComposing || selectable.length === 0) return
-    if (event.key === 'ArrowDown') {
-      event.preventDefault()
-      setActiveIndex(current => (current + 1) % selectable.length)
-      return
+    // With a modifier these move or select within the text that was typed.
+    if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey || rows.length === 0) return
+    const last = rows.length - 1
+    switch (event.key) {
+      case 'ArrowDown': moveTo(activeIndex >= last ? 0 : activeIndex + 1); break
+      case 'ArrowUp': moveTo(activeIndex <= 0 ? last : activeIndex - 1); break
+      case 'Home': moveTo(0); break
+      case 'End': moveTo(last); break
+      case 'Enter':
+        // Clear and Try again are buttons of their own, and press themselves.
+        if (event.target instanceof HTMLButtonElement) return
+        event.preventDefault()
+        openActive()
+        return
+      default: return
     }
-    if (event.key === 'ArrowUp') {
-      event.preventDefault()
-      setActiveIndex(current => (current - 1 + selectable.length) % selectable.length)
-      return
-    }
-    if (event.key === 'Home') {
-      event.preventDefault()
-      setActiveIndex(0)
-      return
-    }
-    if (event.key === 'End') {
-      event.preventDefault()
-      setActiveIndex(selectable.length - 1)
-      return
-    }
-    if (event.key === 'Enter') {
-      event.preventDefault()
-      openIndex(activeIndex)
-    }
-  }, [selectable.length, activeIndex, openIndex])
-
-  const updateQuery = useCallback((value: string) => {
-    setQuery(value)
-    setActiveIndex(0)
-  }, [])
-
-  /** Stable per-row DOM id, so `aria-activedescendant` can name the active option. */
-  const optionId = useCallback((index: number) => `global-search-option-${index}`, [])
-
-  const indexOfResult = useCallback(
-    (result: SearchResult) => results.findIndex(candidate => candidate.id === result.id),
-    [results],
-  )
+    event.preventDefault()
+    inputRef.current?.focus({ preventScroll: true })
+  })
+  useEffect(() => {
+    if (!isListening) return
+    const onKeyDown = (event: KeyboardEvent) => handleKeyDown(event)
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [isListening])
 
   return {
-    query,
-    updateQuery,
-    results,
-    groups,
-    totalMatched,
-    activeIndex,
-    setActiveIndex,
-    selectableCount: selectable.length,
-    canSearchAllCycles,
-    allCyclesIndex: canSearchAllCycles ? selectable.length - 1 : -1,
-    trimmedQuery,
-    inputRef,
-    listRef,
-    panelRef,
-    handleKeyDown,
-    openIndex,
-    close,
-    optionId,
-    indexOfResult,
+    query, updateQuery, clearQuery, listedText, hasListedQuery, outcome, groups, rowCount: rows.length,
+    activeIndex, openIndex, pickIndex, inputRef, scrollRef, panelRef,
   }
 }

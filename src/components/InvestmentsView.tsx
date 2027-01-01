@@ -7,7 +7,8 @@ import type {
   InvestmentCashFlow,
   InvestmentRange,
 } from '../types'
-import type { AppNavigationOptions } from '../lib/appLocation'
+import { updateAppSearch, type AppNavigationOptions } from '../lib/appLocation'
+import { useAppLocationKey } from '../lib/useAppLocationKey'
 import { useAppContext } from '../contexts/AppContext'
 import { Button } from './ui/Button'
 import { AskAiButton } from './ui/AskAiButton'
@@ -106,12 +107,37 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
     : null, [detailHoldingKey, portfolio])
   const openHolding = (holding: { accountId: string; instrumentId: string }) =>
     setDetailHoldingKey({ accountId: holding.accountId, instrumentId: holding.instrumentId })
+  const [manageRequest, setManageRequest] = useState<React.ComponentProps<typeof AccountsAndInstruments>['request']>(null)
 
   const setupPortfolio = useMemo(() => portfolio ? {
     ...portfolio,
     accounts: applyOpsToList(portfolio.accounts, investmentOps, 'investmentAccount'),
     instruments: applyOpsToList(portfolio.instruments, investmentOps, 'investmentInstrument'),
   } : null, [portfolio, investmentOps])
+
+  // A link from search names one fund or one account. It is answered once there is something to
+  // answer it from, and then taken out of the address, or coming back to this page would open it again.
+  const locationKey = useAppLocationKey()
+  useEffect(() => {
+    if (!setupPortfolio) return
+    const link = new URLSearchParams(window.location.search)
+    const instrumentId = link.get('holding')
+    const accountId = link.get('brokerage')
+    if (!instrumentId && !accountId) return
+    updateAppSearch({ holding: null, brokerage: null })
+    setView('portfolio')
+    const holding = setupPortfolio.holdings.find(item => item.instrumentId === instrumentId)
+    if (holding) {
+      openHolding(holding)
+      return
+    }
+    // Nothing is held of it, or it is an account: both are listed under Manage portfolio.
+    const instrument = setupPortfolio.instruments.find(item => item.id === instrumentId)
+    const account = setupPortfolio.accounts.find(item => item.id === accountId)
+    if (instrument) setManageRequest({ tab: 'investments', query: instrument.symbol })
+    else if (account) setManageRequest({ tab: 'accounts', query: account.name })
+  }, [locationKey, setupPortfolio])
+
   const pendingCashFlows = useMemo<PendingInvestmentCashFlow[]>(() => investmentOps
     .filter(operation => operation.entity === 'investmentCashFlow' && ['add', 'update'].includes(operation.type) && operation.payload)
     .map(operation => {
@@ -375,6 +401,7 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
                 />
                 <AccountsAndInstruments
                   portfolio={setupPortfolio ?? portfolio}
+                  request={manageRequest}
                   mutationsDisabled={hideSensitive}
                   onArchiveAccount={id => {
                     const account = (setupPortfolio ?? portfolio).accounts.find(a => a.id === id)

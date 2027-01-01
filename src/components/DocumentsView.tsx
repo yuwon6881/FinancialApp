@@ -22,6 +22,8 @@ import { Skeleton } from './ui/Skeleton'
 import { VaultBodySkeleton } from './ui/skeletons/WealthPageSkeletons'
 import { applyOpsToList, createFinalId } from '../lib/outbox'
 import { motionSafeScrollBehavior } from '../lib/motionPreference'
+import { updateAppSearch } from '../lib/appLocation'
+import { useAppLocationKey } from '../lib/useAppLocationKey'
 import { useOptimisticList } from '../lib/useOptimisticList'
 import { sharedCapOf } from '../lib/taxReliefTotals'
 import { Badge } from './ui/Badge'
@@ -33,6 +35,7 @@ import { MissingSheet } from './MissingScreen'
 const loadUploadSheet = () => import('./documents/DocumentUploadSheet').then(module => ({ default: module.DocumentUploadSheet }))
 const loadMoveSheet = () => import('./documents/view/DocumentMoveSheet').then(module => ({ default: module.DocumentMoveSheet }))
 const loadExpiredYearModal = () => import('./documents/ExpiredYearDeleteModal').then(module => ({ default: module.ExpiredYearDeleteModal }))
+const DocumentPreviewSheet = lazyScreen(() => import('./documents/view/DocumentPreviewSheet').then(module => ({ default: module.DocumentPreviewSheet })), MissingSheet)
 const DocumentUploadSheet = lazyScreen(loadUploadSheet, MissingSheet)
 const DocumentMoveSheet = lazyScreen(loadMoveSheet, MissingSheet)
 const ExpiredYearDeleteModal = lazyScreen(loadExpiredYearModal, MissingSheet)
@@ -196,6 +199,29 @@ export function DocumentsView({ onNavigateToTransaction }: DocumentsViewProps) {
     void loadDocuments()
     void loadOverview(taxYear)
   }, [loadDocuments, loadOverview, taxYear, vaultDocumentOperations])
+
+  // A link from search names one document: its year is shown, and it is opened over the list. Taken
+  // out of the address once answered, or coming back to this page would open it again.
+  const [linkedDocument, setLinkedDocument] = useState<VaultDocument | null>(null)
+  // Stays once used, so the sheet can be seen closing.
+  const [hasLinkedDocument, setHasLinkedDocument] = useState(false)
+  if (linkedDocument && !hasLinkedDocument) setHasLinkedDocument(true)
+  const locationKey = useAppLocationKey()
+  useEffect(() => {
+    if (!hasLoadedYears) return
+    const link = new URLSearchParams(window.location.search)
+    const [id, year] = [Number(link.get('document')), Number(link.get('documentYear'))]
+    if (!id || !year) return
+    updateAppSearch({ document: null, documentYear: null })
+    setTaxYear(year)
+    // Its file stays closed in sensitive mode, as every other way to open one does.
+    if (hideSensitiveRef.current) return
+    void documentsApi.listAllDocumentsForTaxYear(year).then(listed => {
+      const document = listed.find(item => item.id === id)
+      if (document) setLinkedDocument(document)
+      else showToast('It may have been deleted or moved to another year.', 'Document Not Found', 'warning')
+    }, () => showToast('The document could not be opened. Check your connection and try again.', 'Could Not Open', 'error'))
+  }, [hasLoadedYears, locationKey, setTaxYear, showToast])
 
   const totalPages = Math.max(1, Math.ceil(totalCount / pageSize))
   const visibleById = new Map(documents.map(document => [document.id, document]))
@@ -651,6 +677,11 @@ export function DocumentsView({ onNavigateToTransaction }: DocumentsViewProps) {
       )}
       </Suspense>
 
+      {hasLinkedDocument && (
+        <Suspense fallback={null}>
+          <DocumentPreviewSheet document={linkedDocument} onClose={() => setLinkedDocument(null)} />
+        </Suspense>
+      )}
       <DocumentDeleteModals
         docToDelete={docToDelete}
         setDocToDelete={setDocToDelete}

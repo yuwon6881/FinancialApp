@@ -16,7 +16,7 @@ interface WishlistSavingsActionDependencies {
   currency: string
   editingPendingId: string | null
   guardSensitive: () => boolean
-  showToast: AppDialogs['showToast']
+  showToast: (...toast: Parameters<AppDialogs['showToast']>) => void
   setConfirmModalData: AppDialogs['setConfirmModalData']
   setEditingPendingId: UseOutboxResult['setEditingPendingId']
   enqueue: UseOutboxResult['enqueue']
