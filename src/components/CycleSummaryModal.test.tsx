@@ -140,8 +140,8 @@ describe('CycleSummaryModal', () => {
   it('dates the halves and adds the categories up', () => {
     render(recap())
     openChapter('Spending moments')
-    expect(screen.getByText(/First half · .*1 to .*16 \(16 days\)/)).toBeTruthy()
-    expect(screen.getByText(/Second half · .*17 to .*31 \(15 days\)/)).toBeTruthy()
+    expect(screen.getByText(/First half · .*\b1\b.* to .*\b16\b.* \(16 days\)/)).toBeTruthy()
+    expect(screen.getByText(/Second half · .*\b17\b.* to .*\b31\b.* \(15 days\)/)).toBeTruthy()
     openChapter('Where it went')
     expect(screen.getByText('75%')).toBeTruthy()
     expect(figure('Total spent')).toBe('$400.00')

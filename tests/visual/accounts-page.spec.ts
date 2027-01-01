@@ -92,7 +92,8 @@ test('Accounts gives each account one line and opens the rest in a panel', async
   await page.locator('#account-row-wallet').evaluate(element => element.scrollIntoView({ block: 'end' }))
   const heading = essentials.getByRole('heading', { name: 'Essentials' })
   await expect(heading).toBeInViewport()
-  expect(await heading.evaluate(element => {
+  // The bar above it is measured again after the window changes, so the heading settles a moment later.
+  await expect.poll(() => heading.evaluate(element => {
     const { x, y, width: across, height: down } = element.getBoundingClientRect()
     return element.contains(document.elementFromPoint(x + Math.min(across, 40) / 2, y + down / 2))
   })).toBe(true)

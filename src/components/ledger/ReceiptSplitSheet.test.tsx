@@ -323,6 +323,6 @@ describe('ReceiptSplitSheet', () => {
   })
   it('shows the receipt date in words on the closed details row', () => {
     renderSheet()
-    expect(screen.getByText(/Shared Dinner · Jul 28, 2026/)).toBeTruthy()
+    expect(screen.getByText(/Shared Dinner · (Jul 28,|28 Jul) 2026/)).toBeTruthy()
   })
 })

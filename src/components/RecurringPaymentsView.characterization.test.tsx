@@ -55,7 +55,8 @@ const payments: RecurringPayment[] = [
     dueDate: 1,
     startDate: '2026-01-01',
     active: true,
-    endDate: '2027-01-01',
+    // Far off: a bill past its end leaves the totals, and this one ran out on a real day.
+    endDate: '2099-01-01',
     paymentMode: 'AutoDeduct',
   },
   {
@@ -192,7 +193,7 @@ describe('RecurringPaymentsView characterization', () => {
       expect(within(insurance).getByText('/yr')).toBeTruthy()
       expect(within(insurance).getByText('Every year on January 1st')).toBeTruthy()
       expect(within(insurance).getByText('Ends')).toBeTruthy()
-      expect(within(insurance).getByText(formatOccurrenceDate('2027-01-01'))).toBeTruthy()
+      expect(within(insurance).getByText(formatOccurrenceDate('2099-01-01'))).toBeTruthy()
 
       const cloud = getCard('Cloud Storage')
       expect(within(cloud).getByText('Every month on the 22nd')).toBeTruthy()
