@@ -1,6 +1,6 @@
 import { createRef } from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TaxReliefCategoryDefinition, TransactionDocumentChanges, VaultDocument } from '../../../types'
 import { TransactionDocumentsField, type TransactionDocumentsFieldRef } from './TransactionDocumentsField'
 
@@ -70,7 +70,10 @@ const attach = async (name = 'receipt.jpg') => {
 }
 
 describe('TransactionDocumentsField', () => {
+  afterEach(() => { vi.useRealTimers() })
   beforeEach(() => {
+    // Which years can be filed moves on with the calendar.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-08-20T04:00:00Z') })
     categoriesByYear = {}
     hideSensitive = false
     isOffline = false
@@ -178,5 +181,20 @@ describe('TransactionDocumentsField', () => {
     const preview = await screen.findByRole('button', { name: /Preview dental-receipt\.pdf/ })
     expect((preview as HTMLButtonElement).disabled).toBe(true)
     expect(document.body.textContent).not.toContain('1,000')
+  })
+
+  it('files an attachment under the amount and currency the form holds when it is saved', async () => {
+    const ref = createRef<TransactionDocumentsFieldRef>()
+    const field = (amount: string, currency: string) => (
+      <TransactionDocumentsField ref={ref} existingDocuments={[]} defaultTaxYear={2026} transactionAmount={amount} currency={currency} />
+    )
+    const { rerender } = render(field('9', 'MYR'))
+    await attach()
+
+    rerender(field('12.50', 'USD'))
+
+    expect(ref.current?.getChanges().pending).toEqual([
+      expect.objectContaining({ amount: 12.5, amountCurrency: 'OTHER' }),
+    ])
   })
 })

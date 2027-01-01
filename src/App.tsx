@@ -24,7 +24,7 @@ import { useAppDialogs } from './app/useAppDialogs'
 import { useCycleSummary } from './app/useCycleSummary'
 import { useAiEntryPoint } from './app/useAiEntryPoint'
 import { useFabMenu } from './app/useFabMenu'
-import { useCurrentCycleDashboard } from './app/useCurrentCycleDashboard'
+import { isPeriodChoice, useCurrentCycleDashboard } from './app/useCurrentCycleDashboard'
 import { AuthenticatedView } from './app/AuthenticatedView'
 import { hideNativeSplashAfterPaint } from './app/launchHandoff'
 import { useAppRootContext } from './app/useAppRootContext'
@@ -280,7 +280,8 @@ function App() {
   } = useCurrentCycleDashboard({
     token: session.token,
     optimisticDashboardData: financial.optimisticDashboardData,
-    hasQueuedWrites: financial.pendingOps.length > 0,
+    // Choosing a month is saved too, but it changes no figure, so Today need not wait for it or reload.
+    hasQueuedWrites: financial.pendingOps.some(operation => !isPeriodChoice(operation)),
     selectedDashboard: financial.dashboardData,
     selectedTransactions: financial.transactions,
     activeOperations: financial.activeOps,

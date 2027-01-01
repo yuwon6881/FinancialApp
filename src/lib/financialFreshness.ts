@@ -35,6 +35,9 @@ export function interruptedSlices(): RefreshSlice[] {
   return BOOTSTRAPPED.filter(slice => !marks.has(slice))
 }
 
+/** Whether the ledger and its totals on this device came from the server since the app was opened. */
+export const hasServerCore = () => marks.has('core')
+
 /** Whether everything this device has loaded already includes the change the live connection reports. */
 export function holdsRevision(revision: string): boolean {
   return interruptedSlices().length === 0

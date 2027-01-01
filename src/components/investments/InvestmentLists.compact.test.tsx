@@ -44,12 +44,17 @@ const setWidth = (width: number) => Object.defineProperty(window, 'innerWidth', 
 
 describe('investment lists on a phone', () => {
   beforeEach(() => {
+    // The label leaves the year out only while it is the current one.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-09-10T04:00:00Z') })
     setWidth(390)
     vi.mocked(api.fetchInvestmentActivity).mockReset()
     vi.mocked(api.fetchInvestmentActivity).mockResolvedValue({ items: [buy], total: 1, page: 1, pageSize: 10 })
     vi.mocked(api.fetchInvestmentCashFlows).mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 10 })
   })
-  afterEach(() => setWidth(originalWidth))
+  afterEach(() => {
+    vi.useRealTimers()
+    setWidth(originalWidth)
+  })
 
   it('shows no return percentage when the return is unknown, never 0%', () => {
     const unknownReturn: InvestmentPortfolio = {

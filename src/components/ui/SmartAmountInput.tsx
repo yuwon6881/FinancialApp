@@ -44,15 +44,17 @@ export const SmartAmountInput = React.forwardRef<HTMLInputElement, SmartAmountIn
   // when there is genuinely room for it. On a narrow field (e.g. a half-width
   // grid cell) the absolutely-positioned toolbar would otherwise cover the
   // digits entirely, so we hide it below a usable threshold.
+  // The tray has a row of its own, so nothing there depends on the width.
+  const isTray = calculator === 'tray'
   useEffect(() => {
     const node = inputRef.current
-    if (!node) return
+    if (!node || isTray) return
     const ro = new ResizeObserver(entries => {
       for (const entry of entries) setInputWidth(entry.target.getBoundingClientRect().width)
     })
     ro.observe(node)
     return () => ro.disconnect()
-  }, [])
+  }, [isTray])
 
   // Only surface the calculator toolbar on a comfortably wide field. Below this
   // the ~150px toolbar would cover most of the input, so we hide it and let the
@@ -101,7 +103,6 @@ export const SmartAmountInput = React.forwardRef<HTMLInputElement, SmartAmountIn
   }
 
   const isReadOnly = Boolean(inputProps.readOnly || inputProps.disabled)
-  const isTray = calculator === 'tray'
   const showCalculator = !isTray && focused && allowCalculator && !isReadOnly
   // The answer before "=": once the field holds an operator (a leading minus is just a sign),
   // show what it works out to, so nobody has to commit an expression to check it.

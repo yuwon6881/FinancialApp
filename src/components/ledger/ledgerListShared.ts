@@ -6,8 +6,6 @@ import type { LedgerAccount, Transaction } from '../../types'
 export interface LedgerListProps {
   transactions: Transaction[]
   accounts?: LedgerAccount[]
-  // Remount key so a cycle/page/mode change replays the list entrance animation.
-  listKey: string
   hideSensitive: boolean
   maskFinancialFigures?: boolean
   currency: string

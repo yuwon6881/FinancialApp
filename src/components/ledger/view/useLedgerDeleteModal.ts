@@ -74,6 +74,9 @@ export function useLedgerDeleteModal(options: UseLedgerDeleteModalOptions) {
       deleteId = txToDelete.id.split('-split-')[0]
     }
 
+    // The check may still be running. Its answer belongs to this row, not to the next one opened.
+    deleteDocumentLookupRef.current += 1
+    setAreAttachedDocumentsLoading(false)
     await onDeleteTransaction(deleteId, txToDelete, alsoDeleteDocuments ? attachedDocumentIds : undefined)
     setShowDeleteModal(false)
     setTxToDelete(null)

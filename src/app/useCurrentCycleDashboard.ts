@@ -5,12 +5,28 @@ import { getCachedCycleSnapshot } from '../lib/cache'
 import { getCurrentCycleYearAndMonth, MONTH_NAMES } from '../lib/cycle'
 import { getErrorName } from '../lib/errors'
 import { useFinancialCatchUpTick } from '../lib/financialCatchUpEvents'
+import { hasServerCore } from '../lib/financialFreshness'
 import type { QueuedOp } from '../lib/outbox'
 import { useFinancialToday } from '../lib/useFinancialToday'
 import { useDashboardProjection } from './useOptimisticDashboard'
 
 const NO_OPERATIONS: QueuedOp[] = []
 const NO_TRANSACTIONS: Transaction[] = []
+
+/** The one queued change that moves no figure: remembering which month is on screen. */
+export const isPeriodChoice = (operation: QueuedOp) =>
+  operation.entity === 'settings' && operation.targetId === 'selectedPeriod'
+
+interface CurrentCycleSnapshot {
+  dashboard: DashboardData
+  transactions: Transaction[] | null
+  acknowledged: Set<string>
+  /**
+   * The catch-up count this copy is up to date with, when it is the server's answer with nothing
+   * saved on top of it. Absent for a copy from storage, or one that a change here has overtaken.
+   */
+  liveAt?: number
+}
 
 interface UseCurrentCycleDashboardOptions {
   token: string | null
@@ -36,8 +52,8 @@ export function useCurrentCycleDashboard({
   activeOperations = NO_OPERATIONS,
   hasQueuedWrites,
 }: UseCurrentCycleDashboardOptions) {
-  const [currentCycle, setCurrentCycle] = useState<{ dashboard: DashboardData; transactions: Transaction[] | null; acknowledged: Set<string> } | null>(null)
-  const currentCycleRef = useRef<typeof currentCycle>(null)
+  const [currentCycle, setCurrentCycle] = useState<CurrentCycleSnapshot | null>(null)
+  const currentCycleRef = useRef<CurrentCycleSnapshot | null>(null)
   const activeOperationsRef = useRef(activeOperations)
   useEffect(() => { activeOperationsRef.current = activeOperations }, [activeOperations])
   const [isCurrentCycleLoading, setIsCurrentCycleLoading] = useState(false)
@@ -64,13 +80,19 @@ export function useCurrentCycleDashboard({
   // branch below publishes the seeded value to state the moment it is actually needed.
   useEffect(() => {
     if (!optimisticDashboardData || !selectedCycleIsCurrent) return
+    const dashboard = selectedDashboard ?? optimisticDashboardData
+    const previous = currentCycleRef.current
+    // The request for the next month starts while this one is still selected, and clears the mark.
+    const cameFromServer = hasServerCore() || (previous?.liveAt !== undefined && previous.dashboard === dashboard)
+    const isSettled = activeOperationsRef.current.every(isPeriodChoice)
     currentCycleRef.current = {
-      dashboard: selectedDashboard ?? optimisticDashboardData,
+      dashboard,
       transactions: selectedTransactions,
       acknowledged: new Set(activeOperationsRef.current.filter(operation => operation.isCompleted).map(operation => operation.id)),
+      liveAt: selectedDashboard && cameFromServer && isSettled ? catchUpTick : undefined,
     }
     setIsCurrentCycleLoading(false)
-  }, [optimisticDashboardData, selectedDashboard, selectedTransactions, selectedCycleIsCurrent])
+  }, [optimisticDashboardData, selectedDashboard, selectedTransactions, selectedCycleIsCurrent, catchUpTick])
 
   // Viewing another cycle: Today cannot use the selected-cycle data, so fetch the current cycle on
   // its own. Keyed on primitives rather than on optimisticDashboardData, which is re-derived on
@@ -91,13 +113,20 @@ export function useCurrentCycleDashboard({
     // A queued write has not reached the server yet, and the drain refreshes once it lands, so
     // fetching now buys pre-write figures plus a visible jump moments later. Wait for the queue to
     // settle instead — unless there is nothing on screen at all, where stale beats a skeleton.
-    const hasSomethingToShow = currentCycleRef.current !== null
-    if (hasQueuedWrites && hasSomethingToShow) {
+    const held = currentCycleRef.current
+    if (hasQueuedWrites && held) {
+      currentCycleRef.current = { ...held, liveAt: undefined }
+      setIsCurrentCycleLoading(false)
+      return
+    }
+    // Leaving the current month with what the server last said about it still in hand, and nothing
+    // saved or reported since: the same three answers would come back.
+    if (held?.liveAt === catchUpTick) {
       setIsCurrentCycleLoading(false)
       return
     }
 
-    setIsCurrentCycleLoading(!hasSomethingToShow)
+    setIsCurrentCycleLoading(!held)
     const abortController = new AbortController()
     const acknowledged = new Set(activeOperationsRef.current.filter(operation => operation.isCompleted).map(operation => operation.id))
     Promise.all([
@@ -124,7 +153,7 @@ export function useCurrentCycleDashboard({
           hasRewardsHistory: insights.hasRewardsHistory,
         },
       }
-      const snapshot = { dashboard: merged, transactions, acknowledged }
+      const snapshot: CurrentCycleSnapshot = { dashboard: merged, transactions, acknowledged }
       currentCycleRef.current = snapshot
       setCurrentCycle(snapshot)
     }).catch(error => {

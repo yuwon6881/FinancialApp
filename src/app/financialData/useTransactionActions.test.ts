@@ -9,6 +9,9 @@ const documents = vi.hoisted(() => ({
   loadDraftTransactionDocumentChanges: vi.fn(async () => ({ pending: [], unlinkIds: [4] })),
   saveDraftTransactionDocumentChanges: vi.fn(async () => undefined),
   deleteDraftTransactionDocumentChanges: vi.fn(async () => undefined),
+  loadManyDraftTransactionDocumentChanges: vi.fn(async (_owner: string, ids: readonly string[]) =>
+    new Map(ids.map(id => [id, { pending: id === 'draft-1' ? [{}, {}] : [], unlinkIds: [] }]))),
+  deleteManyDraftTransactionDocumentChanges: vi.fn(async () => undefined),
 }))
 vi.mock('../../lib/draftTransactionDocuments', () => documents)
 
@@ -91,5 +94,16 @@ describe('returning a refused entry to the drafts', () => {
     await expect(test.actions.handleReturnRefusedToDrafts('add')).resolves.toBe(false)
     expect(test.failed()).toHaveLength(1)
     expect(test.deps.showToast).toHaveBeenCalledWith('No room', 'Drafts', 'error')
+  })
+})
+
+describe('files of a whole draft queue', () => {
+  it('counts them with one read', async () => {
+    const test = setup()
+
+    await expect(test.actions.countDraftTransactionDocuments(['draft-1', 'draft-2'])).resolves.toEqual({ 'draft-1': 2, 'draft-2': 0 })
+
+    expect(documents.loadManyDraftTransactionDocumentChanges).toHaveBeenCalledTimes(1)
+    expect(documents.loadDraftTransactionDocumentChanges).not.toHaveBeenCalled()
   })
 })

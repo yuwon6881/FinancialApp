@@ -28,8 +28,9 @@ const props = (tx: Transaction) => ({
   onEditBlocked: vi.fn(),
   onMove: vi.fn(),
   isSelecting: false,
-  isSelected: () => false,
-  canSelect: () => true,
+  currentYear: 2026,
+  isSelected: false,
+  canSelect: true,
   onToggleSelected: vi.fn(),
 })
 

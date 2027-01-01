@@ -141,6 +141,8 @@ describe('DocumentsView', () => {
     api.listDocuments.mockResolvedValue({ items: [], totalCount: 0 })
     api.getDocumentOverview.mockResolvedValue({
       ...documentOverview,
+      // Limits can only be edited for a year that is still open, whatever year the test runs in.
+      currentTaxYear: 2026,
       usage: { totalBytes: 0, documentCount: 0, quotaBytes: 1000 },
       availableYears: [],
       selectedTaxYear: 2026,

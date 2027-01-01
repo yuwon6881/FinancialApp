@@ -4,7 +4,7 @@ import type { StabilityReloadFilter, TransactionLinkFilter, TransactionSearchMod
 import type { WirePagedTransactionResult, WireTransaction } from '../apiTypes'
 import { getCurrentCycleYearAndMonth, MONTH_NAMES } from '../cycle'
 import { deobfuscateTransaction, obfuscateAmount } from './amounts'
-import { API_BASE_URL, apiFetch, cachedGet, invalidateCache, jsonBody, request, requestVoid } from './client'
+import { API_BASE_URL, apiFetch, cachedGet, invalidateAfterLedgerWrite, jsonBody, request, requestVoid } from './client'
 
 const CLOSED_CYCLE_STALE_TIME = 24 * 60 * 60 * 1000
 
@@ -152,7 +152,7 @@ export async function addTransaction(transaction: Omit<Transaction, 'id'> & { id
     ...jsonBody(withWireAmounts(transaction)),
     errorMessage: 'Failed to add transaction',
   })
-  invalidateCache()
+  invalidateAfterLedgerWrite()
   return deobfuscateTransaction(data)
 }
 
@@ -162,7 +162,7 @@ export async function deleteTransaction(id: string): Promise<Transaction | undef
     method: 'DELETE',
     errorMessage: 'Failed to delete transaction',
   })
-  invalidateCache()
+  invalidateAfterLedgerWrite()
   return deleted ? deobfuscateTransaction(deleted) : undefined
 }
 
@@ -186,5 +186,5 @@ export async function updateTransaction(id: string, transaction: Omit<Transactio
     ...jsonBody({ ...withWireAmounts(transaction), ...(seen?.date && seen.category && seen.ledgerCategory ? { seen: asSeen(seen) } : {}) }),
     errorMessage: 'Failed to update transaction',
   })
-  invalidateCache()
+  invalidateAfterLedgerWrite()
 }

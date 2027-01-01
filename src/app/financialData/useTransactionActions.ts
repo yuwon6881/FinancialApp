@@ -198,6 +198,13 @@ export function useTransactionActions(deps: TransactionActionDependencies) {
     return loadDraftTransactionDocumentChanges(username, id)
   }, [username])
 
+  /** How many files each of these drafts holds, for the queue that lists them. */
+  const countDraftTransactionDocuments = useCallback(async (ids: string[]): Promise<Record<string, number>> => {
+    const { loadManyDraftTransactionDocumentChanges } = await import('../../lib/draftTransactionDocuments')
+    const changes = await loadManyDraftTransactionDocumentChanges(username, ids)
+    return Object.fromEntries([...changes].map(([id, { pending }]) => [id, pending.length]))
+  }, [username])
+
   /** What is still waiting on this device for a transaction that has already left the drafts. */
   const loadStagedTransactionDocumentChanges = useCallback(async (id: string) =>
     pendingTransactionDocumentsRef.current.get(id) ?? await loadDraftTransactionDocumentChanges(id),
@@ -293,11 +300,8 @@ export function useTransactionActions(deps: TransactionActionDependencies) {
     }
     let documentChangesByDraft: Map<string, TransactionDocumentChanges>
     try {
-      const { loadDraftTransactionDocumentChanges } = await import('../../lib/draftTransactionDocuments')
-      documentChangesByDraft = new Map(await Promise.all(drafts.map(async draft => [
-        draft.id,
-        await loadDraftTransactionDocumentChanges(username, draft.id),
-      ] as const)))
+      const { loadManyDraftTransactionDocumentChanges } = await import('../../lib/draftTransactionDocuments')
+      documentChangesByDraft = await loadManyDraftTransactionDocumentChanges(username, drafts.map(draft => draft.id))
     } catch (error) {
       showToast(getErrorMessage(error, 'Draft attachments could not be restored. Try again before adding these transactions.'), 'Draft files unavailable', 'error')
       return []
@@ -353,8 +357,8 @@ export function useTransactionActions(deps: TransactionActionDependencies) {
     const postedDraftIds = new Set(drafts.map(draft => draft.id))
     setDraftTransactions(prev => prev.filter(draft => !postedDraftIds.has(draft.id)))
     try {
-      const { deleteDraftTransactionDocumentChanges } = await import('../../lib/draftTransactionDocuments')
-      await Promise.all(drafts.map(draft => deleteDraftTransactionDocumentChanges(username, draft.id)))
+      const { deleteManyDraftTransactionDocumentChanges } = await import('../../lib/draftTransactionDocuments')
+      await deleteManyDraftTransactionDocumentChanges(username, drafts.map(draft => draft.id))
     } catch {
       showToast('The transactions were queued, but obsolete local draft files could not be cleared.', 'Draft cleanup incomplete', 'warning')
     }
@@ -469,6 +473,7 @@ export function useTransactionActions(deps: TransactionActionDependencies) {
     handleReturnRefusedToDrafts,
     handleUpdateDraftTransaction,
     loadDraftTransactionDocumentChanges,
+    countDraftTransactionDocuments,
     loadStagedTransactionDocumentChanges,
     handleDeleteDraftTransaction,
     requestDeleteDraftTransaction,

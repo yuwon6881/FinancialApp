@@ -151,6 +151,7 @@ export function DatePicker({
   }
 
   useEffect(() => {
+    if (!isOpen) return
     const handleClickOutside = (event: MouseEvent) => {
       const target = event.target as Node
       if (
@@ -161,7 +162,7 @@ export function DatePicker({
     }
     document.addEventListener('mousedown', handleClickOutside)
     return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [])
+  }, [isOpen])
 
   useEffect(() => {
     if (disabled) close()

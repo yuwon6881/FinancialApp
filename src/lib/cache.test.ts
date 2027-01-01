@@ -1,8 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  ACCOUNT_TRACKING_CACHE_VERSION_KEY,
   CACHE_KEYS,
   clearDisposableFinancialCaches,
   clearLocalFinancialData,
+  ensureAccountTrackingCacheVersion,
+  getCachedCycleSnapshot,
   getCachedJSON,
   getCachedWishlist,
   setCachedCycleSnapshot,
@@ -271,5 +274,97 @@ describe('setCachedJSON quota eviction', () => {
     expect(getCachedJSON(CACHE_KEYS.transactions, [])).toEqual([{ id: 'keep-me' }])
     expect(getCachedJSON(CACHE_KEYS.wishlist, [])).toEqual([{ id: 'keep-me-too' }])
     expect(getCachedJSON(CACHE_KEYS.pendingOperations, [])).toEqual([{ id: 'new-pending' }])
+  })
+})
+
+describe('kept months', () => {
+  beforeEach(() => localStorage.clear())
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
+
+  const monthKeys = () => Object.keys(localStorage).filter(key => key.startsWith('cached_cycle_snapshot:')).sort()
+  const dashboard = (balance: number) => ({ stats: { balance } } as unknown as DashboardData)
+
+  it('writes only the month that changed', () => {
+    setCachedCycleSnapshot('Jan', 2026, dashboard(1), [])
+    setCachedCycleSnapshot('Feb', 2026, dashboard(2), [])
+    const setItem = vi.spyOn(Storage.prototype, 'setItem')
+
+    setCachedCycleSnapshot('Feb', 2026, dashboard(3), [])
+
+    expect(setItem.mock.calls.map(([key]) => key)).not.toContain('cached_cycle_snapshot:2026-Jan')
+    expect(getCachedCycleSnapshot('Jan', 2026)?.dashboardData).toEqual(dashboard(1))
+    expect(getCachedCycleSnapshot('Feb', 2026)?.dashboardData).toEqual(dashboard(3))
+  })
+
+  it('keeps the six most recently saved months', () => {
+    vi.useFakeTimers({ now: new Date('2026-08-01T00:00:00Z') })
+    for (const month of ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul']) {
+      vi.advanceTimersByTime(1_000)
+      setCachedCycleSnapshot(month, 2026, dashboard(1), [])
+    }
+
+    expect(monthKeys()).toHaveLength(6)
+    expect(getCachedCycleSnapshot('Jan', 2026)).toBeNull()
+    expect(getCachedCycleSnapshot('Feb', 2026)).not.toBeNull()
+  })
+
+  it('keeps an older month for as long as the app is in use, and drops all of them after a week away', () => {
+    vi.useFakeTimers({ now: new Date('2026-08-01T00:00:00Z') })
+    setCachedCycleSnapshot('Jan', 2026, dashboard(1), [])
+    vi.advanceTimersByTime(6 * 24 * 60 * 60 * 1000)
+    setCachedCycleSnapshot('Aug', 2026, dashboard(2), [])
+    vi.advanceTimersByTime(6 * 24 * 60 * 60 * 1000)
+    expect(getCachedCycleSnapshot('Jan', 2026)).not.toBeNull()
+
+    vi.advanceTimersByTime(2 * 24 * 60 * 60 * 1000)
+    expect(getCachedCycleSnapshot('Jan', 2026)).toBeNull()
+    expect(monthKeys()).toEqual([])
+  })
+
+  it('carries over the months an earlier version kept in one value', () => {
+    localStorage.setItem('cached_cycle_snapshots', JSON.stringify({
+      '2026-Jan': { dashboardData: dashboard(1), transactions: [{ id: 'tx-1' }], cachedAt: 100 },
+      '2026-Feb': { dashboardData: dashboard(2), transactions: [], cachedAt: 200 },
+    }))
+
+    expect(getCachedCycleSnapshot('Jan', 2026)).toEqual({ dashboardData: dashboard(1), transactions: [{ id: 'tx-1' }], cachedAt: 100 })
+    expect(getCachedCycleSnapshot('Feb', 2026)?.dashboardData).toEqual(dashboard(2))
+    expect(localStorage.getItem('cached_cycle_snapshots')).toBeNull()
+  })
+
+  it('gives up older months, never the data on screen, when storage is full', () => {
+    localStorage.setItem(CACHE_KEYS.dashboardData, JSON.stringify({ onScreen: true }))
+    vi.spyOn(Date, 'now').mockReturnValueOnce(1).mockReturnValue(2)
+    setCachedCycleSnapshot('Jan', 2026, dashboard(1), [])
+    setCachedCycleSnapshot('Feb', 2026, dashboard(2), [])
+    const original = Storage.prototype.setItem
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
+      if (key === 'cached_cycle_snapshot:2026-Mar' && localStorage.getItem('cached_cycle_snapshot:2026-Jan') !== null) {
+        throw new DOMException('Quota exceeded', 'QuotaExceededError')
+      }
+      original.call(this, key, value)
+    })
+
+    setCachedCycleSnapshot('Mar', 2026, dashboard(3), [])
+
+    expect(getCachedCycleSnapshot('Mar', 2026)?.dashboardData).toEqual(dashboard(3))
+    expect(getCachedCycleSnapshot('Jan', 2026)).toBeNull()
+    expect(getCachedJSON(CACHE_KEYS.dashboardData, null)).toEqual({ onScreen: true })
+  })
+
+  it('is removed by every way of clearing saved data', async () => {
+    setCachedCycleSnapshot('Jan', 2026, dashboard(1), [])
+    clearDisposableFinancialCaches()
+    expect(monthKeys()).toEqual([])
+
+    setCachedCycleSnapshot('Jan', 2026, dashboard(1), [])
+    await clearLocalFinancialData()
+    expect(monthKeys()).toEqual([])
+    expect(getCachedCycleSnapshot('Jan', 2026)).toBeNull()
+
+    setCachedCycleSnapshot('Jan', 2026, dashboard(1), [])
+    localStorage.removeItem(ACCOUNT_TRACKING_CACHE_VERSION_KEY)
+    ensureAccountTrackingCacheVersion()
+    expect(monthKeys()).toEqual([])
   })
 })

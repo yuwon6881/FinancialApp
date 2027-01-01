@@ -26,7 +26,11 @@ export const CACHE_KEYS = {
 // not described as encryption: code running in this origin can reverse it.
 const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000
 const CACHE_TIMESTAMP_SUFFIX = ':cached_at'
-const CYCLE_SNAPSHOTS_KEY = 'cached_cycle_snapshots'
+/** Which months are kept, and when each was saved. A month's own data is under the prefix below. */
+const CYCLE_INDEX_KEY = 'cached_cycle_index'
+const CYCLE_SNAPSHOT_PREFIX = 'cached_cycle_snapshot:'
+/** Every kept month in one value, from before each had its own. Split up the first time it is read. */
+const LEGACY_CYCLE_SNAPSHOTS_KEY = 'cached_cycle_snapshots'
 export const ACCOUNT_TRACKING_CACHE_VERSION_KEY = 'financial_account_tracking_cache_version'
 // 4: account interest settings were removed, so cached accounts and any queued reconcile
 // operation still carrying interest fields describe a contract the server no longer accepts.
@@ -44,7 +48,8 @@ const DISPOSABLE_CACHE_KEYS = new Set<string>([
   CACHE_KEYS.investmentPortfolio,
   CACHE_KEYS.investmentAllocation,
   CACHE_KEYS.investmentHistory,
-  CYCLE_SNAPSHOTS_KEY,
+  CYCLE_INDEX_KEY,
+  LEGACY_CYCLE_SNAPSHOTS_KEY,
 ])
 const EXPIRING_CACHE_KEYS = DISPOSABLE_CACHE_KEYS
 const LEGACY_VAULT_DOCUMENT_TYPES_CACHE_KEYS = [
@@ -53,15 +58,26 @@ const LEGACY_VAULT_DOCUMENT_TYPES_CACHE_KEYS = [
 ] as const
 
 function removeCachedKey(key: string): void {
+  // The months go with the list of them, so clearing, expiry and making room all reach them too.
+  if (key === CYCLE_INDEX_KEY) keysStartingWith(CYCLE_SNAPSHOT_PREFIX).forEach(month => localStorage.removeItem(month))
   localStorage.removeItem(key)
   localStorage.removeItem(`${key}${CACHE_TIMESTAMP_SUFFIX}`)
+}
+
+function keysStartingWith(...prefixes: string[]): string[] {
+  const keys: string[] = []
+  for (let index = 0; index < localStorage.length; index += 1) {
+    const key = localStorage.key(index)
+    if (key && prefixes.some(prefix => key.startsWith(prefix))) keys.push(key)
+  }
+  return keys
 }
 
 /** Drop snapshots written before every bucket leg had a persisted account placement. */
 export function ensureAccountTrackingCacheVersion(): void {
   try {
     if (localStorage.getItem(ACCOUNT_TRACKING_CACHE_VERSION_KEY) === ACCOUNT_TRACKING_CACHE_VERSION) return
-    for (const key of [CACHE_KEYS.dashboardData, CACHE_KEYS.transactions, CACHE_KEYS.accounts, CYCLE_SNAPSHOTS_KEY]) {
+    for (const key of [CACHE_KEYS.dashboardData, CACHE_KEYS.transactions, CACHE_KEYS.accounts, CYCLE_INDEX_KEY, LEGACY_CYCLE_SNAPSHOTS_KEY]) {
       removeCachedKey(key)
     }
     localStorage.setItem(ACCOUNT_TRACKING_CACHE_VERSION_KEY, ACCOUNT_TRACKING_CACHE_VERSION)
@@ -81,7 +97,7 @@ export function clearLegacyVaultDocumentTypeState(): void {
 
 export function getCachedJSON<T>(key: string, fallback: T): T {
   try {
-    if (EXPIRING_CACHE_KEYS.has(key) || key === CYCLE_SNAPSHOTS_KEY) {
+    if (EXPIRING_CACHE_KEYS.has(key)) {
       const timestamp = Number(localStorage.getItem(`${key}${CACHE_TIMESTAMP_SUFFIX}`))
       if (timestamp > 0 && Date.now() - timestamp > CACHE_TTL_MS) {
         removeCachedKey(key)
@@ -237,14 +253,7 @@ export function hasCachedKey(key: string): boolean {
 
 export function clearCachedInvestmentPages(): void {
   try {
-    const keys: string[] = []
-    for (let index = 0; index < localStorage.length; index += 1) {
-      const key = localStorage.key(index)
-      if (key?.startsWith('cached_investment_activity:') || key?.startsWith('cached_investment_cash_flows:')) {
-        keys.push(key)
-      }
-    }
-    keys.forEach(removeCachedKey)
+    keysStartingWith('cached_investment_activity:', 'cached_investment_cash_flows:').forEach(removeCachedKey)
   } catch {
     // Investment page caches are stale-while-revalidate only. Clearing them is
     // best-effort when storage is unavailable or restricted.
@@ -268,7 +277,7 @@ export function clearDisposableFinancialCaches(): void {
 }
 
 export async function clearLocalFinancialData(): Promise<void> {
-  for (const key of [...Object.values(CACHE_KEYS), CYCLE_SNAPSHOTS_KEY]) {
+  for (const key of [...Object.values(CACHE_KEYS), CYCLE_INDEX_KEY, LEGACY_CYCLE_SNAPSHOTS_KEY]) {
     try {
       removeCachedKey(key)
     } catch {
@@ -344,26 +353,70 @@ interface CycleSnapshot {
   cachedAt: number
 }
 
-function cycleSnapshotKey(month: string, year: number): string {
-  return `${year}-${month}`
+// One value per month, so that saving the month on screen after every change does not read and
+// write the other five again. The list beside them keeps one age for all: months are dropped once
+// the app has gone unused for a week, never one by one while it is in use.
+function cycleSnapshotKey(cycle: string): string {
+  return `${CYCLE_SNAPSHOT_PREFIX}${cycle}`
+}
+
+function readCycleIndex(): Record<string, number> {
+  const index = getCachedJSON<Record<string, number>>(CYCLE_INDEX_KEY, {})
+  if (localStorage.getItem(LEGACY_CYCLE_SNAPSHOTS_KEY) === null) return index
+
+  const legacy = getCachedJSON<Record<string, CycleSnapshot>>(LEGACY_CYCLE_SNAPSHOTS_KEY, {})
+  removeCachedKey(LEGACY_CYCLE_SNAPSHOTS_KEY)
+  for (const [cycle, snapshot] of Object.entries(legacy)) {
+    if (index[cycle] === undefined) storeCycleSnapshot(index, cycle, snapshot)
+  }
+  return index
+}
+
+/** Makes room by giving up the oldest months only: each is a second copy, and the screen's own data is not. */
+function storeCycleSnapshot(index: Record<string, number>, cycle: string, snapshot: CycleSnapshot): void {
+  const serialized = JSON.stringify(snapshot)
+  const oldestFirst = Object.keys(index).filter(key => key !== cycle).sort((a, b) => index[a] - index[b])
+  const dropOldest = () => {
+    const oldest = oldestFirst.shift()
+    if (oldest === undefined) return false
+    localStorage.removeItem(cycleSnapshotKey(oldest))
+    delete index[oldest]
+    return true
+  }
+  while (oldestFirst.length >= MAX_CYCLE_SNAPSHOTS) dropOldest()
+
+  do {
+    try {
+      localStorage.setItem(cycleSnapshotKey(cycle), serialized)
+      index[cycle] = snapshot.cachedAt
+      localStorage.setItem(CYCLE_INDEX_KEY, JSON.stringify(index))
+      localStorage.setItem(`${CYCLE_INDEX_KEY}${CACHE_TIMESTAMP_SUFFIX}`, Date.now().toString())
+      return
+    } catch {
+      // Full. Try again with one month fewer.
+    }
+  } while (dropOldest())
+  removeCachedKey(CYCLE_INDEX_KEY)
 }
 
 export function getCachedCycleSnapshot(month: string, year: number): CycleSnapshot | null {
-  const all = getCachedJSON<Record<string, CycleSnapshot>>(CYCLE_SNAPSHOTS_KEY, {})
-  return all[cycleSnapshotKey(month, year)] || null
+  try {
+    const cycle = `${year}-${month}`
+    return readCycleIndex()[cycle] === undefined
+      ? null
+      : getCachedJSON<CycleSnapshot | null>(cycleSnapshotKey(cycle), null)
+  } catch {
+    // Storage can be blocked; the month then loads from the server.
+    return null
+  }
 }
 
 export function setCachedCycleSnapshot(month: string, year: number, dashboardData: DashboardData, transactions: Transaction[]): void {
-  const all = getCachedJSON<Record<string, CycleSnapshot>>(CYCLE_SNAPSHOTS_KEY, {})
-  all[cycleSnapshotKey(month, year)] = { dashboardData, transactions, cachedAt: Date.now() }
-
-  const entries = Object.entries(all)
-  if (entries.length > MAX_CYCLE_SNAPSHOTS) {
-    entries.sort((a, b) => a[1].cachedAt - b[1].cachedAt)
-    for (let i = 0; i < entries.length - MAX_CYCLE_SNAPSHOTS; i++) delete all[entries[i][0]]
+  try {
+    storeCycleSnapshot(readCycleIndex(), `${year}-${month}`, { dashboardData, transactions, cachedAt: Date.now() })
+  } catch {
+    // Storage can be blocked. Nothing but the instant switch back to this month is lost.
   }
-
-  setCachedJSON(CYCLE_SNAPSHOTS_KEY, all)
 }
 
 export function getCachedOps(): QueuedOp[] {

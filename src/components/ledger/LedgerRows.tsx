@@ -13,7 +13,7 @@ import { ledgerTransactionRowId } from '../../lib/ledgerTransactionTarget'
 import { Checkbox } from '../ui/Checkbox'
 import { isStabilityReloadDrawdown, stabilityReloadStatusLabel } from '../../lib/stabilityRecovery'
 import { transactionMoveIneligibility } from './transactionMoveEligibility'
-import { financialCalendarDate } from '../../lib/financialDate'
+import { ledgerRowDate } from './ledgerDateLabels'
 
 export interface LedgerRowProps {
   transaction: Transaction
@@ -28,8 +28,9 @@ export interface LedgerRowProps {
   onEditBlocked: (transaction: Transaction) => void
   onMove?: (transaction: Transaction) => void
   isSelecting: boolean
-  isSelected: (transaction: Transaction) => boolean
-  canSelect: (transaction: Transaction) => boolean
+  // Plain flags: a function here changes with every tick, and redraws every row for one checkbox.
+  isSelected: boolean
+  canSelect: boolean
   onToggleSelected: (transaction: Transaction) => void
 }
 
@@ -66,17 +67,6 @@ export function LedgerAmount({ transaction, currency, masked, className }: {
       className={className}
     />
   )
-}
-
-const shortDate = (value: string) => {
-  const [year, month, day] = value.slice(0, 10).split('-').map(Number)
-  if (!year || !month || !day) return value
-  const date = new Date(year, month - 1, day)
-  return date.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    ...(year !== financialCalendarDate().getFullYear() ? { year: 'numeric' } : {}),
-  })
 }
 
 // The reload answer sits beside the description, not in the allocation cell: that cell is the
@@ -159,7 +149,7 @@ function rowFacts(transaction: Transaction, onMove: LedgerRowProps['onMove']) {
   }
 }
 
-export const DesktopLedgerRow = React.memo(function DesktopLedgerRow(props: LedgerRowProps) {
+export const DesktopLedgerRow = React.memo(function DesktopLedgerRow(props: LedgerRowProps & { currentYear: number }) {
   const transaction = props.transaction
   const { split, editBlocked, moveReason, canMove, transfer, reloadDrawdown } = rowFacts(transaction, props.onMove)
   // The chip renders nothing for an account missing from the list, so gating on the raw id
@@ -174,14 +164,14 @@ export const DesktopLedgerRow = React.memo(function DesktopLedgerRow(props: Ledg
     >
       {props.isSelecting && <td className="align-middle">
         <Checkbox
-          checked={props.isSelected(transaction)}
+          checked={props.isSelected}
           onChange={() => props.onToggleSelected(transaction)}
-          disabled={!props.canSelect(transaction)}
-          aria-label={selectionLabel(transaction, props.canSelect(transaction))}
+          disabled={!props.canSelect}
+          aria-label={selectionLabel(transaction, props.canSelect)}
           title={transaction.savingsGoalId != null ? 'Commitment completions must be deleted individually.' : undefined}
         />
       </td>}
-      <td className="whitespace-nowrap text-label text-muted-foreground tabular-nums" title={transaction.date}>{shortDate(transaction.date)}</td>
+      <td className="whitespace-nowrap text-label text-muted-foreground tabular-nums" title={transaction.date}>{ledgerRowDate(transaction.date, props.currentYear)}</td>
       <td className="max-w-0 w-[40%]">
         <div className="flex min-w-0 items-center gap-3">
           <CategoryIcon category={transfer ? 'Transfer' : transaction.category} size="sm" />
@@ -274,7 +264,7 @@ export const MobileLedgerRow = React.memo(function MobileLedgerRow(props: Ledger
         // Tapping the row edits it (or toggles it while selecting); swipe stays the shortcut to
         // Move and Delete. The same actions remain reachable as buttons for keyboard users.
         onTap={props.isSelecting
-          ? () => { if (props.canSelect(transaction)) props.onToggleSelected(transaction) }
+          ? () => { if (props.canSelect) props.onToggleSelected(transaction) }
           : !props.hideSensitive && (editBlocked || !busy) ? edit : undefined}
         actions={<>
           <Button variant="tertiary" onClick={edit} disabled={props.hideSensitive || (!editBlocked && busy)} aria-label={editLabel} className={cn(DRAWER_ACTION, 'bg-surface-3 text-foreground hover:bg-surface-3')}>
@@ -307,10 +297,10 @@ export const MobileLedgerRow = React.memo(function MobileLedgerRow(props: Ledger
           {props.isSelecting ? (
             <span className="grid size-10 shrink-0 place-items-center">
               <Checkbox
-                checked={props.isSelected(transaction)}
+                checked={props.isSelected}
                 onChange={() => props.onToggleSelected(transaction)}
-                disabled={!props.canSelect(transaction)}
-                aria-label={selectionLabel(transaction, props.canSelect(transaction))}
+                disabled={!props.canSelect}
+                aria-label={selectionLabel(transaction, props.canSelect)}
                 title={transaction.savingsGoalId != null ? 'Commitment completions must be deleted individually.' : undefined}
               />
             </span>

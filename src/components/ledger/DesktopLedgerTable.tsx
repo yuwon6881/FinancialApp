@@ -4,13 +4,15 @@ import type { LedgerListProps } from './ledgerListShared'
 import { LedgerEmptyState } from './LedgerEmptyState'
 import { LedgerPageTotals } from './LedgerPageTotals'
 import { Skeleton } from '../ui/Skeleton'
+import { useFinancialToday } from '../../lib/useFinancialToday'
+
+const ignoreToggle = () => undefined
 
 // The dense (>= 1280px) ledger: one quiet table with a single signed Amount column, followed by
 // the page totals. Mounted only in the dense tier, so a phone never builds these rows. Rows
 // themselves are memoized in LedgerRows.
 export function DesktopLedgerTable({
   transactions,
-  listKey,
   hideSensitive,
   maskFinancialFigures,
   currency,
@@ -30,10 +32,13 @@ export function DesktopLedgerTable({
   onResetFilters,
   onAddTransaction,
   isSelecting = false,
-  isSelected = () => false,
-  canSelect = () => false,
-  onToggleSelected = () => undefined,
+  isSelected,
+  canSelect,
+  onToggleSelected = ignoreToggle,
 }: LedgerListProps) {
+  // Only the rows are worth caching, and each is memoized on its own (see LedgerView).
+  'use no memo'
+  const currentYear = useFinancialToday().getFullYear()
   const hasRows = transactions.length > 0
   const columnCount = isSelecting ? 7 : 6
   return (
@@ -48,7 +53,7 @@ export function DesktopLedgerTable({
           <DataTableHeaderCell className="text-right">Amount</DataTableHeaderCell>
           <DataTableHeaderCell className="w-px"><span className="sr-only">Actions</span></DataTableHeaderCell>
         </DataTableHeader>
-        <DataTableBody key={listKey}>
+        <DataTableBody>
           {transactions.map(t => (
             <DesktopLedgerRow
               key={t.id}
@@ -59,13 +64,14 @@ export function DesktopLedgerTable({
               hideSensitive={hideSensitive}
               maskFinancialFigures={maskFinancialFigures}
               currency={currency}
+              currentYear={currentYear}
               onStartEdit={onStartEdit}
               onDeleteClick={onDeleteClick}
               onEditBlocked={onEditBlocked}
               onMove={onMove}
               isSelecting={isSelecting}
-              isSelected={isSelected}
-              canSelect={canSelect}
+              isSelected={isSelected?.(t) ?? false}
+              canSelect={canSelect?.(t) ?? false}
               onToggleSelected={onToggleSelected}
             />
           ))}

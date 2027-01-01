@@ -154,7 +154,9 @@ export function useTransactionFormLifecycle(options: UseTransactionFormLifecycle
           .catch(() => undefined)
       }
     }
-    void import('../../../lib/api/documents')
+    // Only spending has a documents field, and a saved entry cannot change its type.
+    const showsDocuments = t.amount < 0 && !isTransfer && !isAccountMove
+    if (showsDocuments) void import('../../../lib/api/documents')
       .then(({ listAllDocumentsForTransaction }) => listAllDocumentsForTransaction(t.id))
       .then(documents => {
         if (documentLookupRef.current === lookupId) setExistingDocuments(documents)

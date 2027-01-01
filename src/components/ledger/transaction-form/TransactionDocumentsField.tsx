@@ -158,13 +158,14 @@ export const TransactionDocumentsField = React.forwardRef<
       getChanges: () => ({
         // The transaction posting date is authoritative, even when the date was
         // changed after a file was attached.
-        pending: pendingDocs.map(({ file, reliefCategory, amount, amountCurrency, uploadKey }) => ({
+        pending: pendingDocs.map(({ file, reliefCategory, uploadKey }) => ({
           file,
           uploadKey,
           taxYear: defaultTaxYear,
           reliefCategory,
-          amount,
-          amountCurrency,
+          // Read at save, not copied in as it is typed: every digit used to rewrite this list.
+          amount: parseTransactionAmount(transactionAmount),
+          amountCurrency: currency.toUpperCase() === 'MYR' ? 'MYR' as const : 'OTHER' as const,
         })),
         unlinkIds,
         ...(initialChanges?.replacesStaged ? { replacesStaged: true } : {}),
@@ -200,7 +201,7 @@ export const TransactionDocumentsField = React.forwardRef<
         setShowCategoryErrors(false)
       },
     }),
-    [categoriesLoaded, categoryLoadFailed, constraints, defaultTaxYear, filingYearMessage, initialChanges?.replacesStaged, isFilingYear, pendingDocs, unlinkIds],
+    [categoriesLoaded, categoryLoadFailed, constraints, currency, defaultTaxYear, filingYearMessage, initialChanges?.replacesStaged, isFilingYear, pendingDocs, transactionAmount, unlinkIds],
   )
 
   useEffect(() => () => {
@@ -258,8 +259,6 @@ export const TransactionDocumentsField = React.forwardRef<
         previewUrl: file.type.startsWith('image/') ? URL.createObjectURL(file) : null,
         taxYear: defaultTaxYear,
         reliefCategory: suggestedCategory(reliefCategories, previous),
-        amount: parseTransactionAmount(transactionAmount),
-        amountCurrency: currency.toUpperCase() === 'MYR' ? 'MYR' as const : 'OTHER' as const,
       })),
     ])
   }
@@ -268,12 +267,6 @@ export const TransactionDocumentsField = React.forwardRef<
     void addFiles(Array.from(event.target.files ?? []))
     if (fileInputRef.current) fileInputRef.current.value = ''
   }
-
-  useEffect(() => {
-    const amount = parseTransactionAmount(transactionAmount)
-    const amountCurrency = currency.toUpperCase() === 'MYR' ? 'MYR' : 'OTHER'
-    setPendingDocs(current => current.map(document => ({ ...document, amount, amountCurrency })))
-  }, [transactionAmount, currency])
 
   const updatePending = (index: number, patch: Partial<PendingVaultDocument>) => {
     setPendingDocs(previous => previous.map((document, itemIndex) => (

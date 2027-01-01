@@ -23,7 +23,11 @@ const budgets = [
   // on and joins an add that never left, which is decided while it is made and while it is drawn. The
   // code that sends changes, words the result and builds its Undo left the startup files for it (see
   // outboxSender), so the critical path below stayed where it was.
-  { name: 'shell-*.js', pattern: /^shell-.*\.js$/, limitKb: 72.0 },
+  // 73.0: raised from 72.0 (71.39 before, 71.98 after). Typing in a form and saving an entry no longer
+  // rewrite everything kept on the device: drafts wait for a pause, and each month has its own value.
+  // Both are read by the entry and by lazy screens. What only Settings needs left the entry for it, so
+  // the critical path below is lower than it was (216.75 before, 216.53 after).
+  { name: 'shell-*.js', pattern: /^shell-.*\.js$/, limitKb: 73.0 },
   // 60.0: raised from 58.0 (54.40 before, 57.67 after). React itself used to sit in financial-data.
   { name: 'vendor-react-*.js', pattern: /^vendor-react-.*\.js$/, limitKb: 60.0 },
   // No vendor-motion budget: that chunk holds only the part of framer-motion the startup path

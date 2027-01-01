@@ -37,6 +37,7 @@ function renderView(overrides: Partial<React.ComponentProps<typeof DraftStagingV
     categories: [{ id: 'transport', name: 'Transport', type: 'outflow' }],
     onUpdateDraftTransaction: vi.fn(),
     onLoadDraftDocumentChanges: vi.fn().mockResolvedValue({ pending: [], unlinkIds: [] }),
+    onCountDraftDocuments: vi.fn().mockResolvedValue({}),
     onDeleteDraftTransaction: vi.fn(),
     onReorderDraftTransactions: vi.fn(),
     onSyncDraftBatch: vi.fn(),
@@ -163,7 +164,7 @@ describe('DraftStagingView', () => {
   })
 
   it('says how many files are attached on the card itself', async () => {
-    renderView({ onLoadDraftDocumentChanges: vi.fn().mockResolvedValue({ pending: [{}], unlinkIds: [] }) })
+    renderView({ onCountDraftDocuments: vi.fn(async (ids: string[]) => Object.fromEntries(ids.map(id => [id, 1]))) })
 
     expect(await screen.findByText('1 attachment')).toBeTruthy()
   })
@@ -302,7 +303,7 @@ describe('DraftStagingView', () => {
   it('blocks the batch when attachment hydration fails', async () => {
     const onSyncDraftBatch = vi.fn()
     renderView({
-      onLoadDraftDocumentChanges: vi.fn().mockRejectedValue(new Error('IndexedDB unavailable')),
+      onCountDraftDocuments: vi.fn().mockRejectedValue(new Error('IndexedDB unavailable')),
       onSyncDraftBatch,
     })
 
@@ -310,15 +311,16 @@ describe('DraftStagingView', () => {
     expect((screen.getByRole('button', { name: 'Add 1 draft to Ledger' }) as HTMLButtonElement).disabled).toBe(true)
   })
 
-  it('does not retrigger attachment loading when draft transactions are reordered', async () => {
-    const onLoadDraftDocumentChanges = vi.fn().mockResolvedValue({ pending: [], unlinkIds: [] })
+  it('checks the whole queue for files once, and not again when it is reordered', async () => {
+    const onCountDraftDocuments = vi.fn().mockResolvedValue({})
     const secondDraft = { ...draft, id: 'draft-2', description: 'Groceries' }
     const { rerender } = render(
       <DraftStagingView
         draftTransactions={[draft, secondDraft]}
         categories={[{ id: 'transport', name: 'Transport', type: 'outflow' }]}
         onUpdateDraftTransaction={vi.fn()}
-        onLoadDraftDocumentChanges={onLoadDraftDocumentChanges}
+        onLoadDraftDocumentChanges={vi.fn()}
+        onCountDraftDocuments={onCountDraftDocuments}
         onDeleteDraftTransaction={vi.fn()}
         onReorderDraftTransactions={vi.fn()}
         onSyncDraftBatch={vi.fn()}
@@ -329,14 +331,15 @@ describe('DraftStagingView', () => {
     )
 
     await screen.findByText('No attachments')
-    expect(onLoadDraftDocumentChanges).toHaveBeenCalledTimes(2)
+    expect(onCountDraftDocuments).toHaveBeenCalledTimes(1)
 
     rerender(
       <DraftStagingView
         draftTransactions={[secondDraft, draft]}
         categories={[{ id: 'transport', name: 'Transport', type: 'outflow' }]}
         onUpdateDraftTransaction={vi.fn()}
-        onLoadDraftDocumentChanges={onLoadDraftDocumentChanges}
+        onLoadDraftDocumentChanges={vi.fn()}
+        onCountDraftDocuments={onCountDraftDocuments}
         onDeleteDraftTransaction={vi.fn()}
         onReorderDraftTransactions={vi.fn()}
         onSyncDraftBatch={vi.fn()}
@@ -348,7 +351,7 @@ describe('DraftStagingView', () => {
 
     expect(screen.queryByText('Checking attachments…')).toBeNull()
     expect(screen.getByText('No attachments')).toBeTruthy()
-    expect(onLoadDraftDocumentChanges).toHaveBeenCalledTimes(2)
+    expect(onCountDraftDocuments).toHaveBeenCalledTimes(1)
   })
 
   it('allows adding, reordering, deleting, editing current-session drafts, and submitting while sensitive mode masks amounts', async () => {
@@ -495,6 +498,7 @@ describe('DraftStagingView', () => {
       categories: [{ id: 'transport', name: 'Transport', type: 'outflow' }],
       onUpdateDraftTransaction: vi.fn(),
       onLoadDraftDocumentChanges: vi.fn().mockResolvedValue({ pending: [], unlinkIds: [] }),
+      onCountDraftDocuments: vi.fn().mockResolvedValue({}),
       onDeleteDraftTransaction: vi.fn(),
       onReorderDraftTransactions: vi.fn(),
       onSyncDraftBatch: vi.fn(),

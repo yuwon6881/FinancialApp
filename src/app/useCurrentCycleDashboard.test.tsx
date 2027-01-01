@@ -1,7 +1,8 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { FINANCIAL_CATCH_UP_EVENT } from '../lib/refreshSlices'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useCurrentCycleDashboard } from './useCurrentCycleDashboard'
+import { isPeriodChoice, useCurrentCycleDashboard } from './useCurrentCycleDashboard'
+import { forgetFreshness, noteBootstrap, noteBootstrapStarted } from '../lib/financialFreshness'
 import * as api from '../lib/api'
 import * as cache from '../lib/cache'
 import { getCurrentCycleYearAndMonth, MONTH_NAMES } from '../lib/cycle'
@@ -172,5 +173,83 @@ describe('useCurrentCycleDashboard', () => {
     }))
 
     expect(fetchDashboard).not.toHaveBeenCalled()
+  })
+
+  describe('leaving the current month', () => {
+    afterEach(() => forgetFreshness())
+    const live = dashboardFor(currentMonth, current.year, 700)
+    const periodChoice: QueuedOp = {
+      id: 'period', type: 'update', entity: 'settings', targetId: 'selectedPeriod', createdAt: 1, retryCount: 0,
+      payload: { selectedMonth: pastMonth, selectedYear: pastYear },
+    }
+    const expense: QueuedOp = {
+      id: 'op', type: 'add', entity: 'transaction', targetId: 'tx', createdAt: 1, retryCount: 0,
+      payload: { date: '2020-01-01', amount: -50, category: 'Food', ledgerCategory: 'Essentials' },
+    }
+    const show = (operations: QueuedOp[] = []) => renderHook(
+      (props: { data: DashboardData; operations: QueuedOp[] }) => useCurrentCycleDashboard({
+        token: 'token',
+        optimisticDashboardData: props.data,
+        selectedDashboard: props.data,
+        activeOperations: props.operations,
+        hasQueuedWrites: props.operations.some(operation => !isPeriodChoice(operation) && !operation.isCompleted),
+      }),
+      { initialProps: { data: live, operations } },
+    )
+
+    it('keeps the figures the server just sent instead of asking for them again', () => {
+      noteBootstrap('5.1.1.b.p')
+      const { result, rerender } = show()
+
+      rerender({ data: live, operations: [periodChoice] })
+      noteBootstrapStarted()
+      rerender({ data: dashboardFor(pastMonth, pastYear), operations: [periodChoice] })
+      rerender({ data: dashboardFor(pastMonth, pastYear), operations: [] })
+
+      expect(result.current.isCurrentCycle).toBe(false)
+      expect(result.current.isCurrentCycleLoading).toBe(false)
+      expect(result.current.isCurrentCycleStale).toBe(false)
+      expect(result.current.todayDashboardData).toMatchObject({ stats: { rewardsBalance: 700 } })
+      expect(fetchDashboard).not.toHaveBeenCalled()
+    })
+
+    it('asks when what it holds came from storage', async () => {
+      const { result, rerender } = show()
+      rerender({ data: dashboardFor(pastMonth, pastYear), operations: [] })
+
+      await waitFor(() => expect(result.current.todayDashboardData).toMatchObject({ stats: { rewardsBalance: 500 } }))
+      expect(fetchDashboard).toHaveBeenCalledTimes(1)
+    })
+
+    it('asks once a change made here has been saved', async () => {
+      noteBootstrap('5.1.1.b.p')
+      const { rerender } = show()
+      const past = dashboardFor(pastMonth, pastYear)
+      rerender({ data: past, operations: [] })
+      expect(fetchDashboard).not.toHaveBeenCalled()
+
+      rerender({ data: past, operations: [expense] })
+      expect(fetchDashboard).not.toHaveBeenCalled()
+      rerender({ data: past, operations: [] })
+      await waitFor(() => expect(fetchDashboard).toHaveBeenCalledTimes(1))
+    })
+
+    it('asks when a saved change had not reached the figures yet', async () => {
+      noteBootstrap('5.1.1.b.p')
+      const { rerender } = show([{ ...expense, isCompleted: true }])
+      rerender({ data: dashboardFor(pastMonth, pastYear), operations: [{ ...expense, isCompleted: true }] })
+
+      await waitFor(() => expect(fetchDashboard).toHaveBeenCalledTimes(1))
+    })
+
+    it('asks when another device changes the account afterwards', async () => {
+      noteBootstrap('5.1.1.b.p')
+      const { rerender } = show()
+      rerender({ data: dashboardFor(pastMonth, pastYear), operations: [] })
+      expect(fetchDashboard).not.toHaveBeenCalled()
+
+      act(() => { window.dispatchEvent(new Event(FINANCIAL_CATCH_UP_EVENT)) })
+      await waitFor(() => expect(fetchDashboard).toHaveBeenCalledTimes(1))
+    })
   })
 })

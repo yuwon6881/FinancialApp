@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach, vi } from 'vitest'
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
 import { fireEvent, render, screen, cleanup } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { LedgerEmptyState } from './LedgerEmptyState'
@@ -22,7 +22,6 @@ type ListProps = ComponentProps<typeof LedgerTransactionList>
 
 const baseListProps: ListProps = {
   transactions: [tx],
-  listKey: 'k',
   hideSensitive: false,
   currency: 'MYR',
   serverIsFetching: false,
@@ -51,8 +50,14 @@ function setViewport(width: number) {
 
 const originalWidth = window.innerWidth
 
+beforeEach(() => {
+  // A day heading leaves the year out only while it is the current one.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-08-15T04:00:00Z') })
+})
+
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   setViewport(originalWidth)
 })
 
@@ -89,7 +94,30 @@ describe('LedgerTransactionList layout selection', () => {
     expect(document.querySelector('table')).toBeNull()
   })
 
-  it('keeps the entrance container mounted while selection mode changes', () => {
+  it.each([
+    ['the desktop table', 1280],
+    ['the phone list', 390],
+  ])('redraws only the row that was ticked in %s', (_layout, width) => {
+    setViewport(width)
+    const draws: Record<string, number> = { a: 0, b: 0 }
+    // A row reads its bucket while it draws; the list around it never does.
+    const row = (id: string): Transaction => Object.defineProperty({ ...tx, id }, 'ledgerCategory', {
+      enumerable: true,
+      get: () => { draws[id] += 1; return 'Food' },
+    })
+    const props: ListProps = { ...baseListProps, transactions: [row('a'), row('b')], isSelecting: true, onToggleSelected: () => undefined }
+    const { rerender } = render(<LedgerTransactionList {...props} canSelect={() => true} isSelected={() => false} />)
+    draws.a = 0
+    draws.b = 0
+
+    // New functions each time, as the selection bar hands them over.
+    rerender(<LedgerTransactionList {...props} canSelect={() => true} isSelected={transaction => transaction.id === 'a'} />)
+
+    expect(draws.a).toBeGreaterThan(draws.b)
+    expect(screen.getAllByRole('checkbox').filter(box => (box as HTMLInputElement).checked || box.getAttribute('aria-checked') === 'true')).toHaveLength(1)
+  })
+
+  it('keeps the rows on screen mounted while selection mode changes', () => {
     setViewport(1280)
     const { rerender } = renderList()
     const body = document.querySelector('tbody')

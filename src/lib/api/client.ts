@@ -81,6 +81,20 @@ export function invalidateCache(): void {
   revalidationStore.clear()
 }
 
+/** The document vault's upload limits and relief categories, as cache keys and as paths. */
+const SAME_AFTER_ENTRY = /^(documents:|\/documents\/)(constraints|relief-categories)/
+
+/**
+ * After a ledger write. An entry can move any balance in any cycle, closed ones included, so every
+ * financial read goes. What stays is what no entry can change: the add form reads it each time it
+ * opens, and dropping it made every save fetch it again.
+ */
+export function invalidateAfterLedgerWrite(): void {
+  for (const store of [cacheStore, revalidationStore]) {
+    for (const key of store.keys()) if (!SAME_AFTER_ENTRY.test(key)) store.delete(key)
+  }
+}
+
 /**
  * Forgets every reused GET answer after the account changed elsewhere, so the next read asks the
  * server. Revalidation entries stay: the server compares their ETags with its current data and
