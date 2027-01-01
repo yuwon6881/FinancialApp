@@ -1,5 +1,5 @@
 import { act, createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { APP_CONTEXT_WILL_CHANGE_EVENT } from '../../lib/appLocation'
 import { GlobalSearchHost, type GlobalSearchHostProps } from './GlobalSearchHost'
 
@@ -35,6 +35,8 @@ const setup = (overrides: Partial<GlobalSearchHostProps> = {}) => {
 const loaded = () => screen.findByRole('listbox')
 
 describe('GlobalSearchHost', () => {
+  // Read ahead, so a busy machine's first import does not count against a test's wait.
+  beforeAll(async () => { await import('./GlobalSearch') })
   beforeEach(() => {
     window.history.replaceState(null, '')
   })

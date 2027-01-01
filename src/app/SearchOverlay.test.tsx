@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState, type ComponentProps } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Transaction } from '../types'
 import { readRecentSearches, rememberSearch } from '../lib/search/recentSearches'
 import { SearchOverlay } from './SearchOverlay'
@@ -65,6 +65,8 @@ const type = async (value: string) => {
 }
 
 describe('SearchOverlay', () => {
+  // Read ahead, so a busy machine's first import does not count against a test's wait.
+  beforeAll(async () => { await import('../components/search/GlobalSearch') })
   beforeEach(() => {
     localStorage.clear()
     window.history.replaceState(null, '')

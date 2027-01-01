@@ -1,4 +1,4 @@
-import { useCallback, useDeferredValue, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { useCallback, useDeferredValue, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { financialDate } from '../../lib/financialDate'
 import { MORE_RESULTS_STEP, searchRecords, startingGroups, type CycleLabels, type SearchGroup, type SearchQueryOptions } from '../../lib/search/searchRecords'
 import { buildSearchEntries, type SearchResult, type SearchSourceData } from '../../lib/search/searchSources'
@@ -77,7 +77,9 @@ export function useGlobalSearch({
   const isStale = listedQuery !== query
   const activeIndex = isStale && !hasListedQuery ? -1 : Math.min(pickedIndex, rows.length - 1)
 
-  useEffect(() => {
+  // Before the next key can land: the shell's field leaves the page in this same commit, and until
+  // this one has focus a letter typed between the two would be lost.
+  useLayoutEffect(() => {
     onShown()
     const input = inputRef.current
     input?.focus({ preventScroll: true })
