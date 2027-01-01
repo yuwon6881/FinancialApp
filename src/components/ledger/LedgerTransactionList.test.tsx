@@ -53,6 +53,7 @@ const originalWidth = window.innerWidth
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   setViewport(originalWidth)
 })
 
@@ -128,6 +129,8 @@ describe('LedgerTransactionList layout selection', () => {
   })
 
   it('groups rows under their day while sorted by date, and lists them flat otherwise', () => {
+    // A day is named without its year only while that year lasts.
+    vi.useFakeTimers({ now: new Date('2026-09-15T04:00:00Z'), toFake: ['Date'] })
     setViewport(390)
     const second = { ...tx, id: 'tx-2', date: '2026-06-30', description: 'Bus fare' }
     const { unmount } = renderList({ transactions: [tx, second], groupByDay: true })

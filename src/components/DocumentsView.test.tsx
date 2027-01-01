@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { VaultDocument } from '../types'
 import type { QueuedOp } from '../lib/outbox'
 import { EMPTY_RETENTION_REVIEW } from '../lib/documentRetention'
@@ -81,7 +81,10 @@ describe('DocumentsView', () => {
     } as unknown as typeof ResizeObserver
   })
 
+  // Which tax year is the current one depends on today, so today is this file's own.
+  afterEach(() => { vi.useRealTimers() })
   beforeEach(() => {
+    vi.useFakeTimers({ now: new Date('2026-09-15T04:00:00Z'), toFake: ['Date'] })
     vi.clearAllMocks()
     api.listDocuments.mockResolvedValue({ items: [document], totalCount: 1 })
     api.getTaxReliefCategories.mockResolvedValue([
