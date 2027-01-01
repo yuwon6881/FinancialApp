@@ -13,13 +13,24 @@ import { useFinancialCatchUpTick } from '../../../../lib/financialCatchUpEvents'
 export function useInvestmentMarketValue(ledgerCurrency: string, enabled: boolean) {
   const { isOffline } = useAppSync()
   const [portfolio, setPortfolio] = useState<InvestmentPortfolio | null>(() => api.readCachedInvestmentPortfolio())
+  const [syncTick, setSyncTick] = useState(0)
   // Trades and cash recorded on another device change this figure too.
-  const catchUpTick = useFinancialCatchUpTick(enabled)
+  const catchUpTick = useFinancialCatchUpTick(enabled, 'investments')
+  useEffect(() => {
+    if (!enabled) return
+    const refresh = () => setSyncTick(value => value + 1)
+    window.addEventListener('investment-sync', refresh)
+    window.addEventListener('investment-market-data-refreshed', refresh)
+    return () => {
+      window.removeEventListener('investment-sync', refresh)
+      window.removeEventListener('investment-market-data-refreshed', refresh)
+    }
+  }, [enabled])
   useEffect(() => {
     if (!enabled || isOffline) return
     const abort = new AbortController()
     api.fetchInvestmentPortfolio('3m', abort.signal).then(setPortfolio, () => undefined)
     return () => abort.abort()
-  }, [enabled, isOffline, ledgerCurrency, catchUpTick])
+  }, [enabled, isOffline, ledgerCurrency, catchUpTick, syncTick])
   return enabled ? investmentMarketValue(portfolio, ledgerCurrency) : null
 }

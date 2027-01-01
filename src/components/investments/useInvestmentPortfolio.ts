@@ -15,6 +15,10 @@ export function useInvestmentPortfolio() {
   const [refreshing, setRefreshing] = useState(false)
   const [isSyncRefreshing, setIsSyncRefreshing] = useState(false)
   const [activityRevision, setActivityRevision] = useState(0)
+  const rangeRef = useRef(range)
+  useEffect(() => {
+    rangeRef.current = range
+  }, [range])
   const cancelRefreshRef = useRef(false)
   const refreshTimerRef = useRef<number | null>(null)
   const requestRevisionRef = useRef(0)
@@ -112,7 +116,7 @@ export function useInvestmentPortfolio() {
         }
         if (!complete && !result.retryAfterSeconds) break
       }
-      if (!cancelRefreshRef.current) await load(range, true)
+      if (!cancelRefreshRef.current) await load(rangeRef.current, true)
     } catch (error) {
       showToast(
         error instanceof Error ? error.message : 'Prices could not be updated.',

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ArrowDownToLine, ArrowUpFromLine, ChevronRight, WalletCards } from 'lucide-react'
 import type { InvestmentAllocationOverview, InvestmentPortfolio } from '../../types'
 import { formatCurrencyVal } from '../../lib/utils'
@@ -27,6 +27,9 @@ export function InvestmentMovementPlanner({ allocation, holdings, instruments, f
   const [mode, setMode] = useState<'deposit' | 'withdrawal'>('deposit')
   const [amountText, setAmountText] = useState('')
   const [selections, setSelections] = useState<Record<string, string>>({})
+  useEffect(() => {
+    if (masked) setAmountText('')
+  }, [masked])
   const requested = Number(amountText) || 0
   const aimedSleeves = useMemo(() => allocation.sleeves.flatMap(sleeve =>
     sleeve.targetPercentage == null ? [] : [{ ...sleeve, targetPercentage: sleeve.targetPercentage }]), [allocation.sleeves])
@@ -148,8 +151,8 @@ export function InvestmentMovementPlanner({ allocation, holdings, instruments, f
               const etfPlan = etfPlans.find(item => item.sleeve === sleeve.sleeve)
               return <li key={sleeve.sleeve} className="rounded-control inset-group p-3">
                 <div className="flex items-center gap-2"><span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: investmentGroupColor(index) }} /><strong className="text-caption text-foreground">{sleeve.label}</strong></div>
-                <strong className="mt-2 block text-section tabular-nums text-foreground">{sleeve.amount > 0 ? money(sleeve.amount) : mode === 'deposit' ? 'Skip' : 'Leave alone'}</strong>
-                <p className="text-caption text-muted-foreground">Leaves {sleeve.projectedPercentage.toFixed(1)}%</p>
+                <strong className="mt-2 block text-section tabular-nums text-foreground">{masked ? '••••' : sleeve.amount > 0 ? money(sleeve.amount) : mode === 'deposit' ? 'Skip' : 'Leave alone'}</strong>
+                <p className="text-caption text-muted-foreground">Leaves {masked ? '••••' : `${sleeve.projectedPercentage.toFixed(1)}%`}</p>
                 {mode === 'deposit' && etfPlan && etfPlan.choices.length === 0 && etfPlan.lines.length === 0 && <p className="mt-2 text-caption text-muted-foreground">No investment in this group yet.</p>}
                 {mode === 'deposit' && etfPlan && etfPlan.choices.length > 1 && <CustomSelect ariaLabel={`Where ${sleeve.label} goes`} value={selections[sleeve.sleeve] ?? ''} onChange={value => setSelections(previous => ({ ...previous, [sleeve.sleeve]: String(value) }))} options={[{ value: '', label: etfPlan.isHeld ? 'Split by what you hold' : 'Choose an investment' }, ...etfPlan.choices.map(choice => ({ value: choice.id, label: `${choice.symbol} · ${choice.currency}` }))]} className="mt-2 w-full" />}
                 {etfPlan && etfPlan.lines.length > 0 && <ul className="mt-2 space-y-1.5 border-t border-foreground/10 pt-2">{etfPlan.lines.map(line => <li key={line.instrumentId} className="text-caption"><div className="flex items-center justify-between gap-2"><span className="min-w-0 truncate font-semibold text-foreground">{line.symbol}</span><span className="shrink-0 font-semibold text-foreground">{masked ? '••••' : money(line.amountApp)}</span></div>{line.currency !== allocation.appCurrency.toUpperCase() && <div className="mt-0.5 flex items-start justify-between gap-2 text-muted-foreground"><span className="truncate">{line.currency}{line.fx?.asOf ? ` · FX ${line.fx.asOf}` : ''}</span><span className="shrink-0">{masked ? '••••' : line.amountNative === undefined ? 'Exchange rate unavailable' : `≈ ${formatCurrencyVal(line.amountNative, line.currency)}`}</span></div>}</li>)}</ul>}

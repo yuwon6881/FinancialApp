@@ -60,6 +60,7 @@ export const InstrumentForm = ({ busy, offline, suggestion, existingInstruments 
   const [manual, setManual] = useState(false)
   useEffect(() => {
     if (offline || query.trim().length < 3) {
+      setSearching(false)
       setResults([])
       setMessage(query.trim().length > 0 && query.trim().length < 3 ? 'Enter at least three characters.' : '')
       return

@@ -26,14 +26,15 @@ const tone = (value: number | undefined, digits: number) => {
  * start, overall and per group. Built from settled month-ends only, so a figure here never
  * moves once shown unless older activity is edited.
  */
-export function InvestmentHistoryPanel({ instruments, groups, showGroups = true, masked, refreshToken }: {
+export function InvestmentHistoryPanel({ instruments, groups, showGroups = true, masked, refreshToken, expectedCurrency }: {
   instruments: InvestmentInstrument[]
   groups?: InvestmentGroup[]
   showGroups?: boolean
   masked: boolean
   refreshToken: number
+  expectedCurrency?: string
 }) {
-  const { history, error, loading, retry } = useInvestmentHistory(refreshToken)
+  const { history, error, loading, retry } = useInvestmentHistory(refreshToken, expectedCurrency)
   const [showAllYears, setShowAllYears] = useState(false)
   const sleeves = useMemo(() => buildSleeveIndex(instruments, groups), [instruments, groups])
   const currency = history?.currency ?? 'USD'
@@ -82,7 +83,7 @@ export function InvestmentHistoryPanel({ instruments, groups, showGroups = true,
       {history && years.length > 0 && headline && (
         <>
           <dl className="mt-5 grid grid-cols-2 gap-3 @3xl:grid-cols-4">
-            <Stat label={(history.lifetime.netContributions ?? 0) < 0 ? 'Net taken out' : 'Put in'} value={money(absoluteFlow(history.lifetime.netContributions))} />
+            <Stat label={!masked && (history.lifetime.netContributions ?? 0) < 0 ? 'Net taken out' : 'Put in'} value={money(absoluteFlow(history.lifetime.netContributions))} />
             <Stat label="Worth" value={money(history.lifetime.value)} />
             <Stat label="Growth" value={signedMoney(history.lifetime.growth)} valueClassName={masked ? undefined : tone(history.lifetime.growth, MONEY_DIGITS)} />
             <Stat label={headline.label} value={percent(headline.value)} valueClassName={masked ? undefined : tone(headline.value, PERCENT_DIGITS)} />
@@ -113,7 +114,7 @@ export function InvestmentHistoryPanel({ instruments, groups, showGroups = true,
           {showGroups && history.lifetime.segments.length > 1 && (
             <div className="mt-5">
               <h3 className="text-subsection text-foreground">By group, since the start</h3>
-              <SegmentList segments={orderSegments(history.lifetime.segments, groups)} money={money} signedMoney={signedMoney} percent={percent} marketName={marketName} />
+              <SegmentList segments={orderSegments(history.lifetime.segments, groups)} masked={masked} money={money} signedMoney={signedMoney} percent={percent} marketName={marketName} />
             </div>
           )}
 
@@ -158,7 +159,7 @@ function YearRow({ year, groups, showGroups, firstMonth, scale, masked, money, s
   const added = Math.abs(year.netContributions ?? 0) / scale * 100
   // A year that took more out than it put in is drawn in its own colour, never as money added.
   const tookOut = (year.netContributions ?? 0) < 0
-  const flowLabel = tookOut ? 'Net taken out' : 'Net put in'
+  const flowLabel = !masked && tookOut ? 'Net taken out' : 'Net put in'
   const flow = year.netContributions === undefined ? money(undefined) : money(Math.abs(year.netContributions))
   const grown = year.growth === undefined ? 0 : Math.abs(year.growth) / scale * 100
   const label = yearLabel(year, firstMonth)
@@ -196,7 +197,7 @@ function YearRow({ year, groups, showGroups, firstMonth, scale, masked, money, s
           <Pair label="Gain or loss on sales"value={signedMoney(year.realisedProfitLoss)} />
         </dl>
         {showGroups && year.segments.length > 0 && (
-          <SegmentList segments={orderSegments(year.segments, groups)} money={money} signedMoney={signedMoney} percent={percent} marketName={marketName} />
+          <SegmentList segments={orderSegments(year.segments, groups)} masked={masked} money={money} signedMoney={signedMoney} percent={percent} marketName={marketName} />
         )}
         {year.missingReasons.length > 0 && (
           <ul className="space-y-1 text-caption text-muted-foreground" aria-label={`Why some ${year.year} figures are unknown`}>
@@ -217,14 +218,14 @@ function Pair({ label, value }: { label: string; value: string }) {
   )
 }
 
-function SegmentList({ segments, money, signedMoney, percent, marketName }: Formatters & { segments: InvestmentHistorySegment[] }) {
+function SegmentList({ segments, masked, money, signedMoney, percent, marketName }: Formatters & { segments: InvestmentHistorySegment[]; masked: boolean }) {
   return (
     <ul className="mt-2 space-y-1.5">
       {segments.map(segment => (
         <li key={segment.segment} className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 rounded-control inset-group px-3 py-2">
           <span className="min-w-0">
             <span className="block truncate text-label font-medium text-foreground">{marketName(segment)}</span>
-            <span className="block truncate text-caption text-muted-foreground">{(segment.netContributions ?? 0) < 0 ? 'Net taken out' : 'Put in'} {money(absoluteFlow(segment.netContributions))} · worth {money(segment.closingValue)}</span>
+            <span className="block truncate text-caption text-muted-foreground">{!masked && (segment.netContributions ?? 0) < 0 ? 'Net taken out' : 'Put in'} {money(absoluteFlow(segment.netContributions))} · worth {money(segment.closingValue)}</span>
           </span>
           <span className="text-right">
             <span className="block text-label font-semibold tabular-nums text-foreground">{percent(segment.returnPercent)}</span>

@@ -768,4 +768,40 @@ describe('InvestmentsView money-sent-to-broker card', () => {
     // Should switch to Activity panel
     expect(await screen.findByRole('heading', { name: 'Add activity' })).toBeTruthy()
   })
+
+  const scan = (jobId: string, result: Record<string, unknown>) => ({
+    jobId,
+    result: {
+      type: 'Buy', accountId: 'a1', instrumentId: 'i1', tradeDate: '2026-07-20', units: 2, unitPrice: 25,
+      cashAmount: null, fees: null, taxes: null, confidence: 0.93, ...result,
+    },
+  }) as unknown as NonNullable<ComponentProps<typeof InvestmentsView>['investmentScanDraft']>
+
+  it('keeps a scan waiting while an investment is added, then opens the form it belongs in', async () => {
+    vi.mocked(api.fetchInvestmentPortfolio).mockResolvedValue(tradablePortfolio)
+    const { rerender } = renderView({ investmentScanDraft: scan('trade', { instrumentId: null, symbol: 'XYZ' }) })
+    fireEvent.click(await screen.findByRole('button', { name: 'Review scan' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Add XYZ' }))
+    expect(await screen.findByRole('heading', { name: 'Add investment' })).toBeTruthy()
+
+    rerender(
+      <AppProvider value={context}>
+        <InvestmentsView onNavigate={vi.fn()} investmentScanDraft={scan('cash', { type: 'Deposit', instrumentId: null, cashAmount: 50 })} />
+      </AppProvider>,
+    )
+    expect(screen.getByRole('heading', { name: 'Add investment' })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(await screen.findByRole('heading', { name: 'Record cash movement' })).toBeTruthy()
+  })
+
+  it('leaves the form the user opened alone while a scan for the other one waits', async () => {
+    vi.mocked(api.fetchInvestmentPortfolio).mockResolvedValue(tradablePortfolio)
+    renderView({ investmentScanDraft: scan('trade', {}) })
+    await screen.findByRole('button', { name: 'Review scan' })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Manage cash' }))
+    expect(await screen.findByText(/This looks like a trade, not a cash movement/)).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Record cash movement' })).toBeTruthy()
+  })
 })

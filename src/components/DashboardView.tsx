@@ -178,7 +178,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             formatSensitive={view.formatSensitive}
             onChangeTarget={() => onNavigate('budget')}
           />
-          <InvestmentPlanExceptionCard allocation={investmentAllocation} onNavigate={onNavigate} />
+          <InvestmentPlanExceptionCard allocation={investmentAllocation} hideSensitive={hideSensitive} onNavigate={onNavigate} />
           <VaultRetentionNotice review={retentionReview} onOpenVault={() => onNavigate('documents')} />
         </div>
       </section>

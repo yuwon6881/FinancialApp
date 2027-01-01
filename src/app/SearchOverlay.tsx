@@ -85,12 +85,16 @@ export function SearchOverlay({
   const investments = useMemo(() => {
     if (!isOpen) return null
     const saved = readCachedInvestmentPortfolio()
-    return searchableInvestments(investmentAllocation ?? saved?.allocation, saved && {
-      ...saved,
-      accounts: applyOpsToList(saved.accounts, financial.activeOps, 'investmentAccount'),
-      instruments: applyOpsToList(saved.instruments, financial.activeOps, 'investmentInstrument'),
-    })
-  }, [isOpen, investmentAllocation, financial.activeOps])
+    return searchableInvestments(
+      investmentAllocation ?? saved?.allocation,
+      saved && {
+        ...saved,
+        accounts: applyOpsToList(saved.accounts, financial.activeOps, 'investmentAccount'),
+        instruments: applyOpsToList(saved.instruments, financial.activeOps, 'investmentInstrument'),
+      },
+      setting?.currency,
+    )
+  }, [isOpen, investmentAllocation, financial.activeOps, setting?.currency])
 
   const actions = useMemo(() => availableSearchActions({
     darkMode: prefs.darkMode,

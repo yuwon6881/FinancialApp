@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from '../lib/api'
+import { reconcileInvestmentViews } from '../lib/investmentSync'
 import type { QueuedOp } from '../lib/outbox'
 import { useInvestmentRefreshCoordinator } from './useInvestmentRefreshCoordinator'
 
@@ -51,6 +52,46 @@ describe('useInvestmentRefreshCoordinator', () => {
 
     expect(api.fetchInvestmentAllocation).toHaveBeenCalledTimes(2)
     expect(api.refreshInvestmentMarketDataAutomatically).toHaveBeenCalledTimes(1)
+  })
+
+  it('lets a save finish while prices wait for the provider, and shows the newest plan', async () => {
+    const plan = (name: string, isStale: boolean) => ({ ...staleAllocation, name, freshness: { isStale, hasMissingData: false } }) as never
+    const read = vi.spyOn(api, 'fetchInvestmentAllocation').mockResolvedValue(plan('before', true))
+    const refresh = vi.spyOn(api, 'refreshInvestmentMarketDataAutomatically').mockResolvedValue({
+      complete: false, updated: 0, total: 0, retryAfterSeconds: 3600,
+    } as never)
+    const { result, unmount } = renderHook(() => useInvestmentRefreshCoordinator(true, false))
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1))
+
+    read.mockResolvedValue(plan('after', true))
+    await act(() => reconcileInvestmentViews())
+    expect(result.current).toMatchObject({ name: 'after' })
+
+    // The same while another refresh is already waiting its turn, and neither asks the provider again yet.
+    read.mockResolvedValue(plan('latest', true))
+    await act(() => reconcileInvestmentViews())
+    expect(result.current).toMatchObject({ name: 'latest' })
+    expect(refresh).toHaveBeenCalledTimes(1)
+    unmount()
+    await act(async () => Promise.resolve())
+  })
+
+  it('refreshes prices once more for a change saved while they were being read', async () => {
+    vi.spyOn(api, 'fetchInvestmentAllocation').mockResolvedValue(staleAllocation)
+    let finishFirst: (value: never) => void = () => undefined
+    const refresh = vi.spyOn(api, 'refreshInvestmentMarketDataAutomatically')
+      .mockReturnValueOnce(new Promise(resolve => { finishFirst = resolve as never }))
+      .mockResolvedValue({ complete: true, updated: 1, total: 1 } as never)
+    const { unmount } = renderHook(() => useInvestmentRefreshCoordinator(true, false))
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1))
+
+    await act(async () => { await Promise.all([reconcileInvestmentViews(), reconcileInvestmentViews()]) })
+    expect(refresh).toHaveBeenCalledTimes(1)
+    await act(async () => finishFirst({ complete: true, updated: 1, total: 1 } as never))
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(2))
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)) })
+    expect(refresh).toHaveBeenCalledTimes(2)
+    unmount()
   })
 
   it('reads the plan again when the server turns an investment change down', async () => {

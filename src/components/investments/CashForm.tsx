@@ -105,7 +105,9 @@ export const CashForm = ({ portfolio, initial, pendingCashFlows, busy, onCancel,
   })
   const recorded = useRecordedCashFlows(scanResult ? { accountId, type, date } : null)
   const repeated = scanResult && findRecordedCashFlow({
-    accountId, type, currency, date, amount: numberOrUndefined(amount) ?? 0, toAmount: numberOrUndefined(toAmount),
+    accountId, type, currency, date, amount: numberOrUndefined(amount) ?? 0,
+    toCurrency: type === 'Conversion' ? toCurrency : undefined,
+    toAmount: numberOrUndefined(toAmount),
   }, [...(pendingCashFlows ?? []), ...recorded])
   const notes = scanResult
     ? [...(repeated ? [repeatNote] : []), ...scanNotes(scanResult, { kind: 'cash', accountId })]
@@ -211,7 +213,7 @@ export const CashForm = ({ portfolio, initial, pendingCashFlows, busy, onCancel,
       {scanResult && <ScanReviewCard title="Cash movement scanned" notes={notes} onDismiss={dismissResult} />}
     </>}
     <FormGrid>
-      <Field label="Account" error={errors.accountId}><CustomSelect value={accountChosen ? accountId : ''} placeholder="Choose an account" onChange={v => { const id = v as string; setAccountId(id); setAccountPicked(true); setErrors(previous => ({ ...previous, accountId: '' })); if (scanResult?.currency) return; const next = accounts.find(value => value.id === id); if (next) { setCurrency(next.baseCurrency); if (!initial) setToCurrency(next.baseCurrency) } }} options={accounts.map(a => ({ value: a.id, label: a.name }))} ariaLabel="Account" className="w-full" /></Field>
+      <Field label="Account" error={errors.accountId}><CustomSelect value={accountChosen ? accountId : ''} placeholder="Choose an account" onChange={v => { const id = v as string; setAccountId(id); setAccountPicked(true); setErrors(previous => ({ ...previous, accountId: '' })); const next = accounts.find(value => value.id === id); if (!next) return; if (!scanResult?.currency) setCurrency(next.baseCurrency); if (!initial && type !== 'Conversion' && !scanResult?.toCurrency) setToCurrency(next.baseCurrency) }} options={accounts.map(a => ({ value: a.id, label: a.name }))} ariaLabel="Account" className="w-full" /></Field>
       <Field label="Cash movement type"><CustomSelect value={type} onChange={v => changeType(v as CashMovementType)} options={[{ value: 'Deposit', label: 'Deposit (cash in)' }, { value: 'Withdrawal', label: 'Withdrawal (cash out)' }, { value: 'Conversion', label: 'Convert currency' }]} ariaLabel="Cash movement type" className="w-full" /></Field>
       {type === 'Conversion' ? (
         <>

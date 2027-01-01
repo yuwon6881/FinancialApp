@@ -11,58 +11,110 @@ const RESUME_REFRESH_COOLDOWN_MS = 60_000
 
 const NO_FAILED_OPS: QueuedOp[] = []
 
+const needsPrices = ({ freshness }: InvestmentAllocationOverview) => freshness.isStale || freshness.hasMissingData
+
+// Background refresh is deliberately quiet. The investment page keeps its explicit refresh error UI
+// for user-initiated work.
+const warnUnavailable = (error: unknown) => console.warn('Background investment refresh was unavailable', error)
+
 export function useInvestmentRefreshCoordinator(enabled: boolean, isOffline: boolean, failedOps = NO_FAILED_OPS) {
   const [allocation, setAllocation] = useState<InvestmentAllocationOverview | null>(() => api.readCachedInvestmentAllocation())
   const mounted = useRef(true)
+  const activeRef = useRef(enabled && !isOffline)
+  const retryTimerRef = useRef<number | null>(null)
+  const cancelRetryRef = useRef<(() => void) | null>(null)
+  const planRevisionRef = useRef(0)
+  const refreshQueuedRef = useRef(false)
+
+  const stopRetry = () => {
+    if (retryTimerRef.current !== null) window.clearTimeout(retryTimerRef.current)
+    retryTimerRef.current = null
+    cancelRetryRef.current?.()
+    cancelRetryRef.current = null
+  }
 
   useEffect(() => {
     mounted.current = true
     return () => {
       mounted.current = false
+      stopRetry()
     }
   }, [])
 
-  const loadAndRefresh = useCallback(async (force = false) => {
-    if (!enabled || isOffline) return
-    if (!force && Date.now() - lastCompletedRefreshAt < RESUME_REFRESH_COOLDOWN_MS) return
-    if (sharedRefresh) return sharedRefresh
-    sharedRefresh = (async () => {
-      const overview = await api.fetchInvestmentAllocation()
-      if (mounted.current) setAllocation(overview)
-      const allocationNeedsRefresh = overview.freshness.isStale || overview.freshness.hasMissingData
-      if (!allocationNeedsRefresh) return
+  useEffect(() => {
+    activeRef.current = enabled && !isOffline
+    if (!activeRef.current) stopRetry()
+  }, [enabled, isOffline])
+
+  const isActive = () => mounted.current && activeRef.current
+
+  /** The newest read wins, so an answer that was already on its way cannot put an older plan back. */
+  const readPlan = useCallback(async () => {
+    const revision = ++planRevisionRef.current
+    const overview = await api.fetchInvestmentAllocation()
+    if (!isActive()) return null
+    if (revision === planRevisionRef.current) setAllocation(overview)
+    return overview
+  }, [])
+
+  const refreshPrices = useCallback((overview: InvestmentAllocationOverview, force: boolean) => {
+    const running = sharedRefresh
+    if (running && (!force || refreshQueuedRef.current)) return
+    const work = (async () => {
+      if (running) {
+        // The one under way started before this change, so it may not know a fund just added.
+        refreshQueuedRef.current = true
+        await running
+        refreshQueuedRef.current = false
+        const latest = isActive() ? await readPlan() : null
+        if (!latest || !needsPrices(latest)) return
+      } else if (!needsPrices(overview)) {
+        return
+      }
 
       let complete = false
       let marketDataChanged = false
-      while (!complete) {
+      while (!complete && isActive()) {
         const result = await api.refreshInvestmentMarketDataAutomatically()
         marketDataChanged ||= result.updated > 0 || result.total > 0
         complete = result.complete
         if (!complete && result.retryAfterSeconds) {
-          await new Promise(resolve => window.setTimeout(resolve, result.retryAfterSeconds! * 1000))
+          await new Promise<void>(resolve => {
+            cancelRetryRef.current = resolve
+            retryTimerRef.current = window.setTimeout(stopRetry, result.retryAfterSeconds! * 1000)
+          })
         } else if (!complete) {
           break
         }
       }
-      if (!marketDataChanged) return
-      const updated = await api.fetchInvestmentAllocation()
-      if (mounted.current) setAllocation(updated)
-      window.dispatchEvent(new CustomEvent('investment-market-data-refreshed', { detail: updated }))
+      if (!marketDataChanged || !isActive()) return
+      const updated = await readPlan()
+      if (updated) window.dispatchEvent(new CustomEvent('investment-market-data-refreshed', { detail: updated }))
     })().then(() => {
-      lastCompletedRefreshAt = Date.now()
-    }).catch(error => {
-      // Background refresh is deliberately quiet. The investment page keeps its
-      // explicit refresh error UI for user-initiated work.
-      console.warn('Background investment refresh was unavailable', error)
-    }).finally(() => {
-      sharedRefresh = null
+      if (isActive()) lastCompletedRefreshAt = Date.now()
+    }).catch(warnUnavailable).finally(() => {
+      if (sharedRefresh === work) sharedRefresh = null
     })
-    return sharedRefresh
-  }, [enabled, isOffline])
+    sharedRefresh = work
+  }, [readPlan])
+
+  /**
+   * Resolves once the plan has been read. New prices follow on their own: they can wait minutes for
+   * the provider's limit, and a saved change must not stay queued behind them.
+   */
+  const loadAndRefresh = useCallback(async (force = false) => {
+    if (!isActive()) return
+    if (!force && (sharedRefresh || Date.now() - lastCompletedRefreshAt < RESUME_REFRESH_COOLDOWN_MS)) return
+    try {
+      const overview = await readPlan()
+      if (overview) refreshPrices(overview, force)
+    } catch (error) {
+      warnUnavailable(error)
+    }
+  }, [readPlan, refreshPrices])
 
   useEffect(() => {
-    if (!enabled || isOffline) return
-    void loadAndRefresh(true)
+    if (enabled && !isOffline) void loadAndRefresh(true)
   }, [enabled, isOffline, loadAndRefresh])
 
   useEffect(() => {
@@ -74,11 +126,13 @@ export function useInvestmentRefreshCoordinator(enabled: boolean, isOffline: boo
         acknowledge?: (work: Promise<void>) => void
       }>).detail
       if (detail?.allocation) {
+        planRevisionRef.current += 1
         if (mounted.current) setAllocation(detail.allocation)
         detail.acknowledge?.(Promise.resolve())
         return
       }
-      void loadAndRefresh(true)
+      const work = loadAndRefresh(true)
+      detail?.acknowledge?.(work)
     }
     const visible = () => {
       if (document.visibilityState === 'visible') resume()
@@ -87,13 +141,16 @@ export function useInvestmentRefreshCoordinator(enabled: boolean, isOffline: boo
     window.addEventListener('pageshow', resume)
     window.addEventListener('investment-sync', investmentSync)
     document.addEventListener('visibilitychange', visible)
+    let disposed = false
     let removeNative: (() => void) | undefined
     void CapacitorApp.addListener('appStateChange', ({ isActive }) => {
       if (isActive) resume()
     }).then(handle => {
-      removeNative = () => { void handle.remove() }
+      if (disposed) void handle.remove()
+      else removeNative = () => { void handle.remove() }
     })
     return () => {
+      disposed = true
       window.removeEventListener('online', resume)
       window.removeEventListener('pageshow', resume)
       window.removeEventListener('investment-sync', investmentSync)

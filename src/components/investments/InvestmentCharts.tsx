@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { m, useReducedMotion } from 'framer-motion'
 import { Loader2 } from 'lucide-react'
 import type { InvestmentPortfolio, InvestmentRange } from '../../types'
@@ -24,6 +24,12 @@ export function ValueChart({ portfolio, masked, range, isFetching, onRangeChange
   const reduceMotion = useReducedMotion()
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null)
   const svgRef = useRef<SVGSVGElement>(null)
+  useEffect(() => {
+    setHoveredIndex(null)
+  }, [range, portfolio.chart.length, masked])
+  const activeHoveredIndex = hoveredIndex !== null && hoveredIndex >= 0 && hoveredIndex < portfolio.chart.length
+    ? hoveredIndex
+    : null
   const width = 720
   const height = 240
   const ticks = niceRangeTicks(portfolio.chart.flatMap(point => [point.totalValue, point.netDeposits]))
@@ -49,16 +55,16 @@ export function ValueChart({ portfolio, masked, range, isFetching, onRangeChange
     setHoveredIndex(nearestDatedChartIndex(svgRef.current, clientX, positions))
   }
   const latestTotalIndex = portfolio.chart.findLastIndex(point => point.totalValue !== undefined)
-  const totalDotIndex = hoveredIndex !== null ? hoveredIndex : latestTotalIndex
+  const totalDotIndex = activeHoveredIndex !== null ? activeHoveredIndex : latestTotalIndex
   const totalDotValue = totalDotIndex >= 0 ? portfolio.chart[totalDotIndex]?.totalValue : undefined
   const activeTotalDot = totalDotIndex >= 0 && totalDotValue !== undefined
     ? { x: positions[totalDotIndex], y: y(totalDotValue) }
     : null
-  const depositDotValue = hoveredIndex !== null ? portfolio.chart[hoveredIndex]?.netDeposits : undefined
-  const activeDepositDot = hoveredIndex !== null && depositDotValue !== undefined
-    ? { x: positions[hoveredIndex], y: y(depositDotValue) }
+  const depositDotValue = activeHoveredIndex !== null ? portfolio.chart[activeHoveredIndex]?.netDeposits : undefined
+  const activeDepositDot = activeHoveredIndex !== null && depositDotValue !== undefined
+    ? { x: positions[activeHoveredIndex], y: y(depositDotValue) }
     : null
-  const hoveredPoint = hoveredIndex !== null ? portfolio.chart[hoveredIndex] : undefined
+  const hoveredPoint = activeHoveredIndex !== null ? portfolio.chart[activeHoveredIndex] : undefined
   const hoveredDiff = hoveredPoint?.totalValue !== undefined && hoveredPoint?.netDeposits !== undefined
     ? hoveredPoint.totalValue - hoveredPoint.netDeposits
     : undefined
@@ -206,10 +212,10 @@ export function ValueChart({ portfolio, masked, range, isFetching, onRangeChange
                   animate={{ opacity: 1 }}
                   transition={{ duration: 0.4 }}
                 />
-                {hoveredIndex !== null && (
+                {activeHoveredIndex !== null && (
                   <line
-                    x1={positions[hoveredIndex]}
-                    x2={positions[hoveredIndex]}
+                    x1={positions[activeHoveredIndex]}
+                    x2={positions[activeHoveredIndex]}
                     y1="0"
                     y2={height}
                     stroke="var(--muted-foreground)"

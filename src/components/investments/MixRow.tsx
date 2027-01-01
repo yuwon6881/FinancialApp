@@ -87,7 +87,7 @@ export function MixRow({ label, color, figure, meter, detail, badge, holdings, m
                 <span className="truncate font-medium text-foreground">{holding.symbol} · {holding.name}</span>
                 <span className="text-right font-medium tabular-nums text-foreground">{money(holding.valueApp)}</span>
                 <span className="truncate text-muted-foreground">
-                  {holding.accountName} · {holding.shareOfSleeve === undefined ? 'share unavailable' : `${holding.shareOfSleeve.toFixed(1)}% of this`}
+                  {holding.accountName}{masked ? '' : ` · ${holding.shareOfSleeve === undefined ? 'share unavailable' : `${holding.shareOfSleeve.toFixed(1)}% of this`}`}
                 </span>
                 <span className={cn(
                   'text-right tabular-nums',

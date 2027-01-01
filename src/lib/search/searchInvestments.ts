@@ -26,18 +26,34 @@ export interface SearchableInvestments {
 export function searchableInvestments(
   allocation: InvestmentAllocationOverview | null | undefined,
   portfolio: InvestmentPortfolio | null | undefined,
+  currency?: string,
 ): SearchableInvestments {
+  const targetCurrency = currency?.toUpperCase()
+  const portfolioMatchesCurrency = !targetCurrency || !portfolio?.appCurrency
+    || portfolio.appCurrency.toUpperCase() === targetCurrency
+  const allocationMatchesCurrency = !targetCurrency || !allocation?.appCurrency
+    || allocation.appCurrency.toUpperCase() === targetCurrency
   const groupLabels = new Map((allocation?.sleeves ?? []).map(sleeve => [sleeve.sleeve, sleeve.label]))
   const planned = new Map((allocation?.assignments ?? []).map(assignment => [assignment.instrumentId, assignment]))
   const values = new Map<string, number>()
+  const unknownValueIds = new Set<string>()
   const accountNames = new Map<string, string[]>()
   for (const holding of portfolio?.holdings ?? []) {
-    if (holding.valueApp !== undefined) values.set(holding.instrumentId, (values.get(holding.instrumentId) ?? 0) + holding.valueApp)
     accountNames.set(holding.instrumentId, [...accountNames.get(holding.instrumentId) ?? [], holding.accountName])
+    if (!portfolioMatchesCurrency) continue
+    if (holding.valueApp === undefined) {
+      unknownValueIds.add(holding.instrumentId)
+      values.delete(holding.instrumentId)
+    } else if (!unknownValueIds.has(holding.instrumentId)) {
+      values.set(holding.instrumentId, (values.get(holding.instrumentId) ?? 0) + holding.valueApp)
+    }
   }
-  // Newer than the saved portfolio's, so they win.
-  for (const { instrumentId, value } of allocation?.holdingValues ?? []) {
-    if (value !== null) values.set(instrumentId, value)
+  // Newer than the saved portfolio's, so they win — including an explicit null (unknown).
+  if (allocationMatchesCurrency) {
+    for (const { instrumentId, value } of allocation?.holdingValues ?? []) {
+      if (value === null) values.delete(instrumentId)
+      else values.set(instrumentId, value)
+    }
   }
 
   const describe = (id: string) => ({

@@ -6,17 +6,21 @@ type InvestmentHolding = InvestmentPortfolio['holdings'][number]
 export type SleeveConstituent = InvestmentHolding & { shareOfSleeve?: number }
 
 /** The holdings of one group, largest first, each with its share of that group. */
-export function withGroupShares(constituents: readonly InvestmentHolding[]): SleeveConstituent[] {
+export function withGroupShares(
+  constituents: readonly InvestmentHolding[],
+  groupTotal?: number,
+): SleeveConstituent[] {
   // One unpriced holding makes the group's total unknown, and a share of an unknown total is
   // unknown too: dividing by the priced holdings alone would inflate every other share.
   const totalKnown = constituents.every(holding => holding.valueApp !== undefined)
-  const valuedTotal = constituents.reduce((sum, holding) => sum + (holding.valueApp ?? 0), 0)
+  const holdingsTotal = constituents.reduce((sum, holding) => sum + (holding.valueApp ?? 0), 0)
+  const denominator = groupTotal ?? holdingsTotal
   return constituents
     .map(holding => ({
       ...holding,
-      shareOfSleeve: !totalKnown || holding.valueApp === undefined || valuedTotal <= 0
+      shareOfSleeve: !totalKnown || holding.valueApp === undefined || denominator <= 0
         ? undefined
-        : holding.valueApp / valuedTotal * 100,
+        : holding.valueApp / denominator * 100,
     }))
     .sort((left, right) => (right.valueApp ?? Number.NEGATIVE_INFINITY) - (left.valueApp ?? Number.NEGATIVE_INFINITY))
 }

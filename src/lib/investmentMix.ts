@@ -76,7 +76,7 @@ export function buildInvestmentMix(
         label: group.label,
         value: group.value,
         share: group.value / total * 100,
-        holdings: withGroupShares(group.holdings),
+        holdings: withGroupShares(group.holdings, group.value),
       }))
       .sort((left, right) => right.value - left.value),
     leftOut: holdings.filter(holding => holding.valueApp === undefined).length

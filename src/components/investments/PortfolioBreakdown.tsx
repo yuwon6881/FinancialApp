@@ -52,7 +52,7 @@ export function PortfolioBreakdown({ portfolio, masked }: { portfolio: Investmen
         rows={[
           { label: 'Set aside to invest', value: plain(earmarked) },
           { label: 'Sent to broker', value: plain(summary.netDeposits) },
-          { label: oversent ? 'More sent than set aside' : 'Waiting to be sent', value: plain(waiting === undefined ? undefined : oversent ? -waiting : Math.max(0, waiting)) },
+          { label: !masked && oversent ? 'More sent than set aside' : 'Waiting to be sent', value: plain(waiting === undefined ? undefined : oversent ? -waiting : Math.max(0, waiting)) },
         ]}
       />
       <Group

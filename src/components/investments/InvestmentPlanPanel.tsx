@@ -183,17 +183,18 @@ function GroupMix({ allocation, holdings, instruments, hasCash, ...rowProps }: M
           const target = sleeve.targetPercentage ?? undefined
           const share = shares[index]
           const held = share === undefined ? undefined : (rounded?.[index] ?? share).toFixed(1)
+          const { masked } = rowProps
           return (
             <MixRow
               key={sleeve.sleeve}
               label={sleeve.label}
               color={investmentGroupColor(index)}
               holdings={inside}
-              figure={<>
+              figure={masked ? '••••' : <>
                 {held === undefined ? <span className="font-normal text-muted-foreground">—</span> : `${held}%`}
                 {target !== undefined && <span className="ml-1 text-caption font-normal text-muted-foreground">of {target}%</span>}
               </>}
-              meter={{
+              meter={masked ? undefined : {
                 percent: share ?? 0,
                 target,
                 label: `${sleeve.label}: ${held === undefined ? 'current share unknown' : `${held}% held`}${target === undefined ? '' : `, aim ${target}%`}`,
@@ -201,10 +202,10 @@ function GroupMix({ allocation, holdings, instruments, hasCash, ...rowProps }: M
               // A group with nothing in it is a known zero; only an unknown value waits on prices.
               detail={<>
                 {held !== undefined || sleeve.value != null ? rowProps.money(sleeve.value) : missingPrice(inside)}
-                {sleeve.driftPercentagePoints !== undefined && ` · ${driftText(sleeve.driftPercentagePoints)}`}
+                {!masked && sleeve.driftPercentagePoints !== undefined && ` · ${driftText(sleeve.driftPercentagePoints)}`}
               </>}
               // The plan's own status is in the header; a row speaks up only when it is the one adrift.
-              badge={(sleeve.status === 'Watch' || sleeve.status === 'Alert') &&
+              badge={!masked && (sleeve.status === 'Watch' || sleeve.status === 'Alert') &&
                 <Badge tone={STATUS_TONES[sleeve.status]}>{allocationStatusLabel(sleeve.status)}</Badge>}
               {...rowProps}
             />
@@ -215,8 +216,8 @@ function GroupMix({ allocation, holdings, instruments, hasCash, ...rowProps }: M
             label={UNASSIGNED_SLEEVE_LABEL}
             color={UNSORTED_COLOR}
             holdings={unassigned}
-            figure={unassignedShare !== undefined && `${unassignedShare.toFixed(1)}%`}
-            meter={unassignedShare === undefined ? undefined : { percent: unassignedShare, label: `${UNASSIGNED_SLEEVE_LABEL}: ${unassignedShare.toFixed(1)}% held` }}
+            figure={rowProps.masked ? '••••' : unassignedShare !== undefined && `${unassignedShare.toFixed(1)}%`}
+            meter={rowProps.masked || unassignedShare === undefined ? undefined : { percent: unassignedShare, label: `${UNASSIGNED_SLEEVE_LABEL}: ${unassignedShare.toFixed(1)}% held` }}
             detail={unassignedValue === undefined ? missingPrice(unassigned) : rowProps.money(unassignedValue)}
             {...rowProps}
           />

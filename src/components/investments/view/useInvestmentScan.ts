@@ -47,11 +47,16 @@ export function useInvestmentScan({
     }
   }
   const handleScan = async (file: File) => {
+    const previousJobId = activeScanJobId
     setIsScanning(true)
     setScanError(null)
     setResult(null)
     try {
       const started = await api.startInvestmentScan(file)
+      if (previousJobId && previousJobId !== started.scanId) {
+        trackedJobsRef.current.delete(previousJobId)
+        void onScanCleared?.(previousJobId)
+      }
       setActiveScanJobId(started.scanId)
       onScanStarted?.(started.scanId)
     } catch (error) {

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { CloudOff, Info } from 'lucide-react'
 import { PriceFreshness } from './investments/PriceFreshness'
 import type {
@@ -225,24 +225,27 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
     },
     onResetAutoOpen
   )
+  // A scan moves the open form to the one it belongs in once, so changing it back by hand sticks.
+  const routedScanRef = useRef<string | null>(null)
   useEffect(() => {
-    if (!investmentScanDraft || !isCashMovementScan(investmentScanDraft.result.type)) return
+    if (!investmentScanDraft) {
+      routedScanRef.current = null
+      return
+    }
+    const { jobId, result } = investmentScanDraft
+    if (routedScanRef.current === jobId) return
+    // Adding an account or investment, or correcting an entry, is a step the user chose; the scan waits for it.
+    if (panel === 'account' || panel === 'instrument' || editingActivity || editingCashFlow) return
+    routedScanRef.current = jobId
+    // With nothing open, the notice on the page offers the right form.
     if (panel === null) return
-    // Adding an account or investment is a step the user chose; the scan waits for them.
-    if (panel === 'account' || panel === 'instrument') return
-    if (panel === 'cash' && !editingCashFlow) return
-    if (editingActivity || editingCashFlow) return
-    setFormKey(value => value + 1)
-    setPanel('cash')
-  }, [investmentScanDraft, panel, editingActivity, editingCashFlow])
-  useEffect(() => {
-    if (!investmentScanDraft || !isActivityScan(investmentScanDraft.result.type)) return
-    if (panel === null) return
-    if (panel === 'account' || panel === 'instrument') return
-    if (panel === 'activity' && !editingActivity) return
-    if (editingActivity || editingCashFlow) return
-    setFormKey(value => value + 1)
-    setPanel('activity')
+    if (isCashMovementScan(result.type) && panel !== 'cash') {
+      setFormKey(value => value + 1)
+      setPanel('cash')
+    } else if (isActivityScan(result.type) && panel !== 'activity') {
+      setFormKey(value => value + 1)
+      setPanel('activity')
+    }
   }, [investmentScanDraft, panel, editingActivity, editingCashFlow])
   useEffect(() => {
     onAddFormOpenChange?.((panel === 'activity' && !editingActivity) || (panel === 'cash' && !editingCashFlow))
@@ -459,7 +462,8 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
           {view === 'history' && (
             <div role="tabpanel" id="investment-view-history-panel" aria-labelledby="investment-view-history">
               <InvestmentHistoryPanel instruments={portfolio.instruments} groups={portfolio.allocation.plan.groups}
-                showGroups={hasActiveGroups(portfolio.allocation.plan)} masked={passiveMask} refreshToken={activityRevision} />
+                showGroups={hasActiveGroups(portfolio.allocation.plan)} masked={passiveMask} refreshToken={activityRevision}
+                expectedCurrency={portfolio.appCurrency} />
             </div>
           )}
           {view === 'activity' && (

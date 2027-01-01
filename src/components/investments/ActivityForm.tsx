@@ -111,10 +111,16 @@ export const ActivityForm = ({ portfolio, initial, pendingActivities, busy, resu
   const [tradeDate, setTradeDate] = useState(initial?.tradeDate ?? resume?.tradeDate ?? openingScan?.tradeDate ?? financialDate())
   const [units, setUnits] = useState(initial?.units ? String(initial.units) : openingAmounts?.units ?? '')
   const [unitPrice, setUnitPrice] = useState(initial?.unitPrice != null ? formatExactPrice(initial.unitPrice) : openingAmounts?.unitPrice ?? '')
-  const [cashAmount, setCashAmount] = useState(initial?.cashAmount ? formatExactPrice(initial.cashAmount) : openingAmounts?.cashAmount ?? '')
+  const isFeeTaxEdit = initial?.type === 'FeeTax'
+  const feeTaxTotal = isFeeTaxEdit ? (initial.cashAmount ?? 0) + (initial.fees ?? 0) + (initial.taxes ?? 0) : 0
+  const [cashAmount, setCashAmount] = useState(
+    isFeeTaxEdit
+      ? (feeTaxTotal > 0 ? formatExactPrice(feeTaxTotal) : '')
+      : initial?.cashAmount ? formatExactPrice(initial.cashAmount) : openingAmounts?.cashAmount ?? '',
+  )
   const [workedOutField, setWorkedOutField] = useState<WorkedOutField>(openingAmounts?.workedOut ?? null)
-  const [fees, setFees] = useState(initial?.fees != null ? formatExactPrice(initial.fees) : openingAmounts?.fees ?? '0.00')
-  const [taxes, setTaxes] = useState(initial?.taxes != null ? formatExactPrice(initial.taxes) : openingAmounts?.taxes ?? '0.00')
+  const [fees, setFees] = useState(isFeeTaxEdit ? '0.00' : initial?.fees != null ? formatExactPrice(initial.fees) : openingAmounts?.fees ?? '0.00')
+  const [taxes, setTaxes] = useState(isFeeTaxEdit ? '0.00' : initial?.taxes != null ? formatExactPrice(initial.taxes) : openingAmounts?.taxes ?? '0.00')
   const [splitFrom, setSplitFrom] = useState(initial?.splitFrom != null ? String(initial.splitFrom) : '')
   const [splitTo, setSplitTo] = useState(initial?.splitTo != null ? String(initial.splitTo) : '')
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -131,6 +137,7 @@ export const ActivityForm = ({ portfolio, initial, pendingActivities, busy, resu
     if (!showsUnitPrice(next)) setUnitPrice('')
     if (!showsFeesAndTaxes(next)) { setFees('0.00'); setTaxes('0.00') }
     if (next === 'Split') setCashAmount('')
+    else { setSplitFrom(''); setSplitTo('') }
   }
   const applyScan = (scanned: InvestmentActivityScanResult) => {
     const nextType = scannedType(scanned) ?? (type === 'Split' ? 'Buy' : type)
@@ -146,6 +153,8 @@ export const ActivityForm = ({ portfolio, initial, pendingActivities, busy, resu
     setCashAmount(amounts.cashAmount)
     setFees(amounts.fees)
     setTaxes(amounts.taxes)
+    setSplitFrom('')
+    setSplitTo('')
     setWorkedOutField(amounts.workedOut)
     setErrors({})
   }
@@ -283,16 +292,29 @@ export const ActivityForm = ({ portfolio, initial, pendingActivities, busy, resu
       focusFirstInvalidField(event.currentTarget)
       return
     }
-    const feeAmount = showsFeesAndTaxes(type) ? numberOrUndefined(fees) ?? 0 : 0
-    const taxAmount = showsFeesAndTaxes(type) ? numberOrUndefined(taxes) ?? 0 : 0
-    if ((positiveUnits !== undefined && positiveUnits > MAX_INVESTMENT_AMOUNT)
-      || (positivePrice !== undefined && positivePrice > MAX_INVESTMENT_AMOUNT)
-      || (positiveGross !== undefined && positiveGross > MAX_INVESTMENT_AMOUNT)
-      || feeAmount > MAX_INVESTMENT_AMOUNT || taxAmount > MAX_INVESTMENT_AMOUNT) {
-      setErrors({ cashAmount: 'Amount exceeds the maximum allowed.' })
+    const parseCharge = (raw: string) => (raw.trim() === '' ? 0 : numberOrUndefined(raw))
+    const parsedFees = showsFeesAndTaxes(type) ? parseCharge(fees) : 0
+    const parsedTaxes = showsFeesAndTaxes(type) ? parseCharge(taxes) : 0
+    const fieldError: Record<string, string> | null = (parsedFees === undefined || !Number.isFinite(parsedFees) || parsedFees < 0)
+      ? { fees: 'Enter a valid non-negative fee.' }
+      : (parsedTaxes === undefined || !Number.isFinite(parsedTaxes) || parsedTaxes < 0)
+        ? { taxes: 'Enter a valid non-negative tax.' }
+        : parsedFees > MAX_INVESTMENT_AMOUNT
+          ? { fees: 'Amount exceeds the maximum allowed.' }
+          : parsedTaxes > MAX_INVESTMENT_AMOUNT
+            ? { taxes: 'Amount exceeds the maximum allowed.' }
+            : (positiveUnits !== undefined && positiveUnits > MAX_INVESTMENT_AMOUNT)
+              || (positivePrice !== undefined && positivePrice > MAX_INVESTMENT_AMOUNT)
+              || (positiveGross !== undefined && positiveGross > MAX_INVESTMENT_AMOUNT)
+              ? { cashAmount: 'Amount exceeds the maximum allowed.' }
+              : null
+    if (fieldError) {
+      setErrors(fieldError)
       focusFirstInvalidField(event.currentTarget)
       return
     }
+    const feeAmount = parsedFees!
+    const taxAmount = parsedTaxes!
     if ((type === 'Dividend' && positiveGross === undefined)
       || (type === 'FeeTax' && (positiveGross ?? 0) + feeAmount + taxAmount <= 0)) {
       setErrors({ cashAmount: type === 'Dividend' ? 'Enter a positive gross dividend.' : 'Enter a positive fee or tax charge.' })
@@ -426,8 +448,8 @@ export const ActivityForm = ({ portfolio, initial, pendingActivities, busy, resu
         />
       </Field>}
       {showsFeesAndTaxes(type) && <>
-        <Field label={`Fees${currencySuffix}`}><SmartAmountInput min="0" value={fees} onChange={event => setFees(event.target.value)} onBlur={() => { if (!fees.trim()) setFees('0.00') }} /></Field>
-        <Field className={type === 'Dividend' ? 'sm:col-span-2' : ''} label={`Taxes${currencySuffix}`}><SmartAmountInput min="0" value={taxes} onChange={event => setTaxes(event.target.value)} onBlur={() => { if (!taxes.trim()) setTaxes('0.00') }} /></Field>
+        <Field label={`Fees${currencySuffix}`} error={errors.fees}><SmartAmountInput min="0" value={fees} onChange={event => { setFees(event.target.value); setErrors(prev => ({ ...prev, fees: '', form: '' })) }} onBlur={() => { if (!fees.trim()) setFees('0.00') }} /></Field>
+        <Field className={type === 'Dividend' ? 'sm:col-span-2' : ''} label={`Taxes${currencySuffix}`} error={errors.taxes}><SmartAmountInput min="0" value={taxes} onChange={event => { setTaxes(event.target.value); setErrors(prev => ({ ...prev, taxes: '', form: '' })) }} onBlur={() => { if (!taxes.trim()) setTaxes('0.00') }} /></Field>
       </>}
     </FormGrid>
     {type !== 'Split' && selectedInstrument && selectedInstrument.currency !== portfolio?.appCurrency && <p className="text-caption text-muted-foreground">Amounts use {selectedInstrument.currency}. Reports show {portfolio?.appCurrency} at today’s rate. Convert cash in “Manage cash” before trading.</p>}

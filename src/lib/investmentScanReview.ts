@@ -165,14 +165,17 @@ export function findRecordedActivity(
 }
 
 export function findRecordedCashFlow(
-  draft: Pick<InvestmentCashFlow, 'accountId' | 'type' | 'currency' | 'amount' | 'date'> & Pick<Partial<InvestmentCashFlow>, 'toAmount'>,
+  draft: Pick<InvestmentCashFlow, 'accountId' | 'type' | 'currency' | 'amount' | 'date'> & Pick<Partial<InvestmentCashFlow>, 'toCurrency' | 'toAmount'>,
   recorded: readonly InvestmentCashFlow[],
 ): InvestmentCashFlow | undefined {
   return recorded.find(flow =>
     !flow.isPendingDelete && flow.accountId === draft.accountId && flow.type === draft.type &&
-    flow.currency === draft.currency && flow.date.slice(0, 10) === draft.date &&
+    flow.currency.toUpperCase() === draft.currency.toUpperCase() && flow.date.slice(0, 10) === draft.date &&
     near(Math.abs(flow.amount), draft.amount, 0.01) &&
-    (draft.type !== 'Conversion' || near(flow.toAmount, draft.toAmount, 0.01)))
+    (draft.type !== 'Conversion' || (
+      (flow.toCurrency?.toUpperCase() ?? '') === (draft.toCurrency?.toUpperCase() ?? '') &&
+      near(flow.toAmount, draft.toAmount, 0.01)
+    )))
 }
 
 export const repeatNote: ScanNote = {

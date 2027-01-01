@@ -7,11 +7,13 @@ import { NoticeCard } from '../ui/NoticeCard'
 
 interface InvestmentPlanExceptionCardProps {
   allocation: InvestmentAllocationOverview | null
+  hideSensitive?: boolean
   onNavigate: (tab: AppTab, options?: AppNavigationOptions) => void
 }
 
 export function InvestmentPlanExceptionCard({
   allocation,
+  hideSensitive = false,
   onNavigate,
 }: InvestmentPlanExceptionCardProps) {
   if (!allocation || !hasActiveTargets(allocation.plan) || (allocation.status !== 'Alert' && allocation.status !== 'Incomplete')) return null
@@ -38,7 +40,9 @@ export function InvestmentPlanExceptionCard({
       title={unsorted ? 'Investment plan needs setup' : incomplete ? 'Your investment mix is waiting on a price' : 'Investment allocation needs attention'}
       description={incomplete
         ? allocation.incompleteReasons[0] ?? 'Sort every holding into a group to see how far each one has drifted.'
-        : `${alertSleeve?.label ?? 'A portfolio group'} is ${Math.abs(alertSleeve?.driftPercentagePoints ?? 0).toFixed(1)} percentage points from target.`}
+        : hideSensitive
+          ? `${alertSleeve?.label ?? 'A portfolio group'} is outside your drift alert threshold.`
+          : `${alertSleeve?.label ?? 'A portfolio group'} is ${Math.abs(alertSleeve?.driftPercentagePoints ?? 0).toFixed(1)} percentage points from target.`}
       actions={(
         <Button variant="secondary" size="sm" onClick={open}>
           {unsorted ? 'Finish setup' : incomplete ? 'View investments' : 'Review plan'}

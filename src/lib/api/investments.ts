@@ -124,8 +124,14 @@ export interface InvestmentActivityMutation {
  */
 export function readCachedInvestmentPortfolio(range?: InvestmentRange): InvestmentPortfolio | null {
   const saved = getCachedJSON<InvestmentPortfolio | null>(CACHE_KEYS.investmentPortfolio, null)
-  // The plan is read on its own after every save, so its copy is never older than the portfolio's.
-  const cached = saved && { ...saved, allocation: getCachedJSON(CACHE_KEYS.investmentAllocation, saved.allocation) }
+  const savedAllocation = getCachedJSON<InvestmentAllocationOverview | null>(CACHE_KEYS.investmentAllocation, null)
+  // The plan is read on its own after every save, so its copy is never older than the portfolio's
+  // — but only splice it when both snapshots share the same app currency.
+  const allocation = savedAllocation && saved && (!saved.appCurrency || !savedAllocation.appCurrency
+    || savedAllocation.appCurrency.toUpperCase() === saved.appCurrency.toUpperCase())
+    ? savedAllocation
+    : saved?.allocation
+  const cached = saved && allocation ? { ...saved, allocation } : saved
   if (!cached || range === undefined || cached.chartRange === range) return cached
   return { ...cached, chart: [], chartRange: range, chartUnavailableOffline: true }
 }
@@ -159,22 +165,42 @@ export function readCachedInvestmentHistory(): InvestmentHistory | null {
   return getCachedJSON<InvestmentHistory | null>(CACHE_KEYS.investmentHistory, null)
 }
 
-/** Settled month-end history. Falls back to the last saved copy when the server is unreachable. */
-export function fetchInvestmentHistory(signal?: AbortSignal): Promise<InvestmentHistory> {
+async function cachedReadWithFallback<T>(
+  cacheKey: string,
+  path: string,
+  errorMessage: string,
+  options: { signal?: AbortSignal; staleTime?: number; acceptFallback?: (cached: T) => boolean } = {},
+): Promise<T> {
   const dataRevision = investmentDataRevision
-  return cachedGet(CACHE_KEYS.investmentHistory, async () => {
-    try {
-      const result = await request<InvestmentHistory>('/investments/history', {
-        errorMessage: 'Could not load investment history',
-      })
-      if (dataRevision === investmentDataRevision) setCachedJSON(CACHE_KEYS.investmentHistory, result)
+  try {
+    return await cachedGet(cacheKey, async () => {
+      const result = await request<T>(path, { errorMessage })
+      if (dataRevision === investmentDataRevision) setCachedJSON(cacheKey, result)
       return result
-    } catch (error) {
-      const cached = readCachedInvestmentHistory()
-      if (cached) return cached
-      throw error
-    }
-  }, { signal, staleTime: 5 * 60_000 })
+    }, { signal: options.signal, staleTime: options.staleTime })
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error
+    const cached = getCachedJSON<T | null>(cacheKey, null)
+    if (cached && (!options.acceptFallback || options.acceptFallback(cached))) return cached
+    throw error
+  }
+}
+
+/** Settled month-end history. Falls back to a same-currency saved copy when unreachable without caching the failure. */
+export function fetchInvestmentHistory(
+  signal?: AbortSignal,
+  expectedCurrency?: string,
+): Promise<InvestmentHistory> {
+  return cachedReadWithFallback<InvestmentHistory>(
+    CACHE_KEYS.investmentHistory,
+    '/investments/history',
+    'Could not load investment history',
+    {
+      signal,
+      staleTime: 5 * 60_000,
+      acceptFallback: cached => !expectedCurrency || cached.currency.toUpperCase() === expectedCurrency.toUpperCase(),
+    },
+  )
 }
 
 export function fetchInstrumentHistory(
@@ -215,21 +241,12 @@ export function fetchInvestmentActivity(
   signal?: AbortSignal,
 ): Promise<PagedResult<InvestmentActivity>> {
   const query = pageQuery(filters)
-  const cacheKey = `cached_investment_activity:${query}`
-  const dataRevision = investmentDataRevision
-  return cachedGet(cacheKey, async () => {
-    try {
-      const result = await request<PagedResult<InvestmentActivity>>(`/investments/transactions?${query}`, {
-        errorMessage: 'Could not load investment activity',
-      })
-      if (dataRevision === investmentDataRevision) setCachedJSON(cacheKey, result)
-      return result
-    } catch (error) {
-      const cached = getCachedJSON<PagedResult<InvestmentActivity> | null>(cacheKey, null)
-      if (cached) return cached
-      throw error
-    }
-  }, { signal })
+  return cachedReadWithFallback<PagedResult<InvestmentActivity>>(
+    `cached_investment_activity:${query}`,
+    `/investments/transactions?${query}`,
+    'Could not load investment activity',
+    { signal },
+  )
 }
 
 export function fetchInvestmentCashFlows(
@@ -237,21 +254,12 @@ export function fetchInvestmentCashFlows(
   signal?: AbortSignal,
 ): Promise<PagedResult<InvestmentCashFlow>> {
   const query = pageQuery(filters)
-  const cacheKey = `cached_investment_cash_flows:${query}`
-  const dataRevision = investmentDataRevision
-  return cachedGet(cacheKey, async () => {
-    try {
-      const result = await request<PagedResult<InvestmentCashFlow>>(`/investments/cash-flows?${query}`, {
-        errorMessage: 'Could not load cash flow activity',
-      })
-      if (dataRevision === investmentDataRevision) setCachedJSON(cacheKey, result)
-      return result
-    } catch (error) {
-      const cached = getCachedJSON<PagedResult<InvestmentCashFlow> | null>(cacheKey, null)
-      if (cached) return cached
-      throw error
-    }
-  }, { signal })
+  return cachedReadWithFallback<PagedResult<InvestmentCashFlow>>(
+    `cached_investment_cash_flows:${query}`,
+    `/investments/cash-flows?${query}`,
+    'Could not load cash flow activity',
+    { signal },
+  )
 }
 
 /** Makes the next investment read ask the server, however recently the last one answered. */
