@@ -117,6 +117,8 @@ describe('investment lists on a phone', () => {
   })
 
   it('edits from the row and deletes from its menu', async () => {
+    // A day is named without its year only while that year lasts.
+    vi.useFakeTimers({ now: new Date('2026-09-15T04:00:00Z'), toFake: ['Date'] })
     const onEdit = vi.fn()
     const onDelete = vi.fn()
     render(<PagedActivityTable portfolio={portfolio} masked={false} refreshToken={0} operations={[]} activeSyncId={null} onEdit={onEdit} onDelete={onDelete} onEditCashFlow={vi.fn()} onDeleteCashFlow={vi.fn()} />)

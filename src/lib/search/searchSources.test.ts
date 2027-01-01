@@ -1,6 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import type { LedgerAccount, Loan, RecurringPayment, SavingsGoal, Transaction, WishlistItem } from '../../types'
-import { RESULTS_PER_KIND, buildSearchResults, groupSearchResults, visibleSearchResults } from './searchSources'
+import type {
+  InvestmentAllocationOverview, InvestmentPortfolio, LedgerAccount, Loan, RecurringPayment, SavingsGoal, Transaction,
+  TransactionCategory, WishlistItem,
+} from '../../types'
+import { availableSearchActions } from './searchActions'
+import { searchableInvestments } from './searchInvestments'
+import { RESULTS_PER_GROUP, searchRecords, startingGroups, type SearchQueryOptions } from './searchRecords'
+import { buildSearchEntries, type SearchOptions, type SearchSourceData, type SearchableDocument } from './searchSources'
+
+const search = (data: SearchSourceData, query: string, options?: SearchOptions, queryOptions?: SearchQueryOptions) =>
+  searchRecords(buildSearchEntries(data, options), query, queryOptions)
+
+/** The rows on screen, in the order they stand there. */
+const findRows = (data: SearchSourceData, query: string, options?: SearchOptions) =>
+  search(data, query, options).groups.flatMap(group => group.results)
 
 const transaction = (overrides: Partial<Transaction> = {}): Transaction => ({
   id: 'tx-1',
@@ -86,13 +99,13 @@ const reward = (overrides: Partial<WishlistItem> = {}): WishlistItem => ({
   ...overrides,
 } as WishlistItem)
 
-describe('buildSearchResults', () => {
+describe('finding records', () => {
   it('returns nothing for an empty query rather than every record', () => {
-    expect(buildSearchResults({ transactions: [transaction()] }, '   ')).toEqual([])
+    expect(findRows({ transactions: [transaction()] }, '   ')).toEqual([])
   })
 
   it('finds a transaction by description and targets it for highlight', () => {
-    const [result] = buildSearchResults({ transactions: [transaction()] }, 'coffee')
+    const [result] = findRows({ transactions: [transaction()] }, 'coffee')
     expect(result.kind).toBe('transaction')
     expect(result.title).toBe('Coffee beans')
     expect(result.amount).toBe(-12.5)
@@ -106,7 +119,7 @@ describe('buildSearchResults', () => {
       amount: -1500,
       excludeFromAutocomplete: true,
     })
-    const [result] = buildSearchResults({ transactions: [row] }, 'cafe august 1,500.00')
+    const [result] = findRows({ transactions: [row] }, 'cafe august 1,500.00')
     expect(result.id).toBe('transaction:tx-1')
     expect(result.meta).toBe(new Date('2026-08-04T12:00:00').toLocaleDateString(undefined, {
       year: 'numeric', month: 'short', day: 'numeric',
@@ -117,41 +130,41 @@ describe('buildSearchResults', () => {
     const loanRecord = loan()
     loanRecord.snapshot.outstandingBalance = 3500
     const data = { loans: [loanRecord] }
-    expect(buildSearchResults(data, '3,500')[0]?.amount).toBe(3500)
-    expect(buildSearchResults(data, '12000')).toEqual([])
+    expect(findRows(data, '3,500')[0]?.amount).toBe(3500)
+    expect(findRows(data, '12000')).toEqual([])
     loanRecord.scheduleStatus = 'Incomplete'
-    expect(buildSearchResults(data, 'education')[0]?.amount).toBeUndefined()
+    expect(findRows(data, 'education')[0]?.amount).toBeUndefined()
   })
 
   it('matches an amount on its bare magnitude so an outflow is findable', () => {
-    expect(buildSearchResults({ transactions: [transaction()] }, '12.50')).toHaveLength(1)
-    expect(buildSearchResults({ transactions: [transaction()] }, '13')).toHaveLength(0)
+    expect(findRows({ transactions: [transaction()] }, '12.50')).toHaveLength(1)
+    expect(findRows({ transactions: [transaction()] }, '13')).toHaveLength(0)
   })
 
   it('finds a transaction by category and by bucket', () => {
-    expect(buildSearchResults({ transactions: [transaction()] }, 'food')).toHaveLength(1)
-    expect(buildSearchResults({ transactions: [transaction()] }, 'essentials')).toHaveLength(1)
+    expect(findRows({ transactions: [transaction()] }, 'food')).toHaveLength(1)
+    expect(findRows({ transactions: [transaction()] }, 'essentials')).toHaveLength(1)
   })
 
   it('reads the bucket out of a compound ledger category', () => {
     const split = transaction({ ledgerCategory: 'Transfer:Growth->Essentials' })
-    expect(buildSearchResults({ transactions: [split] }, 'transfer')).toHaveLength(1)
+    expect(findRows({ transactions: [split] }, 'transfer')).toHaveLength(1)
   })
 
   it('skips rows being deleted and rows with no description', () => {
-    expect(buildSearchResults({ transactions: [transaction({ isPendingDelete: true })] }, 'coffee')).toEqual([])
-    expect(buildSearchResults({ transactions: [transaction({ description: '  ' })] }, 'coffee')).toEqual([])
+    expect(findRows({ transactions: [transaction({ isPendingDelete: true })] }, 'coffee')).toEqual([])
+    expect(findRows({ transactions: [transaction({ description: '  ' })] }, 'coffee')).toEqual([])
   })
 
   it('labels a closed account and a paused bill instead of hiding them', () => {
-    const [closed] = buildSearchResults({ accounts: [account({ isArchived: true })] }, 'maybank')
+    const [closed] = findRows({ accounts: [account({ isArchived: true })] }, 'maybank')
     expect(closed.subtitle).toBe('Essentials · Closed')
-    const [paused] = buildSearchResults({ recurringPayments: [bill({ active: false })] }, 'netflix')
+    const [paused] = findRows({ recurringPayments: [bill({ active: false })] }, 'netflix')
     expect(paused.subtitle).toBe('Entertainment · Paused')
   })
 
   it('labels a bill whose schedule has ended even when its active flag remains set', () => {
-    const [ended] = buildSearchResults({
+    const [ended] = findRows({
       recurringPayments: [bill({ active: true, endDate: '2000-01-01' })],
     }, 'netflix')
 
@@ -159,22 +172,22 @@ describe('buildSearchResults', () => {
   })
 
   it('finds a loan through its linked bill name', () => {
-    const [found] = buildSearchResults({ loans: [loan()] }, 'ptptn')
+    const [found] = findRows({ loans: [loan()] }, 'ptptn')
     expect(found.kind).toBe('loan')
     expect(found.title).toBe('Education loan')
     expect(found.subtitle).toBe('Paid by PTPTN')
   })
 
   it('sends every kind to its own row, so no result lands on a page and leaves the user searching again', () => {
-    const [foundBill] = buildSearchResults({ recurringPayments: [bill()] }, 'netflix')
+    const [foundBill] = findRows({ recurringPayments: [bill()] }, 'netflix')
     expect(foundBill.target).toEqual({ to: 'bill', recurringPaymentId: 'rp-1' })
-    const [foundLoan] = buildSearchResults({ loans: [loan()] }, 'education')
+    const [foundLoan] = findRows({ loans: [loan()] }, 'education')
     expect(foundLoan.target).toEqual({ to: 'loan', loanId: 'loan-1' })
-    const [foundGoal] = buildSearchResults({ savingsGoals: [goal()] }, 'car')
+    const [foundGoal] = findRows({ savingsGoals: [goal()] }, 'car')
     expect(foundGoal.target).toEqual({ to: 'commitment', savingsGoalId: '1' })
-    const [foundReward] = buildSearchResults({ wishlist: [reward()] }, 'headphones')
+    const [foundReward] = findRows({ wishlist: [reward()] }, 'headphones')
     expect(foundReward.target).toEqual({ to: 'reward', wishlistItemId: '1' })
-    const [foundDraft] = buildSearchResults(
+    const [foundDraft] = findRows(
       { draftTransactions: [transaction({ id: 'draft-1', description: 'Weekend market' })] },
       'market',
     )
@@ -183,7 +196,7 @@ describe('buildSearchResults', () => {
   })
 
   it('opens a claimed reward through its linked purchase and omits an unlinked dead end', () => {
-    const [claimed] = buildSearchResults({
+    const [claimed] = findRows({
       wishlist: [reward({
         isPurchased: true,
         purchaseTransactionId: 'purchase-tx-1',
@@ -196,7 +209,7 @@ describe('buildSearchResults', () => {
       transactionDate: '2026-07-18',
     })
 
-    expect(buildSearchResults({
+    expect(findRows({
       wishlist: [reward({ isPurchased: true, purchaseTransactionId: null })],
     }, 'headphones')).toEqual([])
   })
@@ -213,7 +226,7 @@ describe('buildSearchResults', () => {
       isAccountBalanceAdjustment: true,
     })
     const legacy = transaction({ id: 'tx-legacy', description: 'Salary' })
-    const results = buildSearchResults(
+    const results = findRows(
       { transactions: [generated, adjustment, legacy] },
       'salary',
     )
@@ -223,7 +236,7 @@ describe('buildSearchResults', () => {
   })
 
   it('drops a record queued for deletion and labels one still waiting to be saved', () => {
-    const deleted = buildSearchResults({
+    const deleted = findRows({
       transactions: [transaction({ isPendingDelete: true })],
       accounts: [account({ isPendingDelete: true })],
       recurringPayments: [bill({ isPendingDelete: true })],
@@ -233,7 +246,7 @@ describe('buildSearchResults', () => {
     }, 'e')
     expect(deleted).toEqual([])
 
-    const [pendingAccount] = buildSearchResults(
+    const [pendingAccount] = findRows(
       { accounts: [account({ isPendingSync: true })] },
       'maybank',
     )
@@ -245,33 +258,27 @@ describe('buildSearchResults', () => {
     const january = transaction({ id: 'tx-jan', date: '2026-01-04', description: 'Coffee beans' })
     const source = { transactions: [august, january] }
 
-    expect(buildSearchResults(source, 'coffee jan').map(result => result.id)).toEqual(['transaction:tx-jan'])
-    expect(buildSearchResults(source, 'coffee january').map(result => result.id)).toEqual(['transaction:tx-jan'])
-    expect(buildSearchResults(source, 'coffee 2026')).toHaveLength(2)
-    expect(buildSearchResults(source, 'coffee march')).toEqual([])
+    expect(findRows(source, 'coffee jan').map(result => result.id)).toEqual(['transaction:tx-jan'])
+    expect(findRows(source, 'coffee january').map(result => result.id)).toEqual(['transaction:tx-jan'])
+    expect(findRows(source, 'coffee 2026')).toHaveLength(2)
+    expect(findRows(source, 'coffee march')).toEqual([])
   })
 
   it('searches every record kind from one query', () => {
-    const results = buildSearchResults({
+    const results = findRows({
       transactions: [transaction({ description: 'Fund transfer' })],
       accounts: [account({ name: 'Fund account' })],
       recurringPayments: [bill({ name: 'Fund fee' })],
       savingsGoals: [goal({ name: 'Car fund' })],
       wishlist: [reward({ name: 'Fund book' })],
     }, 'fund')
-    expect(results.map(result => result.kind).sort()).toEqual(
+    expect([...new Set(results.map(result => result.kind))].sort()).toEqual(
       ['account', 'bill', 'commitment', 'page', 'reward', 'transaction'],
     )
   })
 
-  it('reports every match, and leaves the cap to grouping so the count cannot understate it', () => {
-    const many = Array.from({ length: RESULTS_PER_KIND + 4 }, (_, index) =>
-      transaction({ id: `tx-${index}`, description: `Coffee ${index}` }))
-    expect(buildSearchResults({ transactions: many }, 'coffee')).toHaveLength(RESULTS_PER_KIND + 4)
-  })
-
   it('ranks a stronger match first', () => {
-    const results = buildSearchResults({
+    const results = findRows({
       transactions: [
         transaction({ id: 'tx-weak', description: 'Discount at Carrefour' }),
         transaction({ id: 'tx-strong', description: 'Car service' }),
@@ -281,13 +288,13 @@ describe('buildSearchResults', () => {
   })
 
   it('gives every result a unique id across kinds sharing a numeric key', () => {
-    const results = buildSearchResults({ savingsGoals: [goal()], wishlist: [reward({ name: 'Car mount' })] }, 'car')
+    const results = findRows({ savingsGoals: [goal()], wishlist: [reward({ name: 'Car mount' })] }, 'car')
     expect(new Set(results.map(result => result.id)).size).toBe(results.length)
   })
 })
 
 describe('pages and settings', () => {
-  const titles = (query: string) => buildSearchResults({}, query).map(result => result.title)
+  const titles = (query: string) => findRows({}, query).map(result => result.title)
 
   it.each([
     ['notif', 'Notifications'],
@@ -300,12 +307,17 @@ describe('pages and settings', () => {
     ['vault', 'Vault'],
     ['loans', 'Loans'],
     ['investment plan', 'Investment plan'],
+    ['forecast', 'Forecast'],
+    ['what if', 'Forecast'],
+    ['two factor', 'Security & devices'],
+    ['factor', 'Security & devices'],
+    ['spending guides', 'Categories and limits'],
   ])('finds the page for "%s"', (query, title) => {
     expect(titles(query)[0]).toBe(title)
   })
 
   it('opens each on the section that holds it', () => {
-    const [security] = buildSearchResults({}, 'password')
+    const [security] = findRows({}, 'password')
     expect(security.target).toEqual({ to: 'page', tab: 'settings', search: { section: 'security' } })
     expect(security.amount).toBeUndefined()
   })
@@ -318,12 +330,12 @@ describe('pages and settings', () => {
   it('leaves Review out while it is empty, as the navigation does', () => {
     expect(titles('review')).toEqual([])
     const draft = { id: 9, date: '2026-08-04', description: 'Unmatched', amount: -5 } as unknown as Transaction
-    expect(buildSearchResults({ draftTransactions: [draft] }, 'review').map(result => result.title)).toContain('Review')
+    expect(findRows({ draftTransactions: [draft] }, 'review').map(result => result.title)).toContain('Review')
   })
 
   it('comes after a record that matches as well', () => {
-    const groups = groupSearchResults(buildSearchResults({ accounts: [account({ name: 'Rewards card' })] }, 'rewards'))
-    expect(groups.map(group => group.kind)).toEqual(['account', 'page'])
+    const groups = search({ accounts: [account({ name: 'Rewards card' })] }, 'rewards').groups
+    expect(groups.map(group => group.id)).toEqual(['account', 'page'])
   })
 })
 
@@ -331,17 +343,17 @@ describe('order', () => {
   it('lists the latest of equal matches first, so the cap drops the oldest', () => {
     const visits = ['2026-08-01', '2026-08-20', '2026-08-09'].map(date =>
       transaction({ id: date, date, description: 'Coffee beans' }))
-    expect(buildSearchResults({ transactions: visits }, 'coffee').map(result => result.id)).toEqual(
+    expect(findRows({ transactions: visits }, 'coffee').map(result => result.id)).toEqual(
       ['transaction:2026-08-20', 'transaction:2026-08-09', 'transaction:2026-08-01'],
     )
   })
 
   it('puts the group holding the best match first', () => {
-    const groups = groupSearchResults(buildSearchResults({
+    const groups = search({
       transactions: [transaction({ description: 'Transfer to Maybank' })],
       accounts: [account({ name: 'Maybank' })],
-    }, 'maybank'))
-    expect(groups.map(group => group.kind)).toEqual(['account', 'transaction'])
+    }, 'maybank').groups
+    expect(groups.map(group => group.id)).toEqual(['account', 'transaction'])
   })
 })
 
@@ -353,7 +365,7 @@ describe('typing an amount or a date the way it is written', () => {
       transaction({ id: 'january', date: '2026-01-25', description: 'Books', amount: -40 }),
     ],
   }
-  const ids = (query: string) => buildSearchResults(rows, query).map(result => result.id.replace('transaction:', ''))
+  const ids = (query: string) => findRows(rows, query).map(result => result.id.replace('transaction:', ''))
 
   it.each([
     ['rm12.50', ['christmas']],
@@ -375,42 +387,226 @@ describe('typing an amount or a date the way it is written', () => {
 
   it('does not read a number on its own as a day of the month', () => {
     expect(ids('26')).not.toEqual(['boxing'])
-    expect(buildSearchResults(rows, '25', { includeAmounts: false })).toEqual([])
+    expect(findRows(rows, '25', { includeAmounts: false })).toEqual([])
   })
 
   it('leaves a name that only looks like a currency alone', () => {
     const shop = { transactions: [transaction({ description: 'RM Tailors' })] }
-    expect(buildSearchResults(shop, 'rm tailors')).toHaveLength(1)
+    expect(findRows(shop, 'rm tailors')).toHaveLength(1)
   })
 })
 
-describe('groupSearchResults', () => {
+describe('grouping', () => {
   it('groups in a fixed order when they match equally and omits empty groups', () => {
-    const groups = groupSearchResults(buildSearchResults({
+    const groups = search({
       wishlist: [reward({ name: 'Car mount' })],
       transactions: [transaction({ description: 'Car wash' })],
-    }, 'car'))
-    expect(groups.map(group => group.kind)).toEqual(['transaction', 'reward'])
+    }, 'car').groups
+    expect(groups.map(group => group.id)).toEqual(['transaction', 'reward'])
     expect(groups[0].label).toBe('Transactions in the selected cycle')
   })
 
   it('caps a group but still says how many matched, so nothing is dropped silently', () => {
-    const many = Array.from({ length: RESULTS_PER_KIND + 4 }, (_, index) =>
+    const many = Array.from({ length: RESULTS_PER_GROUP + 4 }, (_, index) =>
       transaction({ id: `tx-${index}`, description: `Coffee ${index}` }))
-    const [group] = groupSearchResults(buildSearchResults({ transactions: many }, 'coffee'))
-    expect(group.results).toHaveLength(RESULTS_PER_KIND)
-    expect(group.totalMatched).toBe(RESULTS_PER_KIND + 4)
+    const [group] = search({ transactions: many }, 'coffee').groups
+    expect(group.results).toHaveLength(RESULTS_PER_GROUP)
+    expect(group.totalMatched).toBe(RESULTS_PER_GROUP + 4)
   })
 
   it('reports no phantom extras when everything fits', () => {
-    const [group] = groupSearchResults(buildSearchResults({ transactions: [transaction()] }, 'coffee'))
+    const [group] = search({ transactions: [transaction()] }, 'coffee').groups
     expect(group.totalMatched).toBe(group.results.length)
   })
 
-  it('offers exactly the rendered rows for keyboard selection', () => {
-    const many = Array.from({ length: RESULTS_PER_KIND + 4 }, (_, index) =>
-      transaction({ id: `tx-${index}`, description: `Coffee ${index}` }))
-    const groups = groupSearchResults(buildSearchResults({ transactions: many }, 'coffee'))
-    expect(visibleSearchResults(groups)).toHaveLength(RESULTS_PER_KIND)
+  it('shows more of one group when asked, and leaves the others as they are', () => {
+    const many = Array.from({ length: 20 }, (_, index) => transaction({ id: `tx-${index}`, description: `Coffee ${index}` }))
+    const drafts = Array.from({ length: 20 }, (_, index) => transaction({ id: `draft-${index}`, description: `Coffee ${index}` }))
+    const { groups } = search({ transactions: many, draftTransactions: drafts }, 'coffee', undefined, { limits: { transaction: 56 } })
+    expect(groups.map(group => [group.id, group.results.length])).toEqual([['transaction', 20], ['draft', RESULTS_PER_GROUP]])
+  })
+
+  it('names the cycle on screen, and keeps the current one apart from it', () => {
+    const shared = transaction({ id: 'shared' })
+    const { groups } = search(
+      { transactions: [shared], currentCycleTransactions: [shared, transaction({ id: 'now', date: '2026-12-30' })] },
+      'coffee', undefined, { cycles: { selected: 'Aug 2026', current: 'Jan 2027' } },
+    )
+    expect(groups.map(group => [group.label, group.results.map(result => result.id)])).toEqual([
+      ['Transactions in Aug 2026', ['transaction:shared']],
+      ['Transactions in Jan 2027, the current cycle', ['transaction:now']],
+    ])
+  })
+})
+
+describe('what a record also answers to', () => {
+  const accounts = [account(), account({ id: 'acc-2', name: 'Visa card' })]
+
+  it('finds a transaction by the account that paid for it, and says so', () => {
+    const rows = {
+      accounts,
+      transactions: [transaction({ accountId: 'acc-1' }), transaction({ id: 'tx-2', accountId: 'acc-2' })],
+    }
+    const [found, ...others] = findRows(rows, 'maybank coffee')
+    expect(found).toMatchObject({ id: 'transaction:tx-1', subtitle: 'Food · Maybank Current' })
+    expect(others).toEqual([])
+    expect(findRows(rows, 'coffee')[0].subtitle).toBe('Food')
+  })
+
+  it('finds a transfer by the account it went to', () => {
+    expect(findRows({ accounts, transactions: [transaction({ accountId: 'acc-1', counterAccountId: 'acc-2' })] }, 'visa coffee'))
+      .toHaveLength(1)
+  })
+
+  it.each([
+    ['annually', { frequency: 'Annually' }], ['yearly', { frequency: 'Annually' }], ['monthly', {}],
+    ['manual', {}], ['auto deduct', { paymentMode: 'AutoDeduct' }], ['paused', { active: false }],
+    ['ended', { endDate: '2000-01-01' }],
+  ] as Array<[string, Partial<RecurringPayment>]>)('finds a bill that is %s', (query, overrides) => {
+    expect(findRows({ recurringPayments: [bill(overrides)] }, query).map(result => result.id)).toContain('bill:rp-1')
+  })
+
+  it('never lists every bill for the middle of such a word', () => {
+    expect(findRows({ recurringPayments: [bill()] }, 'on')).toEqual([])
+  })
+
+  it('finds commitments by what is set aside and by being done, and rewards by being claimed', () => {
+    expect(findRows({ savingsGoals: [goal()] }, '500')[0]?.kind).toBe('commitment')
+    expect(findRows({ savingsGoals: [goal({ status: 'completed' })] }, 'done')[0]?.subtitle).toBe('Commitment · Done')
+    expect(findRows({ wishlist: [reward({ isPurchased: true, purchaseTransactionId: 'tx' })] }, 'claimed')[0]?.subtitle)
+      .toBe('Reward · Claimed')
+  })
+
+  it('takes each row\'s colour from its own bucket or category', () => {
+    expect(findRows({ savingsGoals: [goal({ fundingBucket: 'Growth' })] }, 'car')[0]?.tone).toBe('Growth')
+    expect(findRows({ transactions: [transaction()] }, 'coffee')[0]?.tone).toBe('Food')
+  })
+
+  it('never shows the row a skipped bill leaves behind', () => {
+    expect(findRows({ transactions: [transaction({ ledgerCategory: 'discarded' })] }, 'coffee')).toEqual([])
+  })
+
+  it('finds a draft that has no description yet', () => {
+    const drafts = { draftTransactions: [transaction({ id: 'draft-1', description: ' ' })] }
+    expect(findRows(drafts, 'food')[0]).toMatchObject({ title: 'Food', target: { to: 'draft', draftId: 'draft-1' } })
+    expect(findRows(drafts, '12.50')).toHaveLength(1)
+    const bare = { draftTransactions: [transaction({ id: 'draft-2', description: '', category: '' })] }
+    expect(findRows(bare, '12.50')[0]?.title).toBe('Draft with no description')
+  })
+
+  it('reads today and yesterday as the days they are', () => {
+    const rows = { transactions: [transaction({ id: 'now', date: '2027-01-01' }), transaction({ id: 'before', date: '2026-12-31' })] }
+    const on = (query: string) => search(rows, query, undefined, { namedDays: { today: '2027-01-01', yesterday: '2026-12-31' } })
+      .groups.flatMap(group => group.results.map(result => result.id))
+    expect(on('coffee today')).toEqual(['transaction:now'])
+    expect(on('yesterday')).toEqual(['transaction:before'])
+  })
+
+  it('marks a row that is here for its amount, and puts the amount itself first', () => {
+    const rows = { transactions: [-25.5, -150, -50].map(amount => transaction({ id: String(amount), amount })) }
+    expect(findRows(rows, '50').map(result => result.id)).toEqual(['transaction:-50', 'transaction:-25.5', 'transaction:-150'])
+    expect(findRows(rows, '50')[0].isAmountMatch).toBe(true)
+    expect(findRows(rows, 'coffee')[0].isAmountMatch).toBeFalsy()
+  })
+})
+
+describe('words typed another way', () => {
+  const names = (query: string, ...descriptions: string[]) =>
+    findRows({ transactions: descriptions.map(description => transaction({ id: description, description, category: '', ledgerCategory: '' })) }, query)
+      .map(result => result.title)
+
+  it.each([
+    ['haircut', 'Hair cut'], ['hair cut', 'Haircut'], ['ewallet', 'E-Wallet top up'], ['7eleven', '7-Eleven'],
+    ['grocreies', 'Groceries'], ['netflx', 'Netflix'], ['starbuks cofee', 'Starbucks coffee'],
+  ])('finds "%s" in "%s"', (query, description) => {
+    expect(names(query, description)).toEqual([description])
+  })
+
+  it('looks for slips only when nothing matches as typed', () => {
+    expect(names('grab', 'Grab ride', 'Crab noodles', 'Grub')).toEqual(['Grab ride'])
+  })
+
+  it('never reads one figure as another', () => {
+    expect(findRows({ transactions: [transaction({ amount: -1250 })] }, '1251')).toEqual([])
+  })
+})
+
+describe('investments, documents and categories', () => {
+  const allocation = {
+    sleeves: [{ sleeve: 'core', label: 'Core shares' }],
+    assignments: [{ instrumentId: 'voo', symbol: 'VOO', name: 'Vanguard S&P 500', sleeve: 'core' }],
+    holdingValues: [{ instrumentId: 'voo', value: 4200 }],
+  } as unknown as InvestmentAllocationOverview
+  const portfolio = {
+    instruments: [{ id: 'gold', symbol: 'GLD', name: 'Gold trust', isArchived: false }],
+    holdings: [{ instrumentId: 'gold', accountName: 'Moomoo', valueApp: 90 }],
+    accounts: [{ id: 'moo', name: 'Moomoo', baseCurrency: 'USD', isArchived: false }],
+  } as unknown as InvestmentPortfolio
+
+  it('finds a fund by its symbol, name and group before Investments has been opened', () => {
+    const data = { investments: searchableInvestments(allocation, null) }
+    for (const query of ['voo', 'vanguard', 'core shares']) {
+      expect(findRows(data, query)[0]).toMatchObject({
+        title: 'Vanguard S&P 500', subtitle: 'VOO · Core shares', amount: 4200, target: { to: 'holding', instrumentId: 'voo' },
+      })
+    }
+  })
+
+  it('adds the saved portfolio\'s own funds and accounts, and finds a fund by where it is held', () => {
+    const data = { investments: searchableInvestments(allocation, portfolio) }
+    expect(findRows(data, 'moomoo').map(result => result.target)).toEqual([
+      { to: 'brokerage', investmentAccountId: 'moo' }, { to: 'holding', instrumentId: 'gold' },
+    ])
+  })
+
+  it('finds a document by its name, relief and tax year', () => {
+    const documents = [{
+      id: 7, originalFileName: 'Dental receipt.pdf', reliefName: 'Medical expenses', taxYear: 2026, uploadedAt: '2026-05-01T00:00:00Z',
+    }] as unknown as SearchableDocument[]
+    for (const query of ['dental', 'medical', '2026']) {
+      expect(findRows({ documents }, query)[0]).toMatchObject({
+        title: 'Dental receipt.pdf', subtitle: 'Medical expenses', target: { to: 'document', documentId: 7, taxYear: 2026 },
+      })
+    }
+  })
+
+  it('offers a category ahead of the purchases filed under it', () => {
+    const groups = search({
+      categories: [{ id: 1, name: 'Groceries', cycleLimit: 600 } as unknown as TransactionCategory],
+      transactions: [transaction({ description: 'Market', category: 'Groceries' })],
+    }, 'groceries').groups
+    expect(groups.map(group => group.id)).toEqual(['category', 'transaction'])
+    expect(groups[0].results[0]).toMatchObject({ amount: 600, target: { to: 'category', category: 'Groceries' } })
+  })
+})
+
+describe('actions', () => {
+  const context = {
+    darkMode: false, hideSensitive: false, canToggleSensitive: true, canOpenForms: true, aiConfigured: true, pendingBillCount: 2,
+  }
+  const first = (query: string, overrides = {}) =>
+    findRows({ actions: availableSearchActions({ ...context, ...overrides }) }, query)[0]
+
+  it.each([
+    ['new expense', 'expense'], ['income', 'income'], ['transfer', 'transfer'], ['scan', 'scan-receipt'], ['ask ai', 'ask-ai'],
+    ['bills to review', 'review-bills'], ['export', 'export-ledger'], ['csv', 'export-ledger'], ['dark theme', 'toggle-theme'],
+    ['hide sensitive', 'toggle-sensitive'],
+  ])('offers "%s"', (query, action) => {
+    expect(first(query)?.target).toEqual({ to: 'action', action })
+  })
+
+  it('leaves out what sensitive mode closes', () => {
+    const ids = availableSearchActions({ ...context, hideSensitive: true, canOpenForms: false }).map(action => action.id)
+    expect(ids).not.toEqual(expect.arrayContaining(['scan-receipt']))
+    expect(ids).not.toContain('export-ledger')
+    expect(ids).toContain('toggle-sensitive')
+  })
+
+  it('offers recent searches, quick actions and places before anything is typed', () => {
+    const groups = startingGroups(['coffee'], availableSearchActions(context))
+    expect(groups.map(group => group.label)).toEqual(['Recent searches', 'Quick actions', 'Go to'])
+    expect(groups[0].results[0]).toMatchObject({ title: 'coffee', target: { to: 'query', query: 'coffee' } })
+    expect(groups[2].results.map(result => result.title)).toContain('Forecast')
+    expect(startingGroups([], []).map(group => group.id)).toEqual(['page'])
   })
 })

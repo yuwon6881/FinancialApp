@@ -1,31 +1,45 @@
-import { Search } from 'lucide-react'
+import { useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { Skeleton } from '../ui/Skeleton'
+import { SearchField, SearchFooter } from './SearchShellParts'
+import { searchPanelClass, searchScrimClass } from './searchShellStyles'
+
+interface GlobalSearchLoadingProps {
+  query: string
+  onQueryChange: (query: string) => void
+  onDismiss: () => void
+  /** Called before this takes focus, so whatever had it can have it back. */
+  onShown: () => void
+}
 
 /**
  * Shown while the search module is still arriving. A `null` fallback made the trigger look broken:
  * the button pressed, nothing appeared, and the user pressed it again. This paints the overlay's
- * own shell immediately so the shape that lands is the shape that was promised, and it mirrors
- * `GlobalSearch`'s backdrop and panel geometry so the swap does not move anything.
+ * own shell immediately, with a field that already takes typing, and search carries on from there.
  */
-export function GlobalSearchLoading() {
-  return (
+export function GlobalSearchLoading({ query, onQueryChange, onDismiss, onShown }: GlobalSearchLoadingProps) {
+  const inputRef = useRef<HTMLInputElement>(null)
+  const onShownRef = useRef(onShown)
+  useEffect(() => {
+    onShownRef.current()
+    inputRef.current?.focus({ preventScroll: true })
+  }, [])
+
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-background/80 p-3 pt-12 backdrop-blur-md sm:pt-20"
-      role="status"
-      aria-busy="true"
-      aria-label="Opening search"
+      className={`${searchScrimClass} animate-in fade-in duration-150`}
+      onClick={event => { if (event.target === event.currentTarget) onDismiss() }}
     >
-      <div className="flex w-full max-w-xl flex-col overflow-hidden rounded-panel border border-border/70 bg-popover shadow-(--app-shadow-overlay) lg:max-w-2xl">
-        <div className="flex items-center gap-3 border-b border-border/60 px-4 py-3">
-          <Search className="size-4.5 shrink-0 text-muted-foreground" aria-hidden />
-          <span className="text-sm font-semibold text-muted-foreground">Opening search…</span>
-        </div>
+      <div role="dialog" aria-modal="true" aria-label="Search" aria-busy="true" className={searchPanelClass}>
+        <SearchField ref={inputRef} value={query} onChange={event => onQueryChange(event.target.value)} />
         <div className="space-y-2 p-3">
           <Skeleton className="h-12 w-full rounded-xl" />
           <Skeleton className="h-12 w-full rounded-xl" />
           <Skeleton className="h-12 w-2/3 rounded-xl" />
         </div>
+        <SearchFooter status="Opening search…" />
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

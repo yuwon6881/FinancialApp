@@ -2,13 +2,13 @@ import React, { useEffect, useLayoutEffect, useId, useRef, useState } from 'reac
 import { createPortal } from 'react-dom'
 import { m, AnimatePresence, useDragControls, useIsPresent, useReducedMotion, type PanInfo } from 'framer-motion'
 import { useDialog } from '../../lib/useDialog'
+import { useModalHistory } from '../../lib/useModalHistory'
 import { useIsCompact } from '../../lib/breakpoints'
 import { lockBodyScroll, unlockBodyScroll } from '../../lib/scrollLock'
 import { Z_LAYERS } from '../../lib/zLayers'
 import { motionSafeScrollBehavior } from '../../lib/motionPreference'
 import { APP_CONTEXT_WILL_CHANGE_EVENT } from '../../lib/appLocation'
 import { EASE_FLUID } from '../../lib/animations'
-import { hasUserActivation } from '../../lib/userActivation'
 import { stickySheetFooterClass } from './panelStyles'
 
 interface BottomSheetProps {
@@ -52,9 +52,6 @@ function SheetContents({ children }: { children: React.ReactNode }) {
   }
   return <div className="contents" onClickCapture={swallow} onSubmitCapture={swallow}>{children}</div>
 }
-
-const openModalIds: string[] = []
-let suppressModalPopState = false
 
 export const BottomSheet: React.FC<BottomSheetProps> = ({
   isOpen,
@@ -127,64 +124,14 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
     return () => window.removeEventListener(APP_CONTEXT_WILL_CHANGE_EVENT, closeForContextChange)
   }, [isOpen])
 
-  // useId() is stable for a given component instance, including across
-  // React StrictMode's dev-only synchronous mount->cleanup->remount
-  // double-invoke -- so it can't distinguish "my own pushed entry is still
-  // on top" from "a different (remounted) effect run pushed an
-  // identically-named entry". Suffix with a counter that increments on
-  // every actual effect invocation instead, so each run gets a genuinely
-  // unique id even when produced by the same component instance.
-  const instanceCounterRef = useRef(0)
-  const activeModalIdRef = useRef<string | null>(null)
-
-  useEffect(() => {
-    if (!isOpen) return
-
-    const modalId = `modal-${titleId}-${++instanceCounterRef.current}`
-    activeModalIdRef.current = modalId
-    openModalIds.push(modalId)
-    // Push history only after user activation so Chrome does not mark the entry skippable.
-    if (hasUserActivation()) {
-      window.history.pushState({ modalId }, '')
-    }
-
-    const handlePopState = () => {
-      if (suppressModalPopState || openModalIds.at(-1) !== modalId) return
-      onCloseRef.current()
-    }
-
-    window.addEventListener('popstate', handlePopState)
-
-    return () => {
-      window.removeEventListener('popstate', handlePopState)
-      const stackIndex = openModalIds.lastIndexOf(modalId)
-      if (stackIndex >= 0) openModalIds.splice(stackIndex, 1)
-      if (activeModalIdRef.current === modalId) activeModalIdRef.current = null
-      // Deferred to the next tick: under StrictMode's synchronous
-      // mount->cleanup->remount double-invoke, calling history.back()
-      // immediately here would race the *new* instance's pushState
-      // (already issued by the time this runs). history.back() only
-      // resolves asynchronously, so its popstate event could otherwise end
-      // up delivered to the new instance's freshly-attached listener,
-      // immediately closing a modal that just opened.
-      window.setTimeout(() => {
-        if (window.history.state?.modalId === modalId) {
-          suppressModalPopState = true
-          window.addEventListener('popstate', () => {
-            window.setTimeout(() => { suppressModalPopState = false }, 0)
-          }, { once: true, capture: true })
-          window.history.back()
-        }
-      }, 0)
-    }
-  }, [isOpen])
+  const isNewestModal = useModalHistory(isOpen, onClose)
 
   useDialog({
     isOpen,
     onClose,
     ref: panelRef,
     initialFocusRef,
-    isActive: () => openModalIds.at(-1) === activeModalIdRef.current,
+    isActive: isNewestModal,
   })
 
   const backdropMouseDownRef = useRef(false)

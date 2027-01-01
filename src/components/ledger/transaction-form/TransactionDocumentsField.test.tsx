@@ -70,10 +70,10 @@ const attach = async (name = 'receipt.jpg') => {
 }
 
 describe('TransactionDocumentsField', () => {
+  // Which years can be filed depends on today, so today is this file's own.
   afterEach(() => { vi.useRealTimers() })
   beforeEach(() => {
-    // Which years can be filed moves on with the calendar.
-    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-08-20T04:00:00Z') })
+    vi.useFakeTimers({ now: new Date('2026-09-15T04:00:00Z'), toFake: ['Date'] })
     categoriesByYear = {}
     hideSensitive = false
     isOffline = false

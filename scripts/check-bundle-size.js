@@ -313,8 +313,9 @@ const precacheFiles = walkFiles(path.join(process.cwd(), 'dist')).filter(filePat
   if (/^(PurchaseCaptureBridge|PermissionSetupHost|SourceAppsSheet)-.*\.js$/.test(name)) return false
   // Home screen icons, which the phone reads from the network while it installs the app.
   if (/^(icon-512.*|icon-192-maskable|apple-touch-icon)\.png$/.test(name)) return false
-  // The assistant and the token list, which only the server can answer.
-  if (/^(AiAssistantPanel|aiActions|PersonalApiTokensBody)-.*\.js$/.test(name)) return false
+  // The assistant, the token list and the forecast, which only the server can answer. Leaving the
+  // forecast out pays for what search learned to find (3051 kB before, 3085 with both, 3026 after).
+  if (/^(AiAssistantPanel|aiActions|PersonalApiTokensBody|ForecastView)-.*\.js$/.test(name)) return false
   // Vault steps only the server can carry out: uploading, resending, moving and clearing out a year.
   if (/^(stagedDocumentUpload|stagedDocumentRetry|DocumentUploadSheet|DocumentMoveSheet|ExpiredYearDeleteModal)-.*\.js$/.test(name)) return false
   return precacheExtensions.has(path.extname(name)) || /^geist-latin-wght-normal-.*\.woff2$/.test(name)

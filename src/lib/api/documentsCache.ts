@@ -43,7 +43,12 @@ export function documentListCacheKey(
   ])
 }
 
+let revision = 0
+/** Goes up whenever documents may have changed, for a copy kept somewhere else to compare itself with. */
+export const documentDataRevision = (): number => revision
+
 export function invalidateDocumentDerivedData(): void {
+  revision += 1
   invalidateCachePrefix(DOCUMENT_CACHE_KEYS.listPrefix)
   invalidateCachePrefix(DOCUMENT_CACHE_KEYS.overviewPrefix)
   invalidateCacheKey(DOCUMENT_CACHE_KEYS.retention)
@@ -59,6 +64,7 @@ export function invalidateDocumentReliefCategoryData(): void {
 }
 
 export function invalidateAllDocumentCaches(): void {
+  revision += 1
   invalidateCachePrefix('documents:')
   invalidateRevalidationPrefix('/documents')
 }

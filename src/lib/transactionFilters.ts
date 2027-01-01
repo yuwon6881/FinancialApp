@@ -97,13 +97,18 @@ function matchesLinkFilter(hasLink: boolean, filter: TransactionLinkFilter): boo
   return true
 }
 
+/** A skipped bill, kept as a marker. Never a row anyone is shown. */
+export function isDiscardedTransaction(t: Pick<Transaction, 'ledgerCategory'>): boolean {
+  // Case-insensitive, matching the server's reader-side exclusion and every writer-side check.
+  return (t.ledgerCategory || '').toLowerCase() === 'discarded'
+}
+
 /**
  * Core transaction matcher shared by LedgerView's list memos. Excludes
  * Discarded rows, then applies all active ledger filters.
  */
 export function matchesTransactionFilters(t: Transaction, criteria: TransactionFilterCriteria): boolean {
-  // Case-insensitive, matching the server's reader-side exclusion and every writer-side check.
-  if ((t.ledgerCategory || '').toLowerCase() === 'discarded') return false
+  if (isDiscardedTransaction(t)) return false
 
   const {
     search, searchMode = 'contains',

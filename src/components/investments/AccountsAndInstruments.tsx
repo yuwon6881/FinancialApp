@@ -18,6 +18,8 @@ export interface AccountsAndInstrumentsProps {
   onUnarchiveInstrument: (id: string) => void
   activeSyncIds: string[]
   mutationsDisabled: boolean
+  /** Opens the sheet on one record, for a link that names it. A new object opens it again. */
+  request?: { tab: 'accounts' | 'investments'; query: string } | null
 }
 
 export const AccountsAndInstruments: React.FC<AccountsAndInstrumentsProps> = ({
@@ -30,6 +32,7 @@ export const AccountsAndInstruments: React.FC<AccountsAndInstrumentsProps> = ({
   onUnarchiveInstrument,
   activeSyncIds,
   mutationsDisabled,
+  request = null,
 }) => {
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState<'accounts' | 'investments'>('accounts')
@@ -38,6 +41,14 @@ export const AccountsAndInstruments: React.FC<AccountsAndInstrumentsProps> = ({
   useEffect(() => {
     if (mutationsDisabled) setOpen(false)
   }, [mutationsDisabled])
+
+  useEffect(() => {
+    if (!request || mutationsDisabled) return
+    setTab(request.tab)
+    setQuery(request.query)
+    setOpen(true)
+    // Revealing amounts later must not open a sheet nobody is waiting for any more.
+  }, [request])
 
   const matches = (value: string) => value.toLowerCase().includes(query.trim().toLowerCase())
 
