@@ -132,6 +132,14 @@ export function cachedGet<T>(
   return withAbort(promise, options.signal)
 }
 
+/** An answer that is still fresh under any of these keys, for a read that another one already covers. */
+export function freshCached<T>(...keys: string[]): Promise<T> | undefined {
+  for (const key of keys) {
+    const entry = cacheStore.get(key)
+    if (entry && Date.now() - entry.timestamp <= entry.staleTime) return entry.promise as Promise<T>
+  }
+}
+
 /** Seed a GET cache with an authoritative response received through another endpoint. */
 export function primeCached<T>(key: string, value: T, staleTime = 30_000): void {
   const promise = Promise.resolve(value)

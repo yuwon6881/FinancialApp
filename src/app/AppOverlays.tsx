@@ -1,6 +1,5 @@
 import { Suspense, useEffect, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import type { DashboardData, InvestmentAllocationOverview, PendingNotification, Transaction } from '../types'
-import { MONTH_NAMES } from '../lib/cycle'
 import type { useAppDialogs } from './useAppDialogs'
 import type { useAppPreferences } from './useAppPreferences'
 import type { useAppSession } from './useAppSession'
@@ -20,7 +19,7 @@ import { MissingSheet } from '../components/MissingScreen'
 
 const BillReviewSheet = lazyScreen(() => import('../components/bill-review/BillReviewSheet').then(module => ({ default: module.BillReviewSheet })), MissingSheet)
 const PasswordPromptModal = lazyScreen(() => import('../components/PasswordPromptModal').then(module => ({ default: module.PasswordPromptModal })), MissingSheet)
-const CycleSummaryModal = lazyScreen(() => import('../components/CycleSummaryModal').then(module => ({ default: module.CycleSummaryModal })), MissingSheet)
+const CycleSummaryOverlay = lazyScreen(() => import('./CycleSummaryOverlay').then(module => ({ default: module.CycleSummaryOverlay })), MissingSheet)
 const CustomAlertModal = lazyScreen(() => import('../components/ui/CustomAlertModal').then(module => ({ default: module.CustomAlertModal })), MissingSheet)
 const QuickAddSheet = lazyScreen(() => import('../components/nav/QuickAddSheet').then(module => ({ default: module.QuickAddSheet })), MissingSheet)
 
@@ -138,38 +137,15 @@ export function AppOverlays({
       />
 
       {cycleSummary.target && (
-        <CycleSummaryModal
+        <CycleSummaryOverlay
           isOpen={cycleSummary.isOpen}
           onClose={cycleSummary.onClose}
-          data={cycleSummary.data}
-          previousData={cycleSummary.previousData}
-          isLoading={cycleSummary.isLoading}
-          loadError={cycleSummary.loadError}
-          wishlist={financial.allWishlist}
-          transactions={cycleSummary.transactions}
-          loans={financial.allLoans}
-          monthIndex={cycleSummary.target.monthIndex}
-          year={cycleSummary.target.year}
+          target={cycleSummary.target}
           cycleDay={cycleSummary.cycleDay}
           variant={cycleSummary.variant}
-          onRetry={cycleSummary.retry}
-          // Enters the Ledger through handleNavigateToLedger, not setActiveTab: it resets the
-          // range and all-cycles state along with the period, and makes selecting the
-          // already-active cycle a no-op. A bare setActiveTab left whatever range the user had
-          // last applied in place, so a monthly summary could open a yearly all-cycles ledger.
-          onViewLedger={() => {
-            const target = cycleSummary.target
-            if (!target) return
-            const monthName = MONTH_NAMES[target.monthIndex - 1]
-            if (!monthName) return
-            cycleSummary.onClose()
-            nav.handleNavigateToLedger({
-              targetMonth: monthName,
-              targetYear: target.year,
-              range: 'monthly',
-              showAllCycles: false,
-            })
-          }}
+          financial={financial}
+          session={session}
+          nav={nav}
         />
       )}
 

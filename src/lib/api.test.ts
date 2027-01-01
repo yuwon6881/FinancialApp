@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as api from './api'
 import { chatWithAi } from './api/ai'
+import { fetchCycleComparison } from './api/cycleComparison'
 
 const dashboardPayload = {
   setting: {
@@ -59,6 +60,31 @@ describe('fetchDashboard request caching', () => {
 
     const [url] = fetchMock.mock.calls[0] as unknown as [string]
     expect(url).toContain('/financial/dashboard?month=Jun&year=2026&persistSelection=false&summaryOnly=true')
+  })
+
+  it('reads a summary from the whole dashboard of that cycle while it is fresh', async () => {
+    const fetchMock = mockDashboardFetch()
+    vi.stubGlobal('fetch', fetchMock)
+    Object.defineProperty(window, 'fetch', { value: fetchMock, configurable: true })
+
+    const whole = await api.fetchDashboard('Jun', 2026)
+    expect(await api.fetchDashboard('Jun', 2026, undefined, false, true)).toBe(whole)
+    expect(await fetchCycleComparison('Jun', 2026)).toBe(whole)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    await api.fetchDashboard('May', 2026, undefined, false, true)
+    expect(String(fetchMock.mock.calls[1])).toContain('includeRecovery=true')
+  })
+
+  it('asks for the comparison alone, and reads it from a server that answers with everything', async () => {
+    const fetchMock = mockDashboardFetch()
+    vi.stubGlobal('fetch', fetchMock)
+    Object.defineProperty(window, 'fetch', { value: fetchMock, configurable: true })
+
+    const comparison = await fetchCycleComparison('May', 2026)
+    expect(String(fetchMock.mock.calls[0])).toContain('/financial/dashboard?month=May&year=2026&persistSelection=false&comparisonOnly=true')
+    expect(Object.keys(comparison)).toEqual(['stats', 'categories', 'monthlyCategoryBreakdown'])
+    expect(Number.isFinite(comparison.stats.monthlyInflow)).toBe(true)
   })
 
   it('dedupes abortable startup requests onto one shared fetch', async () => {

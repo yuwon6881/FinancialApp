@@ -14,12 +14,13 @@ interface CycleFlowStats {
   monthlyIncome: number
   monthlyInflow: number
   monthlyExpenses: number
-  activeRecurringTotal: number
 }
 
 interface CycleReportHeroProps {
   stats: CycleFlowStats
   insights?: NonNullable<DashboardData['cycleSummaryInsights']>
+  /** What the Stability fund paid for directly this cycle. */
+  stabilitySpent?: number
   currency: string
   /** Sensitive mode: every figure in the hero is a passive report figure. */
   isMasked: boolean
@@ -40,6 +41,7 @@ const KEPT_COLOR = 'var(--color-emerald-500)'
 export function CycleReportHero({
   stats,
   insights,
+  stabilitySpent = 0,
   currency,
   isMasked,
   formatSensitive,
@@ -48,7 +50,8 @@ export function CycleReportHero({
 }: CycleReportHeroProps) {
   const inflow = stats.monthlyInflow
   const outflow = stats.monthlyExpenses
-  const net = inflow - outflow
+  // Less than half a cent is rounding left over from adding up, not a deficit.
+  const net = Math.abs(inflow - outflow) < 0.005 ? 0 : inflow - outflow
   const spentShare = inflow > 0 ? roundMoney(outflow * 100 / inflow, 0) : null
   const caption = isMasked
     ? null
@@ -87,7 +90,10 @@ export function CycleReportHero({
               { label: 'Kept', value: Math.max(0, net), color: KEPT_COLOR },
             ]}
           />
-          {caption && <p className="mt-2 text-caption text-muted-foreground">{caption}</p>}
+          {caption && <p className="mt-2 text-caption text-muted-foreground">
+            {caption}
+            {net < 0 && stabilitySpent > 0 && <> {formatSensitive(stabilitySpent)} of the spending came from your Stability fund.</>}
+          </p>}
         </div>
 
         <div className="grid min-w-0 grid-cols-1 gap-2 @xs:grid-cols-2 @3xl:w-[26rem] @3xl:shrink-0">
@@ -102,7 +108,9 @@ export function CycleReportHero({
             label="Outflow"
             icon={<ArrowUpRight className="size-3.5" aria-hidden="true" />}
             amount={<AmountText value={outflow} currency={currency} isMasked={isMasked} className="text-section text-foreground @3xl:text-title" />}
-            detail={<span title="Active bills, monthly equivalent">Bills {formatSensitive(stats.activeRecurringTotal)}/mo</span>}
+            detail={insights
+              ? <span title="Bill payments made in this cycle">Bills {formatSensitive(insights.committedSpend)}</span>
+              : 'Everything spent'}
             onClick={() => onNavigateToLedger?.({ txType: 'outflow' })}
           />
         </div>

@@ -18,6 +18,14 @@ export interface BillCycleSummary {
 
 const isUnpaid = (bill: ActiveRecurringPayment) => bill.status === 'Pending' || bill.status === 'PartiallyPaid'
 
+/** A paused schedule keeps its pending bill but reserves no money for it, as everywhere else. */
+export const isPausedUnpaidBill = (bill: ActiveRecurringPayment) =>
+  !bill.isDiscarded && isUnpaid(bill) && bill.isActiveSchedule === false
+
+/** Every bill a cycle asked for: skipped ones and paused ones still waiting do not count. */
+export const countsTowardCycle = (bill: ActiveRecurringPayment) =>
+  !bill.isDiscarded && bill.status !== 'Discarded' && !isPausedUnpaidBill(bill)
+
 function amountLeft(bill: ActiveRecurringPayment): number | null {
   if (bill.remainingAmount != null) return Math.abs(bill.remainingAmount)
   const scheduled = bill.scheduledAmount ?? bill.amount
@@ -30,9 +38,7 @@ export function summarizeBillCycle(
   occurrences: readonly ActiveRecurringPayment[],
   payments: readonly Pick<RecurringPayment, 'id' | 'amountMode'>[] = [],
 ): BillCycleSummary {
-  // A paused schedule keeps its pending bill but reserves no money for it, as everywhere else.
-  const bills = occurrences.filter(bill =>
-    !bill.isDiscarded && bill.status !== 'Discarded' && !(isUnpaid(bill) && bill.isActiveSchedule === false))
+  const bills = occurrences.filter(countsTowardCycle)
   const unpaid = bills.filter(isUnpaid)
   const unknownCount = bills.filter(bill => bill.reconstructed).length
   const estimated = new Set(payments.filter(payment => payment.amountMode && payment.amountMode !== 'Fixed').map(payment => payment.id))

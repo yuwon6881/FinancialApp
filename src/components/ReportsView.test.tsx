@@ -290,8 +290,26 @@ describe('ReportsView', () => {
 })
 
 it.each([150, 49.5])('reports the actual share for expenses of %s', monthlyExpenses => {
-  render(<CycleReportHero stats={{ monthlyIncome: 100, monthlyInflow: 100, monthlyExpenses, activeRecurringTotal: 0 }}
+  render(<CycleReportHero stats={{ monthlyIncome: 100, monthlyInflow: 100, monthlyExpenses }}
     currency="MYR" isMasked={false} formatSensitive={String} />)
   if (monthlyExpenses > 100) expect(screen.getByLabelText("150% of this cycle's inflow went out")).toBeTruthy()
   else expect(screen.getByText('Kept 51% of what came in.')).toBeTruthy()
+})
+
+describe('CycleReportHero', () => {
+  const insights = { cycleLengthDays: 31, noSpendDays: 31, transactionCount: 0, avgDailySpend: 0, committedSpend: 45, discretionarySpend: 0 }
+  const hero = (props: Partial<Parameters<typeof CycleReportHero>[0]>) => render(
+    <CycleReportHero stats={{ monthlyIncome: 100, monthlyInflow: 100, monthlyExpenses: 45 }} insights={insights}
+      currency="MYR" isMasked={false} formatSensitive={value => `RM ${value}`} {...props} />)
+
+  it('reports the bills this cycle paid and an average of zero when nothing was spent', () => {
+    hero({})
+    expect(screen.getByText('Bills RM 45')).toBeTruthy()
+    expect(screen.getByText('Average per day').nextElementSibling?.textContent).toBe('RM 0')
+  })
+
+  it('says when the Stability fund paid for part of a deficit', () => {
+    hero({ stats: { monthlyIncome: 100, monthlyInflow: 100, monthlyExpenses: 2100 }, stabilitySpent: 2000 })
+    expect(screen.getByText(/Spent RM 2000 more than came in\. RM 2000 of the spending came from your Stability fund\./)).toBeTruthy()
+  })
 })

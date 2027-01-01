@@ -151,6 +151,38 @@ describe('BucketsSection', () => {
     expect(growth.getByText('84.4%')).toBeTruthy()
   })
 
+  it('names what moved a bucket when the cycle’s entries are at hand', () => {
+    renderBuckets({
+      categories: [{ ...stabilityCategory, spent: 200, netChange: -1700, remaining: -1200 }],
+      cycleTransactions: [
+        { id: 'move', date: '2026-08-02', description: 'To Essentials', category: 'Transfer', ledgerCategory: 'Transfer:Stability->Essentials', amount: 2000 },
+      ],
+      stabilityRecovery: { putBackThisCycle: 50, outstandingShortfall: 2150 } as BucketsSectionProps['stabilityRecovery'],
+    })
+    const stability = within(screen.getByTestId('bucket-stability'))
+    expect(stability.getByText('Moved to other buckets').nextElementSibling?.textContent).toBe('−RM 2000.00')
+    expect(stability.queryByText('Moves and adjustments')).toBeNull()
+    expect(stability.getByText('Put back this cycle').nextElementSibling?.textContent).toBe('+RM 50.00')
+    expect(stability.getByText('Still to put back').nextElementSibling?.textContent).toBe('RM 2150.00')
+  })
+
+  it('says how much is missing when a bucket holds less than it promised', () => {
+    renderBuckets({
+      categories: [mockCategories[0]],
+      pendingDeductionsByCategory: { Essentials: 300 },
+      savingsGoals: [{
+        id: 2, name: 'Car service', targetAmount: 400, earmarkedAmount: 100,
+        fundingBucket: 'Essentials', targetDate: '2026-12-01', priority: 'Medium',
+        status: 'active', isRecurring: false, recurrenceMonths: 12,
+        cycleFundedAmount: 0, createdAt: '2026-09-01T00:00:00Z',
+      }],
+    })
+    expect(screen.queryByText('Free after bills and commitments')).toBeNull()
+    const short = screen.getByText('Short for bills and commitments').nextElementSibling
+    expect(short?.textContent).toBe('RM 27.65')
+    expect(short?.className).toContain('text-red-600')
+  })
+
   it('labels the Growth target with the share its cycle was planned with, not today\'s', () => {
     renderBuckets({
       categories: mockCategories.map(category => category.name === 'Growth' ? { ...category, allocation: 0.275 } : category),

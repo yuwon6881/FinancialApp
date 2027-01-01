@@ -42,6 +42,21 @@ describe('RecapStory', () => {
     expect(screen.getByText('Category figures')).toBeTruthy()
   })
 
+  it('leaves the arrows to the browser while a modifier is held', () => {
+    render(<Harness />)
+    for (const modifier of ['altKey', 'metaKey', 'ctrlKey', 'shiftKey']) {
+      // Not prevented, so Alt or Cmd with Left still goes back in the browser.
+      expect(fireEvent.keyDown(screen.getByText('Net figures'), { key: 'ArrowRight', [modifier]: true })).toBe(true)
+    }
+    expect(screen.getByText('Net figures')).toBeTruthy()
+  })
+
+  it('names each chapter on its segment', () => {
+    render(<Harness />)
+    expect(screen.getByRole('button', { name: 'Chapter 2: Your buckets' }).textContent).toBe('Your buckets')
+    expect(screen.getByRole('button', { name: 'Chapter 2: Your buckets' }).title).toBe('Your buckets')
+  })
+
   it('turns the page on a sideways swipe but not on a vertical scroll', () => {
     render(<Harness />)
     const content = screen.getByText('Net figures')

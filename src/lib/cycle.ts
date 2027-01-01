@@ -138,6 +138,12 @@ export function getCurrentCycleYearAndMonth(cycleDay: number, today = financialC
   return getCycleYearAndMonthForDate(today, cycleDay)
 }
 
+// Stable identity for a budget cycle, e.g. { year: 2026, monthIndex: 8 } -> "2026-08".
+// This is what the backend persists in FinancialSetting.lastSummaryCycleSeen.
+export function cycleKeyOf(year: number, monthIndex: number): string {
+  return `${year}-${String(monthIndex).padStart(2, '0')}`
+}
+
 export function getPreviousCycle(year: number, monthIndex: number): { year: number; monthIndex: number } {
   return monthIndex > 1 ? { year, monthIndex: monthIndex - 1 } : { year: year - 1, monthIndex: 12 }
 }

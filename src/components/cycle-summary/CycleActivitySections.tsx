@@ -1,19 +1,124 @@
 import type { ReactNode } from 'react'
-import { FastForward, Landmark, Receipt } from 'lucide-react'
-import { RewardIcon } from '../semanticIcons'
-import type { buildCycleSummary } from '../../lib/cycleSummary'
+import { FastForward, Landmark, LoaderCircle, Receipt } from 'lucide-react'
+import { CommitmentIcon, RewardIcon } from '../semanticIcons'
+import type { LoanLoadStatus } from '../../app/financialData/useLoanData'
+import type { CycleSummary } from '../../lib/cycleSummary'
+import { awaitsLoans, showsBills, showsStability } from '../../lib/cycleSummaryActivity'
+import { percentReached } from '../../lib/stabilityIouLabels'
+import { Button } from '../ui/Button'
 import { Meter } from '../ui/Meter'
 import { cn } from '../../lib/utils'
+import { FigureRow } from './CycleSummaryCards'
 
-type Summary = ReturnType<typeof buildCycleSummary>
-
-export function CycleActivitySections({
-  summary,
-  formatSensitive,
-}: {
-  summary: Summary
+interface CycleActivityProps {
+  summary: CycleSummary
   formatSensitive: (value: number) => ReactNode
-}) {
+  hideSensitive: boolean
+  loanStatus: LoanLoadStatus
+  onRetryLoans?: () => void
+}
+
+/** Everything the cycle did besides everyday spending: the reserve, bills, loans, commitments and rewards. */
+export function CycleActivityChapter({ summary, formatSensitive, hideSensitive, loanStatus, onRetryLoans }: CycleActivityProps) {
+  const stability = showsStability(summary)
+  const bills = showsBills(summary)
+  // The two share a row, so one on its own takes all of it rather than leaving a blank half.
+  const aloneClass = stability && bills ? undefined : 'sm:col-span-2'
+  return (
+    <div className="grid items-start gap-4 sm:grid-cols-2">
+      {stability && <StabilityFundSection className={aloneClass} summary={summary} formatSensitive={formatSensitive} hideSensitive={hideSensitive} />}
+      {bills && <BillsSection className={aloneClass} summary={summary} formatSensitive={formatSensitive} />}
+      {awaitsLoans(summary, loanStatus) && (
+        <Section title="Loan progress" className="sm:col-span-2">
+          <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-control inset-group px-3.5 py-3 text-caption text-muted-foreground">
+            {loanStatus === 'error' ? <>
+              <span className="min-w-0 flex-1">Your loans could not be loaded, so payments toward them are not shown.</span>
+              {onRetryLoans && <Button variant="secondary" size="sm" onClick={onRetryLoans}>Retry</Button>}
+            </> : <><LoaderCircle className="size-3.5 animate-spin" aria-hidden /> Loading loans…</>}
+          </div>
+        </Section>
+      )}
+      <LoanAndRewardSections summary={summary} formatSensitive={formatSensitive} />
+      {(summary.completedCommitments.length > 0 || summary.commitmentInterest > 0) && (
+        <CommitmentsSection summary={summary} formatSensitive={formatSensitive} />
+      )}
+    </div>
+  )
+}
+
+function CommitmentsSection({ summary, formatSensitive }: Pick<CycleActivityProps, 'summary' | 'formatSensitive'>) {
+  const { completedCommitments: completed } = summary
+  return (
+    <Section title="Commitments" className="sm:col-span-2">
+      <div className="space-y-3 rounded-control inset-group p-3.5">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2">
+            <CommitmentIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+            <span className="text-caption font-semibold text-foreground">
+              {completed.length === 0 ? 'Interest earned' : `${completed.length} ${completed.length === 1 ? 'commitment' : 'commitments'} completed`}
+            </span>
+          </div>
+          <span className="shrink-0 text-xs font-semibold text-foreground">
+            {formatSensitive(completed.length === 0 ? summary.commitmentInterest : summary.completedCommitmentsTotal)}
+          </span>
+        </div>
+        {completed.length > 0 && (
+          <dl className="space-y-1.5">
+            {completed.map(item => <FigureRow key={item.id} label={item.name} value={formatSensitive(item.amount)} />)}
+            {summary.commitmentInterest > 0 && (
+              <FigureRow label="Interest earned on commitments" value={<>+{formatSensitive(summary.commitmentInterest)}</>} />
+            )}
+          </dl>
+        )}
+      </div>
+    </Section>
+  )
+}
+
+function BillsSection({ summary, formatSensitive, className }: Pick<CycleActivityProps, 'summary' | 'formatSensitive'> & { className?: string }) {
+  return (
+    <Section title="Bills" className={className}>
+      <div className="rounded-control inset-group p-3.5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <Receipt className="size-3.5 shrink-0 text-amber-500" />
+              <span className="text-caption font-semibold text-foreground">
+                {summary.outstandingCount === 0
+                  ? 'No bills left open'
+                  : `${summary.outstandingCount} ${summary.outstandingCount === 1 ? 'bill' : 'bills'} still open`}
+              </span>
+            </div>
+            <p className="mt-0.5 text-caption text-muted-foreground">
+              {summary.outstandingCount === 0
+                ? `${summary.clearedBillsCount} cleared${summary.discardedCount > 0 ? ` · ${summary.discardedCount} skipped` : ''}${summary.pausedCount > 0 ? ` · ${summary.pausedCount} paused` : ''}`
+                : summary.outstandingTotal == null
+                  ? 'Amounts still to be set'
+                  : <>{formatSensitive(summary.outstandingTotal)} {summary.unknownOutstandingCount > 0 ? 'known remaining' : 'left to pay'}</>}
+            </p>
+            {/* The pills describe the bill counts above, so they sit with them rather than in a
+                separate ruled row where a single pill dangled under a full-width border. */}
+            <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs empty:hidden">
+              {summary.paidBillsCount > 0 && <StatusPill tone="emerald">{summary.paidBillsCount} Paid</StatusPill>}
+              {summary.partPaidCount > 0 && <StatusPill tone="blue">{summary.partPaidCount} Part paid</StatusPill>}
+              {summary.outstandingCount - summary.partPaidCount > 0 && <StatusPill tone="amber">{summary.outstandingCount - summary.partPaidCount} Pending</StatusPill>}
+              {summary.paidOffBillsCount > 0 && <StatusPill tone="emerald">{summary.paidOffBillsCount} Paid off</StatusPill>}
+              {summary.discardedCount > 0 && <StatusPill tone="muted">{summary.discardedCount} Skipped</StatusPill>}
+              {summary.pausedCount > 0 && <StatusPill tone="muted">{summary.pausedCount} Paused</StatusPill>}
+              {summary.unknownBillsCount > 0 && <StatusPill tone="muted">{summary.unknownBillsCount} Status unknown</StatusPill>}
+            </div>
+          </div>
+          <div className="shrink-0 text-right">
+            <span className="block text-xs font-semibold text-foreground">{formatSensitive(summary.paidTotal)}</span>
+            <span className="block text-label font-medium text-muted-foreground">Paid toward these bills</span>
+          </div>
+        </div>
+      </div>
+    </Section>
+  )
+}
+
+function LoanAndRewardSections({ summary, formatSensitive }: Pick<CycleActivityProps, 'summary' | 'formatSensitive'>) {
   const loans = summary.loanActivity
   const rewards = summary.purchasedThisCycle
   const shareRow = loans.length > 0 && loans.length <= 2 && rewards.length > 0 && rewards.length <= 2
@@ -21,45 +126,6 @@ export function CycleActivitySections({
 
   return (
     <>
-      {summary.billsCount > 0 && (
-        <Section title="Bills">
-          <div className="rounded-control inset-group p-3.5">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <Receipt className="size-3.5 shrink-0 text-amber-500" />
-                  <span className="text-caption font-semibold text-foreground">
-                    {summary.outstandingCount === 0
-                      ? 'No bills left open'
-                      : `${summary.outstandingCount} ${summary.outstandingCount === 1 ? 'bill' : 'bills'} still open`}
-                  </span>
-                </div>
-                <p className="mt-0.5 text-caption text-muted-foreground">
-                  {summary.outstandingCount === 0
-                    ? `${summary.clearedBillsCount} cleared${summary.discardedCount > 0 ? ` · ${summary.discardedCount} skipped` : ''}`
-                    : summary.outstandingTotal == null
-                      ? 'Amounts still to be set'
-                      : <>{formatSensitive(summary.outstandingTotal)} {summary.unknownOutstandingCount > 0 ? 'known remaining' : 'left to pay'}</>}
-                </p>
-                {/* The pills describe the bill counts above, so they sit with them rather than in a
-                    separate ruled row where a single pill dangled under a full-width border. */}
-                <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs empty:hidden">
-                  {summary.paidBillsCount > 0 && <StatusPill tone="emerald">{summary.paidBillsCount} Paid</StatusPill>}
-                  {summary.partPaidCount > 0 && <StatusPill tone="blue">{summary.partPaidCount} Part paid</StatusPill>}
-                  {summary.outstandingCount - summary.partPaidCount > 0 && <StatusPill tone="amber">{summary.outstandingCount - summary.partPaidCount} Pending</StatusPill>}
-                  {summary.paidOffBillsCount > 0 && <StatusPill tone="emerald">{summary.paidOffBillsCount} Paid off</StatusPill>}
-                  {summary.discardedCount > 0 && <StatusPill tone="muted">{summary.discardedCount} Skipped</StatusPill>}
-                </div>
-              </div>
-              <div className="shrink-0 text-right">
-                <span className="block text-xs font-semibold text-foreground">{formatSensitive(summary.paidTotal)}</span>
-                <span className="block text-label font-medium text-muted-foreground">Paid toward these bills</span>
-              </div>
-            </div>
-          </div>
-        </Section>
-      )}
-
       {summary.loanActivity.length > 0 && (
         <Section title="Loan progress" className={detailSectionClass}>
           <div className="space-y-3 rounded-control inset-group p-3.5">
@@ -71,6 +137,7 @@ export function CycleActivitySections({
                 </div>
                 <p className="mt-0.5 text-xs text-muted-foreground">
                   {summary.loanPaymentCount} ledger {summary.loanPaymentCount === 1 ? 'payment' : 'payments'} across {summary.loanActivity.length} {summary.loanActivity.length === 1 ? 'loan' : 'loans'}
+                  {summary.loanPaymentsAreAlsoBills && ', also counted in Bills'}
                 </p>
               </div>
               <div className="shrink-0 text-right">
@@ -148,54 +215,67 @@ export function CycleActivitySections({
   )
 }
 
-/**
- * The stability card renders from two places in the modal -- the layout branches on whether there
- * is a "Where it went" chart to sit beside -- so it lives in one component rather than as two
- * copies that can drift apart.
- */
-export function StabilityFundSection({
-  summary,
-  formatSensitive,
-  hideSensitive,
-}: {
-  summary: Summary
-  formatSensitive: (value: number) => ReactNode
-  hideSensitive?: boolean
-}) {
+/** How full the fund is, then what left it this cycle, what went back and what is still owed to it. */
+function StabilityFundSection({ summary, formatSensitive, hideSensitive, className }: Omit<CycleActivityProps, 'loanStatus' | 'onRetryLoans'> & { className?: string }) {
+  const { stability, stabilityBalance, stabilityTarget } = summary
+  const percent = percentReached(summary.stabilityTargetReached ? stabilityTarget : stabilityBalance, stabilityTarget)
   return (
-    <Section title="Stability fund">
+    <Section title="Stability fund" className={className}>
       <div className="rounded-control inset-group p-3.5">
-        <div className="flex items-center justify-between text-xs">
-          <span className="font-semibold text-foreground">Funded</span>
-          {!hideSensitive && <span className="font-semibold text-foreground">{Math.round(summary.stabilityPct * 100)}%</span>}
-        </div>
-        {!hideSensitive && <Meter className="mt-2" percent={summary.stabilityPct * 100} tone="bg-emerald-500" label="Stability fund funded against its target" />}
-        {/* The percentage on its own never said how much money that was, nor how much of the
-            target is still to go -- the two figures the fund is actually about. */}
-        <div className="mt-2 flex items-center justify-between gap-2 flex-wrap text-caption text-muted-foreground">
-          <span className="min-w-0">{formatSensitive(summary.stabilityBalance)} of {formatSensitive(summary.stabilityTarget)}</span>
-          <span className="shrink-0 font-semibold">
-            {summary.stabilityBalance >= summary.stabilityTarget
-              ? 'Target reached'
-              : <>{formatSensitive(summary.stabilityTarget - summary.stabilityBalance)} to go</>}
-          </span>
-        </div>
+        {stabilityTarget > 0 ? <>
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-semibold text-foreground">Funded</span>
+            {!hideSensitive && <span className="font-semibold text-foreground">{percent}%</span>}
+          </div>
+          {!hideSensitive && <Meter className="mt-2" percent={percent} tone="bg-emerald-500" label="Stability fund funded against its target" />}
+          {/* The percentage on its own never said how much money that was, nor how much of the
+              target is still to go -- the two figures the fund is actually about. */}
+          <div className="mt-2 flex items-center justify-between gap-2 flex-wrap text-caption text-muted-foreground">
+            <span className="min-w-0">{formatSensitive(stabilityBalance)} of {formatSensitive(stabilityTarget)}</span>
+            <span className="shrink-0 font-semibold">
+              {summary.stabilityTargetReached
+                ? 'Target reached'
+                : <>{formatSensitive(stabilityTarget - stabilityBalance)} to go</>}
+            </span>
+          </div>
+        </> : (
+          <div className="flex items-center justify-between gap-3 text-caption">
+            <span className="text-muted-foreground">Balance at cycle close</span>
+            <span className="font-semibold tabular-nums text-foreground">{formatSensitive(stabilityBalance)}</span>
+          </div>
+        )}
+        {stability.hasDetail && (
+          <dl className="mt-3 space-y-1.5 border-t border-border/60 pt-3">
+            {stability.spent > 0 && <FigureRow label="Spent from the fund" value={<>−{formatSensitive(stability.spent)}</>} />}
+            {stability.movedOut > 0 && <FigureRow label="Moved to other buckets" value={<>−{formatSensitive(stability.movedOut)}</>} />}
+            {stability.putBack > 0 && <FigureRow label="Put back this cycle" value={<>+{formatSensitive(stability.putBack)}</>} />}
+            {stability.owed > 0 && (
+              <FigureRow label="Still to put back" value={formatSensitive(stability.owed)} className="font-semibold text-amber-700 dark:text-amber-300" />
+            )}
+            {stability.owed > 0 && stability.nextPayment > 0 && (
+              <FigureRow label={stability.isDeferred ? 'First payment, next cycle' : 'Next cycle’s payment'} value={formatSensitive(stability.nextPayment)} />
+            )}
+          </dl>
+        )}
+        {stability.clearedAtTarget > 0 && (
+          <p className="mt-2 text-caption text-muted-foreground">
+            The fund reached its target, which cleared the {formatSensitive(stability.clearedAtTarget)} you still had to put back.
+          </p>
+        )}
       </div>
     </Section>
   )
 }
 
-/** `bare` drops the heading where the recap chapter around it already says the same thing. */
-export function Section({ title, icon, bare = false, className, children }: { title: string; icon?: ReactNode; bare?: boolean; className?: string; children: ReactNode }) {
-  if (bare) return <section aria-label={title}>{children}</section>
-  return <section className={className}><h3 className="mb-3 flex items-center gap-1.5 text-label font-medium text-muted-foreground">{icon}{title}</h3>{children}</section>
+function Section({ title, className, children }: { title: string; className?: string; children: ReactNode }) {
+  return <section className={className}><h3 className="mb-3 text-label font-medium text-muted-foreground">{title}</h3>{children}</section>
 }
 
 function StatusPill({ tone, children }: { tone: 'emerald' | 'amber' | 'blue' | 'muted'; children: ReactNode }) {
   const classes = tone === 'emerald'
-    ? 'bg-emerald-500/10 text-emerald-500'
+    ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
     : tone === 'amber'
-      ? 'bg-amber-500/10 text-amber-500'
+      ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300'
       : tone === 'blue'
         ? 'bg-primary/10 text-accent-ink'
         : 'bg-muted text-muted-foreground'
@@ -213,6 +293,6 @@ function priorityClass(priority: string) {
   return priority.toLowerCase() === 'high'
     ? 'bg-pink-500/10 text-pink-500'
     : priority.toLowerCase() === 'medium'
-      ? 'bg-amber-500/10 text-amber-500'
+      ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300'
       : 'bg-muted text-muted-foreground'
 }

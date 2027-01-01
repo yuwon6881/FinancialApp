@@ -87,19 +87,20 @@ export function buildCycleCalendar(options: {
   const outflowByDay = new Map<string, number>()
 
   for (const transaction of options.transactions) {
-    if (transaction.isPendingDelete || transaction.date < startKey || transaction.date > endKey || !isReportableCashMovement(transaction)) continue
-    
-    const dayTransactions = transactionsByDay.get(transaction.date) || []
-    dayTransactions.push(transaction)
-    transactionsByDay.set(transaction.date, dayTransactions)
+    const day = transaction.date.slice(0, 10)
+    if (transaction.isPendingDelete || day < startKey || day > endKey || !isReportableCashMovement(transaction)) continue
 
-    const prevNet = netByDay.get(transaction.date) || 0
-    netByDay.set(transaction.date, prevNet + transaction.amount)
+    const dayTransactions = transactionsByDay.get(day) || []
+    dayTransactions.push(transaction)
+    transactionsByDay.set(day, dayTransactions)
+
+    const prevNet = netByDay.get(day) || 0
+    netByDay.set(day, prevNet + transaction.amount)
 
     if (transaction.amount > 0) {
-      inflowByDay.set(transaction.date, (inflowByDay.get(transaction.date) || 0) + transaction.amount)
+      inflowByDay.set(day, (inflowByDay.get(day) || 0) + transaction.amount)
     } else if (transaction.amount < 0) {
-      outflowByDay.set(transaction.date, (outflowByDay.get(transaction.date) || 0) + Math.abs(transaction.amount))
+      outflowByDay.set(day, (outflowByDay.get(day) || 0) + Math.abs(transaction.amount))
     }
   }
 

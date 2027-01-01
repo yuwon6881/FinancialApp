@@ -35,6 +35,8 @@ export function RecapStory({ steps, step, onStepChange, finalActions, dismissAct
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      // With a modifier the arrows belong to the browser: Alt or Cmd and Left is its Back.
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
       if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [role="combobox"]')) return
       if (event.key === 'ArrowRight') { event.preventDefault(); onStepChange(Math.min(steps.length - 1, step + 1)) }
       if (event.key === 'ArrowLeft') { event.preventDefault(); onStepChange(Math.max(0, step - 1)) }
@@ -67,10 +69,13 @@ export function RecapStory({ steps, step, onStepChange, finalActions, dismissAct
             variant="tertiary"
             onClick={() => go(index)}
             aria-label={`Chapter ${index + 1}: ${item.title}`}
+            title={item.title}
             aria-current={index === step ? 'step' : undefined}
-            className="h-11 min-w-0 flex-1 rounded-full p-0 hover:bg-transparent lg:h-9"
+            className="h-11 min-w-0 flex-1 flex-col items-stretch justify-center gap-1.5 rounded-control p-0 hover:bg-transparent"
           >
             <span className={cn('h-1 w-full rounded-full transition-colors', index <= step ? 'bg-foreground' : 'bg-foreground/15')} />
+            {/* Seven names do not fit across a phone; there the heading and the Next button carry them. */}
+            <span aria-hidden className={cn('hidden truncate px-0.5 text-micro sm:block', index === step ? 'text-foreground' : 'text-muted-foreground')}>{item.title}</span>
           </Button>
         ))}
       </div>

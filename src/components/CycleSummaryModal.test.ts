@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { DashboardData, Loan, Transaction, WishlistItem } from '../types'
 import { buildCycleSummary, formatRate, formatRateChange, savingsRatePointChange } from '../lib/cycleSummary'
+import { summarizeBillCycle } from '../lib/billCycleSummary'
 
 function dashboard(overrides: Partial<DashboardData> = {}): DashboardData {
   return {
@@ -71,8 +72,8 @@ describe('buildCycleSummary', () => {
       : category)
     const summary = buildCycleSummary(dashboard({ categories }), null, [], 2026, 7, 1)
 
-    expect(summary.envelopes.map(envelope => [envelope.name, envelope.moves])).toEqual([
-      ['Essentials', 0], ['Growth', 0], ['Stability', -300], ['Rewards', 0],
+    expect(summary.envelopes.map(envelope => [envelope.name, envelope.moves.map(move => move.amount)])).toEqual([
+      ['Essentials', []], ['Growth', []], ['Stability', [-300]], ['Rewards', []],
     ])
   })
 
@@ -292,12 +293,18 @@ describe('buildCycleSummary', () => {
   })
 
   it('derives previous-cycle spending, savings, category, and growth comparisons', () => {
+    // Growth closed the last cycle at 120 and moved 40 since. The fund's own change says that, so the
+    // comparison does not need the whole previous dashboard for it.
+    const current = dashboard({
+      categories: dashboard().categories.map(category => category.name === 'Growth'
+        ? { ...category, budget: 120, incomeAllocated: 80, netChange: 40, remaining: 160 } : category),
+    })
     const previous = dashboard({
-      categories: dashboard().categories.map(category => category.name === 'Growth' ? { ...category, remaining: 120 } : category),
+      categories: dashboard().categories.map(category => category.name === 'Growth' ? { ...category, netChange: 90, remaining: 120 } : category),
       stats: { ...dashboard().stats, monthlyInflow: 900, monthlyIncome: 900, monthlyExpenses: 250 },
       monthlyCategoryBreakdown: [{ category: 'Food', amount: 200 }, { category: 'Education', amount: 20 }],
     })
-    const summary = buildCycleSummary(dashboard(), previous, [], 2026, 7, 1)
+    const summary = buildCycleSummary(current, previous, [], 2026, 7, 1)
 
     expect(summary.spendingDelta).toBe(-60)
     expect(summary.savingsRate).toBeCloseTo(0.81)
@@ -307,6 +314,7 @@ describe('buildCycleSummary', () => {
     // The Growth card shows the movement; its detail line names the balance that movement ended
     // at, so the two figures have to travel together.
     expect(summary.growthEnding).toBe(160)
+    expect(summary.growthPreviousDelta).toBe(90)
   })
 
   it('recognizes a truly empty cycle instead of presenting zero as a positive result', () => {
@@ -329,6 +337,163 @@ describe('buildCycleSummary', () => {
 
     expect(summary.categoryLimits.map(item => item.category)).toEqual(['Transport', 'Food'])
     expect(summary.categoryLimitsMet).toBe(1)
+  })
+
+  const bill = (id: string, overrides: Record<string, unknown> = {}) => ({
+    id, recurringPaymentId: id, name: id, amount: 100, paidAmount: 0, remainingAmount: 100, category: 'Bills',
+    ledgerCategory: 'Essentials', dueDate: '2026-07-15', isPaid: false, isDiscarded: false, status: 'Pending' as const, ...overrides,
+  })
+  const entry = (id: string, amount: number, overrides: Partial<Transaction> = {}): Transaction => ({
+    id, date: '2026-07-10', description: id, category: 'Food', ledgerCategory: 'Essentials', amount, ...overrides,
+  })
+
+  it('counts bills as the Bills page does: paused ones wait, unknown ones are not called paid', () => {
+    const activeRecurringPayments = [
+      bill('open'),
+      bill('paused', { isActiveSchedule: false }),
+      bill('skipped', { status: 'Discarded', isDiscarded: true }),
+      bill('paid', { status: 'Paid', isPaid: true, paidAmount: 100, remainingAmount: 0 }),
+      bill('old', { status: 'Paid', isPaid: true, paidAmount: 40, remainingAmount: 0, amount: null, reconstructed: true }),
+    ]
+    const summary = buildCycleSummary(dashboard({ activeRecurringPayments }), null, [], 2026, 7, 1)
+    const shared = summarizeBillCycle(activeRecurringPayments)
+
+    expect(summary).toMatchObject({
+      billsCount: 3, outstandingCount: 1, outstandingTotal: 100, pausedCount: 1, discardedCount: 1,
+      paidBillsCount: 1, unknownBillsCount: 1, paidTotal: 140,
+    })
+    expect([shared.billCount, shared.unpaidCount, shared.leftToPay, shared.paidCount, shared.unknownCount])
+      .toEqual([summary.billsCount, summary.outstandingCount, summary.outstandingTotal, summary.paidBillsCount, summary.unknownBillsCount])
+  })
+
+  it('finds no activity in a cycle whose only bill was skipped or paused', () => {
+    const quiet = (activeRecurringPayments: ReturnType<typeof bill>[]) => buildCycleSummary(dashboard({
+      stats: { ...dashboard().stats, monthlyIncome: 0, monthlyInflow: 0, monthlyExpenses: 0 },
+      monthlyCategoryBreakdown: [], activeRecurringPayments,
+    }), null, [], 2026, 7, 1).hasActivity
+
+    expect(quiet([bill('skipped', { status: 'Discarded', isDiscarded: true }), bill('paused', { isActiveSchedule: false })])).toBe(false)
+    expect(quiet([bill('open')])).toBe(true)
+  })
+
+  it('calls a loan payment ahead only when it covers a later cycle', () => {
+    const loan = (overrides: Partial<Loan> = {}) => ({
+      id: 'loan', name: 'Car loan', recurringPaymentId: 'car', snapshot: { payments: [] }, ...overrides,
+    }) as unknown as Loan
+    const payment = (id: string, due: string) =>
+      entry(id, -100, { date: '2026-07-18', recurringPaymentId: 'car', recurringOccurrenceDate: due })
+    const summarize = (rows: Transaction[], source = loan()) => buildCycleSummary(dashboard(), null, [], 2026, 7, 1, rows, [source])
+
+    // Two days early is on time; the next cycle's instalment is ahead.
+    expect(summarize([payment('early', '2026-07-20')]).loanPaidAheadCount).toBe(0)
+    expect(summarize([payment('next', '2026-08-20')]).loanPaidAheadCount).toBe(1)
+    const payoff = summarize([payment('payoff', '2026-08-20')], loan({ settlementTransactionId: 'payoff' }))
+    expect([payoff.loanPaidAheadCount, payoff.loansPaidOffCount]).toEqual([0, 1])
+  })
+
+  it('lists a reward only in the cycle its ledger entry sits in', () => {
+    const item = wish({ purchaseTransactionId: 'wish-tx' })
+    const moved = entry('wish-tx', -80, { date: '2026-08-04', ledgerCategory: 'Rewards', wishlistItemId: 1 })
+
+    // Claimed in July, entry moved to August: July no longer finds it among its entries.
+    expect(buildCycleSummary(dashboard(), null, [item], 2026, 7, 1, []).purchasedThisCycle).toHaveLength(0)
+    expect(buildCycleSummary(dashboard(), null, [item], 2026, 8, 1, [moved]).purchasedThisCycle).toHaveLength(1)
+  })
+
+  it('says what left the Stability fund, what went back and what is still owed', () => {
+    const data = dashboard({
+      categories: dashboard().categories.map(category => category.name === 'Stability'
+        ? { ...category, netChange: -2200, spent: 2000, remaining: 3000 } : category),
+      stabilityRecovery: {
+        putBackThisCycle: 300, outstandingShortfall: 2000, paymentNextCycle: 667, isDeferred: true, clearedAtTargetThisCycle: 0,
+      } as DashboardData['stabilityRecovery'],
+    })
+    const summary = buildCycleSummary(data, null, [], 2026, 7, 1, [
+      entry('hospital', -2000, { ledgerCategory: 'Stability', category: 'Health' }),
+      entry('card', 600, { ledgerCategory: 'Transfer:Stability->Essentials', category: 'Transfer' }),
+      entry('back', 300, { ledgerCategory: 'Transfer:Rewards->Stability', category: 'Transfer' }),
+    ])
+
+    expect(summary.stability).toMatchObject({
+      spent: 2000, movedOut: 600, putBack: 300, owed: 2000, nextPayment: 667, isDeferred: true, hasDetail: true,
+    })
+    const fund = summary.envelopes.find(envelope => envelope.name === 'Stability')!
+    expect(fund.carriedOver).toBe(5200)
+    expect(fund.moves.map(move => [move.kind, move.amount])).toEqual([['moved-in', 300], ['moved-out', -600]])
+  })
+
+  it('calls a bucket overspent for what this cycle did, not for a card still being paid down', () => {
+    const essentials = (netChange: number) => buildCycleSummary(dashboard({
+      categories: dashboard().categories.map(category => category.name === 'Essentials'
+        ? { ...category, spent: 0, incomeAllocated: 0, netChange, remaining: -500 } : category),
+    }), null, [], 2026, 7, 1).envelopes[0]
+
+    expect(essentials(200)).toMatchObject({ overspent: false, remaining: -500, carriedOver: -700 })
+    expect(essentials(-500)).toMatchObject({ overspent: true, carriedOver: 0 })
+  })
+
+  it('drops archived accounts that hold nothing and keeps the ones that still do', () => {
+    const accounts = [
+      { id: 'old', name: 'Closed', remaining: 0, isArchived: true },
+      { id: 'kept', name: 'Archived with money', remaining: 20, isArchived: true },
+      { id: 'empty', name: 'Open and empty', remaining: 0, isArchived: false },
+    ]
+    const summary = buildCycleSummary(dashboard({
+      categories: dashboard().categories.map(category => category.name === 'Essentials' ? { ...category, accounts } : category),
+    }), null, [], 2026, 7, 1)
+    expect(summary.envelopes[0].accounts.map(account => account.id)).toEqual(['kept', 'empty'])
+  })
+
+  it('treats rounding dust as nothing, for the net, the deltas and the guides', () => {
+    const stats = { ...dashboard().stats, monthlyInflow: 0.3, monthlyExpenses: 0.1 + 0.2 }
+    const previous = dashboard({ stats: { ...stats, monthlyExpenses: 0.3 } })
+    const summary = buildCycleSummary(dashboard({
+      stats,
+      categories: dashboard().categories.map(category => ({ ...category, netChange: 1e-13 })),
+      categoryLimitProgress: [
+        { category: 'Food', limit: 100, spent: 100.001, remaining: -0.001, pendingCommitted: 0, projectedSpend: 100.001, percentUsed: 1.00001, status: 'LimitReached' },
+      ],
+    }), previous, [], 2026, 7, 1)
+
+    expect([summary.net, summary.spendingDelta, summary.growthDelta]).toEqual([0, 0, 0])
+    // The header and the row read the same flag, so they cannot disagree.
+    expect(summary.categoryLimits[0]).toMatchObject({ exceeded: false, reached: true })
+    expect(summary.categoryLimitsMet).toBe(1)
+  })
+
+  it('splits what was spent by where it came from, without counting an expense twice', () => {
+    const summary = buildCycleSummary(dashboard({
+      cycleSummaryInsights: {
+        cycleLengthDays: 31, noSpendDays: 20, transactionCount: 4, committedSpend: 50, discretionarySpend: 700,
+        velocityFirstHalf: 750, velocitySecondHalf: 0,
+      },
+    }), null, [], 2026, 7, 1, [
+      entry('bill', -50, { recurringPaymentId: 'bill', ledgerCategory: 'Stability' }),
+      entry('trip', -400, { savingsGoalId: 3, description: 'Completed commitment: Trip' }),
+      entry('hospital', -200, { ledgerCategory: 'Stability' }),
+      entry('food', -100),
+      entry('goal-interest-v2-3-a', 5, { category: 'Adjustment', ledgerCategory: 'Rewards' }),
+    ])
+
+    expect(summary.spendingSources).toEqual([
+      { label: 'Linked to bills', amount: 50 },
+      { label: 'Completed commitments', amount: 400 },
+      { label: 'From the Stability fund', amount: 200 },
+      { label: 'Other expenses', amount: 100 },
+    ])
+    expect(summary.completedCommitments).toEqual([{ id: 'trip', name: 'Trip', amount: 400 }])
+    expect(summary.commitmentInterest).toBe(5)
+    // An odd number of days gives the first half the extra one.
+    expect(summary.spendingHalves.map(half => [half.from, half.to, half.days]))
+      .toEqual([['2026-07-01', '2026-07-16', 16], ['2026-07-17', '2026-07-31', 15]])
+  })
+
+  it('orders equal categories and equal shifts by name', () => {
+    const monthlyCategoryBreakdown = [{ category: 'Travel', amount: 50 }, { category: 'Books', amount: 50 }]
+    const summary = buildCycleSummary(dashboard({ monthlyCategoryBreakdown }), dashboard({ monthlyCategoryBreakdown: [] }), [], 2026, 7, 1)
+    expect(summary.topCategories.map(category => category.category)).toEqual(['Books', 'Travel'])
+    expect(summary.biggestCategoryShift?.category).toBe('Books')
+    expect(summary.categoriesTotal).toBe(100)
   })
 })
 
