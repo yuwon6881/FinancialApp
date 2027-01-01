@@ -3,6 +3,7 @@ import type { IncomeAllocations } from './incomeSplitProjection'
 import { buildIncomeSplitRows } from './incomeSplitProjection'
 import { accountAmount } from './accountAttribution'
 import { chargeCountsSinceStatement } from './cardStatementDates'
+import { financialDate } from './financialDate'
 import { roundMoney } from './money'
 import type { QueuedOp } from './outbox'
 import { incomeAllocationsAt, incomePlanTime } from './outboxProjectionRows'
@@ -39,6 +40,7 @@ function asTransaction(value: unknown, fallbackId?: string): Transaction | null 
       : undefined,
     isAccountBalanceAdjustment: raw.isAccountBalanceAdjustment === true,
     postsNextStatement: raw.postsNextStatement === true,
+    wishlistItemId: typeof raw.wishlistItemId === 'number' ? raw.wishlistItemId : undefined,
   }
 }
 
@@ -112,22 +114,70 @@ export function projectAccountBalances(
     .filter(account => typeof account.statementDate === 'string' && typeof account.chargedSinceStatement === 'number')
     .map(account => [account.id, account.chargedSinceStatement as number]))
   const operations = activeOps
-    .filter(operation => operation.entity === 'transaction' || operation.entity === 'ledgerAccountReconcile')
+    .filter(operation =>
+      operation.entity === 'transaction'
+      || operation.entity === 'ledgerAccountReconcile'
+      || (operation.entity === 'recurringOccurrence' && operation.type === 'settle')
+      || (operation.entity === 'recurringPayment' && operation.type === 'payEarly')
+      || (operation.entity === 'wishlistItem' && ['purchase', 'unpurchase', 'delete'].includes(operation.type)))
     .sort((left, right) => left.createdAt - right.createdAt)
+  const projectedById = new Map<string, Transaction>()
 
   for (const operation of operations) {
     // A salary is split by the plan in force when it was posted: an edit keeps its original time.
     const planFor = (postedAt?: string) =>
       incomeAllocationsAt(incomeAllocations, activeOps, incomePlanTime(operation, postedAt), incomePlanHistory)
+    const apply = (transaction: Transaction, direction: 1 | -1, plannedAt = transaction.postedAt) =>
+      addDelta(balances, transaction, projectedAccounts, accountsById, planFor(plannedAt), direction, statementCharges)
+    const addOnce = (transaction: Transaction | null) => {
+      if (!transaction || confirmedTransactionIds.has(transaction.id) || projectedById.has(transaction.id)) return
+      apply(transaction, 1)
+      projectedById.set(transaction.id, transaction)
+    }
+    const findRow = (matches: (transaction: Transaction) => boolean) =>
+      [...projectedById.values()].find(matches) ?? baseTransactions.find(matches)
+    const takeBack = (transaction?: Transaction) => {
+      if (!transaction) return
+      apply(transaction, -1)
+      projectedById.delete(transaction.id)
+    }
     if (operation.entity === 'ledgerAccountReconcile') {
       if (operation.type !== 'add') continue
       applyReconciliation(operation, projectedAccounts, accountsById, balances)
       continue
     }
+    if ((operation.entity === 'recurringOccurrence' && operation.type === 'settle')
+      || (operation.entity === 'recurringPayment' && operation.type === 'payEarly')) {
+      if (operation.payload?.status === 'Discarded') continue
+      addOnce(asTransaction((operation.isCompleted ? operation.payload?.resultTransaction : undefined)
+        ?? operation.payload?.optimisticTransaction))
+      continue
+    }
+    if (operation.entity === 'wishlistItem') {
+      if (operation.type === 'purchase') {
+        const price = Math.abs(Number(operation.payload?.price ?? 0))
+        const queuedAt = new Date(operation.createdAt)
+        // What the balances read from it; the row shown in the Ledger is built with the other rows.
+        if (price > 0) addOnce(asTransaction({
+          ...operation.payload,
+          date: operation.payload?.date ?? financialDate(queuedAt),
+          postedAt: operation.payload?.postedAt ?? queuedAt.toISOString(),
+          id: operation.payload?.purchaseTransactionId ?? `wishlist-purchase-${operation.targetId}`,
+          ledgerCategory: 'Rewards',
+          amount: -price,
+          wishlistItemId: Number(operation.targetId),
+        }))
+      } else {
+        const wasDeleted = operation.type === 'delete'
+        const source = (wasDeleted ? operation.payload?.undoSnapshot : operation.payload) as { purchaseTransactionId?: unknown } | undefined
+        const paidAs = (row: Transaction) => String(row.id) === source?.purchaseTransactionId
+        takeBack((wasDeleted ? findRow(row => row.wishlistItemId != null && String(row.wishlistItemId) === operation.targetId) : undefined)
+          ?? findRow(paidAs))
+      }
+      continue
+    }
     if (operation.type === 'add') {
-      const transaction = currentTransaction(operation)
-      if (transaction && !confirmedTransactionIds.has(transaction.id))
-        addDelta(balances, transaction, projectedAccounts, accountsById, planFor(transaction.postedAt), 1, statementCharges)
+      addOnce(currentTransaction(operation))
       continue
     }
     if (operation.type === 'bulkAdd') {
@@ -137,17 +187,17 @@ export function projectAccountBalances(
         // A failed bulk request can already have committed its first rows. Their effects are in
         // the canonical snapshot; replaying their stable IDs on retry must not add them again.
         if (transaction && !confirmedTransactionIds.has(transaction.id))
-          addDelta(balances, transaction, projectedAccounts, accountsById, planFor(transaction.postedAt), 1, statementCharges)
+          apply(transaction, 1)
       }
       continue
     }
     if (operation.type === 'update') {
       const previousRows = snapshotTransactions(operation, baseTransactions)
       for (const previous of previousRows)
-        addDelta(balances, previous, projectedAccounts, accountsById, planFor(previous.postedAt), -1, statementCharges)
+        apply(previous, -1)
       const next = currentTransaction(operation)
       // The server keeps an edited row's original posting time, and so its plan.
-      if (next) addDelta(balances, next, projectedAccounts, accountsById, planFor(previousRows[0]?.postedAt ?? next.postedAt), 1, statementCharges)
+      if (next) apply(next, 1, previousRows[0]?.postedAt ?? next.postedAt)
       continue
     }
     if (operation.type === 'bulkMove' && statementCharges.size > 0) {
@@ -158,19 +208,19 @@ export function projectAccountBalances(
         const date = moves.get(previous.id)
         if (!date || date === previous.date) continue
         // Changing the date leaves account balances intact but can move a charge across the close.
-        addDelta(balances, previous, projectedAccounts, accountsById, planFor(previous.postedAt), -1, statementCharges)
-        addDelta(balances, { ...previous, date }, projectedAccounts, accountsById, planFor(previous.postedAt), 1, statementCharges)
+        apply(previous, -1)
+        apply({ ...previous, date }, 1)
       }
       continue
     }
     if (operation.type === 'delete' || operation.type === 'bulkDelete') {
       for (const previous of snapshotTransactions(operation, baseTransactions))
-        addDelta(balances, previous, projectedAccounts, accountsById, planFor(previous.postedAt), -1, statementCharges)
+        apply(previous, -1)
       continue
     }
     if (operation.type === 'bulkRestore') {
       for (const restored of snapshotTransactions(operation, baseTransactions))
-        addDelta(balances, restored, projectedAccounts, accountsById, planFor(restored.postedAt), 1, statementCharges)
+        apply(restored, 1)
     }
   }
 

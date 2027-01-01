@@ -240,7 +240,9 @@ export async function drainQueue(deps: DrainQueueDeps): Promise<void> {
           }
         }
 
-        if (nextOp.type === 'add' || nextOp.type === 'restore') noteSent([nextOp])
+        if (nextOp.type === 'add' || nextOp.type === 'restore' || nextOp.type === 'settle' || nextOp.type === 'purchase' || nextOp.type === 'delete') {
+          noteSent([nextOp])
+        }
         const result = await dispatchFn(nextOp)
         let completedOp = nextOp
         if (nextOp.entity === 'recurringPayment' && nextOp.type === 'payEarly' && isPayEarlyResult(result)) {

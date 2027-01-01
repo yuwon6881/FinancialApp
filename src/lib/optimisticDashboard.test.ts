@@ -766,4 +766,81 @@ describe('computeOptimisticDashboard', () => {
       expect(result.skippedBills).toEqual([])
     })
   })
+
+  describe('offline account opening balance and paused bill totals', () => {
+    it('projects a newly added account opening balance onto its bucket, account line, and total balance', () => {
+      const base: DashboardData = {
+        ...dashboard(),
+        categories: dashboard().categories.map(category => category.name === 'Essentials'
+          ? {
+              ...category,
+              accounts: [
+                { id: 'bank', name: 'Bank', remaining: 330 },
+                { id: 'acct-new', name: 'Cash jar', remaining: 0 },
+              ],
+            }
+          : category),
+      }
+      const addAccount = op({
+        id: 'op-acct-add',
+        entity: 'ledgerAccount',
+        type: 'add',
+        targetId: 'acct-new',
+        createdAt: Date.parse('2026-08-15T12:00:00.000Z'),
+        payload: { id: 'acct-new', name: 'Cash jar', bucket: 'Essentials', kind: 'Cash', openingAmount: 250, remaining: 250 },
+      })
+
+      const result = computeOptimisticDashboard(base, { activeOps: [addAccount], transactions: baseTransactions() })!
+      const essentials = result.categories.find(category => category.name === 'Essentials')!
+      expect(essentials.remaining).toBe(580)
+      expect(essentials.netChange).toBe(480)
+      expect(essentials.accounts?.find(account => account.id === 'acct-new')?.remaining).toBe(250)
+      expect(result.stats.totalBalance).toBe(730)
+    })
+
+    it('frees pending spending-limit and Stability commitments when a bill is paused or deleted offline', () => {
+      const base: DashboardData = {
+        ...dashboard(recovery({ essentialsCommitted: 150, growthCommitted: 0, rewardsCommitted: 0 })),
+        activeRecurringPayments: [{
+          id: 'occ-1',
+          recurringPaymentId: 'rp-1',
+          name: 'Gym',
+          amount: 100,
+          scheduledAmount: 100,
+          paidAmount: 0,
+          remainingAmount: 100,
+          category: 'Food',
+          ledgerCategory: 'Essentials',
+          dueDate: '2026-08-25',
+          isPaid: false,
+          isDiscarded: false,
+          status: 'Pending',
+          isActiveSchedule: true,
+        }],
+        categoryLimitProgress: [{
+          category: 'Food',
+          limit: 200,
+          spent: 20,
+          remaining: 180,
+          pendingCommitted: 100,
+          projectedSpend: 120,
+          percentUsed: 0.1,
+          status: 'OnTrack',
+          confidence: 'Low',
+        }],
+      }
+
+      const pauseBill = op({
+        id: 'op-pause',
+        entity: 'recurringPayment',
+        type: 'toggle',
+        targetId: 'rp-1',
+        payload: { active: false },
+      })
+
+      const result = computeOptimisticDashboard(base, { activeOps: [pauseBill], transactions: baseTransactions() })!
+      expect(result.categoryLimitProgress?.[0].pendingCommitted).toBe(0)
+      expect(result.stabilityRecovery?.essentialsCommitted).toBe(50)
+    })
+  })
 })

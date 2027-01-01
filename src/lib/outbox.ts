@@ -103,7 +103,8 @@ export function applyOpsToList<T extends ProjectionRow>(
           (op.entity === 'recurringPayment' && op.type === 'payEarly') ||
           (op.entity === 'recurringOccurrence' && op.type === 'settle') ||
           (op.entity === 'category' && (op.type === 'delete' || op.type === 'cleanup')) ||
-          (op.entity === 'ledgerAccountReconcile' && op.type === 'add')
+          (op.entity === 'ledgerAccountReconcile' && op.type === 'add') ||
+          (op.entity === 'ledgerAccount' && op.type === 'add' && Math.abs(Number(op.payload?.openingAmount ?? 0)) >= 0.005)
         )
       ]
     : entity === 'recurringPayment'

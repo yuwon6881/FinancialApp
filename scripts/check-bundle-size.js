@@ -318,7 +318,9 @@ const precacheFiles = walkFiles(path.join(process.cwd(), 'dist')).filter(filePat
   if (/^(icon-512.*|icon-192-maskable|apple-touch-icon)\.png$/.test(name)) return false
   // The assistant, the token list and the forecast, which only the server can answer. Leaving the
   // forecast out pays for what search learned to find (3051 kB before, 3085 with both, 3026 after).
-  if (/^(AiAssistantPanel|aiActions|PersonalApiTokensBody|ForecastView)-.*\.js$/.test(name)) return false
+  // The password sheet too, whose password and fingerprint the server checks. It pays for queued bill
+  // payments and purchases showing in the account balances (3073.66 kB before).
+  if (/^(AiAssistantPanel|aiActions|PersonalApiTokensBody|ForecastView|PasswordPromptModal)-.*\.js$/.test(name)) return false
   // Vault steps only the server can carry out: previewing, uploading, resending, moving and clearing out a year.
   // Leaving the preview sheet out pays for the skipped-bill undo, account sheet and multi-bucket trend additions
   // (3078.59 kB before, ~3066 kB after).

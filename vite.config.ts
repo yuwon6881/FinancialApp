@@ -277,6 +277,7 @@ export default defineConfig(({ mode }) => {
         // qrcode is only dynamically imported during online 2FA setup alongside api.setupTotp.
         // The assistant, the actions it asks for and the token list are the server's work too; opened
         // offline they explain themselves instead. SourceAppsSheet picks Android apps.
+        // The password sheet too: the server checks both the password and the fingerprint it takes.
         // The home screen icons are read once by the phone, while it installs the app from the network.
         // Notifications use the other two, which stay.
         // The next release removes all of these files but the icons from the server while installed apps still ask for them,
@@ -284,7 +285,7 @@ export default defineConfig(({ mode }) => {
         globIgnores: ['**/UiSpecimen-*.js', '**/pdf-*.js', '**/financial-realtime-*.js', '**/firebase-push-*.js', '**/native-plugins-*.js', '**/qrcode-*.js',
           '**/stagedDocumentUpload-*.js', '**/stagedDocumentRetry-*.js', '**/DocumentPreviewSheet-*.js', '**/DocumentUploadSheet-*.js', '**/DocumentMoveSheet-*.js', '**/ExpiredYearDeleteModal-*.js',
           '**/PurchaseCaptureBridge-*.js', '**/PermissionSetupHost-*.js', '**/SourceAppsSheet-*.js',
-          '**/AiAssistantPanel-*.js', '**/aiActions-*.js', '**/PersonalApiTokensBody-*.js', '**/ForecastView-*.js',
+          '**/AiAssistantPanel-*.js', '**/aiActions-*.js', '**/PersonalApiTokensBody-*.js', '**/ForecastView-*.js', '**/PasswordPromptModal-*.js',
           '**/icon-512*.png', '**/icon-192-maskable.png', '**/apple-touch-icon.png'],
       }
     })] : []),
@@ -413,6 +414,8 @@ export default defineConfig(({ mode }) => {
     ],
   },
   build: {
+    // Older browsers get a plain preload instead, so the startup files need not carry the stand-in.
+    modulePreload: { polyfill: false },
     rollupOptions: {
       output: {
         codeSplitting: {

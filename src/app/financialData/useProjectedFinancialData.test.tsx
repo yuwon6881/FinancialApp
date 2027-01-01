@@ -76,4 +76,17 @@ describe('a bucket and the accounts under it', () => {
     }
     expect(essentials({ activeOps: [addAccount, move] })).toMatchObject({ remaining: 300, accounts: [['bank', 230], ['cash', 70]] })
   })
+
+  it('keeps bucket, account line, and ledger in step for an offline account with an opening balance', () => {
+    const addAccount = {
+      id: 'op-cash-open', entity: 'ledgerAccount', type: 'add', targetId: 'cash',
+      createdAt: Date.parse('2026-08-12T12:00:00.000Z'), retryCount: 0,
+      payload: { id: 'cash', name: 'Cash', bucket: 'Essentials', kind: 'Cash', openingAmount: 150, remaining: 150 },
+    } as unknown as QueuedOp
+    expect(essentials({ activeOps: [addAccount] })).toEqual({
+      remaining: 450,
+      accounts: [['bank', 300], ['cash', 150]],
+      rows: ['cash-opening'],
+    })
+  })
 })

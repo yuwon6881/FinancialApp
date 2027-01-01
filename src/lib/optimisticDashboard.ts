@@ -213,12 +213,27 @@ export function computeOptimisticDashboard(
   const settingsOperations = activeOps.filter(operation =>
     operation.entity === 'settings' && operation.type === 'update')
   const hasSettingsProjection = settingsOperations.length > 0
+  const hasRecurringScheduleProjection = activeOps.some(operation => operation.entity === 'recurringPayment')
   const hasTransactionProjection = activeOps.some(operation =>
     operation.entity === 'transaction' ||
     operation.entity === 'ledgerAccountReconcile' ||
+    (operation.entity === 'ledgerAccount' && operation.type === 'add' && Math.abs(Number(operation.payload?.openingAmount ?? 0)) >= 0.005) ||
     (operation.entity === 'wishlistItem' && ['purchase', 'unpurchase', 'delete'].includes(operation.type)) ||
     (operation.entity === 'recurringPayment' && operation.type === 'payEarly') ||
     (operation.entity === 'recurringOccurrence' && operation.type === 'settle'))
+  const updateCommittedPools = () => {
+    if (!data.stabilityRecovery) return
+    // A bill settled, paused, or deleted in the queue changes what its bucket holds back.
+    const stillReserved = (committed: number, bucket: string) =>
+      Math.max(0, Math.round((committed - pendingBucketBills(dashboardData, bucket) + pendingBucketBills(data, bucket)) * 100) / 100)
+    const { essentialsCommitted, growthCommitted, rewardsCommitted } = data.stabilityRecovery
+    data.stabilityRecovery = {
+      ...data.stabilityRecovery,
+      essentialsCommitted: stillReserved(essentialsCommitted, 'Essentials'),
+      rewardsCommitted: stillReserved(rewardsCommitted, 'Rewards'),
+      ...(growthCommitted !== undefined && { growthCommitted: stillReserved(growthCommitted, 'Growth') }),
+    }
+  }
 
   const selectedMonth = MONTH_NAMES.indexOf(data.setting.selectedMonth) + 1
   const selectedRange = getCycleRangeDates(
@@ -261,9 +276,9 @@ export function computeOptimisticDashboard(
   }
 
   if (!hasTransactionProjection) {
-    // A queued limit or category edit changes which guides this cycle tracks even when no
-    // transaction moved, so Settings and the dashboard agree before the edit syncs.
-    if (activeOps.some(operation => operation.entity === 'category')) {
+    // A queued limit/category edit or paused/deleted bill changes spending-limit progress even
+    // when no transaction moved, so Settings, Plan, and the dashboard agree before sync.
+    if (hasRecurringScheduleProjection || activeOps.some(operation => operation.entity === 'category')) {
       data.categoryLimitProgress = projectCategoryLimitProgress({
         progress: data.categoryLimitProgress ?? [],
         activeOps,
@@ -275,6 +290,7 @@ export function computeOptimisticDashboard(
         today: financialDate(),
       })
     }
+    if (hasRecurringScheduleProjection) updateCommittedPools()
     if (hasSettingsProjection) {
       const income = transactions.filter(row => inSelectedCycle(row) && isReportableIncome(row))
       applyPlannedShares(data, dashboardData, activeOps, income, income, selectedEnd)
@@ -554,17 +570,7 @@ export function computeOptimisticDashboard(
 
   const stabilityDelta = bucketDeltas.get('Stability') || 0
   if (data.stabilityRecovery) {
-    // A bill settled in the queue has already left its bucket's balance, so it stops being reserved
-    // there too; counting it twice held the put-back suggestion below what the bucket can give.
-    const stillReserved = (committed: number, bucket: string) =>
-      Math.max(0, Math.round((committed - pendingBucketBills(dashboardData, bucket) + pendingBucketBills(data, bucket)) * 100) / 100)
-    const { essentialsCommitted, growthCommitted, rewardsCommitted } = data.stabilityRecovery
-    data.stabilityRecovery = {
-      ...data.stabilityRecovery,
-      essentialsCommitted: stillReserved(essentialsCommitted, 'Essentials'),
-      rewardsCommitted: stillReserved(rewardsCommitted, 'Rewards'),
-      ...(growthCommitted !== undefined && { growthCommitted: stillReserved(growthCommitted, 'Growth') }),
-    }
+    updateCommittedPools()
     projectRecovery(
       baseCycleTransactions,
       projectedCycleTransactions,

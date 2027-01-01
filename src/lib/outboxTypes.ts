@@ -126,8 +126,9 @@ export interface QueuedOp {
   isCompleted?: boolean
   isUndo?: boolean
   /**
-   * The request for this new record has left the device at least once. Without an answer it may be
-   * saved already, and the server then keeps what it has for a repeat of the same id.
+   * The request has left the device at least once. Without an answer it may be saved already, so a
+   * later change may not fold into it or cancel it out: a new record, a settlement, a purchase, a
+   * skip, a delete and a restore each have to reach the server as they were sent.
    */
   wasSent?: boolean
   /** Message from the last failed dispatch attempt, set only once an op is moved to failedOps. */

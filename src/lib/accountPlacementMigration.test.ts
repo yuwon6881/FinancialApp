@@ -194,3 +194,78 @@ describe('a due bill waiting to be sent', () => {
     expect(migrateAccountPlacementOperations([skipped], [], accounts, [])).toMatchObject({ pendingOps: [skipped], failedOps: [], reviewCount: 0 })
   })
 })
+
+describe('accounts changed or added offline', () => {
+  it('keeps an op on a newly added offline account instead of rewriting or failing it', () => {
+    const accounts = [
+      account('essentials-1', 'Essentials'),
+      account('essentials-new', 'Essentials', { isPendingSync: true }),
+    ]
+    const addAccount = op({
+      id: 'op-add-acct',
+      entity: 'ledgerAccount',
+      type: 'add',
+      targetId: 'essentials-new',
+      payload: { id: 'essentials-new', name: 'Travel card', bucket: 'Essentials', kind: 'Bank' },
+    })
+    const spend = op({
+      id: 'op-spend',
+      entity: 'transaction',
+      type: 'add',
+      targetId: 'tx-new',
+      payload: { ledgerCategory: 'Essentials', accountId: 'essentials-new', amount: -25 },
+    })
+
+    const result = migrateAccountPlacementOperations([addAccount, spend], [], accounts)
+
+    expect(result.failedOps).toEqual([])
+    expect(result.reviewCount).toBe(0)
+    expect(result.pendingOps.find(item => item.id === 'op-spend')?.payload?.accountId).toBe('essentials-new')
+  })
+
+  it('keeps an op on an existing account that was renamed or reconciled offline', () => {
+    const accounts = [
+      account('essentials-1', 'Essentials', { isPendingSync: true }),
+      account('essentials-2', 'Essentials'),
+    ]
+    const rename = op({
+      id: 'op-rename',
+      entity: 'ledgerAccount',
+      type: 'update',
+      targetId: 'essentials-1',
+      payload: { id: 'essentials-1', name: 'Main Bank', bucket: 'Essentials', kind: 'Bank', isArchived: false },
+    })
+    const spend = op({
+      id: 'op-spend',
+      entity: 'transaction',
+      type: 'add',
+      targetId: 'tx-1',
+      payload: { ledgerCategory: 'Essentials', accountId: 'essentials-1', amount: -10 },
+    })
+
+    const result = migrateAccountPlacementOperations([rename, spend], [], accounts)
+
+    expect(result.failedOps).toEqual([])
+    expect(result.reviewCount).toBe(0)
+    expect(result.pendingOps.find(item => item.id === 'op-spend')?.payload?.accountId).toBe('essentials-1')
+  })
+
+  it('does not treat an account queued for deletion as live', () => {
+    const accounts = [
+      account('essentials-1', 'Essentials', { isPendingDelete: true }),
+      account('essentials-2', 'Essentials'),
+    ]
+    const missing = op({
+      id: 'op-missing',
+      entity: 'transaction',
+      type: 'add',
+      targetId: 'tx-1',
+      payload: { ledgerCategory: 'Essentials', accountId: undefined, amount: -10 },
+    })
+
+    const result = migrateAccountPlacementOperations([missing], [], accounts)
+
+    expect(result.failedOps).toEqual([])
+    expect(result.pendingOps[0].payload?.accountId).toBe('essentials-2')
+  })
+})

@@ -394,4 +394,122 @@ describe('projectAccountBalances', () => {
     expect(completedChangedAcc?.isPendingSync).toBe(false)
     expect(completedChangedAcc?.pendingSyncOperationId).toBeUndefined()
   })
+
+  it('projects a queued bill payment onto the paying account and credit card statement', () => {
+    const card: LedgerAccount = {
+      ...accounts[0], id: 'visa', kind: 'CreditCard', remaining: -200,
+      statementDay: 15, statementDate: '2026-11-15', chargedSinceStatement: 30,
+    }
+    const settleOp = op({
+      id: 'op-bill',
+      entity: 'recurringOccurrence',
+      type: 'settle',
+      targetId: 'rp-1:2026-11-20',
+      payload: {
+        recurringPaymentId: 'rp-1',
+        occurrenceDate: '2026-11-20',
+        status: 'Paid',
+        accountId: 'visa',
+        optimisticTransaction: baseTransaction({
+          id: 'tx-bill-1',
+          date: '2026-11-20',
+          amount: -45,
+          accountId: 'visa',
+          recurringPaymentId: 'rp-1',
+          recurringOccurrenceDate: '2026-11-20',
+        }) as unknown as OutboxPayload,
+      },
+    })
+
+    const projected = projectAccountBalances([accounts[0], card], [settleOp])
+    expect(projected.find(a => a.id === 'visa')).toMatchObject({ remaining: -245, chargedSinceStatement: 75 })
+
+    // Already present in the server snapshot: must not double-count.
+    const confirmedTx = baseTransaction({ id: 'tx-bill-1', date: '2026-11-20', amount: -45, accountId: 'visa' })
+    const afterRefresh = projectAccountBalances([accounts[0], card], [{ ...settleOp, isCompleted: true }], [confirmedTx])
+    expect(afterRefresh.find(a => a.id === 'visa')).toMatchObject({ remaining: -200, chargedSinceStatement: 30 })
+
+    // Skipping a bill moves no money.
+    const skipOp = op({
+      id: 'op-skip',
+      entity: 'recurringOccurrence',
+      type: 'settle',
+      targetId: 'rp-1:2026-11-20',
+      payload: {
+        status: 'Discarded',
+        optimisticTransaction: baseTransaction({ id: 'tx-skip', amount: 0, ledgerCategory: 'Discarded', accountId: 'visa' }) as unknown as OutboxPayload,
+      },
+    })
+    expect(projectAccountBalances([accounts[0], card], [skipOp]).find(a => a.id === 'visa')?.remaining).toBe(-200)
+  })
+
+  it('projects legacy payEarly settlements onto the paying account', () => {
+    const payEarly = op({
+      id: 'op-early',
+      entity: 'recurringPayment',
+      type: 'payEarly',
+      targetId: 'rp-1',
+      payload: {
+        accountId: 'essentials',
+        optimisticTransaction: baseTransaction({ id: 'tx-early', amount: -30, accountId: 'essentials' }) as unknown as OutboxPayload,
+      },
+    })
+    const result = projectAccountBalances(accounts, [payEarly])
+    expect(result.find(a => a.id === 'essentials')?.remaining).toBe(70)
+  })
+
+  it('projects reward claim, unclaim, and claimed-reward delete onto the Rewards account', () => {
+    const rewardsAccounts = [accounts[0], { ...accounts[1], remaining: 300 }]
+    const purchaseOp = op({
+      id: 'op-claim',
+      entity: 'wishlistItem',
+      type: 'purchase',
+      targetId: '7',
+      createdAt: 1,
+      payload: { name: 'Headphones', price: 120, date: '2026-08-10', purchaseTransactionId: 'tx-claim-7', accountId: 'rewards' },
+    })
+
+    const afterClaim = projectAccountBalances(rewardsAccounts, [purchaseOp])
+    expect(afterClaim.find(a => a.id === 'rewards')?.remaining).toBe(180)
+
+    // Unclaiming an already-queued claim restores the balance to 300.
+    const unclaimQueued = op({
+      id: 'op-unclaim',
+      entity: 'wishlistItem',
+      type: 'unpurchase',
+      targetId: '7',
+      createdAt: 2,
+      payload: { purchaseTransactionId: 'tx-claim-7' },
+    })
+    expect(projectAccountBalances(rewardsAccounts, [purchaseOp, unclaimQueued]).find(a => a.id === 'rewards')?.remaining).toBe(300)
+
+    // Deleting the reward gives the claim back too, even when its saved copy is from before the claim.
+    const deleteQueued = op({
+      id: 'op-del-queued',
+      entity: 'wishlistItem',
+      type: 'delete',
+      targetId: '7',
+      createdAt: 2,
+      payload: { undoSnapshot: { id: 7, isPurchased: false } },
+    })
+    expect(projectAccountBalances(rewardsAccounts, [purchaseOp, deleteQueued]).find(a => a.id === 'rewards')?.remaining).toBe(300)
+
+    // Deleting a confirmed claimed reward restores its linked transaction amount.
+    const confirmedClaimTx = baseTransaction({
+      id: 'tx-claim-7',
+      ledgerCategory: 'Rewards',
+      amount: -120,
+      accountId: 'rewards',
+      wishlistItemId: 7,
+    })
+    const deleteClaimed = op({
+      id: 'op-del-wish',
+      entity: 'wishlistItem',
+      type: 'delete',
+      targetId: '7',
+      createdAt: 3,
+      payload: { undoSnapshot: { id: 7, isPurchased: true, purchaseTransactionId: 'tx-claim-7' } },
+    })
+    expect(projectAccountBalances(rewardsAccounts, [deleteClaimed], [confirmedClaimTx]).find(a => a.id === 'rewards')?.remaining).toBe(420)
+  })
 })

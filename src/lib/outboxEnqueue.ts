@@ -222,9 +222,9 @@ export function enqueue(
   if (type === 'add') {
     if (hasQueuedDelete) {
       // A queued delete + a re-add of the same id cancel out (e.g. undoing a
-      // not-yet-synced delete). The row still exists server-side, so just drop
-      // the pending delete instead of round-tripping delete-then-add.
-      const deleteNotInFlight = queuedDelete !== undefined && !activeSyncOpIds?.has(queuedDelete.id)
+      // not-yet-synced delete). Once the delete has left the device it may have
+      // already removed the row server-side, so the re-add must go out after it.
+      const deleteNotInFlight = queuedDelete !== undefined && !queuedDelete.wasSent && !activeSyncOpIds?.has(queuedDelete.id)
       if (deleteNotInFlight) {
         return queue.filter(op => !(sameTarget(op) && op.type === 'delete'))
       }
@@ -294,7 +294,7 @@ export function enqueue(
 
   if (type === 'unpurchase') {
     const queuedPurchase = queue.find(op => sameTarget(op) && op.type === 'purchase')
-    if (queuedPurchase && !activeSyncOpIds?.has(queuedPurchase.id)) {
+    if (queuedPurchase && !queuedPurchase.wasSent && !activeSyncOpIds?.has(queuedPurchase.id)) {
       return queue.filter(op => !(sameTarget(op) && op.type === 'purchase'))
     }
     if (queue.some(op => sameTarget(op) && op.type === 'unpurchase')) {

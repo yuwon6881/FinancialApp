@@ -101,21 +101,41 @@ export function createOutboxRefreshHandler(options: UseOutboxRefreshOptions) {
       }
     }
 
+    const reconcileOnDemandAfterFullBootstrap = async (hints?: RefreshHintSummary) => {
+      if (loanData.hasLoadedFromServer
+        && (hints?.slices.includes('loans')
+          || ops.some(op => op.entity === 'loan' || op.entity === 'transaction' || op.entity === 'recurringPayment' || op.entity === 'recurringOccurrence'))) {
+        await loanData.refresh()
+      }
+      if (hints?.slices.includes('investments') || ops.some(op => op.entity.startsWith('investment'))) {
+        await reconcileInvestmentViews(ops.map(op => op.id))
+      }
+      if (documentsNeedRefresh
+        || hints?.slices.includes('documents')
+        || ops.some(op => op.entity === 'vaultDocument' || op.entity.startsWith('taxRelief'))) {
+        await awaitDocumentReconciliation()
+      }
+    }
+
+    // Until the initial full bootstrap has completed, a partial refresh or single-entity fast path
+    // would abort startup bootstrap, mark the server awake, and leave every other slice unloaded.
+    const needsInitialBootstrap = !isServerAwakeRef.current
+
     // The collector is the compatibility boundary. A batch with valid server hints gets one
     // partial bootstrap request; missing, malformed, unknown, or conservative `all` metadata uses
     // the existing full bootstrap fallback. This must run before the legacy entity fast paths so a
     // valid multi-slice response cannot be reduced to one store refresh.
     if (refreshHints !== undefined) {
-      const partialSlices = refreshHints.seen && !refreshHints.requiresFull
+      const partialSlices = !needsInitialBootstrap && refreshHints.seen && !refreshHints.requiresFull
         ? [...refreshHints.slices]
         : []
       // Attached-document uploads/deletes are performed after the transaction mutation has
       // succeeded, so their response headers are not present in the snapshot received from the
       // outbox collector. Include the authoritative Vault slice explicitly.
-      if (documentsNeedRefresh && !refreshHints.requiresFull && !partialSlices.includes('documents')) {
+      if (!needsInitialBootstrap && documentsNeedRefresh && !refreshHints.requiresFull && !partialSlices.includes('documents')) {
         partialSlices.push('documents')
       }
-      if (refreshHints.seen && !refreshHints.requiresFull && partialSlices.length === 0) {
+      if (!needsInitialBootstrap && refreshHints.seen && !refreshHints.requiresFull && partialSlices.length === 0) {
         unconfirmedSettingWritesRef.current.clear()
         setError(null)
         isServerAwakeRef.current = true
@@ -129,96 +149,101 @@ export function createOutboxRefreshHandler(options: UseOutboxRefreshOptions) {
         undefined,
         partialSlices.length > 0 ? partialSlices : undefined,
       )
+      if (partialSlices.length === 0) {
+        await reconcileOnDemandAfterFullBootstrap(refreshHints)
+      }
       unconfirmedSettingWritesRef.current.clear()
       setError(null)
       isServerAwakeRef.current = true
       return
     }
 
-    const onlyInvestments = ops.length > 0 && ops.every(op => op.entity.startsWith('investment'))
-    if (onlyInvestments) {
-      await reconcileInvestmentViews(ops.map(op => op.id))
-      setError(null)
-      isServerAwakeRef.current = true
-      return
-    }
-    // NOTE: `delete` is intentionally excluded from this wishlist-only fast path.
-    // Deleting a *purchased* wishlist item cascade-deletes its linked ledger
-    // transaction on the backend (see WishlistService.DeleteWishlistItemAsync),
-    // which also shifts dashboard/cycle balances. Refetching only the wishlist
-    // would leave that deleted transaction lingering in FE state/cache until a
-    // full reload (e.g. undoing a fast add-then-purchase). Route deletes through
-    // the full reconcile below instead.
-    const onlyWishlistCrud = ops.length > 0 && ops.every(op =>
-      op.entity === 'wishlistItem'
-      && (op.type === 'add' || op.type === 'update')
-    )
-    if (onlyWishlistCrud) {
-      const wishes = await api.fetchWishlist()
-      setWishlist(wishes)
-      setCachedJSON(CACHE_KEYS.wishlist, wishes)
-      setError(null)
-      isServerAwakeRef.current = true
-      return
-    }
+    if (!needsInitialBootstrap) {
+      const onlyInvestments = ops.length > 0 && ops.every(op => op.entity.startsWith('investment'))
+      if (onlyInvestments) {
+        await reconcileInvestmentViews(ops.map(op => op.id))
+        setError(null)
+        isServerAwakeRef.current = true
+        return
+      }
+      // NOTE: `delete` is intentionally excluded from this wishlist-only fast path.
+      // Deleting a *purchased* wishlist item cascade-deletes its linked ledger
+      // transaction on the backend (see WishlistService.DeleteWishlistItemAsync),
+      // which also shifts dashboard/cycle balances. Refetching only the wishlist
+      // would leave that deleted transaction lingering in FE state/cache until a
+      // full reload (e.g. undoing a fast add-then-purchase). Route deletes through
+      // the full reconcile below instead.
+      const onlyWishlistCrud = ops.length > 0 && ops.every(op =>
+        op.entity === 'wishlistItem'
+        && (op.type === 'add' || op.type === 'update')
+      )
+      if (onlyWishlistCrud) {
+        const wishes = await api.fetchWishlist()
+        setWishlist(wishes)
+        setCachedJSON(CACHE_KEYS.wishlist, wishes)
+        setError(null)
+        isServerAwakeRef.current = true
+        return
+      }
 
-    // Savings goal authoring is ledger-neutral: an earmark is a claim on Rewards money that
-    // already exists, so no transaction, dashboard figure or cycle balance can shift. Unlike the
-    // wishlist fast path above, `delete` is safe to include here for the same reason — deleting a
-    // goal only releases its claim.
-    const onlySavingsGoalCrud = ops.length > 0 && ops.every(op =>
-      op.entity === 'savingsGoal'
-      && (op.type === 'add' || op.type === 'update' || op.type === 'delete')
-    )
-    if (onlySavingsGoalCrud) {
-      const { fetchSavingsGoals } = await import('../../lib/api/savingsGoals')
-      const goals = await fetchSavingsGoals()
-      setSavingsGoals(goals)
-      setCachedJSON(CACHE_KEYS.savingsGoals, goals)
-      setError(null)
-      isServerAwakeRef.current = true
-      return
-    }
+      // Savings goal authoring is ledger-neutral: an earmark is a claim on Rewards money that
+      // already exists, so no transaction, dashboard figure or cycle balance can shift. Unlike the
+      // wishlist fast path above, `delete` is safe to include here for the same reason — deleting a
+      // goal only releases its claim.
+      const onlySavingsGoalCrud = ops.length > 0 && ops.every(op =>
+        op.entity === 'savingsGoal'
+        && (op.type === 'add' || op.type === 'update' || op.type === 'delete')
+      )
+      if (onlySavingsGoalCrud) {
+        const { fetchSavingsGoals } = await import('../../lib/api/savingsGoals')
+        const goals = await fetchSavingsGoals()
+        setSavingsGoals(goals)
+        setCachedJSON(CACHE_KEYS.savingsGoals, goals)
+        setError(null)
+        isServerAwakeRef.current = true
+        return
+      }
 
-    // Loan terms are ledger-neutral. Their read model replays the full history returned by the
-    // endpoint, so a CRUD-only drain does not need to reload the dashboard or cycle slice.
-    const onlyLoanCrud = ops.length > 0 && ops.every(op =>
-      op.entity === 'loan' && (op.type === 'add' || op.type === 'update' || op.type === 'delete')
-    )
-    if (onlyLoanCrud) {
-      await loanData.refresh()
-      const refreshedPayments = await api.fetchRecurringPayments()
-      setRecurringPayments(refreshedPayments)
-      setCachedJSON(CACHE_KEYS.recurringPayments, refreshedPayments)
-      setError(null)
-      isServerAwakeRef.current = true
-      return
-    }
+      // Loan terms are ledger-neutral. Their read model replays the full history returned by the
+      // endpoint, so a CRUD-only drain does not need to reload the dashboard or cycle slice.
+      const onlyLoanCrud = ops.length > 0 && ops.every(op =>
+        op.entity === 'loan' && (op.type === 'add' || op.type === 'update' || op.type === 'delete')
+      )
+      if (onlyLoanCrud) {
+        await loanData.refresh()
+        const refreshedPayments = await api.fetchRecurringPayments()
+        setRecurringPayments(refreshedPayments)
+        setCachedJSON(CACHE_KEYS.recurringPayments, refreshedPayments)
+        setError(null)
+        isServerAwakeRef.current = true
+        return
+      }
 
-    const onlyLedgerAccountCrud = ops.length > 0 && ops.every(op =>
-      op.entity === 'ledgerAccount' && (op.type === 'add' || op.type === 'update' || op.type === 'delete'))
-    const accountOpeningChanges = ops.some(op =>
-      op.entity === 'ledgerAccount' && op.type === 'add' && Number(op.payload?.openingAmount ?? 0) !== 0)
-    if (onlyLedgerAccountCrud && !accountOpeningChanges) {
-      const { fetchLedgerAccounts } = await import('../../lib/api/accounts')
-      const refreshedAccounts = await fetchLedgerAccounts()
-      setAccounts(refreshedAccounts)
-      setCachedJSON(CACHE_KEYS.accounts, refreshedAccounts)
-      setError(null)
-      isServerAwakeRef.current = true
-      return
-    }
+      const onlyLedgerAccountCrud = ops.length > 0 && ops.every(op =>
+        op.entity === 'ledgerAccount' && (op.type === 'add' || op.type === 'update' || op.type === 'delete'))
+      const accountOpeningChanges = ops.some(op =>
+        op.entity === 'ledgerAccount' && op.type === 'add' && Number(op.payload?.openingAmount ?? 0) !== 0)
+      if (onlyLedgerAccountCrud && !accountOpeningChanges) {
+        const { fetchLedgerAccounts } = await import('../../lib/api/accounts')
+        const refreshedAccounts = await fetchLedgerAccounts()
+        setAccounts(refreshedAccounts)
+        setCachedJSON(CACHE_KEYS.accounts, refreshedAccounts)
+        setError(null)
+        isServerAwakeRef.current = true
+        return
+      }
 
-    const onlyCategoryAdds = ops.length > 0 && ops.every(op =>
-      op.entity === 'category' && op.type === 'add'
-    )
-    if (onlyCategoryAdds) {
-      const categories = await api.fetchCategories()
-      setCategoriesList(categories)
-      setCachedJSON(CACHE_KEYS.categories, categories)
-      setError(null)
-      isServerAwakeRef.current = true
-      return
+      const onlyCategoryAdds = ops.length > 0 && ops.every(op =>
+        op.entity === 'category' && op.type === 'add'
+      )
+      if (onlyCategoryAdds) {
+        const categories = await api.fetchCategories()
+        setCategoriesList(categories)
+        setCachedJSON(CACHE_KEYS.categories, categories)
+        setError(null)
+        isServerAwakeRef.current = true
+        return
+      }
     }
 
     // Transactions, recurring payments, purchases, category deletion, and
@@ -227,30 +252,15 @@ export function createOutboxRefreshHandler(options: UseOutboxRefreshOptions) {
     // optimistic operations remain projected until a later successful fetch.
     // A defined hint summary returned through the compatibility branch above. Reaching this
     // legacy fallback therefore proves the server supplied no usable refresh metadata.
-    const partialSlices: RefreshSlice[] = []
-    const canUsePartialRefresh = false
-    // A missing header is the mixed-version signal: the API may predate the refresh contract, so
-    // retain the established full bootstrap fallback. A malformed/unknown header is handled the
-    // same way by the parser (requiresFull=true).
     await loadAll(
       selectedMonth || undefined,
       selectedYear || undefined,
       true,
       true,
       undefined,
-      canUsePartialRefresh ? partialSlices : undefined,
+      undefined,
     )
-    if (loanData.hasLoadedFromServer
-      && !partialSlices.includes('loans')
-      && ops.some(op => op.entity === 'transaction' || op.entity === 'recurringPayment' || op.entity === 'recurringOccurrence')) {
-      await loanData.refresh()
-    }
-    if (ops.some(op => op.entity.startsWith('investment')) || partialSlices.includes('investments')) {
-      await reconcileInvestmentViews(ops.map(op => op.id))
-    }
-    if (documentsNeedRefresh || partialSlices.includes('documents')) {
-      await awaitDocumentReconciliation()
-    }
+    await reconcileOnDemandAfterFullBootstrap()
     unconfirmedSettingWritesRef.current.clear()
     setError(null)
     isServerAwakeRef.current = true

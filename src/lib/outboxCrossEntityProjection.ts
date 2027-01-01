@@ -45,6 +45,35 @@ export function applyCrossEntityOp<T extends ProjectionRow>(
 ): boolean {
   const targetStr = String(op.targetId)
 
+  if (entity === 'transaction' && op.entity === 'ledgerAccount' && op.type === 'add') {
+    const openingAmount = Number(op.payload?.openingAmount ?? 0)
+    const bucket = typeof op.payload?.bucket === 'string' ? op.payload.bucket : ''
+    if (!Number.isFinite(openingAmount) || Math.abs(openingAmount) < 0.005 || !bucket) return true
+    const date = financialDate(new Date(op.createdAt))
+    const visibleRange = options?.transactionDateRange
+    if (visibleRange && (date < visibleRange.start || date > visibleRange.end)) return true
+    const id = `${op.targetId}-opening`
+    if (rows.findIndex(id) < 0) {
+      const name = typeof op.payload?.name === 'string' && op.payload.name.trim() ? op.payload.name.trim() : 'Account'
+      rows.rows = [{
+        id,
+        date,
+        postedAt: new Date(op.createdAt).toISOString(),
+        description: `Opening Balance — ${name}`,
+        category: 'Adjustment',
+        ledgerCategory: bucket,
+        amount: Math.round(openingAmount * 100) / 100,
+        accountId: op.targetId,
+        excludeFromAutocomplete: true,
+        isAccountBalanceAdjustment: true,
+        stabilityReloadIntent: 'NotRequired',
+        isPendingSync: !op.isCompleted,
+        pendingSyncOperationId: op.isCompleted ? undefined : op.id,
+      } as unknown as T, ...rows.rows]
+    }
+    return true
+  }
+
   if (entity === 'transaction' && op.entity === 'ledgerAccountReconcile' && op.type === 'add') {
     const reconciliation = op.payload?.reconciliation as {
       bucket?: string
