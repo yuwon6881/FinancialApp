@@ -1,9 +1,10 @@
 import { calculateLedgerTotals } from '../../lib/ledgerTotals'
-import { financialCalendarDate } from '../../lib/financialDate'
+import { useFinancialToday } from '../../lib/useFinancialToday'
 import type { Transaction } from '../../types'
 import { AmountText } from '../ui/AmountText'
 import { Skeleton } from '../ui/Skeleton'
 import { MobileLedgerRow } from './LedgerRows'
+import { ledgerDayHeading } from './ledgerDateLabels'
 import type { LedgerListProps } from './ledgerListShared'
 import { LedgerEmptyState } from './LedgerEmptyState'
 import { LedgerPageTotals } from './LedgerPageTotals'
@@ -25,28 +26,13 @@ function groupByDay(transactions: Transaction[]): DayGroup[] {
   return groups
 }
 
-function dayLabel(date: string, today = financialCalendarDate()): string {
-  const [year, month, day] = date.split('-').map(Number)
-  if (!year || !month || !day) return date
-  const value = new Date(year, month - 1, day)
-  const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate())
-  const diff = Math.round((startOfToday.getTime() - value.getTime()) / 86_400_000)
-  if (diff === 0) return 'Today'
-  if (diff === 1) return 'Yesterday'
-  return value.toLocaleDateString('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    ...(year !== today.getFullYear() ? { year: 'numeric' } : {}),
-  })
-}
+const ignoreToggle = () => undefined
 
 // The compact and medium ledger: one grouped card per day, each row swipeable on touch to reveal
 // Edit / Move / Delete. Mounted below the dense tier only, so the desktop table's row tree is never
 // built alongside it.
 export function MobileLedgerList({
   transactions,
-  listKey,
   hideSensitive,
   maskFinancialFigures,
   currency,
@@ -66,11 +52,15 @@ export function MobileLedgerList({
   onResetFilters,
   onAddTransaction,
   isSelecting = false,
-  isSelected = () => false,
-  canSelect = () => false,
-  onToggleSelected = () => undefined,
+  isSelected,
+  canSelect,
+  onToggleSelected = ignoreToggle,
   groupByDay: grouped = true,
 }: LedgerListProps) {
+  // Only the rows are worth caching, and each is memoized on its own (see LedgerView).
+  'use no memo'
+  // Through the hook, so "Today" and "Yesterday" move on when the page is left open past midnight.
+  const today = useFinancialToday()
   const hasRows = transactions.length > 0
   const masked = maskFinancialFigures ?? hideSensitive
   const groups: DayGroup[] = grouped
@@ -93,22 +83,23 @@ export function MobileLedgerList({
       onEditBlocked={onEditBlocked}
       onMove={onMove}
       isSelecting={isSelecting}
-      isSelected={isSelected}
-      canSelect={canSelect}
+      isSelected={isSelected?.(transaction) ?? false}
+      canSelect={canSelect?.(transaction) ?? false}
       onToggleSelected={onToggleSelected}
     />
   )
 
   return (
-    <div key={listKey} className="w-full space-y-5">
+    <div className="w-full space-y-5">
       {hasRows && groups.map(group => {
         const totals = calculateLedgerTotals(group.rows.map(row => row.transaction), pageTotals.bucket)
         const dayNet = totals.bucket ? totals.bucketNet : totals.inflow - totals.outflow
+        const heading = group.date ? ledgerDayHeading(group.date, today) : null
         return (
-          <section key={group.date || 'all'} aria-label={group.date ? dayLabel(group.date) : 'Transactions'}>
-            {group.date && (
+          <section key={group.date || 'all'} aria-label={heading ?? 'Transactions'}>
+            {heading && (
               <div className="mb-2 flex items-baseline justify-between gap-3 px-1">
-                <h3 className="text-label font-semibold text-foreground">{dayLabel(group.date)}</h3>
+                <h3 className="text-label font-semibold text-foreground">{heading}</h3>
                 <AmountText value={dayNet} currency={currency} isMasked={masked} signDisplay="always" tone="muted" className="text-caption" />
               </div>
             )}

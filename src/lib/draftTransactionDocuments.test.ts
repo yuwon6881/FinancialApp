@@ -1,8 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   clearDraftTransactionDocuments,
+  deleteManyDraftTransactionDocumentChanges,
   listAwaitingTransactionDocumentChanges,
   loadDraftTransactionDocumentChanges,
+  loadManyDraftTransactionDocumentChanges,
   mergeTransactionDocumentChanges,
   saveDraftTransactionDocumentChanges,
 } from './draftTransactionDocuments'
@@ -149,5 +151,24 @@ describe('draft transaction document storage', () => {
     )
     expect(merged.pending.map(document => document.file.name)).toEqual(['a.pdf', 'b2.pdf', 'c.pdf'])
     expect(merged.unlinkIds).toEqual([1, 2])
+  })
+
+  it('reads and clears a whole queue of drafts over one connection each time', async () => {
+    await saveDraftTransactionDocumentChanges('sam', 'draft-1', { pending: [staged('a.pdf', 'key-a')], unlinkIds: [] })
+    await saveDraftTransactionDocumentChanges('kim', 'draft-2', { pending: [staged('b.pdf', 'key-b')], unlinkIds: [] })
+    const open = vi.spyOn(globalThis.indexedDB, 'open')
+
+    const changes = await loadManyDraftTransactionDocumentChanges('sam', ['draft-1', 'draft-2', 'draft-3'])
+
+    expect(open).toHaveBeenCalledTimes(1)
+    expect(changes.get('draft-1')?.pending.map(document => document.file.name)).toEqual(['a.pdf'])
+    // Another account's file under the same draft id stays out of reach.
+    expect(changes.get('draft-2')).toEqual({ pending: [], unlinkIds: [] })
+    expect(changes.get('draft-3')).toEqual({ pending: [], unlinkIds: [] })
+
+    await deleteManyDraftTransactionDocumentChanges('sam', ['draft-1', 'draft-2'])
+    expect(open).toHaveBeenCalledTimes(2)
+    expect((await loadDraftTransactionDocumentChanges('sam', 'draft-1')).pending).toEqual([])
+    expect((await loadDraftTransactionDocumentChanges('kim', 'draft-2')).pending).toHaveLength(1)
   })
 })

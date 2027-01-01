@@ -182,4 +182,19 @@ describe('TransactionDocumentsField', () => {
     expect((preview as HTMLButtonElement).disabled).toBe(true)
     expect(document.body.textContent).not.toContain('1,000')
   })
+
+  it('files an attachment under the amount and currency the form holds when it is saved', async () => {
+    const ref = createRef<TransactionDocumentsFieldRef>()
+    const field = (amount: string, currency: string) => (
+      <TransactionDocumentsField ref={ref} existingDocuments={[]} defaultTaxYear={2026} transactionAmount={amount} currency={currency} />
+    )
+    const { rerender } = render(field('9', 'MYR'))
+    await attach()
+
+    rerender(field('12.50', 'USD'))
+
+    expect(ref.current?.getChanges().pending).toEqual([
+      expect.objectContaining({ amount: 12.5, amountCurrency: 'OTHER' }),
+    ])
+  })
 })

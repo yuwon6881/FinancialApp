@@ -2,7 +2,7 @@ import type { Transaction } from '../../types'
 import type { WireTransaction } from '../apiTypes'
 import type { QueuedOp } from '../outbox'
 import { deobfuscateTransaction, obfuscateAmount } from './amounts'
-import { invalidateCache, jsonBody, request } from './client'
+import { invalidateAfterLedgerWrite, jsonBody, request } from './client'
 
 export interface BulkTransactionMutationResult {
   deleted: Transaction[]
@@ -17,7 +17,7 @@ async function bulkDeleteTransactions(ids: string[]): Promise<BulkTransactionMut
     ...jsonBody({ ids }),
     errorMessage: 'Failed to delete selected transactions',
   })
-  invalidateCache()
+  invalidateAfterLedgerWrite()
   return { deleted: (data.deleted || []).map(deobfuscateTransaction), restored: [], moved: [] }
 }
 
@@ -33,7 +33,7 @@ async function bulkRestoreTransactions(transactions: Transaction[]): Promise<Bul
     })) }),
     errorMessage: 'Failed to restore selected transactions',
   })
-  invalidateCache()
+  invalidateAfterLedgerWrite()
   return { deleted: [], restored: (data.restored || []).map(deobfuscateTransaction), moved: [] }
 }
 
@@ -43,7 +43,7 @@ async function bulkMoveTransactions(moves: { id: string; targetDate: string }[])
     ...jsonBody({ moves }),
     errorMessage: 'Failed to move selected transactions',
   })
-  invalidateCache()
+  invalidateAfterLedgerWrite()
   return { deleted: [], restored: [], moved: (data.moved || []).map(deobfuscateTransaction) }
 }
 
@@ -63,7 +63,7 @@ async function bulkCreateTransactions(
     }),
     errorMessage: 'Failed to create transactions',
   })
-  invalidateCache()
+  invalidateAfterLedgerWrite()
   return { deleted: [], restored: [], created: (data.created || []).map(deobfuscateTransaction) }
 }
 

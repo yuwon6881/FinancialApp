@@ -12,7 +12,7 @@ interface ConfirmRequest {
 }
 
 /**
- * App-wide state, split into three contexts by how often each part changes.
+ * App-wide state, split into contexts by how often each part changes.
  *
  * This used to be a single context object. The sync fields (`activeSyncId`, `deletingId`,
  * `isSyncing`, `operations`) change on every outbox tick, so one tick re-rendered every
@@ -24,6 +24,7 @@ interface ConfirmRequest {
  * - Prefs: display preferences. Change only on explicit user action.
  * - Ui:    stable callbacks for toasts, confirms and sensitive-mode guarding.
  * - Sync:  outbox and connectivity state. Changes constantly.
+ * - Offline: connectivity alone, for a form that must not re-render on outbox ticks while typing.
  */
 export interface AppPrefsValue {
   hideSensitive: boolean
@@ -53,7 +54,7 @@ export interface AppSyncValue {
   queueMutation?: (entity: EntityKind, type: OpType, targetId: string, payload?: OutboxPayload, isUndo?: boolean) => boolean
 }
 
-/** The flat shape callers pass to AppProvider, which splits it into the three above. */
+/** The flat shape callers pass to AppProvider, which splits it into the contexts below. */
 export interface AppContextValue extends AppPrefsValue, AppUiValue, AppSyncValue {}
 
 const defaultPrefs: AppPrefsValue = {
@@ -85,6 +86,7 @@ const defaultSync: AppSyncValue = {
 export const AppPrefsContext = createContext<AppPrefsValue>(defaultPrefs)
 export const AppUiContext = createContext<AppUiValue>(defaultUi)
 export const AppSyncContext = createContext<AppSyncValue>(defaultSync)
+export const AppOfflineContext = createContext(defaultSync.isOffline)
 
 /** Display preferences only. Does not re-render on outbox activity. */
 export function useAppPrefs(): AppPrefsValue {
@@ -101,8 +103,13 @@ export function useAppSync(): AppSyncValue {
   return useContext(AppSyncContext)
 }
 
+/** Whether the app is offline, and nothing else. Does not re-render on outbox activity. */
+export function useIsAppOffline(): boolean {
+  return useContext(AppOfflineContext)
+}
+
 /**
- * Compatibility hook composing all three contexts.
+ * Compatibility hook composing prefs, UI and sync.
  *
  * Prefer the narrow hooks: a component using this subscribes to sync churn even if it only
  * reads `currency`. This remains for the views that genuinely read from all three

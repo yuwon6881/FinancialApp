@@ -1,5 +1,14 @@
 import { useEffect, useRef } from 'react'
-import { getModalDraft, setModalDraft, clearModalDraft } from './modalDrafts'
+import { clearModalDraft, flushModalDrafts, getModalDraft, setModalDraft } from './modalDrafts'
+
+/** Callers pass a fresh object literal, so its identity says nothing about whether anyone typed. */
+function holdsSameValues<T>(previous: T, next: T): boolean {
+  if (Object.is(previous, next)) return true
+  if (typeof previous !== 'object' || typeof next !== 'object' || !previous || !next) return false
+  const keys = Object.keys(next) as (keyof T)[]
+  return keys.length === Object.keys(previous).length
+    && keys.every(key => Object.is(previous[key], next[key]))
+}
 
 /**
  * Persists an open modal's field values so they survive being torn down
@@ -56,12 +65,26 @@ export function useFormDraft<T>(
   // one), and clearing here would race and delete the draft we just
   // restored. Closing is only ever "final" when the caller says so, hence
   // the explicit clearDraft() below.
+  const keptRef = useRef<{ modalId: string; value: T } | null>(null)
   useEffect(() => {
-    if (!isOpen) return
+    if (!isOpen) {
+      keptRef.current = null
+      return
+    }
+    const kept = keptRef.current
+    if (kept?.modalId === modalId && holdsSameValues(kept.value, value)) return
+    keptRef.current = { modalId, value }
     setModalDraft(modalId, value)
   }, [modalId, isOpen, value])
 
+  // The write waits for a pause in the typing, so a form that is torn down first must not take the
+  // last few characters with it.
+  useEffect(() => () => flushModalDrafts(), [modalId])
+
   return {
-    clearDraft: () => clearModalDraft(modalId)
+    clearDraft: () => {
+      keptRef.current = null
+      clearModalDraft(modalId)
+    },
   }
 }

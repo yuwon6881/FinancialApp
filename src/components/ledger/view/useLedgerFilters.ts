@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import {
   type TransactionLinkFilter,
   type TransactionSearchMode,
@@ -13,6 +13,9 @@ import {
   type LedgerTxType,
   type LedgerReloadFilter,
 } from './ledgerViewTypes'
+
+/** How long the typing has to pause before a live search is written to the address and to the app. */
+const SEARCH_ROUTE_DELAY_MS = 250
 
 export interface UseLedgerFiltersOptions {
   categories: any[]
@@ -184,24 +187,28 @@ export function useLedgerFilters(options: UseLedgerFiltersOptions) {
     incomingMinAmount || '', incomingMaxAmount || '',
     initialRecurringFilter, initialWishlistFilter, initialReloadFilter, initialAccountIds, initialTxType,
   ])
+  const singleCycleSignature = (search: string) => JSON.stringify([
+    selectedFilters, search, searchMode, selectedStartDate, selectedEndDate,
+    selectedMinAmount, selectedMaxAmount,
+    selectedRecurringFilter, selectedWishlistFilter, selectedReloadFilter, selectedAccountIds, selectedTxTypeFilter,
+  ])
   const activeFilterSignature = showAllCycles
     ? JSON.stringify([
         appliedFilters, appliedSearch, appliedSearchMode, appliedStartDate, appliedEndDate,
         appliedMinAmount, appliedMaxAmount,
         appliedRecurringFilter, appliedWishlistFilter, appliedReloadFilter, appliedAccountIds, appliedTxTypeFilter,
       ])
-    : JSON.stringify([
-        selectedFilters, searchTerm, searchMode, selectedStartDate, selectedEndDate,
-        selectedMinAmount, selectedMaxAmount,
-        selectedRecurringFilter, selectedWishlistFilter, selectedReloadFilter, selectedAccountIds, selectedTxTypeFilter,
-      ])
+    : singleCycleSignature(searchTerm)
   const [appliedIncomingSignature, setAppliedIncomingSignature] = useState(incomingFilterSignature)
+  const [sentSearch, setSentSearch] = useState(incomingSearch || '')
   const isExactJumpAcrossModes = cycleModeChanged && Boolean(highlightedTxId)
   if (appliedIncomingSignature !== incomingFilterSignature || isExactJumpAcrossModes) {
     setAppliedIncomingSignature(incomingFilterSignature)
     // Ignore route echoes of our own active filters so submitting search or applying popover
-    // filters in all-cycles mode never wipes unrelated pending draft edits.
-    if (incomingFilterSignature !== activeFilterSignature || cycleModeChanged) {
+    // filters in all-cycles mode never wipes unrelated pending draft edits. A live search is sent
+    // after a pause, so its echo can also arrive behind what has been typed since.
+    const isEchoOfEarlierTyping = !showAllCycles && incomingFilterSignature === singleCycleSignature(sentSearch)
+    if ((incomingFilterSignature !== activeFilterSignature && !isEchoOfEarlierTyping) || cycleModeChanged) {
       setSearchTerm(incomingSearch || '')
       setSearchMode(incomingSearchMode)
       setSelectedFilters(initialFilters)
@@ -244,8 +251,14 @@ export function useLedgerFilters(options: UseLedgerFiltersOptions) {
     }
   }
 
-  // Keep the visible ledger state addressable
+  // Keep the visible ledger state addressable. Each write replaces the browser's history entry and
+  // re-renders the whole app, so a live search waits for a pause in the typing; anything else is
+  // one deliberate act and is written at once.
+  const lastSyncRef = useRef<{ search: string; rest: string } | null>(null)
+  const pendingSyncRef = useRef<{ timer: number; run: () => void } | null>(null)
   useEffect(() => {
+    if (pendingSyncRef.current) window.clearTimeout(pendingSyncRef.current.timer)
+    pendingSyncRef.current = null
     if (typeof window === 'undefined' || readAppLocation().tab !== 'ledger') return
     const formatTxTypes = (types: TransactionTypeFilterOption[]): string | null => {
       if (types.length === 0 || types.length === 3) return null
@@ -281,18 +294,38 @@ export function useLedgerFilters(options: UseLedgerFiltersOptions) {
           accountIds: selectedAccountIds,
           txType: formatTxTypes(selectedTxTypeFilter),
         }
-    updateAppSearch(ledgerRouteSearch({
-      ...routeState,
-      showAllCycles,
-      range: cyclesRange || 'monthly',
-      highlightedTxId: highlightedTxId || null,
-    }))
-    onRouteStateChange?.({
-      ...routeState,
-      showAllCycles,
-      range: cyclesRange || 'monthly',
-    })
+    const { search, ...restOfRoute } = routeState
+    const rest = JSON.stringify([restOfRoute, showAllCycles, cyclesRange, highlightedTxId])
+    const sync = () => {
+      pendingSyncRef.current = null
+      // The page can have been left while this waited; its address is no longer ours to write.
+      if (readAppLocation().tab !== 'ledger') return
+      lastSyncRef.current = { search, rest }
+      setSentSearch(search)
+      updateAppSearch(ledgerRouteSearch({
+        ...routeState,
+        showAllCycles,
+        range: cyclesRange || 'monthly',
+        highlightedTxId: highlightedTxId || null,
+      }))
+      onRouteStateChange?.({
+        ...routeState,
+        showAllCycles,
+        range: cyclesRange || 'monthly',
+      })
+    }
+    const last = lastSyncRef.current
+    const isOnlyTyping = !showAllCycles && last !== null && last.rest === rest && last.search !== search
+    if (isOnlyTyping) pendingSyncRef.current = { timer: window.setTimeout(sync, SEARCH_ROUTE_DELAY_MS), run: sync }
+    else sync()
   }, [showAllCycles, cyclesRange, highlightedTxId, searchTerm, searchMode, selectedFilters, selectedStartDate, selectedEndDate, selectedMinAmount, selectedMaxAmount, selectedRecurringFilter, selectedWishlistFilter, selectedReloadFilter, selectedAccountIds, selectedTxTypeFilter, appliedSearch, appliedSearchMode, appliedFilters, appliedStartDate, appliedEndDate, appliedMinAmount, appliedMaxAmount, appliedRecurringFilter, appliedWishlistFilter, appliedReloadFilter, appliedAccountIds, appliedTxTypeFilter, hideAmounts, onRouteStateChange])
+
+  useEffect(() => () => {
+    const pending = pendingSyncRef.current
+    if (!pending) return
+    window.clearTimeout(pending.timer)
+    pending.run()
+  }, [])
 
   const handleToggleFilter = (filterName: string) => {
     const isLedgerCategory = canonicalBucket(filterName) != null

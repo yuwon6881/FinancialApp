@@ -1,4 +1,4 @@
-import { Suspense, useRef, type Dispatch, type SetStateAction } from 'react'
+import { Suspense, useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 import type { AppTab, DashboardData, SavingsGoalFundingBucket } from '../types'
 import type { useAiActionRouter } from './useAiActionRouter'
 import type { useAppDialogs } from './useAppDialogs'
@@ -14,7 +14,6 @@ import type { useReceiptScanPolling } from '../lib/useReceiptScanPolling'
 import type { useReceiptSplitPolling } from '../lib/useReceiptSplitPolling'
 import type { AiInvocationContext } from '../lib/api/ai'
 import type { InsightsSection } from '../lib/appLocation'
-import { AuthenticatedSettingsRoute } from './AuthenticatedSettingsRoute'
 import { rememberSection } from '../components/nav/navModel'
 import { useAppLocationKey } from '../lib/useAppLocationKey'
 import { deferTabChange } from '../lib/sheetMotion'
@@ -24,6 +23,8 @@ import { cyclePlaceholder, PAGE_BAR, sectionsPlaceholder } from './PageBarPlaceh
 import { pendingBucketBills } from '../lib/freeRewards'
 import { financialDate } from '../lib/financialDate'
 import { lazyScreen } from '../lib/lazyScreen'
+import { preloadWhenIdle } from '../lib/preloadWhenIdle'
+import { loadDashboardProjector } from './useOptimisticDashboard'
 import { MissingPart } from '../components/MissingScreen'
 // Lazy like the views it sits above: the picker's select control is not part of the eager
 // critical path, and the pages that need it are lazily loaded anyway.
@@ -35,13 +36,31 @@ const CycleSwitcher = lazyScreen(() => import('../components/ui/CycleSwitcher').
 const DashboardView = lazyScreen(() => import('../components/DashboardView').then(module => ({ default: module.DashboardView })))
 const ReportsView = lazyScreen(() => import('../components/ReportsView').then(module => ({ default: module.ReportsView })))
 const RecurringPaymentsView = lazyScreen(() => import('../components/RecurringPaymentsView').then(module => ({ default: module.RecurringPaymentsView })))
-const LedgerView = lazyScreen(() => import('../components/LedgerView').then(module => ({ default: module.LedgerView })))
+const importLedgerView = () => import('../components/LedgerView')
+const importDraftStagingView = () => import('../components/DraftStagingView')
+const LedgerView = lazyScreen(() => importLedgerView().then(module => ({ default: module.LedgerView })))
 const CommitmentsRewardsView = lazyScreen(() => import('../components/CommitmentsRewardsView').then(module => ({ default: module.CommitmentsRewardsView })))
-const DraftStagingView = lazyScreen(() => import('../components/DraftStagingView').then(module => ({ default: module.DraftStagingView })))
+const DraftStagingView = lazyScreen(() => importDraftStagingView().then(module => ({ default: module.DraftStagingView })))
 const InvestmentsView = lazyScreen(() => import('../components/InvestmentsView').then(module => ({ default: module.InvestmentsView })))
 const DocumentsView = lazyScreen(() => import('../components/DocumentsView').then(module => ({ default: module.DocumentsView })))
 const ForecastView = lazyScreen(() => import('../components/ForecastView').then(module => ({ default: module.ForecastView })))
+// What Settings needs around it is only ever needed with it. Both files are asked for together.
+const AuthenticatedSettingsRoute = lazyScreen(() => Promise.all([
+  import('./AuthenticatedSettingsRoute'),
+  import('../components/SettingsView'),
+]).then(([module]) => ({ default: module.AuthenticatedSettingsRoute })))
 const EmergencyFundView = lazyScreen(() => import('../components/EmergencyFundView').then(module => ({ default: module.EmergencyFundView })))
+
+/**
+ * What an entry passes through: the add button's sheet, the Ledger's form, the draft review, and the
+ * totals that change before it has synced. Each one's file used to be fetched by the tap that asked for it.
+ */
+const ENTRY_FILES = [
+  () => import('../components/nav/QuickAddSheet'),
+  importLedgerView,
+  importDraftStagingView,
+  loadDashboardProjector,
+]
 
 export interface AuthenticatedTabContentProps {
   prefs: ReturnType<typeof useAppPreferences>
@@ -128,6 +147,7 @@ export function AuthenticatedTabContent({
   handleOutsideCycleSave,
   openLinkedVaultTransaction,
 }: AuthenticatedTabContentProps) {
+  useEffect(() => preloadWhenIdle(ENTRY_FILES), [])
   const {
     activeReceiptScanDraft,
     failedScanJob,
@@ -521,6 +541,7 @@ export function AuthenticatedTabContent({
           categories={financial.allCategories}
           onUpdateDraftTransaction={financial.handleUpdateDraftTransaction}
           onLoadDraftDocumentChanges={financial.loadDraftTransactionDocumentChanges}
+          onCountDraftDocuments={financial.countDraftTransactionDocuments}
           onDeleteDraftTransaction={financial.requestDeleteDraftTransaction}
           onReorderDraftTransactions={financial.setDraftTransactions}
           onSyncDraftBatch={async () => handleOutsideCycleSave(await financial.handleSyncDraftBatch())}

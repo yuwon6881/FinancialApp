@@ -43,6 +43,7 @@ interface DraftStagingViewProps {
   draftTransactions: DraftTransaction[]
   onUpdateDraftTransaction: (id: string, updated: Omit<DraftTransaction, 'id'>, documentChanges: TransactionDocumentChanges) => Promise<void> | void
   onLoadDraftDocumentChanges: (id: string) => Promise<TransactionDocumentChanges>
+  onCountDraftDocuments: (ids: string[]) => Promise<Record<string, number>>
   onDeleteDraftTransaction: (id: string) => void
   onReorderDraftTransactions: (drafts: DraftTransaction[]) => void
   onSyncDraftBatch: () => Promise<void> | void
@@ -62,7 +63,7 @@ const CONFIRM_COMMITMENT_MOVE = 'This takes money set aside for commitments. Ope
 
 export function DraftStagingView({
   draftTransactions, highlightedDraftId = null, onClearHighlightedDraft,
-  onUpdateDraftTransaction, onLoadDraftDocumentChanges, onDeleteDraftTransaction,
+  onUpdateDraftTransaction, onLoadDraftDocumentChanges, onCountDraftDocuments, onDeleteDraftTransaction,
   onReorderDraftTransactions, onSyncDraftBatch, categories, hideSensitive, sensitivePreferenceStatus,
   currency = 'USD', onCancel, onAddAnother, editorProps,
 }: DraftStagingViewProps) {
@@ -125,18 +126,15 @@ export function DraftStagingView({
     let active = true
     setDocumentLoadError(null)
     setAttachmentsLoading(true)
-    void Promise.all(draftTransactions.map(async draft => {
-      const changes = await onLoadDraftDocumentChanges(draft.id)
-      return [draft.id, changes.pending.length] as const
-    })).then(entries => {
-      if (active) setDocumentCounts(Object.fromEntries(entries))
+    void onCountDraftDocuments(draftTransactions.map(draft => draft.id)).then(counts => {
+      if (active) setDocumentCounts(counts)
     }).catch(() => {
       if (active) setDocumentLoadError('Draft attachments could not be checked. Retry before adding these transactions.')
     }).finally(() => {
       if (active) setAttachmentsLoading(false)
     })
     return () => { active = false }
-  }, [attachmentRevision, draftIdsKey, onLoadDraftDocumentChanges])
+  }, [attachmentRevision, draftIdsKey, onCountDraftDocuments])
 
   useHighlightedElement(highlightedDraftId ? `draft-row-${highlightedDraftId}` : null, onClearHighlightedDraft)
 

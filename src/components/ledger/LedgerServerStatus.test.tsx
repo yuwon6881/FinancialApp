@@ -17,7 +17,6 @@ const transaction = (id: string, amount: number): Transaction => ({
 // The server page holds far more money than the one row still syncing.
 const listProps: LedgerListProps = {
   transactions: [transaction('saved-1', -500), transaction('saved-2', -400)],
-  listKey: 'k',
   hideSensitive: false,
   currency: 'MYR',
   serverIsFetching: false,

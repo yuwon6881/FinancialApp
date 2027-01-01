@@ -59,11 +59,9 @@ export function DeleteTransactionModal({
           {/* Confirming only queues the delete, so there is no busy state to show: the row's own
               RowSyncBadge carries it from here, and any attached-document deletion runs after the
               queued delete syncs. */}
-          <Button
-            variant="destructive"
-            onClick={onConfirm}
-            disabled={areAttachedDocumentsLoading}
-          >
+          {/* Not held back by the document check: documents are kept unless the box below is ticked,
+              so an answer that is slow, or never comes, changes nothing about the delete itself. */}
+          <Button variant="destructive" onClick={onConfirm}>
             Confirm Delete
           </Button>
         </ModalActions>

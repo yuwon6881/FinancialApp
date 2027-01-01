@@ -287,7 +287,8 @@ export function LedgerFilterBar({
   return (
     <Toolbar
       aria-label="Ledger filters"
-      className="sticky top-[calc(3.5rem+env(safe-area-inset-top,0px))] z-30 -mx-4 flex-wrap gap-2 bg-background/90 px-4 py-2 backdrop-blur-md supports-[backdrop-filter]:bg-background/75 sm:top-0 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8"
+      // Solid on a phone: a blur this wide is worked out again for every frame of a scroll.
+      className="sticky top-[calc(3.5rem+env(safe-area-inset-top,0px))] z-30 -mx-4 flex-wrap gap-2 bg-background/90 px-4 py-2 backdrop-blur-md supports-[backdrop-filter]:bg-background/75 max-sm:bg-background max-sm:backdrop-blur-none sm:top-0 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8"
     >
       {searchField}
 

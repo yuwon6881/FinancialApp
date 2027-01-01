@@ -144,6 +144,9 @@ interface LedgerViewProps {
 }
 
 export const LedgerView: React.FC<LedgerViewProps> = (props) => {
+  // The rows are memoized and take stable props, so what redraws here is the page around them.
+  // Caching that too costs the offline copy of the app 16 kB and saves a phone nothing it can show.
+  'use no memo'
   const app = useAppContext()
   const hideSensitive = props.hideSensitive ?? app.hideSensitive
   const maskFinancialFigures = props.maskFinancialFigures ?? app.maskPassiveFinancialFigures
@@ -167,14 +170,16 @@ export const LedgerView: React.FC<LedgerViewProps> = (props) => {
   useEffect(() => {
     if (hideSensitive) setMoveTransactions([])
   }, [hideSensitive])
+  const openMoveSheet = useCallback((transaction: Transaction) => setMoveTransactions([transaction]), [])
+  const { onReceiptSplitOpenChange, onAddFormOpenChange } = props
   const handleSplitEditorOpenChange = useCallback((open: boolean) => {
     setIsSplitEditorOpen(open)
-    props.onReceiptSplitOpenChange?.(open)
-  }, [props.onReceiptSplitOpenChange])
+    onReceiptSplitOpenChange?.(open)
+  }, [onReceiptSplitOpenChange])
   const handleAddFormOpenChange = useCallback((open: boolean) => {
     setIsFormOpen(open)
-    props.onAddFormOpenChange?.(open)
-  }, [props.onAddFormOpenChange])
+    onAddFormOpenChange?.(open)
+  }, [onAddFormOpenChange])
   const ledger = useLedgerView({
     ...props,
     isMobile,
@@ -277,7 +282,6 @@ export const LedgerView: React.FC<LedgerViewProps> = (props) => {
   const listProps: LedgerListProps = {
     transactions: ledger.displayTransactions,
     accounts: props.accounts,
-    listKey: `${props.selectedMonth}-${props.selectedYear}-${props.showAllCycles}-${ledger.currentPage}`,
     hideSensitive,
     maskFinancialFigures,
     currency,
@@ -291,7 +295,7 @@ export const LedgerView: React.FC<LedgerViewProps> = (props) => {
     onStartEdit: ledger.onStartEditStable,
     onDeleteClick: ledger.onDeleteClickStable,
     onEditBlocked: ledger.onEditBlockedStable,
-    onMove: transaction => setMoveTransactions([transaction]),
+    onMove: openMoveSheet,
     hasAnyFilter,
     onResetFilters: ledger.handleResetFilters,
     onAddTransaction: ledger.onAddTransactionStable,

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Transaction } from '../../types'
 import { useAppContext } from '../../contexts/AppContext'
 import { CustomConfirmModal } from '../ui/CustomConfirmModal'
@@ -20,8 +20,7 @@ interface LedgerBulkSelectionLayerProps {
 
 /**
  * This stays mounted beside the normal ledger route. Changing selection mode only changes row
- * props, so the list's keyed entrance container is reused and its animation does not replay when
- * the toolbar or the first page checkbox is clicked.
+ * props, so the rows on screen are kept when the toolbar or the first page checkbox is clicked.
  */
 export function LedgerBulkSelectionLayer({
   listProps,
@@ -44,6 +43,12 @@ export function LedgerBulkSelectionLayer({
     hideSensitive: listProps.hideSensitive,
     resetKey,
   })
+
+  // One function for as long as this is mounted: it goes to every row, and a new one each time the
+  // list changes would redraw the rows that stayed.
+  const toggleSelectedRef = useRef(bulk.toggleSelected)
+  useEffect(() => { toggleSelectedRef.current = bulk.toggleSelected })
+  const toggleSelected = useCallback((transaction: Transaction) => toggleSelectedRef.current(transaction), [])
 
   const leaveSelection = () => {
     bulk.leaveSelection()
@@ -107,7 +112,7 @@ export function LedgerBulkSelectionLayer({
         isSelecting={bulk.isSelecting}
         isSelected={bulk.isSelected}
         canSelect={bulk.canSelect}
-        onToggleSelected={bulk.toggleSelected}
+        onToggleSelected={toggleSelected}
       />
 
       <CustomConfirmModal

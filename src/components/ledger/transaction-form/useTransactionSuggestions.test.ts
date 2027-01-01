@@ -60,4 +60,39 @@ describe('transaction category suggestion selection', () => {
     })
     expect(suggestTransactionCategories).toHaveBeenCalledTimes(1)
   })
+
+  it('asks for a category only while one is missing and the server can be reached', async () => {
+    vi.mocked(suggestTransactionCategories).mockReset()
+    vi.mocked(suggestTransactionCategories).mockResolvedValue([{ category: 'Food', confidence: 0.92 }])
+    const options = { categories, editingTxId: null, showAddForm: true, txType: 'outflow' as const, activeSuggestionEntries: [], ledgerCategory: '' }
+    const { result, rerender } = renderHook(({ category }) => useTransactionSuggestions({ ...options, category }), { initialProps: { category: 'Food' } })
+
+    await act(async () => { await result.current.requestCategorySuggestions('GrabFood Lunch', null) })
+    expect(suggestTransactionCategories).not.toHaveBeenCalled()
+
+    rerender({ category: '' })
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    await act(async () => { await result.current.requestCategorySuggestions('GrabFood Lunch', null) })
+    expect(suggestTransactionCategories).not.toHaveBeenCalled()
+    expect(result.current.categorySuggestionUnavailable).toBe(false)
+
+    online.mockRestore()
+    await act(async () => { await result.current.requestCategorySuggestions('GrabFood Lunch', null) })
+    expect(suggestTransactionCategories).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves the automatic note clean-up out while offline, and lets the AI button say why it cannot help', async () => {
+    vi.mocked(suggestTransactionNotes).mockReset()
+    vi.mocked(suggestTransactionNotes).mockRejectedValue(new Error('offline'))
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    const options = { categories, editingTxId: null, showAddForm: true, txType: 'outflow' as const, activeSuggestionEntries: [], category: '', ledgerCategory: '' }
+    const { result } = renderHook(() => useTransactionSuggestions(options))
+
+    await act(async () => { await result.current.requestNoteSuggestions('Coffee', { auto: true }) })
+    expect(suggestTransactionNotes).not.toHaveBeenCalled()
+
+    await act(async () => { await result.current.requestNoteSuggestions('Coffee') })
+    expect(result.current.noteSuggestionUnavailable).toBe(true)
+    online.mockRestore()
+  })
 })

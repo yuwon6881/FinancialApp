@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { invalidateAfterLedgerWrite } from './client'
 import { invalidateAllDocumentCaches, documentListCacheKey } from './documentsCache'
-import { listDocuments } from './documents'
+import { getDocumentConstraints, getTaxReliefCategories, listDocuments } from './documents'
+import { fetchDashboard } from './financial'
 
 const response = (payload: unknown, etag: string | null = null) => ({
   ok: true,
@@ -45,5 +47,31 @@ describe('document cache keys and conditional reads', () => {
     expect(refreshed).toEqual(payload)
     expect(fetchMock).toHaveBeenCalledTimes(3)
     expect(String(fetchMock.mock.calls[1][0])).toContain('skip=10')
+  })
+
+  it('keeps the upload limits and relief categories across a ledger write, and nothing that holds money', async () => {
+    const fetchMock = vi.fn(async (input: unknown) => response(
+      String(input).includes('/documents/relief-categories') ? [] : { setting: {}, stats: {}, categories: [], items: [], totalCount: 0 },
+    ))
+    vi.stubGlobal('fetch', fetchMock)
+    const asked = (path: string) => fetchMock.mock.calls.filter(([input]) => String(input).includes(path)).length
+    const readAll = async () => {
+      await getDocumentConstraints()
+      await getTaxReliefCategories(2026)
+      await listDocuments(2026, undefined, 0, 10)
+      // A closed month is the longest-kept read, and an entry can still be dated into it.
+      await fetchDashboard('Jan', 2020).catch(() => undefined)
+    }
+
+    await readAll()
+    const dashboardReads = asked('/financial/dashboard')
+    invalidateAfterLedgerWrite()
+    await readAll()
+
+    expect(asked('/documents/constraints')).toBe(1)
+    expect(asked('/documents/relief-categories')).toBe(1)
+    expect(asked('/documents?')).toBe(2)
+    expect(asked('/financial/dashboard')).toBe(dashboardReads * 2)
+    expect(dashboardReads).toBeGreaterThan(0)
   })
 })

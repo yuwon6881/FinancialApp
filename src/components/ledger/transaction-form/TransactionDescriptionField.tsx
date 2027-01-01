@@ -108,6 +108,19 @@ export const TransactionDescriptionField: React.FC<TransactionDescriptionFieldPr
     }
   }, [state.description, state.mode, state.transactionType, state.showAddForm])
 
+  // Another type starts this field's own bookkeeping over, including the category request a blur has
+  // just scheduled for the type that was left. The input itself stays, and so does its focus.
+  const typeRef = useRef(state.transactionType)
+  useEffect(() => {
+    if (typeRef.current === state.transactionType) return
+    typeRef.current = state.transactionType
+    window.clearTimeout(blurTimeoutRef.current)
+    cancelAutoCleanup()
+    lastAutoCleanupTextRef.current = null
+    setShowSuggestions(false)
+    setSelectedSuggestionIndex(-1)
+  }, [state.transactionType])
+
   // Only typing schedules the cleanup, so a description read from a notification stays untouched
   // until the user edits it. Picking an autocomplete entry or editing a saved transaction never does.
   const scheduleAutoCleanup = (typed: string) => {

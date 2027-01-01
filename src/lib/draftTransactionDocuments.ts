@@ -166,6 +166,28 @@ export async function loadDraftTransactionDocumentChanges(
 }
 
 /**
+ * The same for a whole queue of drafts, over one connection. Opening the database is the slow part,
+ * and asking draft by draft opened it once for each, most of which hold no file at all.
+ */
+export async function loadManyDraftTransactionDocumentChanges(
+  owner: string,
+  targetIds: readonly string[],
+): Promise<Map<string, TransactionDocumentChanges>> {
+  const noChanges = (): TransactionDocumentChanges => ({ pending: [], unlinkIds: [] })
+  if (!owner || targetIds.length === 0 || !globalThis.indexedDB) {
+    return new Map(targetIds.map(targetId => [targetId, noChanges()]))
+  }
+  const records = await withDocumentStore('readonly', store => Promise.all(targetIds.map(targetId =>
+    requestResult(store.get(recordKey(owner, targetId))) as Promise<StoredTransactionDocumentChanges | undefined>)))
+  return new Map(targetIds.map((targetId, index) => {
+    const record = records[index]
+    return [targetId, record
+      ? { pending: record.pending.map(fromStoredDocument), unlinkIds: [...record.unlinkIds] }
+      : noChanges()]
+  }))
+}
+
+/**
  * Documents left over from transactions that are already saved. A draft, or a transaction still
  * waiting in the outbox, is not listed: sending its files first would file them under nothing.
  */
@@ -187,6 +209,13 @@ export async function deleteDraftTransactionDocumentChanges(owner: string, targe
   if (!owner || !targetId || !globalThis.indexedDB) return
   await withDocumentStore('readwrite', async store => {
     await requestResult(store.delete(recordKey(owner, targetId)))
+  })
+}
+
+export async function deleteManyDraftTransactionDocumentChanges(owner: string, targetIds: readonly string[]): Promise<void> {
+  if (!owner || targetIds.length === 0 || !globalThis.indexedDB) return
+  await withDocumentStore('readwrite', async store => {
+    await Promise.all(targetIds.map(targetId => requestResult(store.delete(recordKey(owner, targetId)))))
   })
 }
 

@@ -41,6 +41,12 @@ export function useTransactionSuggestions(options: UseTransactionSuggestionsOpti
   const categorySuggestionRequestSeqRef = useRef(0)
   const lastCategorySuggestionKeyRef = useRef<string | null>(null)
 
+  // The request fires a moment after the description is left, by when a category can be picked.
+  const categoryRef = useRef(category)
+  useEffect(() => {
+    categoryRef.current = category
+  }, [category])
+
   const noteSuggestionAbortRef = useRef<AbortController | null>(null)
   const noteSuggestionRequestSeqRef = useRef(0)
 
@@ -75,6 +81,9 @@ export function useTransactionSuggestions(options: UseTransactionSuggestionsOpti
       txType === 'transfer' ||
       trimmedDescription.length < 2 ||
       categories.length === 0 ||
+      // Nothing to suggest once it is chosen, and nobody to ask while offline.
+      categoryRef.current ||
+      !navigator.onLine ||
       (autocompletedDescription && autocompletedDescription.trim() === trimmedDescription)
     ) {
       return []
@@ -126,6 +135,8 @@ export function useTransactionSuggestions(options: UseTransactionSuggestionsOpti
   const requestNoteSuggestions = useCallback(async (trimmedDescription: string, options?: { auto?: boolean }) => {
     if (!showAddForm || txType === 'transfer' || trimmedDescription.length < 2) return
     const auto = options?.auto === true
+    // Unasked and out of reach. The AI button still tries, and says so when it cannot.
+    if (auto && !navigator.onLine) return
 
     noteSuggestionAbortRef.current?.abort()
     const controller = new AbortController()

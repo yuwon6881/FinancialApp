@@ -335,7 +335,8 @@ export const SwipeableRow: React.FC<SwipeableRowProps> = ({
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}
         onPointerCancel={handleDragCancel}
-        style={{ touchAction: 'pan-y', willChange: 'transform', x, backgroundColor: 'var(--card)' }}
+        // Promoted only while it can move: on every closed row it gave a phone one layer per row.
+        style={{ touchAction: 'pan-y', willChange: isRevealed || open ? 'transform' : 'auto', x, backgroundColor: 'var(--card)' }}
         onClick={event => {
           if (disabled || suppressNextClick.current) return
           if (open) {

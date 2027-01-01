@@ -56,7 +56,6 @@ export function LedgerServerStatus({
             transactions={syncingTransactions}
             pageTotalCount={0}
             serverIsLoadingRows={false}
-            listKey={`${listProps.listKey}-syncing`}
           />
         </section>
       )}

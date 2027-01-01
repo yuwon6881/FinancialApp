@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { DashboardData, Transaction } from '../../../types'
 import { getCachedCycleSnapshot } from '../../../lib/cache'
 import { getCurrentCycleYearAndMonth, getCycleYearAndMonthForDate, MONTH_NAMES } from '../../../lib/cycle'
@@ -36,9 +36,16 @@ export function useDatedIncomeSplit(
     return () => controller.abort()
   }, [required, masked, month, year])
 
+  // Memoized because the stored copy is every cached cycle, parsed again on each keystroke while the
+  // server's answer is on its way, and for as long as the phone is offline.
+  const snapshot = useMemo(() => {
+    if (!required || masked) return null
+    return loaded?.dashboardData.setting.selectedYear === year && loaded.dashboardData.setting.selectedMonth === month
+      ? loaded
+      : getCachedCycleSnapshot(month, year)
+  }, [required, masked, loaded, month, year])
+
   if (!required || masked) return { required }
-  const snapshot = loaded?.dashboardData.setting.selectedYear === year &&
-    loaded.dashboardData.setting.selectedMonth === month ? loaded : getCachedCycleSnapshot(month, year)
   const balance = snapshot?.dashboardData.categories.find(category => category.name === 'Stability')?.remaining
   if (!snapshot || balance === undefined) return { required }
   const { setting } = snapshot.dashboardData

@@ -44,13 +44,14 @@ export function useTransactionOutflowWarning(
   options: Pick<UseTransactionFormOptions, 'cycleDay' | 'ledgerSummaries' | 'savingsGoals' | 'activeRecurringPayments' | 'reservedBills' | 'stabilityTarget' | 'hideSensitive'>,
 ) {
   const nextBucket = getOutflowBucket(state)
-  const { originalTransaction, editingId, mode, date, transactionType, transferSource, transferTarget } = state
+  const { showAddForm, originalTransaction, editingId, mode, date, transactionType, transferSource, transferTarget } = state
   const { cycleDay, ledgerSummaries, savingsGoals, reservedBills, activeRecurringPayments, stabilityTarget, hideSensitive } = options
   const currentCycle = getCurrentCycleYearAndMonth(cycleDay, useFinancialToday())
   const amount = typedAmount(state.amount)
   return useMemo(() => {
     const noPreview = { bucketOutflowWarning: null, bucketImpact: null }
-    if (!ledgerSummaries?.length || !date || !Number.isFinite(amount) || amount <= 0) return noPreview
+    // A closed form keeps the entry it last showed, and every sync brings a new list of transactions.
+    if (!showAddForm || !ledgerSummaries?.length || !date || !Number.isFinite(amount) || amount <= 0) return noPreview
     if (transactionType === 'transfer' && (!transferSource || !transferTarget)) return noPreview
 
     const { end } = getCycleRangeDates(currentCycle.year, currentCycle.monthIndex, cycleDay)
@@ -90,7 +91,7 @@ export function useTransactionOutflowWarning(
       bucketImpact: getBucketImpact(preview),
     }
   }, [
-    nextBucket, amount, date, mode, editingId, originalTransaction, transactions, transactionType, transferSource, transferTarget,
+    showAddForm, nextBucket, amount, date, mode, editingId, originalTransaction, transactions, transactionType, transferSource, transferTarget,
     currentCycle.year, currentCycle.monthIndex, cycleDay, ledgerSummaries,
     savingsGoals, reservedBills, activeRecurringPayments, stabilityTarget, hideSensitive,
   ])

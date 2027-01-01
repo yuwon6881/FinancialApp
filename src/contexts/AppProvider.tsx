@@ -1,5 +1,6 @@
 import { useMemo, type ReactNode } from 'react'
 import {
+  AppOfflineContext,
   AppPrefsContext,
   AppSyncContext,
   AppUiContext,
@@ -7,7 +8,7 @@ import {
 } from './AppContext'
 
 /**
- * Splits the flat app context value into its three independently-memoized slices.
+ * Splits the flat app context value into independently-memoized slices.
  *
  * Callers keep passing one object; the split happens here so a change to the sync fields
  * does not produce a new prefs or UI value. Each useMemo depends on its own fields only —
@@ -55,7 +56,9 @@ export function AppProvider({ value, children }: { value: AppContextValue; child
     <AppPrefsContext.Provider value={prefs}>
       <AppUiContext.Provider value={ui}>
         <AppSyncContext.Provider value={sync}>
-          {children}
+          <AppOfflineContext.Provider value={value.isOffline}>
+            {children}
+          </AppOfflineContext.Provider>
         </AppSyncContext.Provider>
       </AppUiContext.Provider>
     </AppPrefsContext.Provider>

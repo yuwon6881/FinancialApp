@@ -1,16 +1,9 @@
 import { forwardRef, Suspense, useCallback, useEffect, useImperativeHandle, useState } from 'react'
-import { useAppContext } from '../../contexts/AppContext'
 import type { LedgerAddPrefill } from '../../app/useCycleNavigation'
 import { BottomSheet } from '../ui/BottomSheet'
-import { ReceiptScanPicker } from './transaction-form/ReceiptScanPicker'
-import { ReceiptScanStatus } from './transaction-form/ReceiptScanStatus'
-import { UnfinishedEntryOffer } from './transaction-form/UnfinishedEntryOffer'
-import { TransactionTypeFields } from './transaction-form/TransactionTypeFields'
-import { TransactionFormFields } from './transaction-form/TransactionFormFields'
+import { TransactionFormBody } from './transaction-form/TransactionFormBody'
 import { useTransactionForm } from './transaction-form/useTransactionForm'
-import { TransactionDocumentsField } from './transaction-form/TransactionDocumentsField'
 import { useReceiptSplitScan } from './transaction-form/useReceiptSplitScan'
-import type { TransactionType } from './transaction-form/transactionFormReducer'
 import type {
   ActiveRecurringPayment,
   CategorySummary,
@@ -26,16 +19,7 @@ import type {
 import type { ReceiptSplitDraft, ReceiptSplitFailure } from '../../lib/useReceiptSplitPolling'
 import type { ReceiptScanResult } from '../../lib/api'
 import type { SensitivePreferenceStatus } from '../../app/useAppPreferences'
-import { useSessionSafeDraftIds } from '../../lib/sessionSafeDrafts'
-import { Button } from '../ui/Button'
-import { ModalActions } from '../ui/ModalActions'
-import { cn } from '../../lib/utils'
-import { ADD_ANOTHER_ATTRIBUTE } from './transaction-form/useTransactionFormSubmit'
-import { CapturedAlertNotice } from './transaction-form/CapturedAlertNotice'
-import { stickySheetFooterClass } from '../ui/panelStyles'
-import { BucketImpactCard } from './transaction-form/BucketImpactCard'
 import type { StabilityTopUpContext, UseTransactionFormOptions } from './transaction-form/useTransactionFormOptions'
-import { financialCalendarDate } from '../../lib/financialDate'
 import { lazyScreen } from '../../lib/lazyScreen'
 import { MissingSheet } from '../MissingScreen'
 
@@ -128,22 +112,17 @@ export interface TransactionFormSheetRef {
 }
 
 export const TransactionFormSheet = forwardRef<TransactionFormSheetRef, TransactionFormSheetProps>((props, ref) => {
-  const app = useAppContext()
+  // Closed, there is nothing here to cache; open, `form` changes with every keystroke.
+  'use no memo'
   const form = useTransactionForm(props)
   const accountsLoading = props.accountsLoading ?? props.accounts === undefined
   const securityPending = props.sensitivePreferenceStatus === 'pending'
-  const sessionSafeDraftIds = useSessionSafeDraftIds()
-  const isEdit = form.state.mode === 'edit'
-  const isRestrictedDraft = form.state.mode === 'draft' && (!form.state.editingId || !sessionSafeDraftIds.has(form.state.editingId))
-  const saveDisabled = (isEdit && (props.hideSensitive || securityPending))
-    || (isRestrictedDraft && props.hideSensitive)
-    || accountsLoading
-    || form.isSubmitting
   const [isReceiptSplitOpen, setIsReceiptSplitOpen] = useState(false)
+  const { onReceiptSplitOpenChange } = props
   const setReceiptSplitOpen = useCallback((open: boolean) => {
     setIsReceiptSplitOpen(open)
-    props.onReceiptSplitOpenChange?.(open)
-  }, [props.onReceiptSplitOpenChange])
+    onReceiptSplitOpenChange?.(open)
+  }, [onReceiptSplitOpenChange])
   const hideSensitive = props.hideSensitive
   const onShowAlert = props.onShowAlert
   // The scan this form is spinning on opens its editor here rather than waiting to be found: the
@@ -191,11 +170,6 @@ export const TransactionFormSheet = forwardRef<TransactionFormSheetRef, Transact
     if (form.state.mode === 'create') form.scanner.setShowScanPicker(true)
   }, [form.scanner.setShowScanPicker, form.state.mode, form.state.showAddForm])
 
-  // Only a typed new entry can chain into the next one; edits, drafts and detected purchases each
-  // belong to one row.
-  const offersAddAnother = form.state.mode === 'create' && !form.state.captureId
-  const hasSecondaryActionRow = offersAddAnother || form.canDiscardCapture
-
   const title = form.state.mode === 'edit'
     ? 'Edit Transaction'
     : form.state.mode === 'draft' ? 'Edit Draft' : form.state.captureId ? 'Review Detected Transaction' : 'Add Transaction'
@@ -207,170 +181,20 @@ export const TransactionFormSheet = forwardRef<TransactionFormSheetRef, Transact
       onClose={form.handleCloseForm}
       title={title}
     >
-      <form noValidate onSubmit={form.handleSubmit} className="space-y-5">
-        {form.state.captureId && !props.hideSensitive && (
-          <CapturedAlertNotice source={form.state.captureSource} notices={form.state.captureNotices} excerpt={form.state.captureExcerpt} />
-        )}
-        {isEdit && securityPending && (
-          <p className="rounded-control inset-group px-3.5 py-2.5 text-body text-muted-foreground" role="status">
-            Finishing security check… You can fill this form in, but saving is temporarily disabled.
-          </p>
-        )}
-        {accountsLoading && !props.hideSensitive && (
-          <p className="rounded-control inset-group px-3.5 py-2.5 text-body text-muted-foreground" role="status">
-            Loading accounts… This form will be ready to save when account data arrives.
-          </p>
-        )}
-        {form.unfinishedEntry && (
-          <UnfinishedEntryOffer entry={form.unfinishedEntry} currency={props.currency} onResume={form.resumeUnfinishedEntry} />
-        )}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <TransactionTypeFields
-            txType={form.state.ledgerCategory === 'AccountMove' ? 'transfer' : form.state.transactionType}
-            onChangeTxType={(type: TransactionType) => form.changeTransactionType(type)}
-            disabled={form.state.mode === 'edit'}
-          />
-
-          <TransactionFormFields
-            state={form.state}
-            firstInputRef={form.firstInputRef}
-            descriptionRef={form.descriptionRef}
-            autocompletedDescriptionRef={form.autocompletedDescriptionRef}
-            currency={props.currency}
-            categories={props.categories}
-            accounts={props.accounts}
-            errors={form.state.errors}
-            onSetField={(field: any, val: any) => form.dispatch({ type: 'SET_FIELD', field, value: val })}
-            onSetSplitAccountId={(bucket, accountId) => form.dispatch({ type: 'SET_SPLIT_ACCOUNT', bucket, accountId })}
-            onSwapTransfer={() => form.dispatch({ type: 'SWAP_TRANSFER' })}
-            onSelectSuggestion={form.handleSelectSuggestion}
-            onSuggestNotes={options => form.suggestions.requestNoteSuggestions(form.state.description.trim(), options)}
-            onSuggestCategory={async () => {
-              await form.suggestions.requestCategorySuggestions(
-                form.descriptionRef.current,
-                form.autocompletedDescriptionRef.current,
-              )
-            }}
-            filteredSuggestions={form.filteredSuggestions}
-            quickSuggestionEntries={form.quickSuggestionEntries}
-            suggestions={form.suggestions}
-            topUpOffer={form.topUpOffer}
-            incomeSplitPlan={form.incomeSplitPlan}
-            stabilityTopUpError={form.stabilityTopUpError}
-            hideSensitive={props.hideSensitive}
-            selectedMonth={props.selectedMonth}
-            selectedYear={props.selectedYear}
-            cycleDay={props.cycleDay}
-            amountAccessory={(
-              <>
-                {!form.state.captureId && !(form.state.mode === 'edit' && form.state.transactionType === 'transfer') && <ReceiptScanPicker
-              isScanning={form.scanner.isScanning}
-              showScanPicker={form.scanner.showScanPicker}
-              setShowScanPicker={form.scanner.setShowScanPicker}
-              scanFileInputRef={form.scanner.scanFileInputRef}
-              scanGalleryInputRef={form.scanner.scanGalleryInputRef}
-              handleScanReceipt={form.scanner.handleScanReceipt}
-              setScanError={form.scanner.setScanError}
-              handleSplitScan={splitScan.handleScan}
-              isSplitScanning={splitScan.isScanning}
-              showSplitPicker={splitScan.showPicker}
-              setShowSplitPicker={splitScan.setShowPicker}
-              splitCameraInputRef={splitScan.cameraInputRef}
-              splitGalleryInputRef={splitScan.galleryInputRef}
-            />}
-                <ReceiptScanStatus
-              showScanBanner={form.scanner.showScanBanner}
-              setShowScanBanner={form.scanner.setShowScanBanner}
-              scanError={form.scanner.scanError}
-              setScanError={form.scanner.setScanError}
-              notes={form.receiptScanNotes}
-            />
-              </>
-            )}
-          />
-
-          {form.state.transactionType === 'outflow' && !form.state.captureId && (
-            <div className="sm:col-span-2">
-              <TransactionDocumentsField
-                key={form.documentFieldRevision}
-                ref={form.documentsFieldRef}
-                existingDocuments={form.existingDocuments}
-                initialChanges={form.initialDocumentChanges}
-                defaultTaxYear={Number(form.state.date.slice(0, 4)) || financialCalendarDate().getFullYear()}
-                transactionAmount={form.state.amount}
-                currency={props.currency}
-                disabled={app?.isOffline || !navigator.onLine}
-              />
-            </div>
-          )}
-        </div>
-
-        {form.bucketImpact && (
-          <BucketImpactCard impact={form.bucketImpact} warning={form.bucketOutflowWarning} currency={props.currency} masked={Boolean(props.hideSensitive)} commitmentTransfer={form.commitmentTransfer} />
-        )}
-        {!props.ledgerSummaries && props.ledgerSummariesLoading && !props.hideSensitive &&
-          form.state.transactionType !== 'inflow' && Number(form.state.amount) > 0 && (
-            <p role="status" className="text-caption text-muted-foreground">Loading current-cycle balances…</p>
-          )}
-
-        {/* Pinned to the sheet's visible bottom edge so Save stays reachable while attachments,
-            Stability options or bucket warnings grow the form past the viewport. */}
-        <ModalActions className={cn(
-          stickySheetFooterClass,
-          // Three stacked full-width buttons would pin a third of a phone screen; Cancel and
-          // the secondary action share a row under the primary action instead.
-          hasSecondaryActionRow ? 'max-sm:flex-row max-sm:flex-wrap' : 'max-sm:flex-col',
-        )}>
-          {form.state.errors.submit && (
-            <p className="basis-full text-body text-destructive" role="alert">{form.state.errors.submit}</p>
-          )}
-          {/* The first submit button is the browser's default when Enter is pressed in a field. */}
-          <Button
-            type="submit"
-            className={cn('sm:order-last', hasSecondaryActionRow && 'max-sm:basis-full')}
-            disabled={saveDisabled || form.isDiscarding}
-            title={isEdit && securityPending
-              ? 'Finishing security check…'
-              : (isEdit || isRestrictedDraft) && props.hideSensitive ? 'Reveal sensitive data before saving'
-                : accountsLoading ? 'Loading accounts…' : undefined}
-          >
-            {form.isSubmitting
-              ? 'Saving…'
-              : form.state.mode === 'edit' ? 'Save Changes' : form.state.mode === 'draft' ? 'Save Draft' : 'Add Transaction'}
-          </Button>
-          {form.canDiscardCapture && (
-            <Button
-              variant="tertiary"
-              type="button"
-              onClick={form.handleDiscardCapture}
-              disabled={form.isSubmitting || form.isDiscarding}
-              className="max-sm:flex-1 sm:mr-auto"
-            >
-              {form.isDiscarding ? 'Discarding…' : 'Discard'}
-            </Button>
-          )}
-          <Button
-            variant="secondary"
-            type="button"
-            onClick={form.handleCloseForm}
-            className={hasSecondaryActionRow ? 'max-sm:flex-1' : undefined}
-          >
-            Cancel
-          </Button>
-          {offersAddAnother && (
-            <Button
-              variant="secondary"
-              type="submit"
-              {...{ [ADD_ANOTHER_ATTRIBUTE]: 'true' }}
-              disabled={saveDisabled}
-              title={accountsLoading ? 'Loading accounts…' : 'Save this entry and start the next one'}
-              className="max-sm:flex-1"
-            >
-              Save &amp; new
-            </Button>
-          )}
-        </ModalActions>
-      </form>
+      <TransactionFormBody
+        form={form}
+        splitScan={splitScan}
+        categories={props.categories}
+        accounts={props.accounts}
+        accountsLoading={accountsLoading}
+        currency={props.currency}
+        hideSensitive={props.hideSensitive}
+        securityPending={securityPending}
+        selectedMonth={props.selectedMonth}
+        selectedYear={props.selectedYear}
+        cycleDay={props.cycleDay}
+        isLoadingBalances={!props.ledgerSummaries && Boolean(props.ledgerSummariesLoading)}
+      />
     </BottomSheet>
     {isReceiptSplitOpen && props.receiptSplitDraft && (
       <Suspense fallback={null}>

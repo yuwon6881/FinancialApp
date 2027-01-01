@@ -154,7 +154,11 @@ export function useStabilityTopUpOffer(options: UseStabilityTopUpOfferOptions) {
       isDeferred: false,
       draws: drawsFor(saved, bucketsForOffer),
     }
-  }, [state, shares.stabilityAlloc, postedTarget, recoveryForOffer, bucketsForOffer, original, withoutSalary, heldTopUp])
+  }, [
+    state.transactionType, state.ledgerCategory, state.amount, state.date, state.mode,
+    state.stabilityTopUpAccepted, state.stabilityTopUpAmount, shares.stabilityAlloc,
+    postedTarget, recoveryForOffer, bucketsForOffer, original, withoutSalary, heldTopUp,
+  ])
 
   const resolveAcceptedTopUp = () => {
     if (!state.stabilityTopUpAccepted || !topUpOffer) return 0

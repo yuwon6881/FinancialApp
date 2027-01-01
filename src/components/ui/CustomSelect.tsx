@@ -111,7 +111,12 @@ export function CustomSelect<T extends string | number>({
     if (disabled) setIsOpen(false)
   }, [disabled])
 
+  useEffect(() => () => {
+    if (typeaheadTimerRef.current !== null) window.clearTimeout(typeaheadTimerRef.current)
+  }, [])
+
   useEffect(() => {
+    if (!isOpen) return
     const handleClickOutside = (event: MouseEvent) => {
       const target = event.target as Node
       if (
@@ -122,11 +127,8 @@ export function CustomSelect<T extends string | number>({
       }
     }
     document.addEventListener('mousedown', handleClickOutside)
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside)
-      if (typeaheadTimerRef.current !== null) window.clearTimeout(typeaheadTimerRef.current)
-    }
-  }, [panelRef])
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [isOpen, panelRef])
 
   useEffect(() => {
     if (!isOpen || activeIndex < 0) return

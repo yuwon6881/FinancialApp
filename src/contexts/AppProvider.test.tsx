@@ -6,7 +6,7 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { render, cleanup } from '@testing-library/react'
 import { AppProvider } from './AppProvider'
-import { useAppPrefs, useAppSync, useAppUi, type AppContextValue } from './AppContext'
+import { useAppPrefs, useAppSync, useAppUi, useIsAppOffline, type AppContextValue } from './AppContext'
 
 afterEach(cleanup)
 
@@ -94,5 +94,18 @@ describe('AppProvider slice isolation', () => {
       </AppProvider>,
     )
     expect(seen).toEqual({ currency: 'SGD', isSyncing: true })
+  })
+
+  it('re-renders a reader of the connection only when the connection changes', () => {
+    const seen: boolean[] = []
+    const OfflineConsumer = () => { seen.push(useIsAppOffline()); return null }
+    const consumer = <OfflineConsumer />
+    const { rerender } = render(<AppProvider value={baseValue}>{consumer}</AppProvider>)
+
+    rerender(<AppProvider value={{ ...baseValue, isSyncing: true, activeSyncId: 'tx-1' }}>{consumer}</AppProvider>)
+    expect(seen).toEqual([false])
+
+    rerender(<AppProvider value={{ ...baseValue, isOffline: true }}>{consumer}</AppProvider>)
+    expect(seen).toEqual([false, true])
   })
 })

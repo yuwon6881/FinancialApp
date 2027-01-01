@@ -280,7 +280,8 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({
             }
             backdropMouseDownRef.current = false
           }}
-          className={`sheet-backdrop fixed inset-0 ${layerClassName} flex ${docked ? 'items-stretch justify-end p-3' : 'items-center justify-center p-4'} bg-(--app-scrim) backdrop-blur-[2px] ${backdropClassName}`}
+          // No blur on a phone: it is worked out again for every frame the sheet slides or is dragged.
+          className={`sheet-backdrop fixed inset-0 ${layerClassName} flex ${docked ? 'items-stretch justify-end p-3' : 'items-center justify-center p-4'} bg-(--app-scrim) ${isMobile ? '' : 'backdrop-blur-[2px]'} ${backdropClassName}`}
         >
           {/* Entrance/exit slide lives on this OUTER wrapper, deliberately kept
               separate from the drag below. framer's drag gesture takes ownership
