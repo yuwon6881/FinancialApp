@@ -89,14 +89,16 @@ test('Accounts gives each account one line and opens the rest in a panel', async
 
   // The bucket and its total stay in sight, below the phone's top bar, while its accounts scroll by.
   await page.setViewportSize({ width, height: Math.min(height, 520) })
-  await page.locator('#account-row-wallet').evaluate(element => element.scrollIntoView({ block: 'end' }))
   const heading = essentials.getByRole('heading', { name: 'Essentials' })
-  await expect(heading).toBeInViewport()
-  // The bar above it is measured again after the window changes, so the heading settles a moment later.
-  await expect.poll(() => heading.evaluate(element => {
-    const { x, y, width: across, height: down } = element.getBoundingClientRect()
-    return element.contains(document.elementFromPoint(x + Math.min(across, 40) / 2, y + down / 2))
-  })).toBe(true)
+  // Closing the panel steps back in history, and the browser then puts the page back where it was,
+  // which can undo a scroll made right after it. So the scroll is part of what is tried again.
+  await expect.poll(async () => {
+    await page.locator('#account-row-wallet').evaluate(element => element.scrollIntoView({ block: 'end' }))
+    return heading.evaluate(element => {
+      const { x, y, width: across, height: down } = element.getBoundingClientRect()
+      return element.contains(document.elementFromPoint(x + Math.min(across, 40) / 2, y + down / 2))
+    })
+  }).toBe(true)
 })
 
 test('Back closes the panel a link opened, once, and editing returns to it', async ({ page }) => {
