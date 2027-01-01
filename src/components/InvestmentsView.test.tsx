@@ -13,6 +13,7 @@ vi.mock('../lib/api', () => ({
   fetchInvestmentActivity: vi.fn(),
   fetchInvestmentCashFlows: vi.fn(),
   fetchCurrencyCatalog: vi.fn(),
+  fetchInstrumentHistory: vi.fn(() => new Promise(() => {})),
   searchInvestmentInstruments: vi.fn(),
   createInvestmentAccount: vi.fn(),
   createInvestmentInstrument: vi.fn(),
@@ -123,6 +124,35 @@ describe('InvestmentsView provider call boundaries', () => {
     expect(api.fetchInvestmentPortfolio).toHaveBeenCalledTimes(1)
     expect(api.searchInvestmentInstruments).not.toHaveBeenCalled()
     expect(api.refreshInvestmentMarketData).not.toHaveBeenCalled()
+  })
+
+  it('opens the fund or the account a link names, once, and takes it out of the address', async () => {
+    const held = {
+      accountId: 'a1', accountName: 'Broker', instrumentId: 'i1', symbol: 'VOO', name: 'Vanguard S&P 500', type: 'ETF', currency: 'USD',
+      units: 2, valueApp: 900,
+    } as unknown as InvestmentPortfolio['holdings'][number]
+    vi.mocked(api.fetchInvestmentPortfolio).mockResolvedValue({
+      ...tradablePortfolio,
+      instruments: [...tradablePortfolio.instruments, { ...tradablePortfolio.instruments[0], id: 'i2', symbol: 'GLD', name: 'Gold trust' }],
+      holdings: [held],
+    })
+    window.history.replaceState({}, '', '/wealth/investments?holding=i1')
+    const { unmount } = renderView()
+    expect(await screen.findByRole('dialog', { name: /VOO/ })).toBeTruthy()
+    expect(window.location.search).toBe('')
+    unmount()
+
+    // Nothing is held of this one, so it is shown where every fund is listed.
+    window.history.replaceState({}, '', '/wealth/investments?holding=i2')
+    const second = renderView()
+    const manage = await screen.findByRole('dialog', { name: 'Manage portfolio' })
+    expect((within(manage).getByRole('textbox', { name: 'Search investments' }) as HTMLInputElement).value).toBe('GLD')
+    second.unmount()
+
+    window.history.replaceState({}, '', '/wealth/investments?brokerage=a1')
+    renderView()
+    const accounts = await screen.findByRole('dialog', { name: 'Manage portfolio' })
+    expect((within(accounts).getByRole('textbox', { name: 'Search accounts' }) as HTMLInputElement).value).toBe('Broker')
   })
 
   it('opens the Investment Plan settings tab from Configure', async () => {

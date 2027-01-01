@@ -1,6 +1,6 @@
 import { createRef } from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TaxReliefCategoryDefinition, TransactionDocumentChanges, VaultDocument } from '../../../types'
 import { TransactionDocumentsField, type TransactionDocumentsFieldRef } from './TransactionDocumentsField'
 
@@ -70,7 +70,10 @@ const attach = async (name = 'receipt.jpg') => {
 }
 
 describe('TransactionDocumentsField', () => {
+  // Which years can be filed depends on today, so today is this file's own.
+  afterEach(() => { vi.useRealTimers() })
   beforeEach(() => {
+    vi.useFakeTimers({ now: new Date('2026-09-15T04:00:00Z'), toFake: ['Date'] })
     categoriesByYear = {}
     hideSensitive = false
     isOffline = false

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { VaultDocument } from '../types'
 import type { QueuedOp } from '../lib/outbox'
 import { EMPTY_RETENTION_REVIEW } from '../lib/documentRetention'
@@ -35,7 +35,7 @@ const api = vi.hoisted(() => ({
 vi.mock('../lib/api/documents', () => ({ ...api, DOCUMENT_BULK_LIMIT: 100 }))
 
 import { DocumentsView } from './DocumentsView'
-import { AppSyncContext, AppUiContext } from '../contexts/AppContext'
+import { AppPrefsContext, AppSyncContext, AppUiContext } from '../contexts/AppContext'
 
 const document: VaultDocument = {
   id: 1,
@@ -81,7 +81,10 @@ describe('DocumentsView', () => {
     } as unknown as typeof ResizeObserver
   })
 
+  // Which tax year is the current one depends on today, so today is this file's own.
+  afterEach(() => { vi.useRealTimers() })
   beforeEach(() => {
+    vi.useFakeTimers({ now: new Date('2026-09-15T04:00:00Z'), toFake: ['Date'] })
     vi.clearAllMocks()
     api.listDocuments.mockResolvedValue({ items: [document], totalCount: 1 })
     api.getTaxReliefCategories.mockResolvedValue([
@@ -166,6 +169,32 @@ describe('DocumentsView', () => {
     ))
     // The list is not narrowed to a year that holds nothing: the empty vault still reads as empty.
     expect(api.listDocuments.mock.calls.every(call => call[0] === undefined)).toBe(true)
+  })
+
+  it('opens the document a link names over the year it is filed under', async () => {
+    api.listAllDocumentsForTaxYear.mockResolvedValue([{ ...document, id: 8, taxYear: 2024, originalFileName: 'dental.pdf' }])
+    api.getDocumentOverview.mockImplementation((year = 2026) => Promise.resolve({
+      ...documentOverview, availableYears: [2026, 2024], selectedTaxYear: year,
+    }))
+    api.getDocumentContent.mockResolvedValue(new Blob(['%PDF'], { type: 'application/pdf' }))
+    window.history.replaceState({}, '', '/wealth/vault?document=8&documentYear=2024')
+    const { unmount } = render(<DocumentsView />)
+
+    expect(await screen.findByRole('dialog', { name: 'dental.pdf' })).toBeTruthy()
+    expect(window.location.search).toBe('')
+    await waitFor(() => expect(api.listDocuments).toHaveBeenLastCalledWith(2024, undefined, 0, 10, [], 'uploaded-desc'))
+    unmount()
+
+    // Sensitive mode keeps the file closed, and still shows where it is.
+    api.listAllDocumentsForTaxYear.mockClear()
+    window.history.replaceState({}, '', '/wealth/vault?document=8&documentYear=2024')
+    render(
+      <AppPrefsContext.Provider value={{ currency: 'MYR', hideSensitive: true } as never}>
+        <DocumentsView />
+      </AppPrefsContext.Provider>,
+    )
+    await waitFor(() => expect(window.location.search).toBe(''))
+    expect(api.listAllDocumentsForTaxYear).not.toHaveBeenCalled()
   })
 
   it('saves a relief category the moment it is picked', async () => {

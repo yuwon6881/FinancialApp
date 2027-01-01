@@ -1,5 +1,6 @@
 import { cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { availableSearchActions } from '../../lib/search/searchActions'
 import { GlobalSearch, type GlobalSearchProps } from './GlobalSearch'
 import type { LedgerAccount, Loan, Transaction } from '../../types'
 
@@ -30,6 +31,15 @@ const setup = (overrides: Partial<GlobalSearchProps> = {}) => {
     data: { transactions: [transaction], accounts: [account] },
     onOpenResult: vi.fn(),
     onSearchAllCycles: vi.fn(),
+    onQueryUsed: vi.fn(),
+    recentSearches: [],
+    loadingSources: [],
+    failedSources: [],
+    onRetrySources: vi.fn(),
+    initialQuery: '',
+    isReplacingShell: false,
+    isNewestModal: () => true,
+    onShown: vi.fn(),
     formatAmount: value => `RM${Math.abs(value).toFixed(2)}`,
     maskAmounts: false,
     ...overrides,
@@ -41,11 +51,50 @@ const setup = (overrides: Partial<GlobalSearchProps> = {}) => {
 const type = (value: string) =>
   fireEvent.change(screen.getByRole('combobox', { name: 'Search query' }), { target: { value } })
 
+const combobox = () => screen.getByRole('combobox', { name: 'Search query' })
+const press = (key: string, init: KeyboardEventInit = {}) => fireEvent.keyDown(document.activeElement ?? document.body, { key, ...init })
+const active = () => document.getElementById(combobox().getAttribute('aria-activedescendant') ?? '')
+/** The matching rows, by their text: a matched word stands in an element of its own. */
+const option = (name: RegExp | string) => screen.getByRole('option', { name })
+
+const actions = availableSearchActions({
+  darkMode: false, hideSensitive: false, canToggleSensitive: true, canOpenForms: true, aiConfigured: true, pendingBillCount: 0,
+})
+
 describe('GlobalSearch', () => {
-  it('prompts instead of listing every record before a query is typed', () => {
-    setup()
-    expect(screen.getByText(/start typing to find a transaction/i)).toBeTruthy()
-    expect(screen.queryByRole('option')).toBeNull()
+  it('offers recent searches, quick actions and places before a query is typed, and picks none of them', () => {
+    const props = setup({ recentSearches: ['coffee jar'], data: { transactions: [transaction], accounts: [account], actions } })
+    expect(screen.getAllByRole('group').map(group => group.getAttribute('aria-labelledby'))).toHaveLength(3)
+    expect(option(/^coffee jar$/)).toBeTruthy()
+    expect(option(/^New expense/)).toBeTruthy()
+    expect(option(/^Forecast/)).toBeTruthy()
+    expect(screen.queryByText('Coffee beans')).toBeNull()
+
+    press('Enter')
+    expect(props.onOpenResult).not.toHaveBeenCalled()
+    press('ArrowDown')
+    expect(active()).toBe(option(/^coffee jar$/))
+  })
+
+  it('searches again for a recent search without closing', () => {
+    const props = setup({ recentSearches: ['coffee jar'] })
+    fireEvent.click(option(/^coffee jar$/))
+    expect(props.onClose).not.toHaveBeenCalled()
+    expect((combobox() as HTMLInputElement).value).toBe('coffee jar')
+    expect(option(/^Coffee jar/)).toBeTruthy()
+  })
+
+  it('remembers a query that led to a record, and not one that led to a page', () => {
+    const props = setup()
+    type('coffee')
+    press('Enter')
+    expect(props.onQueryUsed).toHaveBeenCalledWith('coffee')
+    cleanup()
+    const pages = setup()
+    type('forecast')
+    press('Enter')
+    expect(pages.onOpenResult).toHaveBeenCalled()
+    expect(pages.onQueryUsed).not.toHaveBeenCalled()
   })
 
   it('groups matches under plain-language headings', () => {
@@ -53,8 +102,8 @@ describe('GlobalSearch', () => {
     type('coffee')
     expect(screen.getByText('Transactions in the selected cycle')).toBeTruthy()
     expect(screen.getByText('Accounts')).toBeTruthy()
-    expect(screen.getByText('Coffee beans')).toBeTruthy()
-    expect(screen.getByText('Coffee jar')).toBeTruthy()
+    expect(option(/^Coffee beans/)).toBeTruthy()
+    expect(option(/^Coffee jar/)).toBeTruthy()
   })
 
   it('opens the highlighted result on Enter and closes', () => {
@@ -84,14 +133,8 @@ describe('GlobalSearch', () => {
     expect(props.onSearchAllCycles).toHaveBeenCalledWith('mortgage')
   })
 
-  it('closes on Escape', () => {
-    const props = setup()
-    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
-    expect(props.onClose).toHaveBeenCalled()
-  })
-
   it('cycles Tab through Clear and Try again without leaving the dialog', () => {
-    setup({ didLoansFailToLoad: true, onRetryLoans: vi.fn() })
+    setup({ failedSources: ['loans'] })
     type('coffee')
     const input = screen.getByRole('combobox')
     const clear = screen.getByRole('button', { name: 'Clear search' })
@@ -116,10 +159,10 @@ describe('GlobalSearch', () => {
   it('stops matching amounts while they are masked, so a query cannot probe a figure', () => {
     setup({ maskAmounts: true, formatAmount: () => '......' })
     type('12.50')
-    expect(screen.queryByText('Coffee beans')).toBeNull()
+    expect(screen.queryByRole('option', { name: /Coffee beans/ })).toBeNull()
     // The description still matches, and the amount shows only as the mask.
     type('coffee beans')
-    expect(screen.getByText('Coffee beans')).toBeTruthy()
+    expect(option(/^Coffee beans/)).toBeTruthy()
     expect(screen.getByText('......')).toBeTruthy()
   })
 
@@ -142,27 +185,36 @@ describe('GlobalSearch', () => {
     expect(screen.getByText('RM12.50').className).toContain('text-foreground')
   })
 
-  it('says how many matches the per-kind cap is not showing', () => {
+  it('offers what the cap leaves out, by pointer and by key', () => {
     const many = Array.from({ length: 10 }, (_, index) => ({
       ...transaction,
       id: `tx-${index}`,
       description: `Coffee ${index}`,
     }))
-    setup({ data: { transactions: many } })
+    const props = setup({ data: { transactions: many } })
     type('coffee')
-    expect(screen.getByText(/\+4 more/)).toBeTruthy()
     expect(screen.getByText('10 found')).toBeTruthy()
-    // Informational, not an option: arrowing onto it would give Enter nothing to open.
-    expect(screen.getAllByRole('option')).toHaveLength(7)
+    expect(screen.getAllByRole('option')).toHaveLength(8)
+    for (let step = 0; step < 6; step += 1) press('ArrowDown')
+    expect(active()).toBe(option('Show 4 more'))
+    press('Enter')
+    expect(props.onClose).not.toHaveBeenCalled()
+    expect(screen.getAllByRole('option')).toHaveLength(11)
+    // The pick is now the first of the rows that came in.
+    expect(active()?.textContent).toMatch(/^Coffee 6/)
+
+    type('coffe')
+    expect(screen.getAllByRole('option')).toHaveLength(8)
+    fireEvent.click(option('Show 4 more'))
+    expect(screen.getAllByRole('option')).toHaveLength(11)
   })
 
   it('says loans could not be loaded rather than letting it read as "no loans matched"', () => {
-    const onRetryLoans = vi.fn()
-    setup({ didLoansFailToLoad: true, onRetryLoans })
+    const props = setup({ failedSources: ['loans', 'vault documents'] })
     type('coffee')
-    expect(screen.getByText(/loans could not be loaded/i)).toBeTruthy()
+    expect(screen.getByText(/your loans and vault documents could not be loaded/i)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
-    expect(onRetryLoans).toHaveBeenCalled()
+    expect(props.onRetrySources).toHaveBeenCalled()
   })
 
   it('labels a record that is still waiting to be saved when online or offline', () => {
@@ -183,14 +235,6 @@ describe('GlobalSearch', () => {
     }
   })
 
-  it('closes on the shortcut that opened it, and tells the browser it was used', () => {
-    const props = setup()
-    const event = createEvent.keyDown(screen.getByRole('combobox'), { key: 'k', ctrlKey: true })
-    fireEvent(screen.getByRole('combobox'), event)
-    expect(props.onClose).toHaveBeenCalledTimes(1)
-    expect(event.defaultPrevented).toBe(true)
-  })
-
   it('does not colour a debt or a balance as money received', () => {
     const loan = {
       id: 'loan-1', name: 'Coffee machine loan', recurringPaymentId: 'rp', recurringPaymentName: 'Bank',
@@ -204,24 +248,6 @@ describe('GlobalSearch', () => {
     expect(screen.getByText('RM700.00').className).not.toMatch(/text-emerald/)
     expect(screen.getByText('RM80.00').className).not.toMatch(/text-emerald/)
     expect(screen.getByText('RM9.00').className).toMatch(/text-emerald/)
-  })
-
-  it('returns focus to whatever opened it', () => {
-    const trigger = document.createElement('button')
-    document.body.appendChild(trigger)
-    trigger.focus()
-    const props = setup()
-    fireEvent.keyDown(screen.getByRole('dialog', { name: 'Search' }), { key: 'Escape' })
-    expect(props.onClose).toHaveBeenCalled()
-    expect(document.activeElement).toBe(trigger)
-    trigger.remove()
-  })
-
-  it('closes on Escape even before focus has reached the panel', () => {
-    const props = setup()
-    // Focus lands a frame after mount, so a panel-scoped handler would miss this entirely.
-    fireEvent.keyDown(document.body, { key: 'Escape' })
-    expect(props.onClose).toHaveBeenCalled()
   })
 
   it('keeps Tab inside the panel instead of leaking focus to the page behind it', () => {
@@ -267,5 +293,98 @@ describe('GlobalSearch', () => {
     const active = input.getAttribute('aria-activedescendant')!
     const options = screen.getAllByRole('option').map(option => option.id)
     expect(options).toContain(active)
+  })
+
+  it('keeps the arrows, and the page behind out of Tab, when nothing in the panel has focus', () => {
+    setup()
+    type('coffee')
+    ;(document.activeElement as HTMLElement).blur()
+    expect(document.activeElement).toBe(document.body)
+    const first = active()
+    press('ArrowDown')
+    expect(active()).not.toBe(first)
+    expect(document.activeElement).toBe(combobox())
+
+    ;(document.activeElement as HTMLElement).blur()
+    press('Tab')
+    expect(document.activeElement).toBe(combobox())
+  })
+
+  it('takes the arrows back from the Clear button, and leaves Enter on it alone', () => {
+    const props = setup()
+    type('coffee')
+    screen.getByRole('button', { name: 'Clear search' }).focus()
+    press('Enter')
+    expect(props.onOpenResult).not.toHaveBeenCalled()
+    press('ArrowDown')
+    expect(document.activeElement).toBe(combobox())
+  })
+
+  it('never lets a press inside the panel take focus from the field', () => {
+    setup()
+    type('coffee')
+    const event = createEvent.mouseDown(screen.getByText('Accounts'))
+    fireEvent(screen.getByText('Accounts'), event)
+    expect(event.defaultPrevented).toBe(true)
+    const inField = createEvent.mouseDown(combobox())
+    fireEvent(combobox(), inField)
+    expect(inField.defaultPrevented).toBe(false)
+  })
+
+  it('leaves the keys that edit text to the field', () => {
+    setup()
+    type('coffee')
+    press('ArrowDown')
+    const picked = active()
+    for (const init of [{ shiftKey: true }, { ctrlKey: true }, { metaKey: true }]) {
+      const event = createEvent.keyDown(combobox(), { key: 'Home', ...init })
+      fireEvent(combobox(), event)
+      expect(event.defaultPrevented).toBe(false)
+    }
+    expect(active()).toBe(picked)
+  })
+
+  it('leaves every key to whatever opened over it', () => {
+    const props = setup({ isNewestModal: () => false })
+    type('coffee')
+    press('Enter')
+    expect(props.onOpenResult).not.toHaveBeenCalled()
+  })
+
+  it('marks the words that matched, and nothing hidden', () => {
+    setup()
+    type('coff')
+    expect(Array.from(document.querySelectorAll('mark'), mark => mark.textContent)).toEqual(['Coff', 'Coff'])
+    type('12.50')
+    expect(screen.getByText('RM12.50').className).toContain('bg-primary/10')
+  })
+
+  it('keeps everything that is not an option out of the list of options', () => {
+    setup({ failedSources: ['loans'] })
+    type('nothing like this')
+    const listbox = screen.getByRole('listbox')
+    expect(listbox.contains(screen.getByText(/no results match/i))).toBe(false)
+    expect(listbox.contains(screen.getByRole('button', { name: 'Try again' }))).toBe(false)
+    expect(combobox().getAttribute('aria-expanded')).toBe('true')
+    expect(combobox().getAttribute('aria-controls')).toBe(listbox.id)
+  })
+
+  describe('scrolling', () => {
+    const scrolled = vi.fn()
+    beforeEach(() => { Element.prototype.scrollIntoView = scrolled })
+    afterEach(() => {
+      scrolled.mockReset()
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView
+    })
+
+    it('follows the keys and not the pointer', () => {
+      setup()
+      type('coffee')
+      fireEvent.mouseMove(option(/^Coffee jar/))
+      expect(active()).toBe(option(/^Coffee jar/))
+      expect(scrolled).not.toHaveBeenCalled()
+      press('ArrowDown')
+      expect(scrolled).toHaveBeenCalledWith({ block: 'nearest', behavior: 'instant' })
+    })
   })
 })

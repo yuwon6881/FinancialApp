@@ -281,6 +281,25 @@ describe('app URL state', () => {
     window.removeEventListener(APP_CONTEXT_WILL_CHANGE_EVENT, contextListener)
   })
 
+  it('takes a modal entry over when a link leads elsewhere on the same page', () => {
+    window.history.replaceState({}, '', '/activity')
+    window.history.pushState({ modalId: 'modal-1' }, '')
+    const entries = window.history.length
+
+    navigateToAppTab('ledger', { search: { tx: 'tx-1' } })
+
+    expect(window.location.search).toBe('?tx=tx-1')
+    expect([window.history.length, window.history.state]).toEqual([entries, {}])
+  })
+
+  it('leaves the link to one holding or document behind on the page it was for', () => {
+    window.history.replaceState({}, '', '/wealth/investments?holding=voo&brokerage=moo')
+    navigateToAppTab('documents', { search: { document: 7, documentYear: 2026 } })
+    expect(window.location.search).toBe('?document=7&documentYear=2026')
+    navigateToAppTab('investments')
+    expect(window.location.search).toBe('')
+  })
+
   it('treats a cycle change as app context navigation', () => {
     const contextListener = vi.fn()
     window.addEventListener(APP_CONTEXT_WILL_CHANGE_EVENT, contextListener)

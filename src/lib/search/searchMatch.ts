@@ -1,6 +1,11 @@
 import type { Transaction } from '../../types'
 
-/** Transaction fields shared by quick search and the Ledger's every-cycle search mode. */
+/**
+ * Transaction fields shared by quick search and the Ledger's every-cycle search mode. The server
+ * answers that mode for the cycles this device does not hold, over these fields and no others, so
+ * anything only quick search can match (account names, typing slips) is added by `searchSources`
+ * and never here.
+ */
 export function transactionSearchFields(transaction: Transaction, includeAmounts: boolean): SearchField[] {
   return [
     { kind: 'title', value: transaction.description || '' },
@@ -38,6 +43,12 @@ export const FIELD_WEIGHTS = {
   subtitle: 45,
   keyword: 30,
   amount: 20,
+  /**
+   * A state, a schedule or an account the record belongs to ("paused", "yearly", "Maybank"). It
+   * answers only to the start of a word and to three letters or more: these words repeat on every
+   * record of a kind, so "on" must not list each monthly bill.
+   */
+  tag: 15,
   /** Below an amount: someone typing "25 dec" may mean RM25 in December first. */
   date: 10,
 } as const
@@ -59,6 +70,10 @@ const HIT_STRENGTH = {
   prefix: 3,
   wordPrefix: 2,
   substring: 1,
+  /** The same letters, spaced or punctuated differently: "haircut" for "Hair cut". */
+  compact: 0.9,
+  /** A typing slip. Only looked for once nothing was found as typed. */
+  typo: 0.5,
 } as const
 
 /**
@@ -113,20 +128,129 @@ export const tokenizeQuery = (query: string): string[] => {
     : token)
 }
 
+/** A field with the work that does not depend on the query already done. */
+export interface IndexedSearchField {
+  kind: SearchFieldKind
+  /** Case and accents folded, so scoring only ever compares text. */
+  text: string
+  /** Where each word starts, for the fields a looser match is allowed in. */
+  words: readonly string[]
+}
+
+const WORD_SEPARATORS = /[^\p{L}\p{N}]+/u
+const wordsOf = (text: string): string[] => text.split(WORD_SEPARATORS).filter(Boolean)
+
+/**
+ * Folding and splitting cost far more than comparing, and ran again for every word of every record
+ * on every key. Doing them once per record leaves typing with plain string comparisons.
+ */
+export const indexSearchField = ({ kind, value }: SearchField): IndexedSearchField => {
+  const text = normalizeSearchText(value)
+  return { kind, text, words: kind === 'amount' || kind === 'date' ? [] : wordsOf(text) }
+}
+
+const isWordCharacter = /[a-z0-9]/
+
 const strengthOf = (haystack: string, token: string): number | null => {
   if (!haystack) return null
   if (haystack === token) return HIT_STRENGTH.exact
   if (haystack.startsWith(token)) return HIT_STRENGTH.prefix
   // A word the token opens. Any non-alphanumeric counts as the boundary, so
   // punctuation-separated words ("Netflix/Spotify", "Car-Fund") behave like spaced ones.
-  for (let index = 1; index < haystack.length; index += 1) {
-    if (!/[a-z0-9]/.test(haystack[index - 1]) && haystack.startsWith(token, index)) {
-      return HIT_STRENGTH.wordPrefix
-    }
+  let found = haystack.indexOf(token, 1)
+  if (found === -1) return null
+  for (; found !== -1; found = haystack.indexOf(token, found + 1)) {
+    if (!isWordCharacter.test(haystack[found - 1])) return HIT_STRENGTH.wordPrefix
   }
-  if (haystack.includes(token)) return HIT_STRENGTH.substring
+  return HIT_STRENGTH.substring
+}
+
+/** Long enough that running words together still names something. The server uses the same floor. */
+const MINIMUM_COMPACT_LENGTH = 4
+
+/**
+ * The token with its separators gone, against the words run together from the start of any of them:
+ * "haircut" opens "Hair cut" and "ewallet" opens "E-Wallet". Starting at a word is what keeps
+ * "hear" out of "the art".
+ */
+const matchesCompact = (words: readonly string[], token: string): boolean => {
+  const compact = wordsOf(token).join('')
+  if (compact.length < MINIMUM_COMPACT_LENGTH) return false
+  return words.some((_, start) => {
+    let joined = ''
+    for (let index = start; index < words.length && joined.length < compact.length; index += 1) joined += words[index]
+    return joined.startsWith(compact)
+  })
+}
+
+/** How many slips a word of this length may hold before it stops being that word. */
+const allowedSlips = (length: number): number => length >= 7 ? 2 : length >= 4 ? 1 : 0
+
+/**
+ * Whether the token is this word, or the start of it, give or take a few slips: a letter missed,
+ * doubled, wrong, or swapped with its neighbour. Compared with the start of the word so a result
+ * shows while the word is still being typed. The first letter must be right, because that is the
+ * one people rarely miss and the one that keeps "food" from finding "good".
+ */
+const isTypoOf = (word: string, token: string): boolean => {
+  const slips = allowedSlips(token.length)
+  if (slips === 0 || word[0] !== token[0] || word.length < token.length - slips) return false
+  const width = Math.min(word.length, token.length + slips)
+  let beforeLast: number[] = []
+  let last = Array.from({ length: width + 1 }, (_, index) => index)
+  for (let row = 1; row <= token.length; row += 1) {
+    const current = [row]
+    let best = row
+    for (let column = 1; column <= width; column += 1) {
+      const isSame = token[row - 1] === word[column - 1]
+      let cost = Math.min(last[column] + 1, current[column - 1] + 1, last[column - 1] + (isSame ? 0 : 1))
+      if (row > 1 && column > 1 && token[row - 1] === word[column - 2] && token[row - 2] === word[column - 1]) {
+        cost = Math.min(cost, beforeLast[column - 2] + 1)
+      }
+      current.push(cost)
+      best = Math.min(best, cost)
+    }
+    if (best > slips) return false
+    beforeLast = last
+    last = current
+  }
+  return Math.min(...last) <= slips
+}
+
+export interface SearchLeniency {
+  /** Match words however they are spaced or punctuated. */
+  compact?: boolean
+  /** Match words with a slip in them. */
+  typos?: boolean
+  /** Only the start of a word counts, in every field. */
+  wordStartsOnly?: boolean
+  /** Words that stand for a day, such as "today", and the date each one is. */
+  namedDays?: Readonly<Record<string, string>>
+}
+
+const fieldStrength = (
+  field: IndexedSearchField, token: string, monthIsNamed: boolean, leniency: SearchLeniency,
+): number | null => {
+  if (field.kind === 'date') {
+    return leniency.namedDays?.[token] === field.text || isDateToken(field.text, token, monthIsNamed)
+      ? HIT_STRENGTH.exact
+      : null
+  }
+  const strength = strengthOf(field.text, token)
+  // "50" is the whole of 50.00, not the start of it, so that amount leads 50.25 and 150.00.
+  if (field.kind === 'amount') {
+    return strength !== null && Number(token) === Number(field.text) ? HIT_STRENGTH.exact : strength
+  }
+  const needsWordStart = leniency.wordStartsOnly || field.kind === 'tag'
+  if (field.kind === 'tag' && token.length < 3) return null
+  if (strength !== null && !(needsWordStart && strength < HIT_STRENGTH.wordPrefix)) return strength
+  if (leniency.compact && matchesCompact(field.words, token)) return HIT_STRENGTH.compact
+  // A figure with a slip in it is another figure.
+  if (leniency.typos && !/\d/.test(token) && field.words.some(word => isTypoOf(word, token))) return HIT_STRENGTH.typo
   return null
 }
+
+const STRICT: SearchLeniency = {}
 
 /**
  * Score one record against one query.
@@ -134,21 +258,24 @@ const strengthOf = (haystack: string, token: string): number | null => {
  * Returns `null` when any token matches nothing, so absence is a distinct answer rather than a
  * zero that would sort alongside a genuine weak match.
  */
-export const scoreSearchFields = (fields: readonly SearchField[], tokens: readonly string[]): number | null => {
+export const scoreIndexedFields = (
+  fields: readonly IndexedSearchField[], tokens: readonly string[], leniency: SearchLeniency = STRICT,
+): number | null => {
   if (tokens.length === 0) return 0
   const monthIsNamed = tokens.some(isMonthToken)
   let total = 0
   for (const token of tokens) {
     let best = 0
     for (const field of fields) {
-      const strength = field.kind === 'date'
-        ? (isDateToken(field.value, token, monthIsNamed) ? HIT_STRENGTH.exact : null)
-        : strengthOf(normalizeSearchText(field.value), token)
-      if (strength === null) continue
-      best = Math.max(best, strength * FIELD_WEIGHTS[field.kind])
+      const strength = fieldStrength(field, token, monthIsNamed, leniency)
+      if (strength !== null) best = Math.max(best, strength * FIELD_WEIGHTS[field.kind])
     }
     if (best === 0) return null
     total += best
   }
   return total
 }
+
+/** The same score for fields used once, such as a Ledger row being filtered. */
+export const scoreSearchFields = (fields: readonly SearchField[], tokens: readonly string[]): number | null =>
+  tokens.length === 0 ? 0 : scoreIndexedFields(fields.map(indexSearchField), tokens)

@@ -328,10 +328,12 @@ const writeUrl = (pathname: string, params: URLSearchParams, replace: boolean) =
     window.dispatchEvent(new Event(APP_CONTEXT_WILL_CHANGE_EVENT))
   }
 
-  // A BottomSheet leaves a sentinel on the history stack so browser Back can
+  // An open modal leaves a sentinel on the history stack so browser Back can
   // dismiss it. App navigation must consume that sentinel instead of pushing
   // a route above it, or revisiting Back/Forward can resurrect the old sheet.
-  const replaceModalEntry = contextWillChange && Boolean(window.history.state?.modalId)
+  // That holds on the same page too: search opening a row of the Ledger it was
+  // opened over left its sentinel below, and Back then did nothing once.
+  const replaceModalEntry = Boolean(window.history.state?.modalId)
   const useReplace = replace || replaceModalEntry || !hasUserActivation()
   window.history[useReplace ? 'replaceState' : 'pushState']({}, '', nextUrl)
   window.dispatchEvent(new Event(APP_LOCATION_CHANGED_EVENT))
@@ -357,6 +359,14 @@ export const navigateToAppTab = (tab: AppTab, options: AppNavigationOptions = {}
     params.delete('reward')
   }
   if (tab !== 'drafts') params.delete('draft')
+  if (tab !== 'investments') {
+    params.delete('holding')
+    params.delete('brokerage')
+  }
+  if (tab !== 'documents') {
+    params.delete('document')
+    params.delete('documentYear')
+  }
   if (tab === 'ledger' && options.search) {
     LEDGER_PARAM_KEYS.forEach(key => params.delete(key))
   }

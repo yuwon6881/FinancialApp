@@ -38,6 +38,7 @@ const DOM_TS_TESTS = [
   'src/lib/push/*.test.ts',
   'src/lib/scanJobIds.test.ts',
   'src/lib/scrollLock.test.ts',
+  'src/lib/search/recentSearches.test.ts',
   'src/lib/serverWakeRetry.test.ts',
   'src/lib/sheetMotion.test.ts',
 ]
@@ -283,7 +284,7 @@ export default defineConfig(({ mode }) => {
         globIgnores: ['**/UiSpecimen-*.js', '**/pdf-*.js', '**/financial-realtime-*.js', '**/firebase-push-*.js', '**/native-plugins-*.js', '**/qrcode-*.js',
           '**/stagedDocumentUpload-*.js', '**/stagedDocumentRetry-*.js', '**/DocumentUploadSheet-*.js', '**/DocumentMoveSheet-*.js', '**/ExpiredYearDeleteModal-*.js',
           '**/PurchaseCaptureBridge-*.js', '**/PermissionSetupHost-*.js', '**/SourceAppsSheet-*.js',
-          '**/AiAssistantPanel-*.js', '**/aiActions-*.js', '**/PersonalApiTokensBody-*.js',
+          '**/AiAssistantPanel-*.js', '**/aiActions-*.js', '**/PersonalApiTokensBody-*.js', '**/ForecastView-*.js',
           '**/icon-512*.png', '**/icon-192-maskable.png', '**/apple-touch-icon.png'],
       }
     })] : []),

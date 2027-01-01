@@ -179,6 +179,8 @@ describe('BottomSheet HCI contract', () => {
       configurable: true,
       value: { hasBeenActive: true },
     })
+    // Whatever an earlier test's sheet left behind is not this page's own state.
+    window.history.replaceState(null, '')
     const pushSpy = vi.spyOn(window.history, 'pushState')
     const previousState = window.history.state
 

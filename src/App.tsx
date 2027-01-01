@@ -555,6 +555,16 @@ function App() {
               prefs.setActiveTab('investments')
               setAutoOpenInvestmentAdd(true)
             }}
+            investmentAllocation={investmentAllocation}
+            currentCycleTransactions={currentCycleTransactions}
+            searchCommands={{
+              toggleTheme: handleToggleDarkMode,
+              toggleSensitive: () => { void handleToggleHideSensitive() },
+              exportLedger: () => {
+                prefs.setActiveTab('ledger')
+                aiRouter.dispatch({ aiLedgerExportRequest: { nonce: Date.now() } })
+              },
+            }}
             apiClient={api}
           />
         </Suspense>

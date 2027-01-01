@@ -214,6 +214,9 @@ async function listEveryDocument(
   }
 }
 
+/** The whole vault, for search. */
+export const listAllDocuments = (): Promise<VaultDocument[]> => listEveryDocument()
+
 export const listAllDocumentsForTransaction = (transactionId: string): Promise<VaultDocument[]> =>
   listEveryDocument(undefined, transactionId)
 

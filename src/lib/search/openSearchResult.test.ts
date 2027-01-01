@@ -3,7 +3,7 @@ import { openSearchResult, type SearchResultNavigation } from './openSearchResul
 import type { SearchResult, SearchTarget } from './searchSources'
 
 const result = (target: SearchTarget): SearchResult => ({
-  id: 'result', kind: 'transaction', title: 'Result', subtitle: 'Result', target, score: 1,
+  id: 'result', kind: 'transaction', title: 'Result', subtitle: 'Result', target,
 })
 
 describe('openSearchResult', () => {
@@ -15,11 +15,17 @@ describe('openSearchResult', () => {
     [{ to: 'loan', loanId: 'loan-1' }, 'loan', ['loan-1']],
     [{ to: 'commitment', savingsGoalId: 'goal-1' }, 'commitment', ['goal-1']],
     [{ to: 'reward', wishlistItemId: 'reward-1' }, 'reward', ['reward-1']],
+    [{ to: 'category', category: 'Groceries' }, 'category', ['Groceries']],
+    [{ to: 'holding', instrumentId: 'voo' }, 'holding', ['voo']],
+    [{ to: 'brokerage', investmentAccountId: 'moo' }, 'brokerage', ['moo']],
+    [{ to: 'document', documentId: 7, taxYear: 2026 }, 'document', [7, 2026]],
+    [{ to: 'action', action: 'expense' }, 'action', ['expense']],
     [{ to: 'page', tab: 'settings', search: { section: 'security' } }, 'page', ['settings', { section: 'security' }]],
   ] as const)('routes %s to its exact destination handler', (target, handler, args) => {
     const navigation: SearchResultNavigation = {
       transaction: vi.fn(), draft: vi.fn(), account: vi.fn(), bill: vi.fn(), loan: vi.fn(),
-      commitment: vi.fn(), reward: vi.fn(), page: vi.fn(),
+      commitment: vi.fn(), reward: vi.fn(), category: vi.fn(), holding: vi.fn(), brokerage: vi.fn(), document: vi.fn(),
+      page: vi.fn(), action: vi.fn(),
     }
     openSearchResult(result(target), navigation)
     expect(navigation[handler]).toHaveBeenCalledWith(...args)

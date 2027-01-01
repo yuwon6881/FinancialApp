@@ -24,6 +24,11 @@ export const Z_LAYERS = {
   nestedSheetPopover: 'z-[230]',
   /** Tooltips/hints, which must clear every popover they can be opened over. */
   hint: 'z-[240]',
+  /**
+   * Search. Above every menu and hint a page can leave open when Ctrl+K is pressed, and below Bills
+   * to review, which it opens.
+   */
+  search: 'z-[250]',
   billReviewSheet: 'z-[300]',
   billReviewPopover: 'z-[310]',
   billReviewNestedPopover: 'z-[320]',
@@ -47,6 +52,7 @@ export const Z_LAYER_ORDER: ZLayerName[] = [
   'sheetPopover',
   'nestedSheetPopover',
   'hint',
+  'search',
   'billReviewSheet',
   'billReviewPopover',
   'billReviewNestedPopover',
