@@ -1,5 +1,5 @@
 import { bucketAmount } from './bucketAttribution'
-import { isBalanceAdjustment, isReportableIncome, isReportableOutflow } from './transactionReportSemantics'
+import { isBalanceAdjustment, isReportableOutflow } from './transactionReportSemantics'
 import type { CategorySummary, Transaction } from '../types'
 
 const EPSILON = 0.005
@@ -30,8 +30,8 @@ export const isCommitmentInterest = (row: Pick<Transaction, 'id' | 'category'>) 
 /** True for a row that is already counted as the bucket's income or its spending. */
 const isExplained = (row: MoveRow, bucket: string) => {
   const ledger = row.ledgerCategory.toLowerCase()
-  return isReportableIncome(row)
-    || (row.amount > 0 && ledger.startsWith('transfer:income->'))
+  // The same rows the server adds up as the income a bucket received.
+  return (row.amount > 0 && (ledger.startsWith('incomesplit:') || ledger.startsWith('transfer:income->')))
     || (isReportableOutflow(row) && ledger === bucket.toLowerCase())
 }
 
