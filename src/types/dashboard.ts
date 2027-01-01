@@ -161,6 +161,13 @@ interface CycleSummaryInsights {
 
 // What api.fetchDashboard actually returns before loadAll() merges in DashboardInsights --
 // everything DashboardData has except the fields that moved to the insights fetch.
+/** What the cycle recap compares a cycle against. A whole dashboard is one too. */
+export interface CycleComparison {
+  stats: Pick<DashboardStats, 'monthlyIncome' | 'monthlyInflow' | 'monthlyExpenses'>
+  categories: Pick<CategorySummary, 'name' | 'netChange'>[]
+  monthlyCategoryBreakdown: CategoryBreakdown[]
+}
+
 export type DashboardCore = Omit<DashboardData, 'categoryLimitAverages' | 'last3CategoryBreakdown' | 'last6CategoryBreakdown' | 'yearlyCategoryBreakdown' | 'availableYears' | 'stats'> & {
   stats: Omit<DashboardStats, 'pastThreeMonthsRewardsAverage' | 'hasRewardsHistory'>
   cycleSummaryInsights?: CycleSummaryInsights

@@ -2,9 +2,11 @@ import type { DashboardData, Transaction } from '../types'
 import { applyOpsToList, projectFinancialSetting, type QueuedOp } from './outbox'
 import { getCycleRangeDates, MONTH_NAMES } from './cycle'
 import type { IncomeAllocations } from './incomeSplitProjection'
+import { getAccountBalances } from './accountAttribution'
 import { netBucketAmount } from './bucketAttribution'
 import { buildCycleSummaryInsights, buildReportBreakdown } from './reportCalculations'
 import { financialDate } from './financialDate'
+import { roundMoney } from './money'
 import { pendingBucketBills } from './freeRewards'
 import { isReportableIncome, isReportableInflow, isReportableOutflow } from './transactionReportSemantics'
 import { buildStabilityPlanPoints, projectStabilityRecovery } from './stabilityRecovery'
@@ -37,17 +39,50 @@ export function projectAlternateCycle(
   }
   const transactions = [...rows.values()]
   const dashboardData = computeOptimisticDashboard(dashboard, { activeOps, transactions })
-  const currentRows = applyOpsToList(transactions, activeOps, 'transaction', {
+  const projectedRows = applyOpsToList(transactions, activeOps, 'transaction', {
     incomeAllocations: setting,
     incomePlanHistory: setting.planHistory,
     cycleDay: setting.cycleDay,
-  })
-    .filter(transaction => !transaction.isPendingDelete && transaction.date >= start && transaction.date <= end)
-  return { dashboardData, transactions: currentRows }
+  }).filter(transaction => !transaction.isPendingDelete)
+  return {
+    dashboardData: dashboardData && {
+      ...dashboardData,
+      categories: projectCycleAccounts(dashboardData.categories, transactions, projectedRows, end),
+    },
+    transactions: projectedRows.filter(transaction => transaction.date >= start && transaction.date <= end),
+  }
+}
+
+/** Moves each bucket's account balances by what the waiting changes do to them by the cycle's end. */
+function projectCycleAccounts(
+  categories: DashboardData['categories'],
+  baseRows: readonly Transaction[],
+  projectedRows: readonly Transaction[],
+  end: string,
+): DashboardData['categories'] {
+  const accounts = categories.flatMap(category => (category.accounts ?? []).map(({ id }) => ({ id, bucket: category.name })))
+  if (accounts.length === 0) return categories
+  const effectsThroughEnd = (rows: readonly Transaction[]) =>
+    getAccountBalances(rows.filter(transaction => transaction.date <= end), accounts)
+  const before = effectsThroughEnd(baseRows)
+  const after = effectsThroughEnd(projectedRows)
+  return categories.map(category => ({
+    ...category,
+    accounts: category.accounts?.map(account => ({
+      ...account,
+      remaining: roundMoney(account.remaining + (after.get(account.id) ?? 0) - (before.get(account.id) ?? 0)),
+    })),
+  }))
 }
 
 const dateKey = (date: Date) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+
+/** A closed cycle is measured against the target it closed with, as the server measures it. */
+function stabilityReached(data: DashboardData, balance: number | undefined) {
+  const target = data.stats.stabilityTargetAtCycleClose ?? data.setting.targetStabilityFund
+  return balance !== undefined && target > 0 ? Math.max(0, balance / target) : 0
+}
 
 /**
  * Pausing or deleting a bill stops asking for it and frees what was held back for it, and resuming
@@ -162,9 +197,7 @@ export function computeOptimisticDashboard(
       const cycleTransactions = transactions.filter(inSelectedCycle)
       projectRecovery(cycleTransactions, cycleTransactions, data.stabilityRecovery.currentBalance)
       const stability = data.categories.find(category => category.name.toLowerCase() === 'stability')
-      data.stats.stabilityPercentReached = stability && data.setting.targetStabilityFund > 0
-        ? Math.max(0, stability.remaining / data.setting.targetStabilityFund)
-        : 0
+      data.stats.stabilityPercentReached = stabilityReached(data, stability?.remaining)
     }
     return data
   }
@@ -423,9 +456,7 @@ export function computeOptimisticDashboard(
     )
   }
   const stability = data.categories.find(category => category.name.toLowerCase() === 'stability')
-  data.stats.stabilityPercentReached = stability && data.setting.targetStabilityFund > 0
-    ? Math.max(0, stability.remaining / data.setting.targetStabilityFund)
-    : 0
+  data.stats.stabilityPercentReached = stabilityReached(data, stability?.remaining)
 
   return data
 }

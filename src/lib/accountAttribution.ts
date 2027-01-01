@@ -1,14 +1,16 @@
 // Mirrors Services/Accounts/LedgerAccountAttribution.cs. Account balances are a partition of
 // bucket balances, so the bucket leg is resolved first and only then placed into one account.
 
-import type { LedgerAccount, Transaction } from '../types'
+import type { Transaction } from '../types'
 import { bucketAmount } from './bucketAttribution'
 import { roundMoney } from './money'
 
+interface AccountPlace { id: string; bucket: string }
+
 export function accountAmount(
   transaction: Pick<Transaction, 'amount' | 'ledgerCategory' | 'accountId' | 'counterAccountId'>,
-  account: Pick<LedgerAccount, 'id' | 'bucket'>,
-  accountsById: ReadonlyMap<string, Pick<LedgerAccount, 'id' | 'bucket'>>,
+  account: AccountPlace,
+  accountsById: ReadonlyMap<string, AccountPlace>,
 ): number {
   if (transaction.ledgerCategory.toLowerCase() === 'accountmove') {
     const source = transaction.accountId === account.id ? -Math.abs(transaction.amount) : 0
@@ -26,7 +28,7 @@ export function accountAmount(
 
 export function getAccountBalances(
   transactions: ReadonlyArray<Pick<Transaction, 'amount' | 'ledgerCategory' | 'accountId' | 'counterAccountId'>>,
-  accounts: ReadonlyArray<LedgerAccount>,
+  accounts: ReadonlyArray<AccountPlace>,
 ): Map<string, number> {
   const accountsById = new Map(accounts.map(account => [account.id, account]))
   return new Map(accounts.map(account => [

@@ -24,6 +24,14 @@ describe('buildCycleCalendar', () => {
     expect(result.days.at(-1)?.dateKey).toBe('2026-03-30')
   })
 
+  it('keeps an entry that carries a time, on the cycle\'s last day too', () => {
+    const result = buildCycleCalendar({
+      selectedMonth: 'Jul', selectedYear: 2026, cycleDay: 1, recurringPayments: [],
+      transactions: [{ id: '1', date: '2026-07-31T00:00:00Z', description: 'Dinner', category: 'Food', ledgerCategory: 'Essentials', amount: -40 }],
+    })
+    expect(result.days.at(-1)).toMatchObject({ dateKey: '2026-07-31', outflow: 40 })
+  })
+
   it('grades each day by its spending against the busiest day', () => {
     const result = buildCycleCalendar({
       selectedMonth: 'Jul', selectedYear: 2026, cycleDay: 1, recurringPayments: [],

@@ -1,32 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import * as api from '../lib/api'
-import type { DashboardCore, DashboardData, Transaction } from '../types'
-import { MONTH_NAMES, getCurrentCycleYearAndMonth, getPreviousCycle } from '../lib/cycle'
-import { getErrorName } from '../lib/errors'
-import { useFinancialCatchUpTick } from '../lib/financialCatchUpEvents'
+import type { DashboardData } from '../types'
+import { MONTH_NAMES, cycleKeyOf, getCurrentCycleYearAndMonth, getPreviousCycle } from '../lib/cycle'
 import { isDialogInUse, onceDialogsClose } from '../lib/pageIdle'
 import { useFinancialToday } from '../lib/useFinancialToday'
-
-// Stable identity for a budget cycle, e.g. { year: 2026, monthIndex: 8 } -> "2026-08".
-// This is what the backend persists in FinancialSetting.lastSummaryCycleSeen.
-function cycleKeyOf(year: number, monthIndex: number): string {
-  return `${year}-${String(monthIndex).padStart(2, '0')}`
-}
-
-function completeDashboard(core: DashboardCore): DashboardData {
-  return {
-    ...core,
-    last3CategoryBreakdown: [],
-    last6CategoryBreakdown: [],
-    yearlyCategoryBreakdown: [],
-    availableYears: [],
-    stats: {
-      ...core.stats,
-      pastThreeMonthsRewardsAverage: 0,
-      hasRewardsHistory: false,
-    },
-  }
-}
 
 export interface CycleSummaryTarget {
   monthIndex: number
@@ -37,15 +13,16 @@ export interface UseCycleSummaryOptions {
   token: string | null
   // Raw (server) dashboard: source of the persisted marker, cycleDay, and selected period.
   dashboardData: DashboardData | null
-  // Live optimistic dashboard for the *selected* cycle -- reflects unsynced edits instantly.
-  optimisticDashboardData: DashboardData | null
-  selectedTransactions: Transaction[]
   onAdvanceCycle?: (month: string, year: number) => void | Promise<void>
   onMarkSummarySeen: (cycleKey: string) => void
 }
 
+/**
+ * When a cycle's recap opens and for which cycle. What it shows is loaded by `useCycleSummaryData`,
+ * which arrives with the recap itself instead of with the app.
+ */
 export function useCycleSummary(options: UseCycleSummaryOptions) {
-  const { token, dashboardData, optimisticDashboardData, selectedTransactions, onMarkSummarySeen, onAdvanceCycle } = options
+  const { token, dashboardData, onMarkSummarySeen, onAdvanceCycle } = options
 
   const cycleDay = dashboardData?.setting.cycleDay || 28
 
@@ -92,7 +69,14 @@ export function useCycleSummary(options: UseCycleSummaryOptions) {
     lastCycleDayRef.current = cycleDay
     if (previousDay == null || previousDay === cycleDay) return
     const before = getCurrentCycleYearAndMonth(previousDay, today)
-    if (cycleKeyOf(before.year, before.monthIndex) === currentKey) return
+    const beforeKey = cycleKeyOf(before.year, before.monthIndex)
+    if (beforeKey === currentKey) return
+    // Renaming the days is not a cycle ending, so it must not announce one. A recap that was already
+    // waiting to be seen still is.
+    if (summaryMarker != null && summaryMarker >= beforeKey && summaryMarker < currentKey) {
+      dismissedKeyRef.current = currentKey
+      onMarkSummarySeenRef.current(currentKey)
+    }
     const { selectedMonth, selectedYear: year } = dashboardData.setting
     if (selectedMonth !== MONTH_NAMES[before.monthIndex - 1] || year !== before.year) return
     advancedKeyRef.current = currentKey
@@ -141,128 +125,19 @@ export function useCycleSummary(options: UseCycleSummaryOptions) {
   const isManual = manualTarget != null
   const target: CycleSummaryTarget | null = token ? manualTarget ?? (autoOpen ? justClosed : null) : null
 
-  // Is the summary's target the cycle currently loaded into the app? If so we can serve the live
-  // optimistic data (updates on every edit); otherwise we fetch that cycle's dashboard fresh.
-  const selectedMonthIndex = dashboardData ? MONTH_NAMES.indexOf(dashboardData.setting.selectedMonth) + 1 : 0
-  const selectedYear = dashboardData?.setting.selectedYear ?? 0
-  const targetIsSelected =
-    target != null && target.monthIndex === selectedMonthIndex && target.year === selectedYear
-
-  const [fetched, setFetched] = useState<{ key: string; data: DashboardData } | null>(null)
-  const [previous, setPrevious] = useState<{ key: string; data: DashboardData } | null>(null)
-  const [fetchedTransactions, setFetchedTransactions] = useState<{ key: string; items: Transaction[] } | null>(null)
-  const [isLoading, setIsLoading] = useState(false)
-  const [loadError, setLoadError] = useState<string | null>(null)
-  const [retryNonce, setRetryNonce] = useState(0)
-  // The cycle whose fetched figures are on screen, so a catch-up reload keeps them visible.
-  const fetchedKeyRef = useRef<string | null>(null)
-  const catchUpTick = useFinancialCatchUpTick(target != null)
-  const fetchedKey = target ? cycleKeyOf(target.year, target.monthIndex) : null
-  const previousTarget = target ? getPreviousCycle(target.year, target.monthIndex) : null
-  const previousKey = previousTarget ? cycleKeyOf(previousTarget.year, previousTarget.monthIndex) : null
-
-  // Fetch the target cycle's dashboard when it isn't the selected cycle. The selected cycle reads
-  // optimistic data directly, while a different cycle gets one stable request per target.
-  useEffect(() => {
-    if (!token || !target) {
-      fetchedKeyRef.current = null
-      setFetched(null)
-      setPrevious(null)
-      setFetchedTransactions(null)
-      setIsLoading(false)
-      setLoadError(null)
-      return
-    }
-    const key = cycleKeyOf(target.year, target.monthIndex)
-    const month = MONTH_NAMES[target.monthIndex - 1]
-    const prior = getPreviousCycle(target.year, target.monthIndex)
-    const priorKey = cycleKeyOf(prior.year, prior.monthIndex)
-    const priorMonth = MONTH_NAMES[prior.monthIndex - 1]
-    const ac = new AbortController()
-    // A selected-cycle summary already has its authoritative optimistic data. Loading only the
-    // optional previous-cycle comparison must not replace that visible summary with a spinner.
-    // For a different target cycle, keep the loading state until its own data arrives; a
-    // catch-up reload of the cycle already on screen refreshes it in place.
-    const refreshingShownCycle = fetchedKeyRef.current === key
-    setIsLoading(!targetIsSelected && !refreshingShownCycle)
-    setLoadError(null)
-    if (!targetIsSelected) {
-      void Promise.all([
-        api.fetchDashboard(month, target.year, ac.signal, false, true),
-        api.fetchTransactions(month, target.year, undefined, ac.signal),
-      ]).then(([core, items]) => {
-        if (ac.signal.aborted) return
-        fetchedKeyRef.current = key
-        setFetched({ key, data: completeDashboard(core) })
-        setFetchedTransactions({ key, items })
-      }).catch(error => {
-        if (ac.signal.aborted) return
-        if (refreshingShownCycle) {
-          // The figures on screen are still that cycle's last good answer.
-          console.warn('Could not refresh end-of-cycle summary', error)
-          return
-        }
-        fetchedKeyRef.current = null
-        setFetched(null)
-        setFetchedTransactions(null)
-        setLoadError('Could not load this cycle. Please close the summary and try again.')
-        console.warn('Could not load end-of-cycle summary', error)
-      }).finally(() => {
-        if (!ac.signal.aborted) setIsLoading(false)
-      })
-    }
-
-    void api.fetchDashboard(priorMonth, prior.year, ac.signal, false, true)
-      .then(core => {
-        if (!ac.signal.aborted) setPrevious({ key: priorKey, data: completeDashboard(core) })
-      })
-      .catch(error => {
-        if (ac.signal.aborted) return
-        // A failed catch-up reload keeps the comparison already shown for this cycle.
-        setPrevious(current => current?.key === priorKey ? current : null)
-        if (getErrorName(error) !== 'AbortError') {
-          console.warn('Could not load previous-cycle comparison data', error)
-        }
-      })
-    return () => ac.abort()
-    // The selected cycle reads optimisticDashboardData directly below. Depending on that object's
-    // identity here restarted all three requests after every outbox tick and background refresh,
-    // which repeatedly hid an already-open summary behind its loading state.
-  }, [token, target?.monthIndex, target?.year, targetIsSelected, catchUpTick, retryNonce])
-
-  const retry = useCallback(() => setRetryNonce(n => n + 1), [])
-
-  const data: DashboardData | null = targetIsSelected
-    ? optimisticDashboardData
-    : fetched && fetched.key === fetchedKey
-      ? fetched.data
-      : null
-
-  const previousData = previous && previous.key === previousKey ? previous.data : null
-  const transactions = targetIsSelected
-    ? selectedTransactions
-    : fetchedTransactions?.key === fetchedKey
-      ? fetchedTransactions.items
-      : []
-
-  const closeAuto = useCallback(() => {
+  /** `hasFigures`: whether the recap had anything to read when it was closed. */
+  const closeAuto = useCallback((hasFigures = false) => {
     dismissedKeyRef.current = currentKey
-    if (data && !isLoading) onMarkSummarySeenRef.current(currentKey)
+    if (hasFigures) onMarkSummarySeenRef.current(currentKey)
     setAutoOpen(false)
-  }, [currentKey, data, isLoading])
+  }, [currentKey])
 
   return {
     isOpen: target != null,
     variant: (isManual ? 'manual' : 'auto') as 'manual' | 'auto',
     target,
-    data,
-    previousData,
-    transactions,
-    isLoading: isLoading || (target != null && data == null && loadError == null),
-    loadError,
     cycleDay,
     onClose: isManual ? closeManual : closeAuto,
     openManual,
-    retry,
   }
 }

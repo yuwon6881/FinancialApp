@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { TrendingDown, TrendingUp } from 'lucide-react'
 import type { InsightTone } from '../../lib/cycleSummaryTone'
+import { cn } from '../../lib/utils'
 
 export function StatTile({ icon, label, value, className }: { icon: ReactNode; label: string; value: ReactNode; className?: string }) {
   return (
@@ -11,9 +12,20 @@ export function StatTile({ icon, label, value, className }: { icon: ReactNode; l
   )
 }
 
+/** One line of a sum: what it is on the left, the amount on the right. */
+export function FigureRow({ label, value, className }: { label: ReactNode; value: ReactNode; className?: string }) {
+  return (
+    <div className="flex min-w-0 items-baseline justify-between gap-3 text-caption">
+      <dt className="min-w-0 text-muted-foreground">{label}</dt>
+      <dd className={cn('shrink-0 font-medium tabular-nums text-foreground', className)}>{value}</dd>
+    </div>
+  )
+}
+
+// Red is kept for "over" and "below zero"; spending more than last time only asks for attention.
 const INSIGHT_TONE_TEXT: Record<InsightTone, string> = {
-  good: 'text-emerald-500',
-  warn: 'text-destructive',
+  good: 'text-emerald-600 dark:text-emerald-400',
+  warn: 'text-amber-700 dark:text-amber-300',
   neutral: 'text-foreground',
 }
 

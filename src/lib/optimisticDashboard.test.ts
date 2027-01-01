@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { DashboardData, Transaction } from '../types'
 import type { QueuedOp } from './outbox'
-import { computeOptimisticDashboard } from './optimisticDashboard'
+import { computeOptimisticDashboard, projectAlternateCycle } from './optimisticDashboard'
 
 const transaction = (partial: Partial<Transaction> & Pick<Transaction, 'id' | 'amount'>): Transaction => ({
   date: '2026-08-10',
@@ -74,6 +74,33 @@ const recovery = (overrides: Partial<NonNullable<DashboardData['stabilityRecover
 const op = (partial: Partial<QueuedOp>): QueuedOp => ({
   id: 'op-1', entity: 'transaction', type: 'add', targetId: 'new', createdAt: 1, retryCount: 0,
   ...partial,
+})
+
+describe('a closed cycle with changes still waiting', () => {
+  const closed = (): DashboardData => {
+    const data = dashboard()
+    return {
+      ...data,
+      stats: { ...data.stats, stabilityTargetAtCycleClose: 200 },
+      categories: data.categories.map(category => category.name === 'Essentials'
+        ? { ...category, accounts: [{ id: 'bank', name: 'Bank', remaining: 300 }, { id: 'cash', name: 'Cash', remaining: 30 }] }
+        : category),
+    }
+  }
+  const late = op({ payload: { date: '2026-08-20', amount: -25, category: 'Food', ledgerCategory: 'Essentials', accountId: 'bank' } })
+
+  it('measures Stability against the target the cycle closed with', () => {
+    const projected = computeOptimisticDashboard(closed(), { activeOps: [late], transactions: baseTransactions() })!
+    expect(projected.stats.stabilityPercentReached).toBe(0.5)
+  })
+
+  it('moves the cycle\'s account balances with its buckets', () => {
+    const { dashboardData, transactions } = projectAlternateCycle(closed(), [late], [], baseTransactions())
+    const essentials = dashboardData!.categories.find(category => category.name === 'Essentials')!
+    expect(essentials.remaining).toBe(305)
+    expect(essentials.accounts!.map(account => account.remaining)).toEqual([275, 30])
+    expect(transactions).toHaveLength(3)
+  })
 })
 
 describe('a bill paused or removed before it is sent', () => {

@@ -1,10 +1,13 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DashboardData } from '../types'
-import { useCycleSummary } from './useCycleSummary'
+import { useCycleSummary as useRecapOpening } from './useCycleSummary'
+import { useCycleSummaryData } from './useCycleSummaryData'
 import { FINANCIAL_CATCH_UP_EVENT } from '../lib/refreshSlices'
+import { loadDashboardProjector } from './useOptimisticDashboard'
 
-const { fetchDashboard, fetchTransactions } = vi.hoisted(() => ({
+const { fetchComparison, fetchDashboard, fetchTransactions } = vi.hoisted(() => ({
+  fetchComparison: { current: null as null | ((month: string) => Promise<unknown>) },
   fetchDashboard: vi.fn((_month?: string) => new Promise<DashboardData>(() => {})),
   fetchTransactions: vi.fn(),
 }))
@@ -12,6 +15,16 @@ vi.mock('../lib/api', () => ({
   fetchDashboard,
   fetchTransactions,
 }))
+// The comparison is its own, lighter request; most of these tests count it with the recap's own.
+vi.mock('../lib/api/cycleComparison', () => ({
+  fetchCycleComparison: (month: string) => (fetchComparison.current ?? fetchDashboard)(month),
+}))
+
+/** The opening and the figures together, as the recap uses them. */
+function useCycleSummary(options: Parameters<typeof useRecapOpening>[0] & Omit<Parameters<typeof useCycleSummaryData>[0], 'target'>) {
+  const opening = useRecapOpening(options)
+  return { ...opening, ...useCycleSummaryData({ ...options, target: opening.target }) }
+}
 
 const dashboard = (): DashboardData => ({
   setting: {
@@ -274,5 +287,120 @@ describe('useCycleSummary', () => {
     expect(onAdvanceCycle).not.toHaveBeenCalled()
     unmount()
     vi.useRealTimers()
+  })
+
+  it('does not announce a closed cycle when only its start day changed', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-08-26T04:00:00Z'))
+    const onMarkSummarySeen = vi.fn()
+    const onAdvanceCycle = vi.fn()
+    const withSetting = (cycleDay: number, lastSummaryCycleSeen: string) => {
+      const data = dashboard()
+      data.setting = { ...data.setting, cycleDay, lastSummaryCycleSeen, selectedMonth: 'Jul' }
+      return data
+    }
+    const open = (marker: string) => renderHook(({ data }) => useCycleSummary({
+      token: 'token', dashboardData: data, optimisticDashboardData: data,
+      selectedTransactions: [], onMarkSummarySeen, onAdvanceCycle,
+    }), { initialProps: { data: withSetting(28, marker) } })
+
+    // From the 28th, Aug 26 is still in the cycle named July. From the 1st it is in August.
+    const seen = open('2026-07')
+    seen.rerender({ data: withSetting(1, '2026-07') })
+    expect(seen.result.current.isOpen).toBe(false)
+    expect(onMarkSummarySeen).toHaveBeenCalledWith('2026-08')
+    expect(onAdvanceCycle).toHaveBeenCalledWith('Aug', 2026)
+    seen.unmount()
+
+    // One that was already waiting to be read still opens.
+    const waiting = open('2026-06')
+    expect(waiting.result.current.isOpen).toBe(true)
+    waiting.unmount()
+    vi.useRealTimers()
+  })
+
+  describe('when the app moves on under an open recap', () => {
+    const withMonth = (selectedMonth: string) => {
+      const data = dashboard()
+      data.setting = { ...data.setting, selectedMonth }
+      return data
+    }
+
+    afterEach(() => {
+      fetchComparison.current = null
+      fetchDashboard.mockImplementation(() => new Promise<DashboardData>(() => {}))
+    })
+
+    it('keeps the closed cycle on screen and asks for the comparison once', async () => {
+      const comparison = vi.fn().mockResolvedValue(dashboard())
+      fetchComparison.current = comparison
+      let answer: (data: DashboardData) => void = () => undefined
+      fetchDashboard.mockImplementation(() => new Promise<DashboardData>(resolve => { answer = resolve }))
+      fetchTransactions.mockResolvedValue([])
+      const august = withMonth('Aug')
+      const spent = [{ id: 'food', date: '2026-08-02', description: 'Food', category: 'Food', ledgerCategory: 'Essentials', amount: -5 }]
+      const { result, rerender } = renderHook(({ data, rows }) => useCycleSummary({
+        token: 'token', dashboardData: data, optimisticDashboardData: data,
+        selectedTransactions: rows, onMarkSummarySeen: vi.fn(),
+      }), { initialProps: { data: august, rows: spent } })
+      act(() => result.current.openManual(8, 2026))
+      await waitFor(() => expect(result.current.comparisonStatus).toBe('ready'))
+
+      rerender({ data: withMonth('Sep'), rows: [] })
+      expect(result.current.isLoading).toBe(false)
+      expect(result.current.data).toBe(august)
+      expect(result.current.transactions).toBe(spent)
+
+      const fetched = { ...august, cycleLabel: 'Fetched' }
+      await act(async () => { answer(fetched); await Promise.resolve() })
+      await waitFor(() => expect(result.current.data?.cycleLabel).toBe('Fetched'))
+      expect(comparison).toHaveBeenCalledTimes(1)
+    })
+
+    it('says when the comparison failed, and asks for it alone on retry', async () => {
+      fetchDashboard.mockClear()
+      const comparison = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(dashboard())
+      fetchComparison.current = comparison
+      const august = withMonth('Aug')
+      const { result } = renderHook(() => useCycleSummary({
+        token: 'token', dashboardData: august, optimisticDashboardData: august,
+        selectedTransactions: [], onMarkSummarySeen: vi.fn(),
+      }))
+      act(() => result.current.openManual(8, 2026))
+      expect(result.current.comparisonStatus).toBe('loading')
+      await waitFor(() => expect(result.current.comparisonStatus).toBe('failed'))
+
+      act(() => result.current.retryComparison())
+      await waitFor(() => expect(result.current.comparisonStatus).toBe('ready'))
+      expect(fetchDashboard).not.toHaveBeenCalled()
+    })
+
+    it('shows a change that is still waiting to sync on a cycle other than the selected one', async () => {
+      await loadDashboardProjector()
+      const june = withMonth('Jun')
+      june.categories = [{ name: 'Essentials', allocation: .5, target: 0, incomeAllocated: 0, budget: 100, netChange: 0, spent: 0, remaining: 100 }]
+      fetchDashboard.mockImplementation(() => Promise.resolve(june))
+      fetchTransactions.mockResolvedValue([])
+      const august = withMonth('Aug')
+      const activeOperations = [{
+        id: 'late', type: 'add' as const, entity: 'transaction' as const, targetId: 'late', createdAt: 1, retryCount: 0,
+        payload: { date: '2026-06-20', amount: -30, description: 'Late', category: 'Food', ledgerCategory: 'Essentials' },
+      }]
+      const selectedTransactions: never[] = []
+      const { result, rerender } = renderHook(({ waiting }) => useCycleSummary({
+        token: 'token', dashboardData: august, optimisticDashboardData: august,
+        selectedTransactions, activeOperations: waiting, onMarkSummarySeen: vi.fn(),
+      }), { initialProps: { waiting: activeOperations } })
+      act(() => result.current.openManual(6, 2026))
+      await waitFor(() => expect(result.current.data?.stats.monthlyExpenses).toBe(30))
+      expect(result.current.data?.categories[0].remaining).toBe(70)
+      expect(result.current.transactions.map(row => row.id)).toEqual(['late'])
+
+      // Synced: it is gone from the queue, so the recap asks for the cycle that now has it.
+      fetchDashboard.mockImplementation(() => Promise.resolve({ ...june, stats: { ...june.stats, monthlyExpenses: 30 }, cycleLabel: 'Synced' }))
+      rerender({ waiting: [] })
+      await waitFor(() => expect(result.current.data?.cycleLabel).toBe('Synced'))
+      expect(result.current.data?.stats.monthlyExpenses).toBe(30)
+    })
   })
 })

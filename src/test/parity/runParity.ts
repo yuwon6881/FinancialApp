@@ -78,6 +78,7 @@ type Fixture<T> = {
 // Fixtures are version 1 unless a shape change bumped them. Pinning the version is what makes a
 // fixture edit that either side has not caught up with fail loudly instead of silently skipping.
 const FIXTURE_VERSIONS: Record<string, number> = {
+  'cycle-report': 2,
   'free-rewards': 2,
   'stability-reload': 2,
 }

@@ -5,13 +5,14 @@ import { ChartNoAxesCombined } from 'lucide-react'
 import type { AppTab, DashboardData, RecurringPayment, SavingsGoal, Transaction, WishlistItem } from '../types'
 import { useAppPrefs } from '../contexts/AppContext'
 import type { InsightsSection } from '../lib/appLocation'
-import { getCurrentCycleYearAndMonth, getCycleProgress, getPreviousCycle, MONTH_NAMES } from '../lib/cycle'
+import { formatDateForApi, getCurrentCycleYearAndMonth, getCycleProgress, getCycleRangeDates, getPreviousCycle, MONTH_NAMES } from '../lib/cycle'
 import { CycleSkeleton } from './ui/CycleSkeleton'
 import { useDashboardView } from './dashboard/useDashboardView'
 import { TrendLineChart } from './dashboard/TrendLineChart'
 import { CycleCalendar } from './dashboard/CycleCalendar'
 import { getCategoryLimitCardId } from './dashboard/types'
 import { useHighlightedElement } from './ui/useHighlightedElement'
+import { useFinancialToday } from '../lib/useFinancialToday'
 import { calculateStabilityMetric } from '../lib/financialPlanMetrics'
 import { buildBillTimelineModel } from '../lib/billTimeline'
 import { isReportableOutflow } from '../lib/transactionReportSemantics'
@@ -91,11 +92,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
 
   // The end-of-cycle summary only makes sense for a cycle that has actually closed. A cycle still
   // running offers the one that closed last, so the recap can be read again without leaving it.
+  // Reread at midnight, so a page left open past the end of a cycle offers the one that just closed.
+  const today = useFinancialToday()
   const selectedMonthIndex = MONTH_NAMES.indexOf(view.activeSettings.selectedMonth) + 1
   const selectedCycleEnded = selectedMonthIndex > 0 &&
-    getCycleProgress(view.activeSettings.selectedYear, selectedMonthIndex, view.activeSettings.cycleDay).phase === 'ended'
+    getCycleProgress(view.activeSettings.selectedYear, selectedMonthIndex, view.activeSettings.cycleDay, today).phase === 'ended'
   const openCycleSummary = () => {
-    const current = getCurrentCycleYearAndMonth(view.activeSettings.cycleDay)
+    const current = getCurrentCycleYearAndMonth(view.activeSettings.cycleDay, today)
     const target = selectedCycleEnded
       ? { year: view.activeSettings.selectedYear, monthIndex: selectedMonthIndex }
       : getPreviousCycle(current.year, current.monthIndex)
@@ -105,6 +108,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     () => transactions.filter(transaction => !transaction.isPendingDelete),
     [transactions],
   )
+  const cycleTransactions = React.useMemo(() => {
+    if (selectedMonthIndex === 0) return []
+    const { start, end } = getCycleRangeDates(view.activeSettings.selectedYear, selectedMonthIndex, view.activeSettings.cycleDay)
+    const [startKey, endKey] = [formatDateForApi(start), formatDateForApi(end)]
+    return reportTransactions.filter(({ date }) => date.slice(0, 10) >= startKey && date.slice(0, 10) <= endKey)
+  }, [reportTransactions, selectedMonthIndex, view.activeSettings.cycleDay, view.activeSettings.selectedYear])
   const selectedCycleRecurring = React.useMemo(() => buildBillTimelineModel({
     activeRecurringPayments: view.activeRecurring,
     allPayments: recurringPayments,
@@ -174,6 +183,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           <CycleReportHero
             stats={view.stats}
             insights={dashboardData?.cycleSummaryInsights}
+            stabilitySpent={view.categories.find(category => category.name === 'Stability')?.spent}
             currency={currency}
             isMasked={hideSensitive}
             formatSensitive={view.formatSensitive}
@@ -189,6 +199,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           cycleLabel={view.cycleLabel}
           pendingDeductionsByCategory={view.pendingDeductionsByCategory}
           savingsGoals={savingsGoals}
+          cycleTransactions={cycleTransactions}
+          stabilityRecovery={dashboardData?.stabilityRecovery}
           currency={currency}
           amountsMasked={view.areBalanceAmountsMasked}
           formatCurrency={view.formatCurrency}

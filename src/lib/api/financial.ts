@@ -9,7 +9,7 @@ import type {
   WireTrendPoint,
 } from '../apiTypes'
 import { deobfuscateActiveRecurringPayment, deobfuscateAmount, obfuscateAmount } from './amounts'
-import { cachedGet, invalidateCache, jsonBody, request, requestVoid } from './client'
+import { cachedGet, freshCached, invalidateCache, jsonBody, request, requestVoid } from './client'
 
 /** Optional insight money field: absent and null both mean "not known", never zero. */
 const optionalInsightAmount = (value: string | number | null | undefined): number | undefined =>
@@ -26,16 +26,27 @@ export function fetchDashboard(
   if (month) params.append('month', month)
   if (year) params.append('year', year.toString())
   if (!persistSelection) params.append('persistSelection', 'false')
-  if (summaryOnly) params.append('summaryOnly', 'true')
+  // The recap needs what a plain summary leaves out: what the cycle took from the Stability fund.
+  if (summaryOnly) {
+    params.append('summaryOnly', 'true')
+    params.append('includeRecovery', 'true')
+  }
   const query = params.size ? `?${params}` : ''
+  const cycleKey = `dashboard:${month || ''}:${year || ''}`
 
-  return cachedGet(`dashboard:${month || ''}:${year || ''}:${persistSelection}:${summaryOnly}`, async () => {
+  return cachedGet(`${cycleKey}:${persistSelection}:${summaryOnly}`, async () => {
+    // The whole dashboard of that cycle, when a page has just loaded it, holds everything a summary does.
+    const whole = summaryOnly && await freshCached<DashboardCore>(...wholeDashboardKeys(cycleKey))
+    if (whole) return whole
     const data = await request<WireDashboardData>(`/financial/dashboard${query}`, {
       errorMessage: 'Failed to fetch dashboard data',
     })
     return mapDashboardCore(data, month, year)
   }, { signal })
 }
+
+/** The cache keys a cycle's whole dashboard can sit under. */
+export const wholeDashboardKeys = (cycleKey: string) => [`${cycleKey}:true:false`, `${cycleKey}:false:false`]
 
 /**
  * Wire -> domain mapping for the dashboard payload (mostly amount deobfuscation).

@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight, Wallet } from 'lucide-react'
-import type { AppTab, CategorySummary, SavingsGoal } from '../../types'
+import type { AppTab, CategorySummary, SavingsGoal, StabilityRecovery, Transaction } from '../../types'
 import type { NavigateToLedgerOptions } from '../dashboard/types'
+import { splitBucketMoves } from '../../lib/bucketMoves'
 import { getCategoryChartColor } from '../../lib/categoryColors'
 import { bucketEarmarked, getBucketAvailability } from '../../lib/freeRewards'
 import { cn, SENSITIVE_AMOUNT_MASK } from '../../lib/utils'
@@ -24,6 +25,10 @@ export interface BucketsSectionProps {
   cycleLabel: string
   pendingDeductionsByCategory: Record<string, number>
   savingsGoals?: SavingsGoal[]
+  /** The cycle's own entries, for naming what moved a bucket besides its income and its spending. */
+  cycleTransactions?: Transaction[]
+  /** What the Stability fund was put back and is still owed. */
+  stabilityRecovery?: StabilityRecovery
   currency: string
   /** Sensitive mode or the balance toggle: either hides the rolling balances. */
   amountsMasked: boolean
@@ -70,6 +75,8 @@ export function BucketsSection({
   cycleLabel,
   pendingDeductionsByCategory,
   savingsGoals = [],
+  cycleTransactions,
+  stabilityRecovery,
   currency,
   amountsMasked,
   formatCurrency,
@@ -139,10 +146,11 @@ export function BucketsSection({
           // Rewards already folds its commitments into "Reserved"; every other bucket names them here.
           // Today's earmarks describe today's balances, so a past cycle shows none.
           const held = isCurrentCycle && bucket.name !== 'Rewards' ? bucketEarmarked(savingsGoals, bucket.name) : 0
-          const freeAfterHeld = Math.round(Math.max(0, projected - held) * 100) / 100
-          const income = bucket.incomeAllocated ?? bucket.target
-          // Whatever income and spending do not explain: transfers between buckets, adjustments, refunds.
-          const moves = bucket.netChange - income + (bucket.spent ?? 0)
+          const freeAfterHeld = Math.round((projected - held) * 100) / 100
+          const income = bucket.incomeAllocated
+          // Whatever income and spending do not explain: transfers, refunds, interest, corrections.
+          const moves = splitBucketMoves(bucket, cycleTransactions)
+          const recovery = bucket.name === 'Stability' ? stabilityRecovery : undefined
           const hasChanged = Math.abs(bucket.netChange) >= 0.005
 
           return (
@@ -238,7 +246,7 @@ export function BucketsSection({
                     <DetailRow label="Carried over" value={amount(bucket.budget)} className={balanceTone(bucket.budget)} />
                     <DetailRow label="Income added" value={signed(income)} className={!amountsMasked && income >= 0.005 ? POSITIVE_AMOUNT : undefined} />
                     {bucket.spent !== undefined && <DetailRow label="Spent" value={signed(-bucket.spent)} />}
-                    {Math.abs(moves) >= 0.005 && <DetailRow label="Moves and adjustments" value={signed(moves)} className="text-muted-foreground" />}
+                    {moves.map(move => <DetailRow key={move.kind} label={move.label} value={signed(move.amount)} className="text-muted-foreground" />)}
                     <DetailRow
                       label="Balance now"
                       value={amount(bucket.remaining)}
@@ -266,10 +274,11 @@ export function BucketsSection({
                       {held > 0 && (
                         <>
                           <DetailRow label="Held for commitments" value={signed(-held)} />
+                          {/* A bucket that holds less than it promised says by how much, not "0 free". */}
                           <DetailRow
-                            label="Free after bills and commitments"
-                            value={amount(freeAfterHeld)}
-                            className={cn('font-semibold', !amountsMasked && freeAfterHeld > 0 && POSITIVE_AMOUNT)}
+                            label={freeAfterHeld < 0 ? 'Short for bills and commitments' : 'Free after bills and commitments'}
+                            value={amount(Math.abs(freeAfterHeld))}
+                            className={cn('font-semibold', !amountsMasked && freeAfterHeld > 0 && POSITIVE_AMOUNT, balanceTone(freeAfterHeld))}
                           />
                         </>
                       )}
@@ -281,6 +290,12 @@ export function BucketsSection({
                       )}
                       {bucket.name === 'Stability' && (
                         <DetailRow label="Fund target" value={stabilityMetric.hasTarget ? formatSensitive(targetStabilityFund) : 'No limit set'} />
+                      )}
+                      {recovery && recovery.putBackThisCycle > 0 && (
+                        <DetailRow label="Put back this cycle" value={signed(recovery.putBackThisCycle)} />
+                      )}
+                      {recovery && recovery.outstandingShortfall > 0 && (
+                        <DetailRow label="Still to put back" value={amount(recovery.outstandingShortfall)} className={!amountsMasked ? PENDING_AMOUNT : undefined} />
                       )}
                     </dl>
                   )}
