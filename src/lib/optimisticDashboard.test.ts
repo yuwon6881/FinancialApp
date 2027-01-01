@@ -133,6 +133,202 @@ describe('a bill paused or removed before it is sent', () => {
   })
 })
 
+describe('the four buckets with changes still waiting', () => {
+  const bucketOf = (data: DashboardData, name: string) => data.categories.find(category => category.name === name)!
+  const project = (data: DashboardData, activeOps: QueuedOp[], transactions = baseTransactions()) =>
+    computeOptimisticDashboard(data, { activeOps, transactions })!
+  /** What a reader can check on the page: the lines of a bucket, and its accounts, make its balance. */
+  const addsUp = (data: DashboardData) => {
+    for (const bucket of data.categories) {
+      expect(bucket.budget + bucket.netChange, bucket.name).toBeCloseTo(bucket.remaining, 6)
+      if (bucket.accounts) {
+        expect(bucket.accounts.reduce((sum, account) => sum + account.remaining, 0), `${bucket.name} accounts`)
+          .toBeCloseTo(bucket.remaining, 6)
+      }
+    }
+  }
+  const withAccounts = (): DashboardData => {
+    const data = dashboard()
+    return {
+      ...data,
+      categories: data.categories.map(category => ({
+        ...category,
+        accounts: [{ id: `${category.name}-bank`, name: 'Bank', remaining: category.remaining }],
+      })),
+    }
+  }
+
+  it.each([
+    ['added', op({ payload: { date: '2026-07-20', amount: -25, category: 'Food', ledgerCategory: 'Essentials', accountId: 'Essentials-bank' } }), baseTransactions(), 75],
+    ['changed', op({
+      type: 'update', targetId: 'july',
+      payload: { date: '2026-07-20', amount: -60, category: 'Food', ledgerCategory: 'Essentials', accountId: 'Essentials-bank' },
+    }), [...baseTransactions(), transaction({ id: 'july', amount: -40, date: '2026-07-20', accountId: 'Essentials-bank' })], 80],
+    ['deleted', op({ type: 'delete', targetId: 'july' }),
+      [...baseTransactions(), transaction({ id: 'july', amount: -40, date: '2026-07-20', accountId: 'Essentials-bank' })], 140],
+  ] as const)('carries over what an entry of an earlier cycle %s', (_, operation, transactions, carriedOver) => {
+    const data = project(withAccounts(), [operation], [...transactions])
+    expect(bucketOf(data, 'Essentials')).toMatchObject({ budget: carriedOver, netChange: 230, remaining: carriedOver + 230 })
+    addsUp(data)
+  })
+
+  it('moves an entry from an earlier cycle into this one without changing the balance', () => {
+    const data = project(withAccounts(), [op({
+      type: 'update', targetId: 'july',
+      payload: { date: '2026-08-04', amount: -40, category: 'Food', ledgerCategory: 'Essentials', accountId: 'Essentials-bank' },
+    })], [...baseTransactions(), transaction({ id: 'july', amount: -40, date: '2026-07-20', accountId: 'Essentials-bank' })])
+    expect(bucketOf(data, 'Essentials')).toMatchObject({ budget: 140, netChange: 190, spent: 60, remaining: 330 })
+    addsUp(data)
+  })
+
+  it('leaves a change dated after the cycle out of the bucket and its accounts alike', () => {
+    const later = op({ payload: { date: '2026-09-02', amount: -25, category: 'Food', ledgerCategory: 'Essentials', accountId: 'Essentials-bank' } })
+    const data = project(withAccounts(), [later])
+    expect(bucketOf(data, 'Essentials').remaining).toBe(330)
+    addsUp(data)
+  })
+
+  it('moves the account with the bucket when an entry leaves the cycle for a later one', () => {
+    const paidFromBank = baseTransactions().map(row => row.id === 'food' ? { ...row, accountId: 'Essentials-bank' } : row)
+    const data = project(withAccounts(), [op({ type: 'update', targetId: 'food', payload: { date: '2026-09-02' } })], paidFromBank)
+    expect(bucketOf(data, 'Essentials')).toMatchObject({ remaining: 350, spent: 0 })
+    addsUp(data)
+  })
+
+  it('moves money between accounts without moving their bucket, and follows an edit to another account', () => {
+    const data = withAccounts()
+    data.categories[0].accounts!.push({ id: 'cash', name: 'Cash', remaining: 0 })
+    const moved = project(data, [op({
+      payload: { date: '2026-08-12', amount: 80, category: 'Transfer', ledgerCategory: 'AccountMove', accountId: 'Essentials-bank', counterAccountId: 'cash' },
+    })])
+    expect(bucketOf(moved, 'Essentials')).toMatchObject({ remaining: 330, netChange: 230 })
+    expect(bucketOf(moved, 'Essentials').accounts!.map(account => account.remaining)).toEqual([250, 80])
+    addsUp(moved)
+
+    const paidFromBank = baseTransactions().map(row => row.id === 'food' ? { ...row, accountId: 'Essentials-bank' } : row)
+    const edited = project(data, [op({
+      type: 'update', targetId: 'food',
+      payload: { date: '2026-08-10', amount: -20, category: 'Food', ledgerCategory: 'Rewards', accountId: 'Rewards-bank' },
+    })], paidFromBank)
+    expect(bucketOf(edited, 'Essentials').accounts![0].remaining).toBe(350)
+    expect(bucketOf(edited, 'Rewards').accounts![0].remaining).toBe(30)
+    addsUp(edited)
+  })
+
+  it('leaves no fraction of a cent behind that would read as a balance below zero', () => {
+    const data = dashboard()
+    data.categories[3] = { ...data.categories[3], incomeAllocated: 0, budget: .3, netChange: 0, remaining: .3 }
+    const spend = (id: string, amount: number) => op({
+      id, targetId: id, payload: { date: '2026-08-11', amount, category: 'Food', ledgerCategory: 'Rewards' },
+    })
+    const rewards = bucketOf(project(data, [spend('a', -.1), spend('b', -.2)], []), 'Rewards')
+    expect(rewards.remaining).toBe(0)
+    expect(rewards.netChange).toBe(-.3)
+  })
+
+  describe('and the plan they are measured against', () => {
+    const fresh = (): DashboardData => {
+      const data = dashboard()
+      return {
+        ...data,
+        stats: { ...data.stats, monthlyIncome: 0, growthPercentAchieved: 0 },
+        categories: data.categories.map(category => ({
+          ...category, target: 0, incomeAllocated: 0, spent: 0, netChange: 0, remaining: category.budget,
+        })),
+      }
+    }
+    const salary = (amount: number, ledgerCategory = 'Income') => op({
+      targetId: 'pay', createdAt: Date.parse('2026-08-01T04:00:00Z'),
+      payload: { date: '2026-08-01', amount, category: 'Salary', ledgerCategory },
+    })
+    const targets = (data: DashboardData) => data.categories.map(category => category.target)
+
+    it('sets this cycle\'s targets from the first salary before it is sent', () => {
+      const data = project(fresh(), [salary(1000)], [])
+      expect(targets(data)).toEqual([500, 200, 200, 100])
+      expect(bucketOf(data, 'Growth')).toMatchObject({ incomeAllocated: 200, netChange: 200 })
+      expect(data.stats.growthPercentAchieved).toBe(1)
+      addsUp(data)
+    })
+
+    it('keeps the plan\'s own target when the salary is split another way', () => {
+      // Stability is full, so its share went to Growth.
+      const data = project(fresh(), [salary(1000, 'IncomeSplit:50,40,0,10')], [])
+      expect(targets(data)).toEqual([500, 200, 200, 100])
+      expect(bucketOf(data, 'Growth').incomeAllocated).toBe(400)
+    })
+
+    it('follows a salary that is changed or deleted', () => {
+      const saved = [transaction({ id: 'pay', amount: 500, category: 'Salary', ledgerCategory: 'Income', date: '2026-08-01', postedAt: '2026-08-01T04:00:00Z' })]
+      expect(targets(project(dashboard(), [op({
+        type: 'update', targetId: 'pay', payload: { amount: 800, date: '2026-08-01', category: 'Salary', ledgerCategory: 'Income' },
+      })], saved))).toEqual([400, 160, 160, 80])
+      expect(targets(project(dashboard(), [op({ type: 'delete', targetId: 'pay' })], saved))).toEqual([0, 0, 0, 0])
+    })
+
+    it('leaves the targets alone when no income changed, whatever plan the older entries had', () => {
+      const data = dashboard()
+      data.categories[1] = { ...data.categories[1], target: 125, allocation: .25 }
+      const result = project(data, [op({ payload: { date: '2026-08-20', amount: -5, category: 'Food', ledgerCategory: 'Essentials' } })])
+      expect(bucketOf(result, 'Growth')).toMatchObject({ target: 125, allocation: .25 })
+    })
+
+    it('shows a new plan\'s shares at once in a cycle without income, and keeps them off a salary already there', () => {
+      const change = op({
+        id: 'plan', entity: 'settings', type: 'update', targetId: 'settings', createdAt: 1,
+        payload: { essentialsAlloc: .4, growthAlloc: .3, stabilityAlloc: .2, rewardsAlloc: .1 },
+      })
+      const open = { ...fresh(), setting: { ...fresh().setting, selectedYear: 2099 } }
+      expect(project(open, [change], []).categories.map(category => category.allocation)).toEqual([.4, .3, .2, .1])
+
+      const paid = project(dashboard(), [change])
+      expect(paid.categories.map(category => category.allocation)).toEqual([.5, .2, .2, .1])
+      expect(targets(paid)).toEqual([250, 100, 100, 50])
+    })
+
+    it('does not give a closed cycle the plan chosen after it ended', () => {
+      const change = op({
+        id: 'plan', entity: 'settings', type: 'update', targetId: 'settings', createdAt: Date.parse('2026-10-01T00:00:00Z'),
+        payload: { essentialsAlloc: .4, growthAlloc: .3, stabilityAlloc: .2, rewardsAlloc: .1 },
+      })
+      expect(project(fresh(), [change], []).categories.map(category => category.allocation)).toEqual([.5, .2, .2, .1])
+    })
+  })
+
+  describe('and the bills they still have to pay', () => {
+    const payment = (amount: number) => transaction({
+      id: 'rent-paid', amount, category: 'Bills', date: '2026-08-05', recurringPaymentId: 'rent', recurringOccurrenceDate: '2026-08-05',
+    })
+    const withRent = (row: Partial<DashboardData['activeRecurringPayments'][number]>): DashboardData => ({
+      ...dashboard(),
+      activeRecurringPayments: [{
+        id: 'occ', recurringPaymentId: 'rent', name: 'Rent', amount: 120, scheduledAmount: 120, category: 'Bills',
+        ledgerCategory: 'Essentials', dueDate: '2026-08-05', isPaid: true, isDiscarded: false, status: 'Paid',
+        paidAmount: 120, remainingAmount: 0, paidDate: '2026-08-05', isActiveSchedule: true, ...row,
+      }],
+    })
+    const rentAfter = (data: DashboardData, operation: QueuedOp, amount = -120) =>
+      project(data, [operation], [...baseTransactions(), payment(amount)]).activeRecurringPayments[0]
+
+    it('owes a bill again once its payment is deleted', () => {
+      expect(rentAfter(withRent({}), op({ type: 'delete', targetId: 'rent-paid' })))
+        .toMatchObject({ status: 'Pending', isPaid: false, paidAmount: 0, remainingAmount: 120, amount: 120, paidDate: null })
+    })
+
+    it('owes the rest of a bill whose payment is lowered', () => {
+      expect(rentAfter(withRent({}), op({ type: 'update', targetId: 'rent-paid', payload: { amount: -50 } })))
+        .toMatchObject({ status: 'PartiallyPaid', paidAmount: 50, remainingAmount: 70, amount: 70 })
+    })
+
+    it('leaves a bill alone when its payment only changes its name, and one that was skipped', () => {
+      expect(rentAfter(withRent({}), op({ type: 'update', targetId: 'rent-paid', payload: { description: 'Flat' } })))
+        .toMatchObject({ status: 'Paid', paidAmount: 120 })
+      expect(rentAfter(withRent({ status: 'Discarded', isPaid: false, isDiscarded: true }), op({ type: 'delete', targetId: 'rent-paid' })))
+        .toMatchObject({ status: 'Discarded' })
+    })
+  })
+})
+
 describe('computeOptimisticDashboard', () => {
   it('returns a cloned unchanged snapshot when no report-affecting operation exists', () => {
     const source = dashboard()

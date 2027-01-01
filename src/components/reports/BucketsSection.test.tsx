@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { BucketsSection, type BucketsSectionProps } from './BucketsSection'
-import type { CategorySummary } from '../../types'
+import type { CategorySummary, SavingsGoal } from '../../types'
+import { calculateEssentialsMetric, calculateGrowthMetric, calculateStabilityMetric } from '../../lib/financialPlanMetrics'
 
 const mockCategories: CategorySummary[] = [
   {
@@ -62,6 +63,30 @@ function renderBuckets(overrides: Partial<BucketsSectionProps> = {}) {
     />,
   )
 }
+
+const goal = (fundingBucket: string, earmarkedAmount: number) => ({
+  id: 1, name: 'Trip', targetAmount: 900, earmarkedAmount, fundingBucket, targetDate: '2026-12-01', priority: 'Medium',
+  status: 'active', isRecurring: false, recurrenceMonths: 12, cycleFundedAmount: 0, createdAt: '2026-09-01T00:00:00Z',
+}) as SavingsGoal
+
+const bucket = (name: string, figures: Partial<CategorySummary>): CategorySummary => ({
+  name, allocation: 0.25, target: 0, incomeAllocated: 0, budget: 0, spent: 0, netChange: 0, remaining: 0, accounts: [], ...figures,
+})
+
+/** One bucket with the measures the page works out from it, so a test states only its figures. */
+function renderBucket(category: CategorySummary, pending = 0, overrides: Partial<BucketsSectionProps> = {}) {
+  renderBuckets({
+    categories: [category],
+    pendingDeductionsByCategory: { [category.name]: pending },
+    essentialsMetric: calculateEssentialsMetric(category, pending),
+    growthMetric: calculateGrowthMetric(category, pending),
+    stabilityMetric: calculateStabilityMetric(category, overrides.targetStabilityFund ?? 10_000, pending),
+    ...overrides,
+  })
+  return within(screen.getByTestId(`bucket-${category.name.toLowerCase()}`))
+}
+
+const meterOf = (row: ReturnType<typeof within>) => row.getAllByRole('img').find((image: HTMLElement) => image.classList.contains('rounded-full'))
 
 describe('BucketsSection', () => {
   it('shows current Rewards commitments and free money using the shared pool rules', () => {
@@ -273,7 +298,7 @@ describe('BucketsSection', () => {
   })
 
   it('marks a bucket as up in green, and says when nothing changed', () => {
-    renderBuckets({ categories: [mockCategories[1], { ...rewardsCategory, netChange: 0 }] })
+    renderBuckets({ categories: [mockCategories[1], bucket('Rewards', { budget: 100, remaining: 100 })] })
     const growth = screen.getByTestId('bucket-change-growth')
     expect(growth.textContent).toBe('Change this cycle +RM800.00')
     expect(growth.innerHTML).toContain('emerald')
@@ -315,11 +340,193 @@ describe('BucketsSection', () => {
   it('labels past-cycle account figures as closing balances and explains where corrections post', () => {
     renderBuckets({ isCurrentCycle: false, cycleLabel: 'Mar 1st ~ Mar 31st' })
 
+    // The row and its accounts name the same moment.
+    expect(within(screen.getByTestId('bucket-essentials')).getByText('Balance at close')).toBeTruthy()
+    expect(screen.queryByText('Balance now')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'View account breakdown for Essentials' }))
 
-    expect(screen.getByText('Balance at close')).toBeTruthy()
+    expect(within(screen.getByRole('dialog')).getByText('Balance at close')).toBeTruthy()
     expect(screen.getByText('Total balance at close')).toBeTruthy()
     expect(screen.getByText(/Mar 1st ~ Mar 31st/)).toBeTruthy()
     expect(screen.getByText(/Account editing and corrections use today/)).toBeTruthy()
+  })
+
+  it('calls a cycle that has not started neither current nor closed', () => {
+    renderBuckets({ isCurrentCycle: false, isUpcomingCycle: true })
+    expect(within(screen.getByTestId('bucket-essentials')).getByText('Balance so far')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'View account breakdown for Essentials' }))
+    const sheet = within(screen.getByRole('dialog'))
+    expect(sheet.getByText('Balance so far')).toBeTruthy()
+    expect(sheet.getByText('Total balance so far')).toBeTruthy()
+    expect(sheet.queryByText(/closing|at close/i)).toBeNull()
+  })
+
+  describe('the measure of each bucket', () => {
+    it('counts money moved into Essentials as money it had to work with', () => {
+      // Nothing carried over, no salary yet, and 1,000 from Stability.
+      const empty = renderBucket(bucket('Essentials', { netChange: 1000, remaining: 1000 }))
+      expect(empty.getByText('100.0%')).toBeTruthy()
+    })
+
+    it('keeps what was spent and what is pending in sight after a large transfer in', () => {
+      const row = renderBucket(bucket('Essentials', { budget: 100, incomeAllocated: 500, spent: 400, netChange: 1100, remaining: 1200 }), 300)
+      expect(row.getByText('75.0%')).toBeTruthy()
+      expect(row.getByText('→ 56.3%')).toBeTruthy()
+    })
+
+    it.each([
+      ['Stability', { budget: 11_000, remaining: 11_000 }, '100.0%'],
+      ['Growth', { target: 500, incomeAllocated: 900, netChange: 900, remaining: 900 }, '100.0%'],
+      ['Growth', { target: 500, incomeAllocated: 500, netChange: -100, remaining: 2000 }, '0.0%'],
+    ] as const)('draws no arrow in %s from a share to the same share', (name, figures, share) => {
+      const row = renderBucket(bucket(name, figures), 200)
+      expect(row.getByText(share)).toBeTruthy()
+      expect(row.queryByText(/→/)).toBeNull()
+      expect(meterOf(row)!.getAttribute('aria-label')).not.toContain('after pending bills')
+    })
+
+    it('says there is no plan to measure while Growth has no income', () => {
+      const row = renderBucket(bucket('Growth', { budget: 900, remaining: 900 }), 50)
+      expect(row.getByText('No income yet, so there is no plan to reach.')).toBeTruthy()
+      expect(row.queryByText('0.0%')).toBeNull()
+    })
+
+    it.each([
+      ['Stability', 'Below zero, so nothing is set aside for emergencies.'],
+      ['Rewards', 'Below zero, so nothing is left to spend this cycle.'],
+      ['Essentials', 'Below zero, so nothing is left to spend this cycle.'],
+    ])('explains %s below zero instead of measuring it', (name, text) => {
+      const row = renderBucket(bucket(name, { netChange: -250, spent: 250, remaining: -250 }), 40)
+      expect(row.getByText(text).className).toContain('text-red-600')
+      expect(row.queryByText(/0\.0%|0%/)).toBeNull()
+    })
+
+    it('says when Rewards has nothing left, and when a closed cycle ended below zero', () => {
+      expect(renderBucket(bucket('Rewards', { incomeAllocated: 400, spent: 400 })).getByText('Nothing is left to spend.')).toBeTruthy()
+      const closed = renderBucket(bucket('Essentials', { netChange: -5, spent: 5, remaining: -5 }), 0, { isCurrentCycle: false })
+      expect(closed.getByText('Ended the cycle below zero.')).toBeTruthy()
+    })
+  })
+
+  describe('a bucket that cannot cover what it promised', () => {
+    it.each([
+      [50, 'RM 150.00 short for its goals.', 'RM 150.00'],
+      [0, 'RM 200.00 short for its goals.', 'RM 200.00'],
+    ])('says how much Rewards is short with %s left', (remaining, line, short) => {
+      const row = renderBucket(bucket('Rewards', { budget: remaining, remaining }), 0, { savingsGoals: [goal('Rewards', 200)] })
+      expect(row.getByText(line)).toBeTruthy()
+      expect(row.queryByText('Free to spend')).toBeNull()
+      expect(row.getByText('Short for goals').nextElementSibling?.textContent).toBe(short)
+    })
+
+    it('counts a balance below zero into what Rewards is short', () => {
+      const row = renderBucket(bucket('Rewards', { netChange: -50, spent: 50, remaining: -50 }), 30, { savingsGoals: [goal('Rewards', 200)] })
+      expect(row.getByText('Short for bills and goals').nextElementSibling?.textContent).toBe('RM 280.00')
+      expect(row.getByText(/Below zero/)).toBeTruthy()
+    })
+
+    it('shows the shortfall of bills alone without opening the row', () => {
+      const row = renderBucket(bucket('Essentials', { budget: 100, remaining: 100 }), 160)
+      expect(row.getByText('RM 60.00 short for its bills.')).toBeTruthy()
+    })
+
+    it('names only what is held', () => {
+      const row = renderBucket(bucket('Growth', { target: 100, incomeAllocated: 100, netChange: 100, remaining: 500 }), 0, { savingsGoals: [goal('Growth', 120)] })
+      expect(row.getByText('Free after commitments').nextElementSibling?.textContent).toBe('RM 380.00')
+      expect(row.queryByText(/short/)).toBeNull()
+    })
+  })
+
+  it('tells a bucket that came out even from one nobody touched', () => {
+    renderBuckets({ categories: [
+      bucket('Rewards', { incomeAllocated: 400, spent: 400, budget: 90, remaining: 90 }),
+      bucket('Growth', { budget: 90, remaining: 90 }),
+    ] })
+    expect(screen.getByTestId('bucket-change-rewards').textContent).toContain('No net change')
+    expect(screen.getByTestId('bucket-change-growth').textContent).toContain('No change')
+  })
+
+  it('says where a share of income went when Stability was full, and when it was being put back', () => {
+    const split = (growth: number, stability: number) => [
+      bucket('Essentials', { target: 500, incomeAllocated: 500 - (stability > 150 ? 50 : 0) }),
+      bucket('Growth', { target: 250, incomeAllocated: growth }),
+      bucket('Stability', { allocation: 0.15, target: 150, incomeAllocated: stability }),
+      bucket('Rewards', { target: 100, incomeAllocated: 100 }),
+    ]
+    const { unmount } = renderBuckets({ categories: split(400, 0) })
+    expect(within(screen.getByTestId('bucket-growth')).getByText('Extra from Stability\'s share').nextElementSibling?.textContent).toBe('+RM 150.00')
+    expect(within(screen.getByTestId('bucket-stability')).getByText('Share passed to other buckets').nextElementSibling?.textContent).toBe('−RM 150.00')
+    expect(within(screen.getByTestId('bucket-essentials')).queryByText(/share/i)).toBeNull()
+    unmount()
+
+    renderBuckets({ categories: split(200, 250) })
+    expect(within(screen.getByTestId('bucket-growth')).getByText('Share passed to Stability').nextElementSibling?.textContent).toBe('−RM 50.00')
+    expect(within(screen.getByTestId('bucket-essentials')).getByText('Share passed to Stability')).toBeTruthy()
+    expect(within(screen.getByTestId('bucket-stability')).getByText('Extra from other buckets\' shares').nextElementSibling?.textContent).toBe('+RM 100.00')
+  })
+
+  it('says what the fund still needs this cycle and opens its plan', () => {
+    const onNavigate = vi.fn()
+    const row = renderBucket(stabilityCategory, 0, {
+      onNavigate,
+      stabilityRecovery: {
+        putBackThisCycle: 20, dueThisCycle: 80, outstandingShortfall: 500, isDeferred: false, paymentNextCycle: 100,
+      } as BucketsSectionProps['stabilityRecovery'],
+    })
+    expect(row.getByText('Still due this cycle').nextElementSibling?.textContent).toBe('RM 80.00')
+    expect(row.queryByText('First due next cycle')).toBeNull()
+    fireEvent.click(row.getByRole('button', { name: 'View Stability fund plan' }))
+    expect(onNavigate).toHaveBeenCalledWith('stability')
+  })
+
+  // A reader of the hidden page must not be able to tell one of these from another.
+  it.each(['Essentials', 'Growth', 'Stability', 'Rewards'])('gives away nothing about %s while amounts are hidden', name => {
+    const look = (remaining: number, pending: number) => {
+      const figures = bucket(name, { target: 400, incomeAllocated: 400, spent: 400 - remaining, netChange: remaining, remaining })
+      const row = renderBucket(figures, pending, { amountsMasked: true, savingsGoals: [goal(name, 100)] })
+      const html = screen.getByTestId(`bucket-${name.toLowerCase()}`).innerHTML
+      expect(row.queryByText(/%$/)).toBeNull()
+      expect(row.queryByText(/zero|short|nothing/i)).toBeNull()
+      cleanup()
+      return html
+    }
+    const healthy = look(350, 20)
+    expect(look(-120, 20)).toBe(healthy)
+    expect(look(50, 20)).toBe(healthy)
+    expect(look(0, 20)).toBe(healthy)
+  })
+
+  describe('the accounts of a bucket', () => {
+    const openAccounts = (accounts: NonNullable<CategorySummary['accounts']>, overrides: Partial<BucketsSectionProps> = {}) => {
+      const remaining = accounts.reduce((sum, account) => sum + account.remaining, 0)
+      renderBucket(bucket('Essentials', { budget: remaining, remaining, accounts }), 0, overrides)
+      fireEvent.click(screen.getByRole('button', { name: 'View account breakdown for Essentials' }))
+      return within(screen.getByRole('dialog'))
+    }
+
+    it('reads a credit card as what it is owed, not as an overdrawn account', () => {
+      const sheet = openAccounts([
+        { id: 'bank', name: 'Maybank', kind: 'Bank', remaining: 500 },
+        { id: 'card', name: 'Visa', kind: 'CreditCard', remaining: -300 },
+      ])
+      expect(sheet.getByText('Credit card')).toBeTruthy()
+      expect(sheet.getByText('Owed')).toBeTruthy()
+      expect(sheet.getByText('RM 300.00').parentElement?.className).not.toContain('text-red-600')
+      expect(sheet.getByText('RM 200.00')).toBeTruthy()
+      expect(sheet.getByText('What a card is owed is taken off.')).toBeTruthy()
+    })
+
+    it('marks an overdrawn account and a total below zero', () => {
+      const sheet = openAccounts([{ id: 'bank', name: 'Maybank', kind: 'Bank', remaining: -40 }])
+      const figures = sheet.getAllByText('RM -40.00')
+      expect(figures).toHaveLength(2)
+      for (const figure of figures) expect(figure.closest('.text-red-600')).toBeTruthy()
+    })
+
+    it('does not say a card is owed anything while amounts are hidden', () => {
+      const sheet = openAccounts([{ id: 'card', name: 'Visa', kind: 'CreditCard', remaining: -300 }], { amountsMasked: true })
+      expect(sheet.getByText('Credit card')).toBeTruthy()
+      expect(sheet.queryByText(/owed/i)).toBeNull()
+    })
   })
 })

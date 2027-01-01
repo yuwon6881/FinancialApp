@@ -86,7 +86,7 @@ export function CategoryLimitPerformance({
   // one tap away. The expanded tier has the room and shows everything.
   const compactCount = Math.max(COMPACT_ROWS, exceptionCount)
   const hiddenCount = showAll ? 0 : Math.max(0, sorted.length - compactCount)
-  const anyProjectionMarker = items.some(item =>
+  const anyProjectionMarker = !hideSensitive && items.some(item =>
     item.status !== 'Exceeded' && item.confidence !== 'Low' && item.limit > 0 && item.projectedSpend / item.limit > Math.max(0, item.percentUsed))
 
   return (
@@ -113,7 +113,7 @@ export function CategoryLimitPerformance({
           const projectedPct = item.limit > 0 ? Math.max(0, item.projectedSpend / item.limit * 100) : 0
           // Too little of the cycle seen to trust the pace: no marker pretending to know the end.
           const early = item.confidence === 'Low' && !exceeded
-          const showMarker = !exceeded && !early && projectedPct > usedPct
+          const showMarker = !hideSensitive && !exceeded && !early && projectedPct > usedPct
           return (
             <li key={item.category} className={cn('min-w-0', hiddenCount > 0 && index >= compactCount && 'hidden lg:block')}>
               <InteractiveCard
@@ -144,7 +144,8 @@ export function CategoryLimitPerformance({
                       size="sm"
                       total={100}
                       label={hideSensitive ? `${item.category}: share of limit used` : `${item.category}: ${Math.round(usedPct)}% of limit used`}
-                      segments={[{ label: 'Spent', value: Math.min(100, usedPct), color: status.fill }]}
+                      // How full the bar is gives the share away, so hidden figures draw it empty.
+                      segments={hideSensitive ? [] : [{ label: 'Spent', value: Math.min(100, usedPct), color: status.fill }]}
                       markerPercent={showMarker ? Math.min(100, projectedPct) : undefined}
                       markerLabel="Where this bar is heading by the end of the cycle at the current pace"
                     />

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CategorySummary } from '../types'
-import { calculateEssentialsMetric, calculateGrowthMetric, calculateStabilityMetric } from './financialPlanMetrics'
+import { calculateEssentialsMetric, calculateGrowthMetric, calculateStabilityMetric, incomeShareShifts } from './financialPlanMetrics'
 
 const category = (overrides: Partial<CategorySummary>): CategorySummary => ({
   name: 'Growth', allocation: .2, target: 100, incomeAllocated: 100,
@@ -26,5 +26,37 @@ describe('financial plan metrics', () => {
     expect(result.currentPct).toBe(.5)
     expect(result.projectedRemaining).toBe(-15)
     expect(result.projectedPct).toBe(0)
+  })
+
+  it.each([
+    ['a transfer in before any salary', { budget: 0, incomeAllocated: 0, spent: 0, netChange: 1000, remaining: 1000 }, 1000, 1],
+    ['a transfer that lifts it out of the red', { budget: -500, incomeAllocated: 0, spent: 0, netChange: 1000, remaining: 500 }, 500, 1],
+    ['a transfer on top of salary', { budget: 100, incomeAllocated: 500, spent: 400, netChange: 1100, remaining: 1200 }, 1600, .75],
+    ['money moved out, which stays gone', { budget: 0, incomeAllocated: 1000, spent: 0, netChange: 500, remaining: 500 }, 1000, .5],
+    ['nothing at all', { budget: 0, incomeAllocated: 0, spent: 0, netChange: 0, remaining: 0 }, 0, 0],
+  ] as const)('measures Essentials against everything it had, with %s', (_, figures, available, share) => {
+    const result = calculateEssentialsMetric(category(figures), 0)
+    expect(result.totalAvailable).toBe(available)
+    expect(result.currentPct).toBe(share)
+  })
+
+  describe('where a share of income went', () => {
+    const split = (...received: number[]) => ['Essentials', 'Growth', 'Stability', 'Rewards'].map((name, index) =>
+      category({ name, target: [500, 250, 150, 100][index], incomeAllocated: received[index] }))
+
+    it('is empty when income was split as planned, to the cent', () => {
+      expect(incomeShareShifts(split(500, 250, 150, 100))).toEqual({})
+      expect(incomeShareShifts(split(500.01, 249.99, 150, 100))).toEqual({})
+    })
+
+    it('follows a full fund passing its share on, and other shares putting money back', () => {
+      expect(incomeShareShifts(split(500, 400, 0, 100))).toEqual({ Growth: 150, Stability: -150 })
+      expect(incomeShareShifts(split(450, 225, 235, 90))).toEqual({ Essentials: -50, Growth: -25, Stability: 85, Rewards: -10 })
+    })
+
+    it('claims nothing when the shares do not add up to the income, or Stability had no part in it', () => {
+      expect(incomeShareShifts(split(0, 0, 0, 0))).toEqual({})
+      expect(incomeShareShifts(split(600, 150, 150, 100))).toEqual({})
+    })
   })
 })

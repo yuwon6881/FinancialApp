@@ -85,7 +85,8 @@ export function CycleReportHero({
             size="sm"
             total={Math.max(inflow, outflow)}
             label={isMasked || spentShare === null ? 'Outflow against inflow this cycle' : `${spentShare}% of this cycle's inflow went out`}
-            segments={[
+            // The split gives the amounts' proportions away, so hidden figures draw an empty bar.
+            segments={isMasked ? [] : [
               { label: 'Went out', value: outflow, color: SPENT_COLOR },
               { label: 'Kept', value: Math.max(0, net), color: KEPT_COLOR },
             ]}

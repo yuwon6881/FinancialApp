@@ -57,6 +57,8 @@ export interface TransactionFilterCriteria {
   reloadFilter?: StabilityReloadFilter
   /** Stable ledger account IDs. Either side of a transfer/account move may match. */
   accountIds?: string[]
+  /** The bucket each account belongs to, by account id, which places a move between two of them. */
+  accountBuckets?: ReadonlyMap<string, string>
 }
 
 /**
@@ -123,6 +125,7 @@ export function matchesTransactionFilters(t: Transaction, criteria: TransactionF
     wishlistFilter,
     reloadFilter,
     accountIds,
+    accountBuckets,
   } = criteria
 
   if (accountIds && accountIds.length > 0
@@ -173,9 +176,15 @@ export function matchesTransactionFilters(t: Transaction, criteria: TransactionF
   // current-cycle mode than in all-cycles mode for the same filter.
   if (buckets && buckets.length > 0) {
     const ledger = (t.ledgerCategory || '').toLowerCase()
+    // Money moved between two accounts of one bucket names no bucket of its own, yet it changed
+    // what those accounts hold, so it counts as activity of the bucket they are in.
+    const movedWithin = ledger === 'accountmove'
+      ? [t.accountId, t.counterAccountId].map(id => accountBuckets?.get(String(id ?? ''))?.toLowerCase())
+      : []
     const matchesBucket = buckets.some(bucket => {
-      if (bucket.toLowerCase() === 'income') return isIncomeLedgerCategory(t.ledgerCategory)
-      return ledger.includes(bucket.toLowerCase())
+      const name = bucket.toLowerCase()
+      if (name === 'income') return isIncomeLedgerCategory(t.ledgerCategory)
+      return ledger.includes(name) || movedWithin.includes(name)
     })
     if (!matchesBucket) return false
   }

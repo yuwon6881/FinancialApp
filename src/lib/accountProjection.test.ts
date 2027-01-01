@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { LedgerAccount, Transaction } from '../types'
 import type { OutboxPayload, QueuedOp } from './outbox'
-import { projectAccountBalances, projectAccountBalancesFromTransactions } from './accountProjection'
+import { projectAccountBalances } from './accountProjection'
 
 const accounts: LedgerAccount[] = [
   {
@@ -92,48 +92,6 @@ describe('projectAccountBalances', () => {
     const result = projectAccountBalances(accounts, [op({ payload: baseTransaction({ id: 'tx-new', amount: -15 }) as unknown as Record<string, unknown>, targetId: 'tx-new' })])
 
     expect(result.find(account => account.id === 'essentials')?.remaining).toBe(85)
-  })
-
-  it('applies a queued reconciliation row once to the dashboard snapshot', () => {
-    const result = projectAccountBalancesFromTransactions(
-      accounts,
-      [],
-      [baseTransaction({
-        id: 'reconcile-op-adjustment-0',
-        description: 'Account balance adjustment',
-        category: 'Adjustment',
-        amount: 50,
-        isAccountBalanceAdjustment: true,
-      })],
-    )
-
-    expect(result.find(account => account.id === 'essentials')?.remaining).toBe(150)
-  })
-
-  it('removes the effect of a pending delete from the dashboard account balance', () => {
-    const original = baseTransaction()
-    const [account] = projectAccountBalancesFromTransactions(
-      accounts, [original], [{ ...original, isPendingDelete: true }],
-    )
-    expect(account.remaining).toBe(120)
-  })
-
-  it('replaces the base effect of a pending amount edit on the dashboard account balance', () => {
-    // The snapshot (100) already includes the confirmed -20; the queued edit makes it -35.
-    const original = baseTransaction()
-    const [account] = projectAccountBalancesFromTransactions(
-      accounts, [original], [{ ...original, amount: -35, isPendingSync: true }],
-    )
-    expect(account.remaining).toBe(85)
-  })
-
-  it('moves the effect of a pending edit to the account it now names', () => {
-    const original = baseTransaction()
-    const result = projectAccountBalancesFromTransactions(
-      accounts, [original], [{ ...original, accountId: 'rewards', ledgerCategory: 'Rewards', isPendingSync: true }],
-    )
-    expect(result.find(account => account.id === 'essentials')?.remaining).toBe(120)
-    expect(result.find(account => account.id === 'rewards')?.remaining).toBe(-20)
   })
 
   it('replaces the base effect for an update and removes it for a delete', () => {
