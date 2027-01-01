@@ -27,7 +27,10 @@ const budgets = [
   // rewrite everything kept on the device: drafts wait for a pause, and each month has its own value.
   // Both are read by the entry and by lazy screens. What only Settings needs left the entry for it, so
   // the critical path below is lower than it was (216.75 before, 216.53 after).
-  { name: 'shell-*.js', pattern: /^shell-.*\.js$/, limitKb: 73.0 },
+  // 74.0: raised from 73.0 (72.79 before, 73.01 web / 73.11 native after). Dashboard decoding now
+  // carries skipped bills and per-bucket trend balances, and outbox enqueue cancels or re-settles
+  // unsent skips; the eager critical path stays under 217 kB.
+  { name: 'shell-*.js', pattern: /^shell-.*\.js$/, limitKb: 74.0 },
   // 60.0: raised from 58.0 (54.40 before, 57.67 after). React itself used to sit in financial-data.
   { name: 'vendor-react-*.js', pattern: /^vendor-react-.*\.js$/, limitKb: 60.0 },
   // No vendor-motion budget: that chunk holds only the part of framer-motion the startup path
@@ -316,8 +319,10 @@ const precacheFiles = walkFiles(path.join(process.cwd(), 'dist')).filter(filePat
   // The assistant, the token list and the forecast, which only the server can answer. Leaving the
   // forecast out pays for what search learned to find (3051 kB before, 3085 with both, 3026 after).
   if (/^(AiAssistantPanel|aiActions|PersonalApiTokensBody|ForecastView)-.*\.js$/.test(name)) return false
-  // Vault steps only the server can carry out: uploading, resending, moving and clearing out a year.
-  if (/^(stagedDocumentUpload|stagedDocumentRetry|DocumentUploadSheet|DocumentMoveSheet|ExpiredYearDeleteModal)-.*\.js$/.test(name)) return false
+  // Vault steps only the server can carry out: previewing, uploading, resending, moving and clearing out a year.
+  // Leaving the preview sheet out pays for the skipped-bill undo, account sheet and multi-bucket trend additions
+  // (3078.59 kB before, ~3066 kB after).
+  if (/^(stagedDocumentUpload|stagedDocumentRetry|DocumentPreviewSheet|DocumentUploadSheet|DocumentMoveSheet|ExpiredYearDeleteModal)-.*\.js$/.test(name)) return false
   return precacheExtensions.has(path.extname(name)) || /^geist-latin-wght-normal-.*\.woff2$/.test(name)
 })
 if (!isNativeBuild) {

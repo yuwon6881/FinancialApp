@@ -272,7 +272,7 @@ export default defineConfig(({ mode }) => {
         // Firebase Web Push (FCM) also requires a live network and is dynamically imported on demand.
         // The native plugins never run in a browser, so installing them cost every PWA ~45 kB.
         // PurchaseCaptureBridge and PermissionSetupHost are the same: both sit behind a native-platform check.
-        // The other five carry out Vault steps that need the server to do anything at all: uploading, sending
+        // The other six carry out Vault steps that need the server to do anything at all: previewing, uploading, sending
         // files that waited for a connection, moving a selection, clearing out an old year.
         // qrcode is only dynamically imported during online 2FA setup alongside api.setupTotp.
         // The assistant, the actions it asks for and the token list are the server's work too; opened
@@ -282,7 +282,7 @@ export default defineConfig(({ mode }) => {
         // The next release removes all of these files but the icons from the server while installed apps still ask for them,
         // so each one a screen opens must load through lazyScreen, which survives a missing file.
         globIgnores: ['**/UiSpecimen-*.js', '**/pdf-*.js', '**/financial-realtime-*.js', '**/firebase-push-*.js', '**/native-plugins-*.js', '**/qrcode-*.js',
-          '**/stagedDocumentUpload-*.js', '**/stagedDocumentRetry-*.js', '**/DocumentUploadSheet-*.js', '**/DocumentMoveSheet-*.js', '**/ExpiredYearDeleteModal-*.js',
+          '**/stagedDocumentUpload-*.js', '**/stagedDocumentRetry-*.js', '**/DocumentPreviewSheet-*.js', '**/DocumentUploadSheet-*.js', '**/DocumentMoveSheet-*.js', '**/ExpiredYearDeleteModal-*.js',
           '**/PurchaseCaptureBridge-*.js', '**/PermissionSetupHost-*.js', '**/SourceAppsSheet-*.js',
           '**/AiAssistantPanel-*.js', '**/aiActions-*.js', '**/PersonalApiTokensBody-*.js', '**/ForecastView-*.js',
           '**/icon-512*.png', '**/icon-192-maskable.png', '**/apple-touch-icon.png'],
