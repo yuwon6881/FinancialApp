@@ -89,7 +89,7 @@ function BillItemRow({
 
       {/* The amount and its link hold the trailing edge on every width; stacked under the chips on a
           phone they used to take a third row of their own. */}
-      <div className="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center sm:gap-3">
+      <div className="flex shrink-0 flex-col items-end gap-0.5 sm:flex-row sm:items-center sm:gap-3">
         <SensitiveAmount
           value={Math.abs(payment.amount)}
           isMasked={hideSensitive}

@@ -64,7 +64,6 @@ export function UiSpecimen() {
           <Button variant="secondary"><Download className="size-4" />Secondary</Button>
           <Button variant="tertiary">Tertiary</Button>
           <Button variant="destructive"><Trash2 className="size-4" />Destructive</Button>
-          <Button variant="destructive-outline"><Trash2 className="size-4" />Destructive outline</Button>
           <Button loading loadingLabel="Saving">Save changes</Button>
           <Button disabled>Disabled</Button>
           <IconButton label="Add item"><Plus className="size-4" /></IconButton>
