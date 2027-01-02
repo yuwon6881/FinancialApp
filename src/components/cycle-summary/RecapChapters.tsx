@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react'
 import { ArrowDownRight, ArrowUpRight, LoaderCircle, TrendingDown, TrendingUp, Wallet } from 'lucide-react'
 import { getCategoryBadgeClass } from '../../lib/categoryColors'
+import { outflowShare } from '../../lib/categoryRanking'
 import { formatRate, savingsRatePointChange, type CycleSummary } from '../../lib/cycleSummary'
 import { changeTone } from '../../lib/cycleSummaryTone'
 import { formatOccurrenceDate } from '../../lib/formatOccurrenceDate'
-import { percentReached } from '../../lib/stabilityIouLabels'
 import { Badge } from '../ui/Badge'
 import { Button } from '../ui/Button'
 import { Meter } from '../ui/Meter'
@@ -272,11 +272,7 @@ export function MomentsChapter({ summary, formatSensitive, hideSensitive }: Chap
 }
 
 export function SpendingBreakdown({ summary, formatSensitive, hideSensitive }: ChapterProps & { hideSensitive: boolean }) {
-  // Rounded down, so the shares never add up to more than the whole; a sliver still says it is one.
-  const share = (amount: number) => {
-    const percent = percentReached(amount, summary.categoriesTotal)
-    return percent === 0 ? 'under 1%' : `${percent}%`
-  }
+  const share = (amount: number) => outflowShare(amount, summary.categoriesTotal)
   return (
     <dl className="divide-y divide-border/60 rounded-control inset-group px-3.5 sm:px-4">
       {summary.topCategories.map(category => (

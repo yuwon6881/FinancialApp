@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TrendPoint } from '../types'
-import { TREND_PLOT, cycleOrdinal, trendAxisLabels, trendChanges, trendPointLabel, trendPositions, trendZeroLine } from './growthTrendChart'
+import { TREND_PLOT, cycleOrdinal, trendAxisLabels, trendChanges, trendPath, trendPointLabel, trendPositions, trendSpan, trendZeroLine } from './growthTrendChart'
 
 const point = (cycleKey: string, balance: number): TrendPoint => ({ cycleKey, month: cycleKey.slice(5), balance })
 
@@ -24,6 +24,47 @@ describe('growthTrendChart', () => {
     // A year apart, then half a year: the last gap is half the others.
     expect(xs[1] - xs[0]).toBeCloseTo(xs[2] - xs[1])
     expect(xs[3] - xs[2]).toBeCloseTo((xs[2] - xs[1]) / 2)
+  })
+
+  describe('the line', () => {
+    /** Every height the drawn line reaches between one point and the next. */
+    const heights = (path: string) => {
+      const numbers = path.split(/[MCL]/).filter(Boolean).map(part => part.trim().split(/[ ,]/).map(Number))
+      return numbers.slice(1).map((segment, index) => {
+        const from = numbers[index].at(-1)!
+        const [, first, , second, , to] = segment
+        return Array.from({ length: 101 }, (_, step) => {
+          const t = step / 100
+          return (1 - t) ** 3 * from + 3 * (1 - t) ** 2 * t * first + 3 * (1 - t) * t ** 2 * second + t ** 3 * to
+        })
+      })
+    }
+
+    it.each([
+      ['a fund that starts late', [0, 0, 5000, 5200]],
+      ['a fund spent and filled again', [4000, 4100, 200, 150, 3900]],
+      ['one that goes below zero and back', [300, -100, -90, 250, 250]],
+    ])('never draws a balance that was not there: %s', (_, balances) => {
+      const positions = trendPositions(balances.map((balance, index) => point(`2026-0${index + 1}`, balance)))
+      heights(trendPath(positions)).forEach((segment, index) => {
+        const [low, high] = [positions[index].y, positions[index + 1].y].sort((left, right) => left - right)
+        expect(Math.min(...segment)).toBeGreaterThanOrEqual(low - 0.11)
+        expect(Math.max(...segment)).toBeLessThanOrEqual(high + 0.11)
+      })
+    })
+
+    it('is straight between two points and nothing but a start for one', () => {
+      const [from, to] = trendPositions([point('2026-01', 0), point('2026-02', 40)])
+      expect(trendPath([from, to])).toBe('M 15.0,105.0 L 485.0,15.0')
+      expect(trendPath([from])).toBe('M 15.0,105.0')
+      expect(trendPath([])).toBe('')
+    })
+  })
+
+  it('says which cycles a series covers', () => {
+    expect(trendSpan([point('2026-03', 1), point('2026-08', 2)])).toBe('Mar 2026 to Aug 2026')
+    expect(trendSpan([point('2026-03', 1)])).toBe('Mar 2026')
+    expect(trendSpan([])).toBe('')
   })
 
   it('lists what each point changed by, newest first, with no change claimed for the first', () => {
@@ -77,6 +118,8 @@ describe('growthTrendChart', () => {
   it('shows months inside one year and month-and-year across a boundary', () => {
     const inYear = [point('2026-01', 1), point('2026-02', 2), point('2026-03', 3)]
     expect(trendAxisLabels(inYear, trendPositions(inYear)).map(label => label.text)).toEqual(['Jan', 'Feb', 'Mar'])
+    const seven = ['01', '02', '03', '04', '05', '06', '07'].map(month => point(`2026-${month}`, 1))
+    expect(trendAxisLabels(seven, trendPositions(seven)).map(label => label.text)).toEqual(['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul'])
     const across = [point('2025-11', 1), point('2025-12', 2), point('2026-01', 3)]
     expect(trendAxisLabels(across, trendPositions(across)).map(label => label.text)).toEqual(["Nov '25", "Dec '25", "Jan '26"])
   })

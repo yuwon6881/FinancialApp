@@ -10,8 +10,9 @@ export interface RankedCategory {
   barPercent: number
 }
 
-const shareLabel = (share: number) => {
-  const percent = share * 100
+/** One category's share of everything spent, in the same words on Spending and in the cycle summary. */
+export const outflowShare = (amount: number, total: number) => {
+  const percent = total > 0 ? amount / total * 100 : 0
   if (percent > 0 && percent < 1) return '<1%'
   if (percent > 99 && percent < 100) return '>99%'
   return `${Math.round(percent)}%`
@@ -27,7 +28,7 @@ export function rankCategoryOutflow(items: readonly CategoryBreakdown[]): { tota
     rows: sorted.map(({ category, amount }) => ({
       category,
       amount,
-      share: shareLabel(total > 0 ? amount / total : 0),
+      share: outflowShare(amount, total),
       barPercent: largest > 0 ? Math.max(0, amount / largest * 100) : 0,
     })),
   }
