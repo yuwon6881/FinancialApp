@@ -7,6 +7,8 @@ import { ResponsiveChartFrame } from '../ui/ResponsiveChartFrame'
 
 interface ForecastOutlookChartProps {
   outlook: ForecastOutlook
+  /** The same balance without the user's changes, drawn dashed behind it. */
+  before: ForecastOutlook | null
   cycles: ForecastCycle[]
   color: string
   /** Stability's target, drawn only when that is the balance on show. */
@@ -35,7 +37,7 @@ const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFra
  * of the line under zero turns to the danger colour. Every date marked is the day a cycle starts.
  */
 export function ForecastOutlookChart({
-  outlook, cycles, color, target, summary, currency, masked, activeIndex, onActiveIndexChange,
+  outlook, before, cycles, color, target, summary, currency, masked, activeIndex, onActiveIndexChange,
 }: ForecastOutlookChartProps) {
   const clipId = useId()
   const plotRef = useRef<HTMLDivElement>(null)
@@ -43,16 +45,17 @@ export function ForecastOutlookChart({
   const start = day(points[0].date)
   const span = Math.max(1, day(points[points.length - 1].date) - start)
   const at = (date: string) => (day(date) - start) / span
-  const values = points.map(point => point.balance)
+  const values = [...points, ...before?.points ?? []].map(point => point.balance)
   const ticks = niceTicks(Math.min(...values), Math.max(...values, target ?? 0))
   const min = ticks[0]
   const max = ticks[ticks.length - 1]
   const y = (value: number) => (1 - (value - min) / (max - min)) * HEIGHT
   const zero = y(0)
 
-  const balancePath = points.reduce((path, point, index) => index === 0
+  const stepPath = (steps: ForecastOutlook['points']) => steps.reduce((path, point, index) => index === 0
     ? `M0,${y(point.balance)}`
     : `${path} H${at(point.date) * WIDTH} V${y(point.balance)}`, '')
+  const balancePath = stepPath(points)
 
   // Twelve dates would run into each other, so long forecasts skip some, and a phone skips more.
   const labelled = cycles.filter(cycle => !cycle.isCurrent)
@@ -104,6 +107,10 @@ export function ForecastOutlookChart({
             {target !== null && (
               <line x1="0" x2={WIDTH} y1={y(target)} y2={y(target)} stroke="var(--muted-foreground)" strokeWidth="1.5"
                 strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />
+            )}
+            {before && (
+              <path d={stepPath(before.points)} fill="none" stroke="var(--muted-foreground)" strokeOpacity="0.7" strokeWidth="1.5"
+                strokeDasharray="4 4" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
             )}
             {(['above', 'below'] as const).map(side => {
               const ink = side === 'above' ? color : 'var(--destructive)'

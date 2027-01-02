@@ -56,15 +56,16 @@ export function ForecastPageSkeleton() {
         <div className="flex items-center justify-between gap-3"><Skeleton className="h-7 w-32 sm:h-[34px]" /><Skeleton className="h-11 w-36 rounded-control lg:h-9" /></div>
         <Skeleton className="h-5 w-72 max-w-full" />
       </div>
-      <div className="grid min-w-0 items-start gap-5 @5xl:grid-cols-[minmax(0,1fr)_21rem] @5xl:gap-6">
-        <div className="min-w-0 space-y-5 @5xl:space-y-6"><ForecastOutlookSkeleton /><ForecastCyclesSkeleton /></div>
-        <Panel className="space-y-4">
+      <div className="grid min-w-0 items-start gap-5 @5xl:grid-cols-[minmax(0,1fr)_21rem] @5xl:grid-rows-[auto_1fr] @5xl:gap-6">
+        <ForecastOutlookSkeleton />
+        <Panel className="space-y-4 @5xl:col-start-2 @5xl:row-span-2 @5xl:row-start-1">
           <div className="space-y-1"><Skeleton className="h-6 w-28" /><Skeleton className="h-4 w-full" /></div>
           {[0, 1].map(index => (
             <div key={index} className="space-y-1.5"><Skeleton className="h-4 w-40 max-w-full" /><Skeleton className="h-11 w-full rounded-control" /></div>
           ))}
           <div className="space-y-3 border-t border-border pt-4"><Skeleton className="h-5 w-20" /><Skeleton className="ml-auto h-11 w-32 rounded-full lg:h-9" /></div>
         </Panel>
+        <ForecastCyclesSkeleton />
       </div>
     </div>
   )

@@ -7,7 +7,7 @@ const fetchCashFlowForecast = vi.fn<(scenario: ForecastScenario, signal?: AbortS
 vi.mock('../lib/api/forecast', () => ({ fetchCashFlowForecast: (...args: Parameters<typeof fetchCashFlowForecast>) => fetchCashFlowForecast(...args) }))
 
 import { ForecastView } from './ForecastView'
-import { AppPrefsContext } from '../contexts/AppContext'
+import { AppPrefsContext, AppUiContext } from '../contexts/AppContext'
 
 const buckets = (essentials: number) => ({ Essentials: essentials, Growth: 0, Stability: 0, Rewards: 0 })
 
@@ -36,12 +36,25 @@ const response = (overrides: Partial<CashFlowForecast> = {}): CashFlowForecast =
   ...overrides,
 })
 
+const showToast = vi.fn<(message: string, title?: string, tone?: string, action?: { label: string; onAction: () => void }) => void>()
+
 function renderView(hideSensitive = false) {
   return render(
     <AppPrefsContext.Provider value={{ currency: 'MYR', hideSensitive } as never}>
-      <ForecastView account="test-account" />
+      <AppUiContext.Provider value={{ showToast } as never}>
+        <ForecastView account="test-account" />
+      </AppUiContext.Provider>
     </AppPrefsContext.Provider>,
   )
+}
+
+/** Adds a one-off cost from the page's own button, and waits until the forecast has it. */
+const addSpending = async (label: string, amount: string) => {
+  fireEvent.click(screen.getByRole('button', { name: /Add what-if/ }))
+  fireEvent.change(await screen.findByLabelText('Name (optional)'), { target: { value: label } })
+  fireEvent.change(screen.getByLabelText('Amount (MYR)'), { target: { value: amount } })
+  fireEvent.click(screen.getByRole('button', { name: 'Add to forecast' }))
+  await waitFor(() => expect(lastScenario().items.at(-1)).toMatchObject({ label }))
 }
 
 /** The one row of the default forecast, and the dialog it opens. */
@@ -58,6 +71,7 @@ describe('ForecastView', () => {
     localStorage.clear()
     fetchCashFlowForecast.mockReset()
     fetchCashFlowForecast.mockResolvedValue(response())
+    showToast.mockReset()
   })
 
   it('says plainly that nothing here is saved, and explains what is assumed', async () => {
@@ -95,7 +109,7 @@ describe('ForecastView', () => {
     await waitFor(() => expect(lastScenario().incomePerCycle).toBe(4800))
 
     fireEvent.click(screen.getByRole('button', { name: /Add what-if/ }))
-    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Tooth crown' } })
+    fireEvent.change(await screen.findByLabelText('Name (optional)'), { target: { value: 'Tooth crown' } })
     const amountInput = screen.getByLabelText('Amount (MYR)') as HTMLInputElement
     fireEvent.change(amountInput, { target: { value: '900*2' } })
     expect(screen.getByText('1800.00')).toBeTruthy()
@@ -107,20 +121,15 @@ describe('ForecastView', () => {
     expect(lastScenario().items[0]).toMatchObject({ label: 'Tooth crown', amount: -1800, bucket: 'Essentials' })
   })
 
-  it('adjusts one cycle, and lists every change in one place to remove or clear', async () => {
+  it('adjusts one cycle and returns to it, and lists every change in one place to remove or clear', async () => {
     renderView()
     await cycleRow()
     expect(screen.queryByRole('button', { name: 'Clear all' })).toBeNull()
-
-    fireEvent.click(screen.getByRole('button', { name: /Add what-if/ }))
-    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Tooth crown' } })
-    fireEvent.change(screen.getByLabelText('Amount (MYR)'), { target: { value: '1800' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Add to forecast' }))
-    await waitFor(() => expect(lastScenario().items).toHaveLength(1))
+    await addSpending('Tooth crown', '1800')
 
     fireEvent.click((await openCycle()).getByRole('button', { name: 'Adjust this cycle' }))
     expect(await screen.findByRole('dialog', { name: 'Adjust this cycle' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: /Swap Direction/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Swap direction' }))
     fireEvent.change(screen.getByLabelText('Amount (MYR)'), { target: { value: '1000' } })
     fireEvent.click(screen.getByRole('button', { name: 'Add to forecast' }))
     await waitFor(() => expect(lastScenario().items).toHaveLength(3))
@@ -129,13 +138,87 @@ describe('ForecastView', () => {
       expect.objectContaining({ label: 'Move Essentials to Rewards', amount: 1000, bucket: 'Rewards', date: '2026-11-28' }),
     ])
 
+    // The cycle it was opened from is back, with what the change does to it.
+    fireEvent.click(within(screen.getByRole('dialog', { name: formatForecastRange('2026-11-28', '2026-12-27') })).getByRole('button', { name: 'Close cycle' }))
+
     const changes = within(screen.getByRole('list', { name: 'What-if items' }))
     expect(changes.getByText(/Essentials → Rewards/)).toBeTruthy()
-    fireEvent.click(changes.getByRole('button', { name: 'Remove Tooth crown' }))
+    fireEvent.click(changes.getByRole('button', { name: /^Edit\s*Tooth crown/ }))
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Edit what-if' })).getByRole('button', { name: 'Delete' }))
     await waitFor(() => expect(lastScenario().items).toHaveLength(2))
+    expect(showToast).toHaveBeenLastCalledWith('Tooth crown removed.', undefined, 'info', expect.objectContaining({ label: 'Undo' }))
     fireEvent.click(screen.getByRole('button', { name: 'Clear all' }))
     await waitFor(() => expect(lastScenario().items).toHaveLength(0))
     expect(screen.queryByRole('list', { name: 'What-if items' })).toBeNull()
+
+    act(() => showToast.mock.lastCall![3]!.onAction())
+    await waitFor(() => expect(lastScenario().items).toHaveLength(2))
+  })
+
+  it('edits a change where it stands, repeats it, and switches it off without losing it', async () => {
+    renderView()
+    await cycleRow()
+    await addSpending('Golf', '200')
+    const changes = () => within(screen.getByRole('list', { name: 'What-if items' }))
+
+    fireEvent.click(changes().getByRole('button', { name: /^Edit\s*Golf.*Essentials.*200/ }))
+    const sheet = within(await screen.findByRole('dialog', { name: 'Edit what-if' }))
+    expect((sheet.getByLabelText('Amount (MYR)') as HTMLInputElement).value).toBe('200')
+    fireEvent.change(sheet.getByLabelText('Amount (MYR)'), { target: { value: '250' } })
+    fireEvent.click(sheet.getByRole('switch', { name: 'Repeat every cycle' }))
+    fireEvent.click(sheet.getByRole('button', { name: 'Save change' }))
+    await waitFor(() => expect(lastScenario().items).toEqual([expect.objectContaining({ label: 'Golf', amount: -250, everyCycle: true })]))
+    expect(changes().getByText(/Every cycle/)).toBeTruthy()
+
+    fireEvent.click(changes().getByRole('switch', { name: 'Count Golf' }))
+    await waitFor(() => expect(lastScenario().items).toEqual([expect.objectContaining({ label: 'Golf', off: true })]))
+    expect(changes().getByRole('switch', { name: 'Count Golf' }).getAttribute('aria-checked')).toBe('false')
+  })
+
+  it('offers a move that would cover the shortfall, ready to add', async () => {
+    fetchCashFlowForecast.mockResolvedValue(response({
+      forecast: {
+        cycles: [cycle({ opening: { ...buckets(100), Rewards: 900 }, closing: { ...buckets(-70), Rewards: 900 }, shortBuckets: ['Essentials'] })],
+        incomeKnown: true, everydaySpendingIncluded: true, stabilityTargetReachedOn: null,
+      },
+    }))
+    renderView()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Cover it' }))
+    const sheet = within(await screen.findByRole('dialog', { name: 'Cover the shortfall' }))
+    expect(sheet.getByRole('button', { name: 'Move money between categories' }).getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(sheet.getByRole('button', { name: 'Add to forecast' }))
+    await waitFor(() => expect(lastScenario().items).toEqual([
+      expect.objectContaining({ amount: -70, bucket: 'Rewards', date: '2026-12-05' }),
+      expect.objectContaining({ amount: 70, bucket: 'Essentials', date: '2026-12-05' }),
+    ]))
+  })
+
+  it('says what the changes do to the balance on show', async () => {
+    const plain = response().forecast
+    fetchCashFlowForecast.mockImplementation(async scenario => scenario.items.length === 0 ? response() : response({
+      withoutChanges: plain,
+      forecast: { ...plain, cycles: [cycle({ closing: buckets(630), lines: [
+        ...plain.cycles[0].lines,
+        { date: '2026-11-28', label: 'Golf', bucket: 'Essentials', amount: -200, kind: 'Scenario', sourceId: scenario.items[0].id },
+      ] })] },
+    }))
+    renderView()
+    await cycleRow()
+    const outlook = within(screen.getByRole('region', { name: 'Outlook' }))
+    expect(outlook.queryByText(/than without your changes/)).toBeNull()
+
+    await addSpending('Golf', '200')
+    expect((await outlook.findByText(/than without your changes/)).textContent).toMatch(/^RM\s*200\.00 less than/)
+    expect(outlook.getByRole('img').getAttribute('aria-label')).toMatch(/Without your changes it would end at RM\s830\.00/)
+    fireEvent.click(outlook.getByRole('button', { name: /^Growth/ }))
+    expect(outlook.getByText('Same as without your changes')).toBeTruthy()
+
+    // The change can be edited from the cycle it falls in, which comes back afterwards.
+    const sheet = await openCycle()
+    fireEvent.click(sheet.getByRole('button', { name: 'Edit Golf' }))
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Edit what-if' })).getByRole('button', { name: 'Close what-if' }))
+    expect(screen.getByRole('dialog', { name: formatForecastRange('2026-11-28', '2026-12-27') })).toBeTruthy()
   })
 
   it('skips a bill in the cycle sheet while the server response is pending', async () => {
@@ -251,12 +334,16 @@ describe('ForecastView', () => {
   it('offers figures from the records only as suggestions, and counts late pay with one tap', async () => {
     fetchCashFlowForecast.mockResolvedValue(response({
       incomeThisCycle: 5500,
+      lastCycle: { income: 5200, everydaySpending: 940.5 },
       forecast: { cycles: [cycle({ start: '2026-11-23', end: '2026-11-27', isCurrent: true })], incomeKnown: false, everydaySpendingIncluded: false, stabilityTargetReachedOn: null },
     }))
     const { unmount } = renderView()
     fireEvent.click(await screen.findByRole('button', { name: 'Income per cycle: use this cycle' }))
     expect((screen.getByLabelText('Income per cycle') as HTMLInputElement).value).toBe('5500.00')
     await waitFor(() => expect(lastScenario().incomePerCycle).toBe(5500))
+    expect(screen.queryByRole('button', { name: 'Income per cycle: use last cycle' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Everyday spending per cycle: use last cycle' }))
+    await waitFor(() => expect(lastScenario().everydaySpendingPerCycle).toBe(940.5))
     expect(screen.queryByText(/pay isn’t recorded yet/)).toBeNull()
     unmount()
 

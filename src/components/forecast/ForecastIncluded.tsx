@@ -46,10 +46,11 @@ export function ForecastIncluded({ forecast, currency, masked, skippedCount }: {
             Unpaid bills and loan instalments due before the end are included. Overdue amounts count today.
             Paused bills are left out{skippedCount > 0 && `, and so are the ${skippedCount} you skipped here`}.
           </li>
+          <li>An entry you recorded with a later date counts on that day, not in today’s balance.</li>
           <li>Each loan stops once it’s repaid, and an interest-only loan’s remaining balance is due with its last instalment.</li>
           <li>
             {incomeKnown
-              ? 'From next cycle, the income you entered arrives on the first day and follows your allocation settings.'
+              ? 'From next cycle, the income you entered arrives on the first day and follows your allocation settings. Pay already recorded for a cycle is part of it.'
               : 'No income is counted after this cycle, because none was entered.'}
           </li>
           <li>
@@ -62,7 +63,7 @@ export function ForecastIncluded({ forecast, currency, masked, skippedCount }: {
           )}
           {owes && <li>Money going into Stability puts back what you owe it, the salary share included.</li>}
           {forecast.stabilityTarget > 0 && !masked && <StabilityTargetNote forecast={forecast} currency={currency} />}
-          <li>Every what-if counts. None of them changes your records.</li>
+          <li>Every what-if that is switched on counts. None of them changes your records.</li>
         </ul>
       </section>
       <section aria-labelledby="forecast-excluded-title" className="space-y-2">

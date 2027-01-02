@@ -78,6 +78,10 @@ export function buildForecastOutlook(cycles: readonly ForecastCycle[], focus: Fo
   }
 }
 
+/** What a balance is on any day: where its last change up to then left it. */
+export const balanceOn = (outlook: ForecastOutlook, date: string): number =>
+  (outlook.points.findLast(point => point.date <= date) ?? outlook.points[0]).balance
+
 export type ForecastVerdict =
   | { kind: 'below-zero'; bucket: ForecastBucket; date: string; alreadyThere: boolean; lowest: { date: string; balance: number } }
   | { kind: 'commitments-short'; bucket: ForecastBucket; by: string; gap: number }

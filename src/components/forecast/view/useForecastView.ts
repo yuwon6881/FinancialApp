@@ -8,7 +8,10 @@ import {
   clearWhatIfs,
   loadScenarioDraft,
   removeScenarioItem,
+  replaceScenarioChange,
+  restoreRemoved,
   saveScenarioDraft,
+  toggleScenarioChange,
 } from '../../../lib/forecastScenario'
 import { pruneSkippedBills, toggleSkippedBill } from '../../../lib/forecastSkippedBills'
 import { financialDate } from '../../../lib/financialDate'
@@ -88,6 +91,12 @@ export function useForecastView(account: string, currency: string) {
   const update = useCallback(<K extends 'cycles' | 'incomePerCycle' | 'everydaySpendingPerCycle'>(key: K, value: ForecastScenario[K]) => {
     changeScenario(previous => previous[key] === value ? previous : { ...previous, [key]: value }, key !== 'cycles')
   }, [changeScenario])
+  /** Makes a change that takes something out, and hands back the way to undo it. */
+  const remove = useCallback((update: (previous: ForecastScenario) => ForecastScenario) => {
+    const after = update(scenario)
+    changeScenario(update)
+    return () => changeScenario(previous => restoreRemoved(previous, scenario, after))
+  }, [changeScenario, scenario])
   const isLoading = settled?.scenario !== scenario || settled.reloadKey !== reloadKey
 
   return {
@@ -99,9 +108,11 @@ export function useForecastView(account: string, currency: string) {
     setIncome: (incomePerCycle: number | null) => update('incomePerCycle', incomePerCycle),
     setEverydaySpending: (everydaySpendingPerCycle: number | null) => update('everydaySpendingPerCycle', everydaySpendingPerCycle),
     addItems: (items: ForecastScenarioItem[]) => changeScenario(previous => addScenarioItems(previous, items)),
-    removeItem: (id: string) => changeScenario(previous => removeScenarioItem(previous, id)),
+    replaceItem: (id: string, lines: ForecastScenarioItem[]) => changeScenario(previous => replaceScenarioChange(previous, id, lines)),
+    toggleItem: (id: string) => changeScenario(previous => toggleScenarioChange(previous, id)),
+    removeItem: (id: string) => remove(previous => removeScenarioItem(previous, id)),
     toggleBill: (billKey: string) => changeScenario(previous => toggleSkippedBill(previous, billKey, forecast?.today ?? financialDate())),
-    clear: () => changeScenario(clearWhatIfs),
+    clear: () => remove(clearWhatIfs),
     retry: () => {
       setDraft(draft => draft.debounce ? { ...draft, debounce: false } : draft)
       setReloadKey(key => key + 1)

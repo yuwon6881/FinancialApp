@@ -1,33 +1,36 @@
-import { useState, type ReactNode } from 'react'
-import { Info, Plus, Trash2 } from 'lucide-react'
-import type { ForecastScenario, ForecastScenarioItem, ForecastSkippedBill } from '../../types'
+import { useState } from 'react'
+import { Info, Plus, Undo2 } from 'lucide-react'
+import type { CashFlowForecast, ForecastScenario, ForecastSkippedBill } from '../../types'
 import {
   FORECAST_MAX_ITEMS,
-  formatForecastDate,
-  scenarioChangeRows,
+  formatForecastDay,
   parseOptionalAmount,
+  scenarioChangeRows,
+  type ScenarioChangeRow,
 } from '../../lib/forecastScenario'
+import { cn } from '../../lib/utils'
 import { Button } from '../ui/Button'
 import { FormField } from '../ui/FormField'
 import { IconButton } from '../ui/IconButton'
+import { InteractiveCard } from '../ui/InteractiveCard'
 import { SmartAmountInput } from '../ui/SmartAmountInput'
 import { AmountText } from '../ui/AmountText'
 import { Panel } from '../ui/Panel'
+import { PillSwitch } from '../ui/PillSwitch'
 import { FORECAST_INCOME_FIELD, FORECAST_SPENDING_FIELD } from './forecastFields'
-import { ForecastWhatIfSheet } from './ForecastWhatIfSheet'
 
 interface AmountSuggestion {
   label: string
   value: number
 }
 
-function ScenarioAmount({ id, label, hint, value, suggestion, currency, onChange }: {
+function ScenarioAmount({ id, label, hint, value, suggestions, currency, onChange }: {
   id: string
   label: string
   hint?: string
   value: number | null
-  /** A figure from the user's own records, offered while the field is blank and never filled in alone. */
-  suggestion?: AmountSuggestion | null
+  /** Figures from the user's own records, offered while the field is blank and never filled in alone. */
+  suggestions: AmountSuggestion[]
   currency: string
   onChange: (value: number | null) => void
 }) {
@@ -55,11 +58,15 @@ function ScenarioAmount({ id, label, hint, value, suggestion, currency, onChange
           }}
         />
       </FormField>
-      {suggestion && !text.trim() && (
-        <Button type="button" variant="secondary" size="sm" className="mt-2" aria-label={`${label}: use ${suggestion.label.toLowerCase()}`}
-          onClick={() => { setText(suggestion.value.toFixed(2)); onChange(suggestion.value) }}>
-          {suggestion.label} · <AmountText value={suggestion.value} currency={currency} />
-        </Button>
+      {suggestions.length > 0 && !text.trim() && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {suggestions.map(suggestion => (
+            <Button key={suggestion.label} type="button" variant="secondary" size="sm" aria-label={`${label}: use ${suggestion.label.toLowerCase()}`}
+              onClick={() => { setText(suggestion.value.toFixed(2)); onChange(suggestion.value) }}>
+              {suggestion.label} · <AmountText value={suggestion.value} currency={currency} />
+            </Button>
+          ))}
+        </div>
       )}
     </div>
   )
@@ -73,12 +80,15 @@ interface ForecastScenarioPanelProps {
   masked: boolean
   /** Income recorded so far this cycle, when there is any. */
   incomeThisCycle: number | undefined
+  /** What the cycle before this one came to. */
+  lastCycle: CashFlowForecast['lastCycle']
   /** Everyday Essentials spending over a whole cycle at this cycle's pace. */
   everydaySpendingPace: number | null
   onIncomeChange: (value: number | null) => void
   onEverydaySpendingChange: (value: number | null) => void
-  onAddItems: (items: ForecastScenarioItem[]) => void
-  onRemoveItem: (id: string) => void
+  onAdd: () => void
+  onEditItem: (id: string) => void
+  onToggleItem: (id: string) => void
   /** Bills left out of this forecast: a change like any other, so it is listed with them. */
   skippedBills: ForecastSkippedBill[]
   onToggleBill: (billKey: string) => void
@@ -87,33 +97,56 @@ interface ForecastScenarioPanelProps {
   onShowIncluded?: () => void
 }
 
-/** One change to the forecast, with the button that takes it out again. */
-function ChangeRow({ label, detail, amount, removeLabel, onRemove }: {
-  label: string
-  detail: string
-  amount: ReactNode
-  removeLabel: string
-  onRemove: () => void
+/** One change: a tap opens it to edit or delete, and the switch leaves it out without losing it. */
+function ChangeRow({ row, outside, currency, onEdit, onToggle }: {
+  row: ScenarioChangeRow
+  outside: boolean
+  currency: string
+  onEdit: () => void
+  onToggle: () => void
 }) {
+  const detail = [formatForecastDay(row.date), row.detail, row.everyCycle && 'Every cycle', outside && 'Outside forecast dates']
   return (
-    <li className="flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1 py-1.5">
-      <span className="mr-auto min-w-0 flex-[1_1_8rem]">
-        <span className="block wrap-anywhere text-body text-foreground">{label}</span>
-        <span className="block text-caption text-muted-foreground">{detail}</span>
+    <li className="flex min-w-0 items-center gap-1 py-0.5">
+      <InteractiveCard surface="plain" aria-haspopup="dialog" onClick={onEdit}
+        className={cn('-ml-2 flex min-h-12 min-w-0 flex-1 flex-wrap items-center justify-end gap-x-3 rounded-control px-2 py-1.5 hover:bg-surface-2', row.off && 'opacity-60')}>
+        <span className="mr-auto min-w-0 flex-[1_1_7rem]">
+          <span className="block wrap-anywhere text-body text-foreground"><span className="sr-only">Edit </span>{row.label}</span>
+          <span className="block text-caption text-muted-foreground">{detail.filter(Boolean).join(' · ')}</span>
+        </span>
+        <AmountText value={row.amount} currency={currency} signDisplay={row.isMove ? 'auto' : 'always'} hideCents={Number.isInteger(row.amount)}
+          tone={row.off ? 'muted' : !row.isMove && row.amount > 0 ? 'positive' : 'neutral'} className="text-body" />
+      </InteractiveCard>
+      <PillSwitch checked={!row.off} ariaLabel={`Count ${row.label}`} onChange={onToggle} />
+    </li>
+  )
+}
+
+/** A bill left out of the forecast, with the button that counts it again. */
+function SkippedRow({ bill, currency, onInclude }: { bill: ForecastSkippedBill; currency: string; onInclude: () => void }) {
+  return (
+    <li className="flex min-w-0 items-center gap-1 py-0.5">
+      <span className="flex min-h-12 min-w-0 flex-1 flex-wrap items-center justify-end gap-x-3 py-1.5 pr-2">
+        <span className="mr-auto min-w-0 flex-[1_1_7rem]">
+          <span className="block wrap-anywhere text-body text-foreground">{bill.label}</span>
+          <span className="block text-caption text-muted-foreground">{formatForecastDay(bill.date)} · Bill skipped</span>
+        </span>
+        <AmountText value={bill.amount} currency={currency} signDisplay="always" hideCents={Number.isInteger(bill.amount)} tone="muted" className="text-body line-through" />
       </span>
-      {amount}
-      <IconButton type="button" label={removeLabel} onClick={onRemove}>
-        <Trash2 className="size-4" />
+      <IconButton type="button" label={`Include ${bill.label} on ${bill.date} again`} tooltip="Count this bill again" onClick={onInclude}>
+        <Undo2 className="size-4" aria-hidden="true" />
       </IconButton>
     </li>
   )
 }
 
+const suggest = (...options: [label: string, value: number | null | undefined][]): AmountSuggestion[] =>
+  options.flatMap(([label, value]) => value ? [{ label, value }] : [])
+
 export function ForecastScenarioPanel({
-  scenario, today, horizonEnd, currency, masked, incomeThisCycle, everydaySpendingPace,
-  onIncomeChange, onEverydaySpendingChange, onAddItems, onRemoveItem, skippedBills, onToggleBill, onClear, onShowIncluded,
+  scenario, today, horizonEnd, currency, masked, incomeThisCycle, lastCycle, everydaySpendingPace,
+  onIncomeChange, onEverydaySpendingChange, onAdd, onEditItem, onToggleItem, skippedBills, onToggleBill, onClear, onShowIncluded,
 }: ForecastScenarioPanelProps) {
-  const [adding, setAdding] = useState(false)
   const atLimit = scenario.items.length >= FORECAST_MAX_ITEMS
   const hasChanges = scenario.items.length > 0 || skippedBills.length > 0
 
@@ -128,35 +161,29 @@ export function ForecastScenarioPanel({
         <p className="mt-0.5 text-caption text-muted-foreground">Both count once a cycle, from the next one.</p>
       </div>
 
-      <div className="grid items-start gap-4 @lg:grid-cols-2">
+      <div className="grid items-start gap-4 @xl:grid-cols-2">
         <ScenarioAmount id={FORECAST_INCOME_FIELD} label="Income per cycle" value={scenario.incomePerCycle} currency={currency} onChange={onIncomeChange}
-          suggestion={incomeThisCycle ? { label: 'This cycle', value: incomeThisCycle } : null} />
+          suggestions={suggest(['This cycle', incomeThisCycle], ['Last cycle', lastCycle?.income])} />
         <ScenarioAmount id={FORECAST_SPENDING_FIELD} label="Everyday spending per cycle" value={scenario.everydaySpendingPerCycle} currency={currency}
           hint="Essentials only, without bills or loan instalments."
           onChange={onEverydaySpendingChange}
-          suggestion={everydaySpendingPace ? { label: 'This cycle’s pace', value: everydaySpendingPace } : null} />
+          suggestions={suggest(['This cycle’s pace', everydaySpendingPace], ['Last cycle', lastCycle?.everydaySpending])} />
       </div>
 
       <section aria-labelledby="forecast-what-ifs-title" className="border-t border-border pt-2">
         <div className="flex min-h-11 items-center justify-between gap-3 lg:min-h-9">
           <h3 id="forecast-what-ifs-title" className="text-subsection text-foreground">What-ifs</h3>
-          {hasChanges && <Button type="button" variant="tertiary" size="sm" className="-mr-3.5" onClick={onClear}>Clear all</Button>}
+          {hasChanges && <Button type="button" variant="secondary" size="sm" onClick={onClear}>Clear all</Button>}
         </div>
         {hasChanges ? (
-          <ul aria-label="What-if items" className="divide-y divide-border/60">
-            {scenarioChangeRows(scenario.items).map(row => {
-              const outsideForecast = row.date < today || (horizonEnd !== undefined && row.date > horizonEnd)
-              return (
-                <ChangeRow key={row.id} label={row.label} removeLabel={`Remove ${row.label}`} onRemove={() => onRemoveItem(row.id)}
-                  detail={`${formatForecastDate(row.date)} · ${row.detail}${outsideForecast ? ' · Outside forecast dates' : ''}`}
-                  amount={<AmountText value={row.amount} currency={currency} signDisplay={row.isMove ? 'auto' : 'always'}
-                    tone={!row.isMove && row.amount > 0 ? 'positive' : 'neutral'} className="text-body" />} />
-              )
-            })}
-            {skippedBills.map(({ sourceId, label, date, amount }) => sourceId && (
-              <ChangeRow key={sourceId} label={label} detail={`${formatForecastDate(date)} · Skipped`} removeLabel={`Include ${label} on ${date} again`}
-                onRemove={() => onToggleBill(sourceId)}
-                amount={<AmountText value={amount} currency={currency} signDisplay="always" tone="muted" className="text-body line-through" />} />
+          <ul aria-label="What-if items" className="mt-1 divide-y divide-border/60">
+            {scenarioChangeRows(scenario.items).map(row => (
+              <ChangeRow key={row.id} row={row} currency={currency} onEdit={() => onEditItem(row.id)} onToggle={() => onToggleItem(row.id)}
+                // One that repeats carries on from a first date that has passed.
+                outside={(row.date < today && !row.everyCycle) || (horizonEnd !== undefined && row.date > horizonEnd)} />
+            ))}
+            {skippedBills.map(bill => bill.sourceId && (
+              <SkippedRow key={bill.sourceId} bill={bill} currency={currency} onInclude={() => onToggleBill(bill.sourceId!)} />
             ))}
           </ul>
         ) : (
@@ -164,18 +191,14 @@ export function ForecastScenarioPanel({
         )}
         {atLimit && <p className="mt-2 text-caption text-muted-foreground">Limit reached ({FORECAST_MAX_ITEMS} items).</p>}
         <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
-          <Button type="button" variant="tertiary" size="sm" aria-haspopup="dialog" onClick={onShowIncluded} disabled={!onShowIncluded} className="-ml-3.5 mr-auto text-muted-foreground">
+          <Button type="button" variant="secondary" size="sm" aria-haspopup="dialog" onClick={onShowIncluded} disabled={!onShowIncluded} className="mr-auto">
             <Info className="size-4" aria-hidden="true" /> What’s included
           </Button>
-          <Button type="button" variant="secondary" size="sm" onClick={() => setAdding(true)} disabled={atLimit}>
+          <Button type="button" variant="primary" size="sm" aria-haspopup="dialog" onClick={onAdd} disabled={atLimit}>
             <Plus className="size-4" aria-hidden="true" /> Add what-if
           </Button>
         </div>
       </section>
-      {adding && (
-        <ForecastWhatIfSheet remainingSlots={FORECAST_MAX_ITEMS - scenario.items.length} range={{ title: 'Add a what-if', min: today, max: horizonEnd }} currency={currency}
-          onClose={() => setAdding(false)} onAddItems={items => { onAddItems(items); setAdding(false) }} />
-      )}
     </Panel>
   )
 }
