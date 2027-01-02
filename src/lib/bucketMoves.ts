@@ -1,5 +1,6 @@
 import { bucketAmount } from './bucketAttribution'
 import { isBalanceAdjustment, isReportableOutflow } from './transactionReportSemantics'
+import { roundMoney } from './money'
 import type { CategorySummary, Transaction } from '../types'
 
 const EPSILON = 0.005
@@ -76,3 +77,12 @@ export function splitBucketMoves(
   }
   return moves
 }
+
+/**
+ * What entries dated after `today` already add to or take from a bucket. A cycle's balance counts
+ * every entry in it, so a salary recorded ahead is in there before the money is.
+ */
+export const datedAfter = (
+  bucket: string, cycleTransactions: readonly (MoveRow & Pick<Transaction, 'date'>)[], today: string,
+) => roundMoney(cycleTransactions.reduce((sum, row) =>
+  row.isPendingDelete || row.date.slice(0, 10) <= today ? sum : sum + bucketAmount(row, bucket), 0))

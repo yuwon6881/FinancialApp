@@ -50,7 +50,7 @@ describe('OutflowCategories', () => {
     const { onNavigateToLedger } = renderCategories()
     fireEvent.click(screen.getByRole('button', { name: 'Last 6 cycles' }))
     fireEvent.click(screen.getByRole('button', { name: /^Food:/ }))
-    expect(onNavigateToLedger).toHaveBeenCalledWith({ category: 'Food', range: '6month' })
+    expect(onNavigateToLedger).toHaveBeenCalledWith({ category: 'Food', range: '6month', txType: 'outflow' })
   })
 
   it('says so when a range has no spending', () => {

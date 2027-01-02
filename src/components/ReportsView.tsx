@@ -2,7 +2,7 @@ import { Button } from './ui/Button'
 import { AskAiButton } from './ui/AskAiButton'
 import React from 'react'
 import { ChartNoAxesCombined } from 'lucide-react'
-import type { AppTab, DashboardData, RecurringPayment, SavingsGoal, SavingsGoalFundingBucket, Transaction, WishlistItem } from '../types'
+import type { AppTab, DashboardData, RecurringPayment, SavingsGoal, Transaction, WishlistItem } from '../types'
 import { useAppPrefs } from '../contexts/AppContext'
 import type { InsightsSection } from '../lib/appLocation'
 import { formatDateForApi, getCurrentCycleYearAndMonth, getCycleProgress, getCycleRangeDates, getPreviousCycle, MONTH_NAMES } from '../lib/cycle'
@@ -13,7 +13,8 @@ import { CycleCalendar } from './dashboard/CycleCalendar'
 import { getCategoryLimitCardId } from './dashboard/types'
 import { useHighlightedElement } from './ui/useHighlightedElement'
 import { useFinancialToday } from '../lib/useFinancialToday'
-import { calculateStabilityMetric } from '../lib/financialPlanMetrics'
+import { splitBucketMoves } from '../lib/bucketMoves'
+import { calculateGrowthMetric, calculateStabilityMetric } from '../lib/financialPlanMetrics'
 import { buildBillTimelineModel } from '../lib/billTimeline'
 import { isReportableOutflow } from '../lib/transactionReportSemantics'
 import { PageHeader } from './ui/PageHeader'
@@ -136,12 +137,17 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     const insights = dashboardData?.cycleSummaryInsights
     const amount = insights?.largestExpenseAmount
     if (amount == null) return undefined
-    return reportTransactions.find(transaction =>
+    // Of two alike, the later one is the one the figures name.
+    return cycleTransactions.reduce<Transaction | undefined>((latest, transaction) =>
       isReportableOutflow(transaction) &&
       Math.abs(Math.abs(transaction.amount) - Math.abs(amount)) < 0.005 &&
-      (transaction.description || '') === (insights?.largestExpenseDescription || ''),
-    )
-  }, [reportTransactions, dashboardData?.cycleSummaryInsights])
+      (transaction.description || '') === (insights?.largestExpenseDescription || '') &&
+      (!latest || transaction.date.slice(0, 10) > latest.date.slice(0, 10)) ? transaction : latest, undefined)
+  }, [cycleTransactions, dashboardData?.cycleSummaryInsights])
+
+  const growth = view.categories.find(category => category.name === 'Growth')
+  const growthMetric = calculateGrowthMetric(growth, view.pendingDeductionsByCategory.Growth ?? 0, growth
+    && splitBucketMoves(growth, cycleTransactions).find(move => move.kind === 'corrections')?.amount)
 
   const historicalStabilityTarget = dashboardData?.stats?.stabilityTargetAtCycleClose
   const stabilityMetric = historicalStabilityTarget == null ? view.stabilityMetric : calculateStabilityMetric(
@@ -150,19 +156,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     view.pendingDeductionsByCategory.Stability ?? 0,
   )
   const currency = view.activeSettings.currency || 'USD'
-
-  // The trend stops at today's cycle, so for a later one the figure above it does too: what is
-  // already entered for the future is not on the line.
-  const latestTrendPoint = selectedCyclePhase === 'upcoming'
-    ? dashboardData?.last3TrendPoints?.at(-1)
-    : undefined
-  const trendCategories = latestTrendPoint
-    ? view.categories.map(category => {
-      const latestBalance = latestTrendPoint.balances?.[category.name as SavingsGoalFundingBucket]
-        ?? (category.name === 'Growth' ? latestTrendPoint.balance : undefined)
-      return latestBalance == null ? category : { ...category, remaining: latestBalance }
-    })
-    : view.categories
 
   if (isSwitchingCycle) return <CycleSkeleton variant="reports" />
 
@@ -199,6 +192,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             stats={view.stats}
             insights={dashboardData?.cycleSummaryInsights}
             stabilitySpent={view.categories.find(category => category.name === 'Stability')?.spent}
+            hasEnded={selectedCycleEnded}
             currency={currency}
             isMasked={hideSensitive}
             formatSensitive={view.formatSensitive}
@@ -221,7 +215,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           amountsMasked={view.areBalanceAmountsMasked}
           formatCurrency={view.formatCurrency}
           formatSensitive={view.formatSensitive}
-          growthMetric={view.growthMetric}
+          growthMetric={growthMetric}
           essentialsMetric={view.essentialsMetric}
           stabilityMetric={stabilityMetric}
           targetStabilityFund={historicalStabilityTarget ?? view.activeSettings.targetStabilityFund}
@@ -262,7 +256,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       {section === 'trends' && (
         <TrendLineChart
           dashboardData={dashboardData}
-          categories={trendCategories}
+          categories={view.categories}
         />
       )}
     </div>

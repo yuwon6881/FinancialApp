@@ -1,9 +1,8 @@
 import { CycleReportHero } from './reports/CycleReportHero'
 import { Button } from './ui/Button'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { ReportsView } from './ReportsView'
-import type { DashboardData } from '../types'
 
 vi.mock('./dashboard/useDashboardView', () => ({
   useDashboardView: () => ({
@@ -21,7 +20,6 @@ vi.mock('./dashboard/useDashboardView', () => ({
     stats: { monthlyIncome: 1000, monthlyInflow: 1200, monthlyExpenses: 300, activeRecurringTotal: 80 },
     pendingDeductionsByCategory: {},
     areBalanceAmountsMasked: false,
-    growthMetric: {},
     essentialsMetric: {},
     stabilityMetric: {},
     activeRecurring: [],
@@ -40,11 +38,7 @@ vi.mock('./reports/BucketsSection', () => ({
     </div>
   ),
 }))
-vi.mock('./dashboard/TrendLineChart', () => ({
-  TrendLineChart: ({ categories }: { categories: Array<{ name: string; remaining: number }> }) => (
-    <div>Trend report<data value={categories.find(category => category.name === 'Growth')?.remaining ?? 0} data-testid="trend-balance" /></div>
-  ),
-}))
+vi.mock('./dashboard/TrendLineChart', () => ({ TrendLineChart: () => <div>Trend report</div> }))
 vi.mock('./reports/OutflowCategories', () => ({ OutflowCategories: () => <div>Category report</div> }))
 vi.mock('./dashboard/CycleCalendar', () => ({
   CycleCalendar: ({
@@ -103,21 +97,14 @@ describe('ReportsView', () => {
     expect(onNavigate).toHaveBeenCalledWith('recurring')
   })
 
-  it('heads the trend with the last point of its line in a cycle that has not started', () => {
-    const dashboardData = { last3TrendPoints: [{ cycleKey: '2026-04', month: 'Apr', balance: 300 }, { cycleKey: '2026-05', month: 'May', balance: 350 }] } as unknown as DashboardData
+  it('tells the buckets when the cycle has not started', () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-05-10T04:00:00Z') })
     try {
-      const { rerender } = render(<ReportsView section="trends" dashboardData={dashboardData} transactions={[]} hideBalanceAmounts={false} />)
-      expect(screen.getByTestId('trend-balance').getAttribute('value')).toBe('350')
-      rerender(<ReportsView dashboardData={dashboardData} transactions={[]} hideBalanceAmounts={false} isCurrentCycle={false} />)
+      render(<ReportsView dashboardData={null} transactions={[]} hideBalanceAmounts={false} isCurrentCycle={false} />)
       expect(screen.getByTestId('buckets').getAttribute('data-upcoming')).toBe('true')
     } finally {
       vi.useRealTimers()
     }
-    cleanup()
-    // June has started by now, so its own balance is the one to show.
-    render(<ReportsView section="trends" dashboardData={dashboardData} transactions={[]} hideBalanceAmounts={false} />)
-    expect(screen.getByTestId('trend-balance').getAttribute('value')).toBe('400')
   })
 
   it('links a calendar date back to the addressable ledger', () => {
@@ -301,7 +288,8 @@ describe('ReportsView', () => {
             discretionarySpend: 450,
           },
         } as any}
-        transactions={[tx]}
+        // The same repair in another cycle, and earlier in this one: the figure names the last.
+        transactions={[{ ...tx, id: 'last-year', date: '2025-06-15' }, { ...tx, id: 'earlier', date: '2026-06-02' }, tx]}
         hideBalanceAmounts={false}
         onNavigateToLedger={onNavigateToLedger}
       />,
@@ -328,6 +316,15 @@ describe('CycleReportHero', () => {
     hero({})
     expect(screen.getByText('Bills RM 45')).toBeTruthy()
     expect(screen.getByText('Average per day').nextElementSibling?.textContent).toBe('RM 0')
+  })
+
+  it('does not wait for more to come in once the cycle is over', () => {
+    const nothingIn = { monthlyIncome: 0, monthlyInflow: 0, monthlyExpenses: 45 }
+    const { unmount } = hero({ stats: nothingIn })
+    expect(screen.getByText('Nothing has come in yet this cycle.')).toBeTruthy()
+    unmount()
+    hero({ stats: nothingIn, hasEnded: true })
+    expect(screen.getByText('Nothing came in this cycle.')).toBeTruthy()
   })
 
   it('draws the same bar for every cycle while amounts are hidden', () => {

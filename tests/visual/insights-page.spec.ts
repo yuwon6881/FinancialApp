@@ -97,7 +97,7 @@ test('Trends shows whichever bucket is picked, and both choices fit their labels
     }
   }
   await picker.getByRole('button', { name: 'Essentials' }).click()
-  await expect(page.getByRole('region', { name: 'Essentials over time' }).getByRole('img', { name: /^Essentials balance over the full year/ })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Essentials over time' }).getByRole('img', { name: /^Essentials balance from Jan 2026/ })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Month by month' }).getByText(/85/)).toBeVisible()
   await waitForStableLayout(page)
   await expect(page).toHaveScreenshot('insights-trends-essentials.png', { fullPage: true })

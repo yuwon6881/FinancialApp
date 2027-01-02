@@ -1,6 +1,7 @@
 import { Settings } from 'lucide-react'
 import type { CategorySummary } from '../../types'
 import { getCategoryChartColor } from '../../lib/categoryColors'
+import { sharePercent } from '../../lib/financialPlanMetrics'
 import { roundMoney } from '../../lib/money'
 import { cn } from '../../lib/utils'
 import { AlertBanner } from '../ui/AlertBanner'
@@ -58,7 +59,7 @@ export function BucketAccountsSheet({
           <span className="truncate">{bucket.name} Account Balances</span>
         </span>
       }
-      headerActions={<Badge>{(bucket.allocation * 100).toFixed(0)}% Allocation</Badge>}
+      headerActions={<Badge>{sharePercent(bucket.allocation)} Allocation</Badge>}
       footer={
         <div className="flex w-full flex-wrap items-center justify-between gap-2">
           {onNavigateToAccounts && (

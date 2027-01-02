@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { splitBucketMoves } from './bucketMoves'
+import { datedAfter, splitBucketMoves } from './bucketMoves'
 
 const row = (id: string, amount: number, category: string, ledgerCategory: string) => ({ id, amount, category, ledgerCategory })
 
@@ -38,5 +38,20 @@ describe('splitBucketMoves', () => {
       .toEqual([['Balance corrections', -120], ['Other changes', -180]])
     // Adding up cents leaves dust, which is not a move.
     expect(splitBucketMoves({ ...bucket, netChange: 100 + 1e-10 })).toEqual([])
+  })
+})
+
+describe('datedAfter', () => {
+  it('counts only what later entries do to the bucket', () => {
+    const on = (date: string, entry: ReturnType<typeof row>) => ({ ...entry, date })
+    const rows = [
+      on('2026-08-10', row('today', -40, 'Food', 'Essentials')),
+      on('2026-08-11', row('salary', 1000, 'Salary', 'IncomeSplit:50,20,20,10')),
+      on('2026-08-12T00:00:00Z', row('trip', -30.1, 'Travel', 'Essentials')),
+      { ...on('2026-08-12', row('removed', -999, 'Food', 'Essentials')), isPendingDelete: true },
+    ]
+    expect(datedAfter('Essentials', rows, '2026-08-10')).toBe(469.9)
+    expect(datedAfter('Rewards', rows, '2026-08-10')).toBe(100)
+    expect(datedAfter('Essentials', rows, '2026-08-31')).toBe(0)
   })
 })

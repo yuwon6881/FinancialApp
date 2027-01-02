@@ -1,5 +1,6 @@
 import type React from 'react'
-import { calendarBillStatus, isPendingCalendarBill, type CycleCalendarDay, type CycleWeekSummary } from '../../lib/cycleCalendar'
+import { countsTowardCycle } from '../../lib/billCycleSummary'
+import { isPendingCalendarBill, type CycleCalendarDay, type CycleWeekSummary } from '../../lib/cycleCalendar'
 import { cn } from '../../lib/utils'
 import { InteractiveCard } from '../ui/InteractiveCard'
 import { MONTH_NAMES } from '../../lib/cycle'
@@ -44,7 +45,7 @@ export const CycleWeekRows: React.FC<CycleWeekRowsProps> = ({
     const stateLabel = hideSensitive ? 'Cash activity hidden'
       : day.isFuture && !isEmptyFutureDay ? `${activityLabel} (future-dated activity)` : activityLabel
     const pendingBillNames = day.recurring.filter(isPendingCalendarBill).map(bill => bill.name)
-    const displayedBillCount = day.recurring.filter(bill => calendarBillStatus(bill) !== 'Discarded').length
+    const displayedBillCount = day.recurring.filter(countsTowardCycle).length
     const billsLabel = pendingBillNames.length ? ` Bills due: ${pendingBillNames.join(', ')}.`
       : day.hasPaidBills ? ' Bills settled.' : ''
 

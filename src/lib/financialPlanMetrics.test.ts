@@ -15,6 +15,13 @@ describe('financial plan metrics', () => {
     expect(result.projectedRemaining).toBe(125)
   })
 
+  it('does not take a balance correction for money kept', () => {
+    // An account added with 5,000 already in it, beside 40 of a planned 100.
+    expect(calculateGrowthMetric(category({ netChange: 5040, remaining: 5040 }), 10, 5000)).toMatchObject({ currentPct: .4, safePct: .3, projectedRemaining: 5030 })
+    // And one that lowers the balance does not undo what was kept.
+    expect(calculateGrowthMetric(category({ netChange: 20, remaining: 20 }), 0, -80).currentPct).toBe(1)
+  })
+
   it('keeps projected deficits signed', () => {
     expect(calculateGrowthMetric(category({ remaining: 10 }), 25).projectedRemaining).toBe(-15)
     expect(calculateStabilityMetric(category({ remaining: 10 }), 100, 25).projectedBalance).toBe(-15)

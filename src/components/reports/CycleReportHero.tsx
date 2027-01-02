@@ -21,6 +21,8 @@ interface CycleReportHeroProps {
   insights?: NonNullable<DashboardData['cycleSummaryInsights']>
   /** What the Stability fund paid for directly this cycle. */
   stabilitySpent?: number
+  /** The cycle is over, so nothing more will come in. */
+  hasEnded?: boolean
   currency: string
   /** Sensitive mode: every figure in the hero is a passive report figure. */
   isMasked: boolean
@@ -42,6 +44,7 @@ export function CycleReportHero({
   stats,
   insights,
   stabilitySpent = 0,
+  hasEnded = false,
   currency,
   isMasked,
   formatSensitive,
@@ -56,7 +59,9 @@ export function CycleReportHero({
   const caption = isMasked
     ? null
     : inflow <= 0
-      ? outflow > 0 ? 'Nothing has come in yet this cycle.' : 'No money has moved yet this cycle.'
+      ? outflow > 0
+        ? hasEnded ? 'Nothing came in this cycle.' : 'Nothing has come in yet this cycle.'
+        : hasEnded ? 'No money moved this cycle.' : 'No money has moved yet this cycle.'
       : net >= 0
         ? `Kept ${roundMoney(net * 100 / inflow, 0)}% of what came in.`
         : <>Spent {formatSensitive(-net)} more than came in.</>

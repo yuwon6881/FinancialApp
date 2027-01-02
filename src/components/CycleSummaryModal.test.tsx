@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { AppPrefsContext } from '../contexts/AppContext'
 import type { DashboardData, Transaction } from '../types'
 import { CycleSummaryModal } from './CycleSummaryModal'
+import { rankCategoryOutflow } from '../lib/categoryRanking'
 
 const category = (name: string, figures: Partial<DashboardData['categories'][number]> = {}) => ({
   name, allocation: 0.25, target: 0, incomeAllocated: 0, budget: 0, netChange: 0, spent: 0, remaining: 0, ...figures,
@@ -145,6 +146,15 @@ describe('CycleSummaryModal', () => {
     openChapter('Where it went')
     expect(screen.getByText('75%')).toBeTruthy()
     expect(figure('Total spent')).toBe('$400.00')
+  })
+
+  it('gives a category the share that Spending gives it', () => {
+    const monthlyCategoryBreakdown = [{ category: 'Housing', amount: 1200 }, { category: 'Food', amount: 1077 }, { category: 'Fees', amount: 3 }]
+    render(recap({ data: dashboard({ monthlyCategoryBreakdown }) }))
+    openChapter('Where it went')
+    for (const share of rankCategoryOutflow(monthlyCategoryBreakdown).rows.map(row => row.share)) expect(screen.getByText(share)).toBeTruthy()
+    expect(screen.getByText('53%')).toBeTruthy()
+    expect(screen.getByText('<1%')).toBeTruthy()
   })
 
   it('says that loans are loading or failed instead of leaving them out', () => {

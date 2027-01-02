@@ -1,5 +1,6 @@
 import React from 'react'
 import { Clock, ExternalLink } from 'lucide-react'
+import { isPausedUnpaidBill } from '../../lib/billCycleSummary'
 import { calendarBillStatus, type CycleCalendarDay } from '../../lib/cycleCalendar'
 import { BottomSheet } from '../ui/BottomSheet'
 import { Button } from '../ui/Button'
@@ -153,6 +154,7 @@ export const CycleCalendarDaySheet: React.FC<CycleCalendarDaySheetProps> = ({
                       )}
                     >
                       {status === 'Discarded' ? 'Skipped'
+                        : isPausedUnpaidBill(bill) ? 'Paused'
                         : status === 'SettledByLoanPayoff' ? 'Settled by payoff'
                           : isSettled ? 'Paid' : isPartial ? 'Part paid' : 'Due'}
                     </span>

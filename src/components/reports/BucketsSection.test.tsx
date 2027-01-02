@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { BucketsSection, type BucketsSectionProps } from './BucketsSection'
-import type { CategorySummary, SavingsGoal } from '../../types'
+import type { CategorySummary, SavingsGoal, Transaction } from '../../types'
 import { calculateEssentialsMetric, calculateGrowthMetric, calculateStabilityMetric } from '../../lib/financialPlanMetrics'
 
 const mockCategories: CategorySummary[] = [
@@ -212,7 +212,7 @@ describe('BucketsSection', () => {
     renderBuckets({
       categories: mockCategories.map(category => category.name === 'Growth' ? { ...category, allocation: 0.275 } : category),
     })
-    expect(within(screen.getByTestId('bucket-growth')).getByText('Plan target · 28% of income')).toBeTruthy()
+    expect(within(screen.getByTestId('bucket-growth')).getByText('Plan target · 27.5% of income')).toBeTruthy()
   })
 
   it('explains a bucket that went below zero without a meaningless 0% meter', () => {
@@ -349,6 +349,23 @@ describe('BucketsSection', () => {
     expect(screen.getByText('Total balance at close')).toBeTruthy()
     expect(screen.getByText(/Mar 1st ~ Mar 31st/)).toBeTruthy()
     expect(screen.getByText(/Account editing and corrections use today/)).toBeTruthy()
+  })
+
+  it('says how much of a balance is dated after today, in the current cycle only', () => {
+    const cycleTransactions = [{
+      id: 'bonus', date: '2999-01-01', description: 'Bonus', amount: 200, category: 'Salary', ledgerCategory: 'IncomeSplit:50,20,20,10',
+    }] as Transaction[]
+    const { unmount } = renderBuckets({ cycleTransactions })
+    expect(within(screen.getByTestId('bucket-essentials')).getByText('Of which dated after today').nextElementSibling?.textContent).toBe('+RM 100.00')
+    unmount()
+    renderBuckets({ cycleTransactions, isCurrentCycle: false, isUpcomingCycle: true })
+    expect(screen.queryByText('Of which dated after today')).toBeNull()
+  })
+
+  it('shows the decimal of a share that is not whole', () => {
+    renderBuckets({ categories: [bucket('Essentials', { allocation: 0.5333 }), bucket('Growth', { allocation: 0.28 })] })
+    expect(screen.getByText('53.3% of income')).toBeTruthy()
+    expect(screen.getByText('28% of income')).toBeTruthy()
   })
 
   it('calls a cycle that has not started neither current nor closed', () => {

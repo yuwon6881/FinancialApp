@@ -51,6 +51,34 @@ export function trendPositions(points: readonly TrendPoint[]): Array<{ x: number
   })
 }
 
+/**
+ * A smooth line through the points that never leaves the range between two neighbours (monotone
+ * cubic, after Fritsch and Carlson). A plain spline swings past a sharp change, so a fund that went
+ * from nothing to 5,000 was drawn dipping below zero first.
+ */
+export function trendPath(positions: ReadonlyArray<{ x: number; y: number }>): string {
+  if (positions.length === 0) return ''
+  const at = ({ x, y }: { x: number; y: number }) => `${x.toFixed(1)},${y.toFixed(1)}`
+  const steps = positions.slice(1).map((next, index) => {
+    const width = next.x - positions[index].x
+    return { width, slope: width > 0 ? (next.y - positions[index].y) / width : 0 }
+  })
+  if (steps.length < 2) return `M ${positions.map(at).join(' L ')}`
+  const inner = steps.slice(1).map((after, index) => {
+    const before = steps[index]
+    // Level where the line turns or runs flat, and otherwise never steeper than either side allows.
+    if (before.slope * after.slope <= 0) return 0
+    const mean = (before.slope * after.width + after.slope * before.width) / (before.width + after.width)
+    return Math.sign(mean) * Math.min(2 * Math.abs(before.slope), 2 * Math.abs(after.slope), Math.abs(mean))
+  })
+  const first = (3 * steps[0].slope - inner[0]) / 2
+  const last = (3 * steps[steps.length - 1].slope - inner[inner.length - 1]) / 2
+  const slopes = [first, ...inner, last]
+  return steps.reduce((path, { width }, index) => {
+    const [from, to] = [positions[index], positions[index + 1]]
+    return `${path} C ${at({ x: from.x + width / 3, y: from.y + slopes[index] * width / 3 })} ${at({ x: to.x - width / 3, y: to.y - slopes[index + 1] * width / 3 })} ${at(to)}`
+  }, `M ${at(positions[0])}`)
+}
 
 /** "Mar 2026" when the key is readable, otherwise the month name the server sent. */
 export function trendPointLabel(point: TrendPoint): string {
@@ -58,6 +86,13 @@ export function trendPointLabel(point: TrendPoint): string {
   if (ordinal === null) return point.month
   const year = Math.floor((ordinal - 1) / 12)
   return `${MONTH_NAMES[(ordinal - 1) % 12]} ${year}`
+}
+
+/** "Jan 2026 to Aug 2026": the cycles a series really covers, whatever range was asked for. */
+export function trendSpan(points: readonly TrendPoint[]): string {
+  if (points.length === 0) return ''
+  const [first, last] = [trendPointLabel(points[0]), trendPointLabel(points[points.length - 1])]
+  return first === last ? first : `${first} to ${last}`
 }
 
 /** Every point with how much the balance moved since the one before it, newest first. */
@@ -69,18 +104,20 @@ export function trendChanges(points: readonly TrendPoint[]): Array<{ point: Tren
 
 /**
  * The few x-axis labels that fit: never more than `maxLabels`, always the first and last point.
+ * Bare month names are short, so one more of them fits.
  * A series inside one calendar year shows months; one that crosses years shows `Mon 'yy`; a
  * long series of year-ends shows years alone.
  */
 export function trendAxisLabels(
   points: readonly TrendPoint[],
   positions: ReadonlyArray<{ x: number }>,
-  maxLabels = 6,
+  widestLabels = 6,
 ): Array<{ index: number; x: number; text: string }> {
   if (points.length === 0) return []
   const ordinals = points.map(point => cycleOrdinal(point.cycleKey))
   const years = new Set(ordinals.map(ordinal => (ordinal === null ? null : Math.floor((ordinal - 1) / 12))))
   const yearEndsOnly = points.length > 2 && ordinals.slice(0, -1).every(ordinal => ordinal !== null && ordinal % 12 === 0)
+  const maxLabels = years.size <= 1 ? widestLabels + 1 : widestLabels
   const text = (index: number) => {
     const ordinal = ordinals[index]
     if (ordinal === null) return points[index].month
