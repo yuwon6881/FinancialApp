@@ -9,12 +9,14 @@ function forecastFor(scenario: ForecastScenario): CashFlowForecast {
   const income = scenario.incomePerCycle ?? 0
   const skipped = scenario.skippedBills.includes('gym:2026-12-05')
   const crown = scenario.items.find(item => item.label === 'Tooth crown')
+  // The crown is paid in this cycle, so the next one starts from what it left.
+  const start = crown ? -800 : 1000
   const december: ForecastCycle = {
     start: '2026-11-28', end: '2026-12-27', label: 'Nov 28th ~ Dec 27th, 2026', isCurrent: false,
-    opening: buckets(1000, 5000, 9500, 300),
+    opening: buckets(start, 5000, 9500, 300),
     moneyIn: buckets(income * 0.5, income * 0.25, income * 0.15, income * 0.1),
     moneyOut: buckets(skipped ? 60 : 230),
-    closing: buckets(1000 + income * 0.5 - (skipped ? 60 : 230), 5000 + income * 0.25, 9500 + income * 0.15, 300 + income * 0.1),
+    closing: buckets(start + income * 0.5 - (skipped ? 60 : 230), 5000 + income * 0.25, 9500 + income * 0.15, 300 + income * 0.1),
     lines: [
       ...(skipped ? [] : [{ date: '2026-12-05', label: 'Gym', bucket: 'Essentials' as const, amount: -170, kind: 'Bill' as const, sourceId: 'gym:2026-12-05' }]),
       { date: '2026-12-05', label: 'Internet', bucket: 'Essentials', amount: -60, kind: 'Bill', sourceId: 'internet:2026-12-05' },
@@ -31,9 +33,9 @@ function forecastFor(scenario: ForecastScenario): CashFlowForecast {
     forecast: {
       cycles: [
         {
-          ...december, start: '2026-11-24', end: '2026-11-27', label: 'Rest of this cycle', isCurrent: true,
+          ...december, start: '2026-11-24', end: '2026-11-27', label: 'Rest of this cycle', isCurrent: true, opening: buckets(1000, 5000, 9500, 300),
           moneyIn: buckets(0), moneyOut: buckets(crown ? 1800 : 0),
-          closing: buckets(crown ? -800 : 1000, 5000, 9500, 300),
+          closing: buckets(start, 5000, 9500, 300),
           lines: crown ? [{ date: crown.date, label: crown.label, bucket: crown.bucket, amount: crown.amount, kind: 'Scenario', sourceId: crown.id }] : [],
           shortBuckets: crown ? ['Essentials'] : [],
         },
