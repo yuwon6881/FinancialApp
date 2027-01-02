@@ -2,12 +2,11 @@ import { describe, expect, it } from 'vitest'
 import type { CashFlowForecast, ForecastCycle, ForecastScenario, ForecastScenarioItem } from '../types'
 import { FORECAST_MAX_SKIPPED_BILLS, pruneSkippedBills, toggleSkippedBill } from './forecastSkippedBills'
 import {
-  addScenarioItem,
   addScenarioItems,
   buildScenarioChange,
-  buildScenarioItem,
   clampCycles,
   clearWhatIfs,
+  draftOfChange,
   emptyScenario,
   FORECAST_MAX_ITEMS,
   formatForecastSpan,
@@ -15,31 +14,109 @@ import {
   parseOptionalAmount,
   parseScenarioDraft,
   removeScenarioItem,
+  replaceScenarioChange,
+  restoreRemoved,
   saveScenarioDraft,
   scenarioChangeRows,
+  toggleScenarioChange,
+  type ScenarioChangeDraft,
 } from './forecastScenario'
 
-describe('buildScenarioItem', () => {
+/** Ids in the order they are asked for. */
+const ids = () => { let next = 0; return () => `id-${++next}` }
+const change = (draft: Partial<ScenarioChangeDraft>): ScenarioChangeDraft =>
+  ({ kind: 'spend', label: 'x', date: '2026-12-10', amount: '10', bucket: 'Essentials', toBucket: 'Rewards', everyCycle: false, ...draft })
+const lines = (draft: Partial<ScenarioChangeDraft>, newId = ids()) => buildScenarioChange(change(draft), newId) as ForecastScenarioItem[]
+
+describe('buildScenarioChange', () => {
   it('turns spending into a negative amount from the chosen bucket', () => {
-    expect(buildScenarioItem({ label: ' Tooth crown ', date: '2026-12-10', amount: '1800', target: 'Essentials' }, 'a'))
-      .toEqual({ id: 'a', label: 'Tooth crown', date: '2026-12-10', amount: -1800, bucket: 'Essentials' })
+    expect(lines({ label: ' Tooth crown ', amount: '1800' }))
+      .toEqual([{ id: 'id-1', label: 'Tooth crown', date: '2026-12-10', amount: -1800, bucket: 'Essentials' }])
   })
 
   it('keeps extra income positive and unassigned so it is split like a salary', () => {
-    expect(buildScenarioItem({ label: 'Rebate', date: '2027-01-05', amount: '915.005', target: 'In' }, 'b'))
-      .toEqual({ id: 'b', label: 'Rebate', date: '2027-01-05', amount: 915.01, bucket: null })
+    expect(lines({ kind: 'income', label: 'Rebate', date: '2027-01-05', amount: '915.005' }))
+      .toEqual([{ id: 'id-1', label: 'Rebate', date: '2027-01-05', amount: 915.01, bucket: null }])
+  })
+
+  it('names a change for the user, and marks one that repeats', () => {
+    expect(lines({ label: '' })[0].label).toBe('Essentials spending')
+    expect(lines({ kind: 'add', label: ' ', bucket: 'Rewards' })[0].label).toBe('Money into Rewards')
+    expect(lines({ kind: 'income', label: '' })[0].label).toBe('Extra income')
+    expect(lines({ kind: 'move', everyCycle: true }).map(line => line.everyCycle)).toEqual([true, true])
+    expect(lines({})[0]).not.toHaveProperty('everyCycle')
   })
 
   it.each([
-    [{ label: '', date: '2026-12-10', amount: '10' }, 'Give it a name.'],
-    [{ label: 'x', date: '', amount: '10' }, 'Pick a date.'],
-    [{ label: 'x', date: '2026-02-30', amount: '10' }, 'Pick a date.'],
-    [{ label: 'x', date: '2026-12-10', amount: '0' }, 'Enter an amount above zero.'],
-    [{ label: 'x', date: '2026-12-10', amount: 'abc' }, 'Enter an amount above zero.'],
-    [{ label: 'x', date: '2026-12-10', amount: '0.001' }, 'Enter an amount above zero.'],
-    [{ label: 'x', date: '2026-12-10', amount: '100000001' }, 'Enter an amount of 100,000,000 or less.'],
+    [{ date: '' }, 'Pick a date.'],
+    [{ date: '2026-02-30' }, 'Pick a date.'],
+    [{ amount: '0' }, 'Enter an amount above zero.'],
+    [{ amount: 'abc' }, 'Enter an amount above zero.'],
+    [{ amount: '0.001' }, 'Enter an amount above zero.'],
+    [{ amount: '100000001' }, 'Enter an amount of 100,000,000 or less.'],
+    [{ label: 'x'.repeat(81) }, 'Keep the name under 80 characters.'],
   ])('explains why %o cannot be added', (draft, message) => {
-    expect(buildScenarioItem({ ...draft, target: 'Essentials' }, 'c')).toBe(message)
+    expect(buildScenarioChange(change(draft), ids())).toBe(message)
+  })
+})
+
+describe('editing a change in place', () => {
+  const newId = ids()
+  const scenario: ForecastScenario = {
+    ...emptyScenario(),
+    items: [
+      ...lines({ label: 'Crown', amount: '1800' }, newId),
+      ...lines({ kind: 'move', label: '', amount: '500.5', bucket: 'Rewards', toBucket: 'Essentials', everyCycle: true }, newId),
+      ...lines({ kind: 'income', label: 'Bonus' }, newId),
+    ],
+  }
+  const [crown, moveOut, moveIn] = scenario.items
+
+  it('opens either half of a move as the form that made it', () => {
+    const draft = { kind: 'move', label: '', date: '2026-12-10', amount: '500.5', bucket: 'Rewards', toBucket: 'Essentials', everyCycle: true }
+    expect(draftOfChange(scenario.items, moveOut.id)).toEqual(draft)
+    expect(draftOfChange(scenario.items, moveIn.id)).toEqual(draft)
+    expect(draftOfChange(scenario.items, crown.id)).toMatchObject({ kind: 'spend', label: 'Crown', amount: '1800', bucket: 'Essentials' })
+    expect(draftOfChange(scenario.items, scenario.items[3].id)).toMatchObject({ kind: 'income', label: 'Bonus' })
+    expect(draftOfChange(scenario.items, 'gone')).toBeNull()
+  })
+
+  it('saves over the change where it stands, even when it becomes a move', () => {
+    const edited = replaceScenarioChange(scenario, crown.id, lines({ kind: 'move', label: '', amount: '20' }, ids()))
+    expect(edited.items.map(item => [item.label, item.amount])).toEqual([
+      ['Move Essentials to Rewards', -20], ['Move Essentials to Rewards', 20],
+      ['Move Rewards to Essentials', -500.5], ['Move Rewards to Essentials', 500.5], ['Bonus', 10],
+    ])
+    expect(edited.items[0].id).toBe(crown.id)
+    expect(replaceScenarioChange(scenario, 'gone', [])).toBe(scenario)
+    const full = { ...scenario, items: [crown, ...Array.from({ length: FORECAST_MAX_ITEMS - 1 }, (_, index) => ({ ...crown, id: `f${index}` }))] }
+    expect(replaceScenarioChange(full, crown.id, lines({ kind: 'move' }))).toBe(full)
+  })
+
+  it('switches a whole move off and on, and an edit keeps it off', () => {
+    const off = toggleScenarioChange(scenario, moveIn.id)
+    expect(off.items.map(item => item.off === true)).toEqual([false, true, true, false])
+    expect(scenarioChangeRows(off.items).map(row => row.off)).toEqual([false, true, false])
+    expect(replaceScenarioChange(off, moveOut.id, lines({})).items[1].off).toBe(true)
+    expect(toggleScenarioChange(off, moveOut.id).items.some(item => item.off)).toBe(false)
+  })
+
+  it('undoes a removal without losing what was done since', () => {
+    const before = toggleSkippedBill(scenario, 'gym:2026-12-05', '2026-11-23')
+    const removed = removeScenarioItem(before, moveOut.id)
+    const since = addScenarioItems(toggleScenarioChange(removed, crown.id), lines({ label: 'Later' }, () => 'later'))
+    const undone = restoreRemoved(since, before, removed)
+    expect(undone.items.map(item => item.label)).toEqual(['Crown', 'Move Rewards to Essentials', 'Move Rewards to Essentials', 'Bonus', 'Later'])
+    expect(undone.items[0].off).toBe(true)
+
+    const cleared = clearWhatIfs(before)
+    expect(restoreRemoved(cleared, before, cleared)).toEqual(before)
+  })
+
+  it('keeps switched-off and repeating changes in the saved draft', () => {
+    const stored = toggleScenarioChange(scenario, crown.id)
+    expect(parseScenarioDraft(JSON.stringify(stored))).toEqual(stored)
+    expect(parseScenarioDraft(JSON.stringify({ ...stored, items: [{ ...crown, off: 'yes' }] })).items).toEqual([])
   })
 })
 
@@ -47,14 +124,14 @@ describe('scenario edits', () => {
   const item = { id: 'a', label: 'Crown', date: '2026-12-10', amount: -1800, bucket: 'Essentials' as const }
 
   it('adds and removes what-if items without touching the rest', () => {
-    const added = addScenarioItem(emptyScenario(), item)
+    const added = addScenarioItems(emptyScenario(), [item])
     expect(added.items).toEqual([item])
     expect(removeScenarioItem(added, 'a').items).toEqual([])
   })
 
   it('stops adding at the item limit', () => {
     let scenario = emptyScenario()
-    for (let index = 0; index < FORECAST_MAX_ITEMS + 3; index++) scenario = addScenarioItem(scenario, { ...item, id: String(index) })
+    for (let index = 0; index < FORECAST_MAX_ITEMS + 3; index++) scenario = addScenarioItems(scenario, [{ ...item, id: String(index) }])
     expect(scenario.items).toHaveLength(FORECAST_MAX_ITEMS)
   })
 
@@ -185,8 +262,7 @@ describe('parseScenarioDraft', () => {
 })
 
 describe('moving money between buckets', () => {
-  const ids = () => { let next = 0; return () => `id-${++next}` }
-  const move = { kind: 'move' as const, label: '', date: '2026-12-28', amount: '1000', bucket: 'Rewards' as const, toBucket: 'Essentials' as const }
+  const move = change({ kind: 'move', label: '', date: '2026-12-28', amount: '1000', bucket: 'Rewards', toBucket: 'Essentials' })
 
   it('adds two linked lines that leave the total unchanged and names itself', () => {
     const items = buildScenarioChange(move, ids())
@@ -206,7 +282,7 @@ describe('moving money between buckets', () => {
     const items = buildScenarioChange(move, ids()) as ForecastScenarioItem[]
     const scenario = addScenarioItems(emptyScenario(), items)
     expect(scenarioChangeRows(scenario.items)).toEqual([
-      { id: 'id-2', label: 'Move Rewards to Essentials', date: '2026-12-28', amount: 1000, detail: 'Rewards → Essentials', isMove: true },
+      { id: 'id-2', label: 'Move Rewards to Essentials', date: '2026-12-28', amount: 1000, detail: 'Rewards → Essentials', isMove: true, everyCycle: false, off: false },
     ])
     expect(removeScenarioItem(scenario, 'id-3').items).toEqual([])
   })

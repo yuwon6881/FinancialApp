@@ -51,11 +51,14 @@ function CycleBalances({ cycle, currency }: { cycle: ForecastCycle; currency: st
   )
 }
 
-function CycleLine({ line, currency, skipped, onToggle, reserveAction }: {
+function CycleLine({ line, currency, skipped, onToggle, onEdit, reserveAction }: {
   line: ForecastLine
   currency: string
   skipped: boolean
+  /** Skips a bill, or counts it again. */
   onToggle?: () => void
+  /** Opens the what-if behind this line. */
+  onEdit?: () => void
   /** Keeps a line with nothing to skip in step with the amounts of those that can be. */
   reserveAction: boolean
 }) {
@@ -64,7 +67,7 @@ function CycleLine({ line, currency, skipped, onToggle, reserveAction }: {
       <span className="mr-auto min-w-0 flex-[1_1_7rem]">
         <span className="block wrap-anywhere text-body text-foreground">{line.label}</span>
         <span className="block text-caption text-muted-foreground">
-          {formatForecastDay(line.date)} · {line.bucket ?? 'Split across buckets'}{skipped && ' · Skipped'}
+          {formatForecastDay(line.date)} · {line.bucket ?? 'Split across buckets'}{skipped && ' · Skipped'}{line.kind === 'Recorded' && ' · Already recorded'}
         </span>
       </span>
       <AmountText value={line.amount} currency={currency} signDisplay="always"
@@ -75,23 +78,32 @@ function CycleLine({ line, currency, skipped, onToggle, reserveAction }: {
           {skipped ? 'Include again' : 'Skip'}
         </Button>
       )}
-      {!onToggle && reserveAction && <span aria-hidden="true" className="w-28" />}
+      {onEdit && (
+        <Button type="button" variant="secondary" size="sm" className="min-w-28" aria-haspopup="dialog" onClick={onEdit} aria-label={`Edit ${line.label}`}>Edit</Button>
+      )}
+      {!onToggle && !onEdit && reserveAction && <span aria-hidden="true" className="w-28" />}
     </li>
   )
 }
 
 /** One cycle in full: where each category ends, and everything dated inside it. */
-export function ForecastCycleSheet({ cycle, forecast, currency, skippedBills, onToggleBill, onClose, onAdjust }: {
+export function ForecastCycleSheet({
+  cycle, forecast, currency, isUpdating, skippedBills, onToggleBill, changeIds, onEditChange, onClose, onAdjust,
+}: {
   cycle: ForecastCycle
   forecast: CashFlowForecast
   currency: string
+  isUpdating: boolean
   skippedBills: string[]
   onToggleBill: (billKey: string) => void
+  changeIds: ReadonlySet<string>
+  onEditChange: (id: string) => void
   onClose: () => void
   onAdjust?: () => void
 }) {
   const lines = forecastCycleLines(cycle, forecast.skippedBills)
-  const hasBills = lines.some(line => line.kind === 'Bill' && line.sourceId !== null)
+  const isChange = (line: ForecastLine) => line.kind === 'Scenario' && line.sourceId !== null && changeIds.has(line.sourceId)
+  const hasActions = lines.some(line => (line.kind === 'Bill' && line.sourceId !== null) || isChange(line))
   const range = formatForecastRange(cycle.start, cycle.end)
   return (
     <BottomSheet isOpen title={cycle.isCurrent ? 'Rest of this cycle' : range} description={cycle.isCurrent ? range : undefined}
@@ -111,7 +123,7 @@ export function ForecastCycleSheet({ cycle, forecast, currency, skippedBills, on
       <div className="space-y-5">
         <section aria-labelledby="forecast-cycle-balances">
           <div className="flex items-baseline justify-between gap-3 pb-1">
-            <h3 id="forecast-cycle-balances" className="text-label text-muted-foreground">Ends with</h3>
+            <h3 id="forecast-cycle-balances" className="text-label text-muted-foreground">Ends with<span role="status" className="font-normal">{isUpdating ? ' · Updating…' : ''}</span></h3>
             <AmountText value={closingFor(cycle, 'Total')} currency={currency} className="text-section text-foreground" />
           </div>
           <CycleBalances cycle={cycle} currency={currency} />
@@ -122,8 +134,9 @@ export function ForecastCycleSheet({ cycle, forecast, currency, skippedBills, on
             <ul className="divide-y divide-border/60">
               {lines.map((line, index) => {
                 const billKey = line.kind === 'Bill' ? line.sourceId : null
-                return <CycleLine key={billKey ?? index} line={line} reserveAction={hasBills} currency={currency} skipped={billKey !== null && skippedBills.includes(billKey)}
-                  onToggle={billKey ? () => onToggleBill(billKey) : undefined} />
+                return <CycleLine key={billKey ?? index} line={line} reserveAction={hasActions} currency={currency} skipped={billKey !== null && skippedBills.includes(billKey)}
+                  onToggle={billKey ? () => onToggleBill(billKey) : undefined}
+                  onEdit={isChange(line) ? () => onEditChange(line.sourceId!) : undefined} />
               })}
             </ul>
           )}

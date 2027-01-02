@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import type { CashFlowForecast, ForecastCycle } from '../../types'
 import { closingFor, FORECAST_FOCUSES, type ForecastFocus } from '../../lib/forecastOutlook'
@@ -48,18 +47,26 @@ function CycleRow({ cycle, currency, masked, focus }: { cycle: ForecastCycle; cu
 }
 
 /** What each cycle ends with. A row opens the rest: every category, what comes and goes, and changes. */
-export function ForecastCycles({ forecast, currency, masked, focus, skippedBills, onToggleBill, onAdjust }: {
+export function ForecastCycles({
+  forecast, currency, masked, focus, isUpdating, openStart, onOpenChange, skippedBills, changeIds, onToggleBill, onEditChange, onAdjust,
+}: {
   forecast: CashFlowForecast
   currency: string
   masked: boolean
   focus: ForecastFocus
+  isUpdating: boolean
+  /** The first day of the cycle whose sheet is open. */
+  openStart: string | null
+  onOpenChange: (start: string | null) => void
   skippedBills: string[]
+  /** What-ifs that can still be edited, by the id their lines carry. */
+  changeIds: ReadonlySet<string>
   onToggleBill: (billKey: string) => void
+  onEditChange: (id: string, cycle: ForecastCycle) => void
   /** Opens a what-if limited to one cycle's dates; omitted while no more what-ifs fit. */
   onAdjust?: (cycle: ForecastCycle) => void
 }) {
   const { cycles } = forecast.forecast
-  const [openStart, setOpenStart] = useState<string | null>(null)
   const open = masked ? undefined : cycles.find(cycle => cycle.start === openStart)
 
   return (
@@ -75,7 +82,7 @@ export function ForecastCycles({ forecast, currency, masked, focus, skippedBills
             {masked
               ? <div className={cn(ROW, 'min-h-13 py-2')}><CycleRow cycle={cycle} currency={currency} masked focus={focus} /></div>
               : (
-                <InteractiveCard surface="plain" aria-haspopup="dialog" onClick={() => setOpenStart(cycle.start)}
+                <InteractiveCard surface="plain" aria-haspopup="dialog" onClick={() => onOpenChange(cycle.start)}
                   className={cn(ROW, 'min-h-13 rounded-control py-2 hover:bg-surface-2 focus-visible:outline-offset-[-2px]')}>
                   <CycleRow cycle={cycle} currency={currency} masked={false} focus={focus} />
                   <ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" />
@@ -85,8 +92,9 @@ export function ForecastCycles({ forecast, currency, masked, focus, skippedBills
         ))}
       </ol>
       {open && (
-        <ForecastCycleSheet cycle={open} forecast={forecast} currency={currency} skippedBills={skippedBills} onToggleBill={onToggleBill}
-          onClose={() => setOpenStart(null)} onAdjust={onAdjust && (() => { setOpenStart(null); onAdjust(open) })} />
+        <ForecastCycleSheet cycle={open} forecast={forecast} currency={currency} isUpdating={isUpdating} skippedBills={skippedBills} onToggleBill={onToggleBill}
+          changeIds={changeIds} onEditChange={id => onEditChange(id, open)}
+          onClose={() => onOpenChange(null)} onAdjust={onAdjust && (() => onAdjust(open))} />
       )}
     </Panel>
   )

@@ -63,14 +63,6 @@ export const emptyScenario = (): ForecastScenario => ({
   skippedOn: {},
 })
 
-export interface ScenarioItemDraft {
-  label: string
-  date: string
-  amount: string
-  /** 'In' is extra income split like a salary; a bucket name is spending from that bucket. */
-  target: 'In' | ForecastBucket
-}
-
 /**
  * Every what-if the sheet can describe. A move is two linked lines — out of one bucket and into
  * another on the same day — so the server needs no new concept and the total never changes.
@@ -86,6 +78,17 @@ export interface ScenarioChangeDraft {
   bucket: ForecastBucket
   /** Where a move lands. */
   toBucket: ForecastBucket
+  everyCycle: boolean
+}
+
+/** What a change is called until the user names it. */
+export function defaultChangeLabel({ kind, bucket, toBucket }: Pick<ScenarioChangeDraft, 'kind' | 'bucket' | 'toBucket'>): string {
+  switch (kind) {
+    case 'move': return `Move ${bucket} to ${toBucket}`
+    case 'spend': return `${bucket} spending`
+    case 'add': return `Money into ${bucket}`
+    case 'income': return 'Extra income'
+  }
 }
 
 const validateAmountAndDate = (date: string, raw: string): number | string => {
@@ -95,42 +98,95 @@ const validateAmountAndDate = (date: string, raw: string): number | string => {
   return parseOptionalAmount(raw) || 'Enter an amount above zero.'
 }
 
-/** Returns the item to add, or the reason the draft cannot be added yet. */
-export function buildScenarioItem(draft: ScenarioItemDraft, id: string): ForecastScenarioItem | string {
-  const label = draft.label.trim()
-  if (!label) return 'Give it a name.'
-  if (label.length > FORECAST_LABEL_MAX) return `Keep the name under ${FORECAST_LABEL_MAX} characters.`
-  const amount = validateAmountAndDate(draft.date, draft.amount)
-  if (typeof amount === 'string') return amount
-  return draft.target === 'In'
-    ? { id, label, date: draft.date, amount, bucket: null }
-    : { id, label, date: draft.date, amount: -amount, bucket: draft.target }
-}
-
-/** The lines one change adds, or the reason it cannot be added yet. A move names itself. */
+/** The lines one change adds, or the reason it cannot be added yet. */
 export function buildScenarioChange(draft: ScenarioChangeDraft, newId: () => string): ForecastScenarioItem[] | string {
-  if (draft.kind !== 'move') {
-    const item = buildScenarioItem({
-      label: draft.label, date: draft.date, amount: draft.amount,
-      target: draft.kind === 'income' ? 'In' : draft.bucket,
-    }, newId())
-    if (typeof item === 'string' || draft.kind !== 'add') return typeof item === 'string' ? item : [item]
-    return [{ ...item, amount: Math.abs(item.amount) }]
-  }
-  if (draft.bucket === draft.toBucket) return 'Choose two different categories.'
-  const label = draft.label.trim() || `Move ${draft.bucket} to ${draft.toBucket}`
+  const isMove = draft.kind === 'move'
+  if (isMove && draft.bucket === draft.toBucket) return 'Choose two different categories.'
+  const label = draft.label.trim() || defaultChangeLabel(draft)
   if (label.length > FORECAST_LABEL_MAX) return `Keep the name under ${FORECAST_LABEL_MAX} characters.`
   const amount = validateAmountAndDate(draft.date, draft.amount)
   if (typeof amount === 'string') return amount
+  const line = (signed: number, bucket: ForecastBucket | null): ForecastScenarioItem => ({
+    id: newId(), label, date: draft.date, amount: signed, bucket, ...(draft.everyCycle && { everyCycle: true }),
+  })
+  if (draft.kind === 'income') return [line(amount, null)]
+  if (!isMove) return [line(draft.kind === 'add' ? amount : -amount, draft.bucket)]
   const transferId = newId()
-  return [
-    { id: newId(), label, date: draft.date, amount: -amount, bucket: draft.bucket, transferId },
-    { id: newId(), label, date: draft.date, amount, bucket: draft.toBucket, transferId },
-  ]
+  return [{ ...line(-amount, draft.bucket), transferId }, { ...line(amount, draft.toBucket), transferId }]
 }
 
-export function addScenarioItem(scenario: ForecastScenario, item: ForecastScenarioItem): ForecastScenario {
-  return addScenarioItems(scenario, [item])
+/** Every line of the change one line belongs to: both halves of a move, or the line alone. */
+function changeLines(items: readonly ForecastScenarioItem[], id: string): ForecastScenarioItem[] {
+  const line = items.find(item => item.id === id)
+  if (!line) return []
+  return line.transferId ? items.filter(item => item.transferId === line.transferId) : [line]
+}
+
+/** How many of the items one change takes up. */
+export const scenarioChangeSize = (items: readonly ForecastScenarioItem[], id: string) => changeLines(items, id).length
+
+/** One change as the form that made it, so it can be edited. Null when it is no longer there. */
+export function draftOfChange(items: readonly ForecastScenarioItem[], id: string): ScenarioChangeDraft | null {
+  const lines = changeLines(items, id)
+  if (lines.length === 0) return null
+  const from = lines.find(line => line.amount < 0)
+  const to = lines.find(line => line.amount > 0)
+  const [{ label, date, amount, bucket, everyCycle = false }] = lines
+  const kind: ScenarioChangeKind = from && to ? 'move' : bucket === null ? 'income' : amount > 0 ? 'add' : 'spend'
+  const draft = {
+    kind,
+    bucket: (from ?? to)?.bucket ?? 'Essentials',
+    toBucket: from && to?.bucket ? to.bucket : 'Essentials',
+  } satisfies Partial<ScenarioChangeDraft>
+  return {
+    ...draft,
+    // A name the app chose follows the change, so moving it to another category renames it too.
+    label: label === defaultChangeLabel(draft) ? '' : label,
+    date,
+    amount: String(Math.abs(amount)),
+    everyCycle,
+  }
+}
+
+/** Swaps one change for its edited lines, in the same place. Unchanged when they no longer fit. */
+export function replaceScenarioChange(
+  scenario: ForecastScenario, id: string, lines: readonly ForecastScenarioItem[],
+): ForecastScenario {
+  const old = changeLines(scenario.items, id)
+  if (old.length === 0 || scenario.items.length - old.length + lines.length > FORECAST_MAX_ITEMS) return scenario
+  // Lines keep the ids they had, so the row stays the same row.
+  const next = lines.map((line, index) => ({ ...line, id: old[index]?.id ?? line.id, ...(old[0].off && { off: true }) }))
+  return { ...scenario, items: scenario.items.flatMap(item => item === old[0] ? next : old.includes(item) ? [] : [item]) }
+}
+
+/** Leaves one change out of the forecast without losing it, or counts it again. */
+export function toggleScenarioChange(scenario: ForecastScenario, id: string): ForecastScenario {
+  const lines = changeLines(scenario.items, id)
+  if (lines.length === 0) return scenario
+  const off = !lines[0].off
+  return { ...scenario, items: scenario.items.map(item => lines.includes(item) ? { ...item, off: off || undefined } : item) }
+}
+
+/**
+ * Undoes one removal: what went between `before` and `after` comes back in its old place, and
+ * anything done since stays.
+ */
+export function restoreRemoved(scenario: ForecastScenario, before: ForecastScenario, after: ForecastScenario): ForecastScenario {
+  const current = new Map(scenario.items.map(item => [item.id, item]))
+  const kept = new Set(after.items.map(item => item.id))
+  const known = new Set(before.items.map(item => item.id))
+  const items = [
+    ...before.items.flatMap(item => current.get(item.id) ?? (kept.has(item.id) ? [] : [item])),
+    ...scenario.items.filter(item => !known.has(item.id)),
+  ]
+  const skips = before.skippedBills.filter(key => !after.skippedBills.includes(key) && !scenario.skippedBills.includes(key))
+  if (items.length > FORECAST_MAX_ITEMS) return scenario
+  return {
+    ...scenario,
+    items,
+    skippedBills: [...scenario.skippedBills, ...skips],
+    skippedOn: { ...scenario.skippedOn, ...Object.fromEntries(skips.flatMap(key => key in before.skippedOn ? [[key, before.skippedOn[key]]] : [])) },
+  }
 }
 
 /** Adds every line of one change or none of them, so a move never arrives half-applied. */
@@ -144,8 +200,8 @@ export function addScenarioItems(
 
 /** Removing either half of a move removes the whole move. */
 export function removeScenarioItem(scenario: ForecastScenario, id: string): ForecastScenario {
-  const transferId = scenario.items.find(item => item.id === id)?.transferId
-  return { ...scenario, items: scenario.items.filter(item => item.id !== id && (!transferId || item.transferId !== transferId)) }
+  const gone = changeLines(scenario.items, id)
+  return gone.length === 0 ? scenario : { ...scenario, items: scenario.items.filter(item => !gone.includes(item)) }
 }
 
 export interface ScenarioChangeRow {
@@ -156,6 +212,8 @@ export interface ScenarioChangeRow {
   amount: number
   detail: string
   isMove: boolean
+  everyCycle: boolean
+  off: boolean
 }
 
 /** One row per change for the scenario list: the two halves of a move read as one. */
@@ -163,6 +221,7 @@ export function scenarioChangeRows(items: readonly ForecastScenarioItem[]): Scen
   const rows: ScenarioChangeRow[] = []
   const seen = new Set<string>()
   for (const item of items) {
+    const shared = { id: item.id, label: item.label, date: item.date, everyCycle: item.everyCycle === true, off: item.off === true }
     if (item.transferId) {
       if (seen.has(item.transferId)) continue
       seen.add(item.transferId)
@@ -171,14 +230,14 @@ export function scenarioChangeRows(items: readonly ForecastScenarioItem[]): Scen
       const to = pair.find(other => other.amount > 0)
       if (from && to) {
         rows.push({
-          id: item.id, label: item.label, date: item.date, amount: to.amount,
+          ...shared, amount: to.amount,
           detail: `${from.bucket} → ${to.bucket}`, isMove: true,
         })
         continue
       }
     }
     rows.push({
-      id: item.id, label: item.label, date: item.date, amount: item.amount, isMove: false,
+      ...shared, amount: item.amount, isMove: false,
       detail: item.bucket === null ? 'Extra income' : item.amount > 0 ? `Into ${item.bucket}` : item.bucket,
     })
   }
@@ -217,6 +276,7 @@ function isScenarioItem(value: unknown): value is ForecastScenarioItem {
     && typeof item.amount === 'number' && item.amount !== 0 && Math.abs(item.amount) <= FORECAST_MAX_AMOUNT
     && (item.bucket === null || FORECAST_BUCKETS.includes(item.bucket as ForecastBucket))
     && (item.transferId === undefined || (typeof item.transferId === 'string' && item.bucket !== null))
+    && [item.everyCycle, item.off].every(flag => flag === undefined || typeof flag === 'boolean')
 }
 
 /** A stored move missing one half would silently create or destroy money, so it is dropped whole. */

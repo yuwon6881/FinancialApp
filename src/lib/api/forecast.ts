@@ -12,7 +12,8 @@ export function fetchCashFlowForecast(scenario: ForecastScenario, signal?: Abort
       cycles: scenario.cycles,
       incomePerCycle: scenario.incomePerCycle,
       everydaySpendingPerCycle: scenario.everydaySpendingPerCycle,
-      items: scenario.items.map(({ date, amount, bucket, label }) => ({ date, amount, bucket, label })),
+      items: scenario.items.filter(item => !item.off)
+        .map(({ id, date, amount, bucket, label, everyCycle }) => ({ id, date, amount, bucket, label, ...(everyCycle && { everyCycle }) })),
       skippedBills: scenario.skippedBills,
     }),
     errorMessage: 'Could not build the forecast',
