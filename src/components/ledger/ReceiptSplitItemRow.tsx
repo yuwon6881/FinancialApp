@@ -109,16 +109,14 @@ export function ReceiptSplitItemRow({
           {!showPriceInput && (
             <p className="mt-0.5 flex min-w-0 items-center gap-1 text-caption text-muted-foreground tabular-nums">
               <span className="truncate">{priceLine}</span>
-              <Button
-                variant="tertiary"
-                size="sm"
-                type="button"
+              <IconButton
+                label={`Edit price for item ${index + 1}`}
+                tooltip="Edit price"
                 onClick={() => setEditingPrice(true)}
-                aria-label={`Edit price for item ${index + 1}`}
-                className="-my-2 shrink-0 gap-1 px-2 text-caption font-medium text-muted-foreground hover:bg-transparent hover:text-foreground"
+                className="-my-3 shrink-0 text-muted-foreground hover:text-foreground lg:-my-2"
               >
-                <Pencil className="size-3" aria-hidden="true" /> Edit
-              </Button>
+                <Pencil className="size-3.5" aria-hidden="true" />
+              </IconButton>
             </p>
           )}
         </div>
@@ -184,11 +182,11 @@ export function ReceiptSplitItemRow({
           />
           {editingPrice && unitPrice != null && (
             <Button
-              variant="tertiary"
+              variant="secondary"
               size="sm"
               type="button"
               onClick={() => { setPriceEntry(null); setEditingPrice(false) }}
-              className="px-2.5 text-caption font-medium text-accent-ink hover:bg-transparent"
+              className="px-3"
             >
               Done
             </Button>

@@ -92,7 +92,7 @@ function RetentionYearRow({ year, cleanUp }: { year: RetentionTaxYearSummary; cl
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
           <Button variant="secondary" size="sm" type="button" disabled={cleanUp.disabled} onClick={() => cleanUp.onReviewYear(year.taxYear)} aria-label={`Look through ${year.taxYear}`}>Look through</Button>
           <Button variant="secondary" size="sm" type="button" disabled={cleanUp.disabled || cleanUp.downloadingYear !== null} loading={cleanUp.downloadingYear === year.taxYear} onClick={() => cleanUp.onDownloadYear(year.taxYear)} aria-label={`Download ${year.taxYear} as a ZIP`}>Download</Button>
-          <Button variant="tertiary" size="sm" type="button" disabled={cleanUp.disabled} onClick={() => cleanUp.onDeleteYear(year.taxYear)} className="text-destructive hover:text-destructive" aria-label={`Delete all ${year.taxYear} documents`}>Delete…</Button>
+          <Button variant="destructive-outline" size="sm" type="button" disabled={cleanUp.disabled} onClick={() => cleanUp.onDeleteYear(year.taxYear)} aria-label={`Delete all ${year.taxYear} documents`}>Delete…</Button>
         </div>
       )}
     </li>

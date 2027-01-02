@@ -73,7 +73,7 @@ export function CycleSummaryModal({
 
   const showsRecap = !isLoading && summary != null && summary.hasActivity
   const dismissButton = (
-    <Button variant="tertiary" size="sm" onClick={onClose}>
+    <Button variant="secondary" size="sm" onClick={onClose}>
       {variant === 'auto' ? 'Got it' : 'Close'}
     </Button>
   )

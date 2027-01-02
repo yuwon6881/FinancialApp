@@ -70,7 +70,7 @@ function CycleLine({ line, currency, skipped, onToggle, reserveAction }: {
       <AmountText value={line.amount} currency={currency} signDisplay="always"
         tone={skipped ? 'muted' : line.amount > 0 ? 'positive' : 'neutral'} className="text-body" />
       {onToggle && (
-        <Button type="button" variant="tertiary" size="sm" className="min-w-28" onClick={onToggle}
+        <Button type="button" variant="secondary" size="sm" className="min-w-28" onClick={onToggle}
           aria-label={`${skipped ? 'Include again:' : 'Skip'} ${line.label} on ${line.date} in this forecast`}>
           {skipped ? 'Include again' : 'Skip'}
         </Button>

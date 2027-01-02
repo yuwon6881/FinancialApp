@@ -420,20 +420,22 @@ export function DatePicker({
           </div>
         </div>
 
-        <div className="mt-2.5 flex items-center justify-end gap-1 border-t border-border pt-2.5">
-          <Button variant="tertiary"
+        <div className="mt-2.5 flex items-center justify-end gap-1.5 border-t border-border pt-2.5">
+          <Button variant="secondary"
+            size="sm"
             type="button"
             disabled={Boolean((min && yesterdayISO < min) || (max && yesterdayISO > max))}
             onClick={() => select(yesterdayISO)}
-            className="cursor-pointer rounded-lg px-2.5 py-1 text-caption font-semibold text-muted-foreground transition hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
+            className="px-3 text-caption"
           >
             Yesterday
           </Button>
-          <Button variant="tertiary"
+          <Button variant="secondary"
+            size="sm"
             type="button"
             disabled={Boolean((min && todayISO < min) || (max && todayISO > max))}
             onClick={() => select(todayISO)}
-            className="cursor-pointer rounded-lg px-2.5 py-1 text-caption font-semibold text-accent-ink transition hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-40"
+            className="px-3 text-caption"
           >
             Today
           </Button>

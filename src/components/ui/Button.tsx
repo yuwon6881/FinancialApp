@@ -7,19 +7,25 @@ export type ButtonVariant =
   | 'secondary'
   | 'tertiary'
   | 'destructive'
+  | 'destructive-outline'
 export type ButtonSize = 'sm' | 'md' | 'lg' | 'icon'
 
 /**
  * Lumen actions are pills. `primary` is ink -- near-black in Day, near-white in Night -- so the one
  * action that matters is the most decisive shape on the page without spending the brand colour,
- * which stays reserved for "you are here". `secondary` is a quiet filled pill, `tertiary` is text
- * until it is hovered, and `destructive` is the one place red appears on an action.
+ * which stays reserved for "you are here". `secondary` is a quiet outlined pill, `tertiary` is text
+ * until it is hovered, and red appears only on `destructive`, which deletes, and on
+ * `destructive-outline`, which leads to a delete without being the main action.
+ *
+ * Inside a sheet or popover a labelled action is never `tertiary`: with nothing around it, bare
+ * text there reads as part of the content. `npm run check:design-system` holds that line.
  */
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary: 'border border-transparent bg-ink text-ink-foreground shadow-xs hover:bg-ink/88',
-  secondary: 'border border-border/80 bg-background text-foreground hover:bg-surface-2 dark:bg-surface-2 dark:hover:bg-surface-3',
+  secondary: 'border border-(color:--button-edge) bg-background text-foreground hover:bg-surface-2 dark:bg-surface-2 dark:hover:bg-surface-3',
   tertiary: 'border border-transparent bg-transparent text-foreground hover:bg-surface-2',
   destructive: 'border border-transparent bg-destructive text-destructive-foreground shadow-xs hover:bg-destructive/90',
+  'destructive-outline': 'border border-destructive/45 bg-transparent text-destructive hover:bg-destructive/10',
 }
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {

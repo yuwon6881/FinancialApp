@@ -172,12 +172,12 @@ export const ReminderControls: React.FC<ReminderControlsProps> = ({
               </span>
               <div className="flex items-center gap-1.5 shrink-0">
                 <Button
-                  variant="tertiary"
+                  variant="secondary"
                   size="sm"
                   type="button"
                   disabled={disabled || isSyncing}
                   onClick={handleCancel}
-                  className="whitespace-nowrap text-muted-foreground"
+                  className="whitespace-nowrap"
                 >
                   Cancel
                 </Button>

@@ -84,7 +84,7 @@ export function DocumentFilterBar({
   )
 
   const clearAction = activeCount > 0 && (
-    <Button variant="tertiary" size="sm" type="button" onClick={onClearAllReliefCategories} className="shrink-0 whitespace-nowrap text-accent-ink">
+    <Button variant="secondary" size="sm" type="button" onClick={onClearAllReliefCategories} className="shrink-0 whitespace-nowrap">
       Clear
     </Button>
   )

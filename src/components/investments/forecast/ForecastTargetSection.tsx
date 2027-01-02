@@ -107,7 +107,7 @@ export function ForecastTargetSection({
       </div>
 
       <div className="flex justify-end">
-        <Button variant="tertiary" size="sm" onClick={onRemove}>Remove target</Button>
+        <Button variant="secondary" size="sm" onClick={onRemove}>Remove target</Button>
       </div>
     </div>
   )

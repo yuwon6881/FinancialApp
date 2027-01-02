@@ -93,7 +93,7 @@ export const InstrumentForm = ({ busy, offline, suggestion, existingInstruments 
       {message && <p className="text-xs text-muted-foreground">{message}</p>}
       {selected ? (
         <div className="rounded-xl border border-primary bg-primary/5 p-3">
-          <div className="flex items-start justify-between gap-3"><span className="min-w-0"><strong className="block text-sm">{selected.symbol} · {selected.name}</strong><span className="mt-1 block text-xs text-muted-foreground">{[selected.exchange, selected.mic, selected.currency, selected.country].filter(Boolean).join(' · ')}</span></span><Button type="button" variant="tertiary" size="sm" onClick={() => setSelected(null)}>Change</Button></div>
+          <div className="flex items-start justify-between gap-3"><span className="min-w-0"><strong className="block text-sm">{selected.symbol} · {selected.name}</strong><span className="mt-1 block text-xs text-muted-foreground">{[selected.exchange, selected.mic, selected.currency, selected.country].filter(Boolean).join(' · ')}</span></span><Button type="button" variant="secondary" size="sm" onClick={() => setSelected(null)}>Change</Button></div>
         </div>
       ) : results.length > 0 && <div className="grid max-h-64 gap-2 overflow-y-auto pr-1">
         {results.map(result => <Button type="button" variant="tertiary" key={`${result.symbol}-${result.mic ?? result.exchange}`} onClick={() => setSelected(result)} className="block w-full cursor-pointer rounded-xl border border-border/50 p-3 justify-start text-left transition-colors hover:bg-muted/30">

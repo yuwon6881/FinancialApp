@@ -234,7 +234,7 @@ export function BillReviewList({
         <div className="flex items-center justify-end gap-2 sm:ml-auto">
           {selected.length > 1 && !hideSensitive && (
             <Button
-              variant="tertiary"
+              variant="secondary"
               onClick={() => requestSkip(selected)}
               disabled={!canSkipSelected}
               title={canSkipSelected ? 'Skip the selected bills without recording a payment' : 'A selected bill is already part paid, so it cannot be skipped.'}

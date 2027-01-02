@@ -119,7 +119,7 @@ function CapForm({ cap, caps, categories, currency, onSubmit, onCancel }: CapFor
         {errors.members && <p id={membersErrorId} role="alert" className="mt-1 text-caption font-semibold text-destructive">{errors.members}</p>}
       </fieldset>
       <div className="flex items-center justify-end gap-2 sm:col-span-2">
-        <Button variant="tertiary" size="sm" onClick={onCancel} aria-label="Close shared cap form">Cancel</Button>
+        <Button variant="secondary" size="sm" onClick={onCancel} aria-label="Close shared cap form">Cancel</Button>
         <Button size="sm" onClick={submit}>{cap ? 'Save' : 'Add'}</Button>
       </div>
     </div>
@@ -174,7 +174,7 @@ export function TaxReliefSharedCaps({
                   <p className="text-body text-foreground">Remove <span className="font-semibold">{cap.name}</span> from YA {selectedYear}?</p>
                   <p className="text-caption text-muted-foreground">Its reliefs stay, each against its own limit. Earlier years keep the cap.</p>
                   <div className="flex items-center justify-end gap-2">
-                    <Button variant="tertiary" size="sm" onClick={() => setConfirmingDeleteId(null)}>Cancel</Button>
+                    <Button variant="secondary" size="sm" onClick={() => setConfirmingDeleteId(null)}>Cancel</Button>
                     <Button variant="destructive" size="sm" onClick={() => { setConfirmingDeleteId(null); void onDelete(cap.id) }}>
                       <Trash2 className="size-3.5 shrink-0" aria-hidden="true" /> Remove
                     </Button>
@@ -198,7 +198,7 @@ export function TaxReliefSharedCaps({
                   </div>
                   {!isReadOnly && !cap.isPendingDelete && (
                     <div className="flex shrink-0 items-center gap-0.5">
-                      <Button variant="tertiary" size="sm" onClick={() => { setConfirmingDeleteId(null); setOpenForm(cap.id) }} aria-label={`Edit ${cap.name} shared cap`} className="text-muted-foreground hover:text-foreground">
+                      <Button variant="secondary" size="sm" onClick={() => { setConfirmingDeleteId(null); setOpenForm(cap.id) }} aria-label={`Edit ${cap.name} shared cap`}>
                         <Pencil className="size-3.5" aria-hidden="true" /> Edit
                       </Button>
                       <IconButton
@@ -218,7 +218,7 @@ export function TaxReliefSharedCaps({
         {canAdd && (
           <li className={cn('px-3 py-2.5 sm:px-4', openForm === 'new' && 'bg-primary/5')}>
             {openForm === 'new' ? form() : (
-              <Button variant="tertiary" size="sm" onClick={() => { setConfirmingDeleteId(null); setOpenForm('new') }} className="-ml-2 text-accent-ink">
+              <Button variant="secondary" size="sm" onClick={() => { setConfirmingDeleteId(null); setOpenForm('new') }}>
                 <Plus className="size-4" aria-hidden="true" /> Add shared cap
               </Button>
             )}

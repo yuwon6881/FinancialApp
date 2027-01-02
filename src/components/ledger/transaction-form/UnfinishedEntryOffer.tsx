@@ -23,7 +23,7 @@ export function UnfinishedEntryOffer({ entry, currency, onResume }: Props) {
           {amountText && <span className="shrink-0 tabular-nums">{description && '· '}{amountText}</span>}
         </p>
       </div>
-      <Button type="button" variant="tertiary" size="sm" className="shrink-0" onClick={onResume}>Continue</Button>
+      <Button type="button" variant="secondary" size="sm" className="shrink-0" onClick={onResume}>Continue</Button>
     </section>
   )
 }

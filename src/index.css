@@ -273,6 +273,10 @@
     --inset: #e5e8ed;
     /* The hairline that draws a grouped section on a card or sheet (`.inset-group`). */
     --inset-line: #cfd4dd;
+    /* The edge of an outlined `Button`. A sheet is the same colour as, or a shade off, the button's
+       own fill, so `.bg-popover` below steps the edge up there; without it the outline disappears
+       and the action reads as loose text. */
+    --button-edge: color-mix(in oklab, var(--border) 80%, transparent);
     /* `primary` is the brand accent (Iris): selection, progress, focus, "you are here". The
        action fill is `ink` instead -- a near-black pill is the most decisive thing on a light page,
        and it leaves Iris free to mean a place rather than a press. */
@@ -429,6 +433,7 @@
     /* A hairline is the only thing separating a card from the canvas (they differ by a few points
        of luminance by design), so it has to stay visible as structure. */
     --border: #232837;
+    --button-edge: color-mix(in oklab, var(--border) 80%, transparent);
     --input: #2b3142;
     --ring: #8e8fff;
     --chart-line: #8e8fff;
@@ -1051,6 +1056,11 @@ html {
         animation-duration: 0.01ms !important;
         scroll-behavior: auto !important;
     }
+}
+
+/* Sheets, popovers and menus: see `--button-edge`. */
+.bg-popover {
+    --button-edge: var(--inset-line);
 }
 
 /* Hide Edge's native password reveal/clear icons on inputs that already provide a

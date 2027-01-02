@@ -419,11 +419,11 @@ export function ReceiptSplitSheet({
                   )}
                 </div>
                 {receipt.items.length > 0 && (
-                  <div className="-mr-2.5 flex shrink-0 items-center">
-                    <Button variant="tertiary" size="sm" type="button" onClick={() => selectEvery(true)} className="shrink-0 whitespace-nowrap text-accent-ink">
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <Button variant="secondary" size="sm" type="button" onClick={() => selectEvery(true)} className="shrink-0 whitespace-nowrap">
                       All mine
                     </Button>
-                    <Button variant="tertiary" size="sm" type="button" onClick={() => selectEvery(false)} className="shrink-0 whitespace-nowrap text-muted-foreground hover:text-foreground">
+                    <Button variant="secondary" size="sm" type="button" onClick={() => selectEvery(false)} className="shrink-0 whitespace-nowrap">
                       Clear
                     </Button>
                   </div>

@@ -205,7 +205,7 @@ export function TransactionFormBody({
         </Button>
         {form.canDiscardCapture && (
           <Button
-            variant="tertiary"
+            variant="secondary"
             type="button"
             onClick={form.handleDiscardCapture}
             disabled={form.isSubmitting || form.isDiscarding}

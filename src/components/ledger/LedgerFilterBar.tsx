@@ -279,7 +279,7 @@ export function LedgerFilterBar({
   )
 
   const clearAllButton = draftFilterCount > 0 && (
-    <Button variant="tertiary" size="sm" onClick={onClearFilters} className="shrink-0 whitespace-nowrap text-accent-ink">
+    <Button variant="secondary" size="sm" onClick={onClearFilters} className="shrink-0 whitespace-nowrap">
       Clear all
     </Button>
   )

@@ -129,19 +129,19 @@ export function BillReviewDetails({
 
       <div className="flex items-center justify-end gap-2">
         <Button
-          variant="tertiary"
+          variant="destructive-outline"
           size="sm"
           onClick={onRemove}
           disabled={hideSensitive}
           aria-label={`Remove ${notification.name}`}
           title={hideSensitive ? HIDDEN_HINT : 'Stop tracking this bill'}
-          className="mr-auto gap-1.5 text-destructive hover:bg-destructive/10 hover:text-destructive"
+          className="mr-auto"
         >
           <Trash2 className="size-3.5" aria-hidden="true" />
           Remove
         </Button>
         <Button
-          variant="tertiary"
+          variant="secondary"
           size="sm"
           onClick={onSkip}
           disabled={hideSensitive || partPaid}

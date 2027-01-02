@@ -164,7 +164,7 @@ export function HoldingDetailSheet({ holding, appCurrency, masked, portfolioUpda
               {error !== null ? (
                 <div role="alert" className="flex flex-wrap items-center gap-2 text-caption text-destructive">
                   <span>{error}</span>
-                  <Button type="button" variant="tertiary" size="sm" onClick={() => setRetryAttempt(value => value + 1)}>
+                  <Button type="button" variant="secondary" size="sm" onClick={() => setRetryAttempt(value => value + 1)}>
                     Retry
                   </Button>
                 </div>

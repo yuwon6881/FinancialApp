@@ -73,7 +73,7 @@ export function AccountDetailSheet({
       )}
       footer={account && (
         <div className="flex items-center justify-end gap-2">
-          <Button variant="tertiary" onClick={() => onDelete(account.id)} disabled={disabled} aria-label={`Delete ${account.name}`} className="text-destructive">
+          <Button variant="destructive-outline" onClick={() => onDelete(account.id)} disabled={disabled} aria-label={`Delete ${account.name}`}>
             <Trash2 className="size-4" aria-hidden="true" />
             Delete
           </Button>

@@ -186,12 +186,11 @@ export const AiAssistantPanel: React.FC<AiAssistantPanelProps> = ({
       headerActions={
         <>
           {(hasConversation || messages.length > 0) && (
-            <Button variant="tertiary"
+            <Button variant="secondary"
               type="button"
               onClick={() => void handleNewChat()}
               disabled={isResetting || isHydrating}
               size="sm"
-              className="gap-1.5 text-muted-foreground hover:text-foreground"
               title="Start a new chat (clears history)"
               aria-label="Start a new chat"
             >
@@ -345,13 +344,14 @@ export const AiAssistantPanel: React.FC<AiAssistantPanelProps> = ({
                     <AiMessageContent content={message.content} accounts={accounts} role={message.role} />
                   </div>
                   {message.role === 'assistant' && index === messages.length - 1 && lastFailedTurn && (
-                    <Button variant="tertiary"
+                    <Button variant="secondary"
+                      size="sm"
                       type="button"
                       aria-label="Retry the last question"
                       onClick={() => void sendMessage(lastFailedTurn)}
-                      className="mt-1 flex min-h-11 items-center gap-1.5 px-2 py-1 text-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer sm:min-h-8"
+                      className="mt-2"
                     >
-                      <RotateCcw className="size-3" />
+                      <RotateCcw className="size-3.5" aria-hidden="true" />
                       Retry
                     </Button>
                   )}
