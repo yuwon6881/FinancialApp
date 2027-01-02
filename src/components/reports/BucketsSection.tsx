@@ -2,10 +2,12 @@ import { useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight, Wallet } from 'lucide-react'
 import type { AppTab, CategorySummary, SavingsGoal, StabilityRecovery, Transaction } from '../../types'
 import type { NavigateToLedgerOptions } from '../dashboard/types'
-import { splitBucketMoves } from '../../lib/bucketMoves'
+import { datedAfter, splitBucketMoves } from '../../lib/bucketMoves'
 import { getCategoryChartColor } from '../../lib/categoryColors'
-import { incomeShareShifts } from '../../lib/financialPlanMetrics'
+import { incomeShareShifts, sharePercent } from '../../lib/financialPlanMetrics'
 import { getBucketTiedMoney } from '../../lib/freeRewards'
+import { formatDateForApi } from '../../lib/cycle'
+import { useFinancialToday } from '../../lib/useFinancialToday'
 import { cn, SENSITIVE_AMOUNT_MASK } from '../../lib/utils'
 import { AmountText } from '../ui/AmountText'
 import { Button } from '../ui/Button'
@@ -118,6 +120,7 @@ export function BucketsSection({
 
   const hasEnded = !isCurrentCycle && !isUpcomingCycle
   const shareShifts = incomeShareShifts(categories)
+  const today = formatDateForApi(useFinancialToday())
 
   const measureOf = (bucket: CategorySummary, freeToSpend: number): BucketMeasure | null => {
     const isBelowZero = bucket.remaining < 0
@@ -185,6 +188,7 @@ export function BucketsSection({
           const income = bucket.incomeAllocated
           // Whatever income and spending do not explain: transfers, refunds, interest, corrections.
           const moves = splitBucketMoves(bucket, cycleTransactions)
+          const ahead = isCurrentCycle ? datedAfter(bucket.name, cycleTransactions ?? [], today) : 0
           const shareShift = shareShifts[bucket.name] ?? 0
           const recovery = bucket.name === 'Stability' ? stabilityRecovery : undefined
           const hasChanged = Math.abs(bucket.netChange) >= 0.005
@@ -206,7 +210,7 @@ export function BucketsSection({
                   <CategoryIcon category={bucket.name} size="sm" />
                   <div className="min-w-0">
                     <h3 className="truncate text-body font-medium text-foreground">{bucket.name}</h3>
-                    <p className="truncate text-caption text-muted-foreground tabular-nums">{(bucket.allocation * 100).toFixed(0)}% of income</p>
+                    <p className="truncate text-caption text-muted-foreground tabular-nums">{sharePercent(bucket.allocation)} of income</p>
                   </div>
                   <div className="text-right @2xl:col-start-4">
                     <span className="sr-only">Remaining balance </span>
@@ -258,6 +262,7 @@ export function BucketsSection({
                       value={amount(bucket.remaining)}
                       className={cn('font-semibold', balanceTone(bucket.remaining))}
                     />
+                    {ahead !== 0 && <DetailRow label="Of which dated after today" value={signed(ahead)} className="text-muted-foreground" />}
                   </dl>
 
                   {((tied && isRewards) || pending > 0 || held > 0 || shareShift !== 0 || bucket.name === 'Growth' || bucket.name === 'Stability') && (
@@ -285,7 +290,7 @@ export function BucketsSection({
                       )}
                       {bucket.name === 'Growth' && (
                         <DetailRow
-                          label={`Plan target · ${(bucket.allocation * 100).toFixed(0)}% of income`}
+                          label={`Plan target · ${sharePercent(bucket.allocation)} of income`}
                           value={formatSensitive(growthMetric.target)}
                         />
                       )}
@@ -312,20 +317,20 @@ export function BucketsSection({
 
                   <div className="col-span-full flex flex-wrap items-center justify-end gap-1.5">
                     {bucket.name === 'Growth' && onNavigate && (
-                      <Button variant="tertiary" size="sm" onClick={() => onNavigate('investments')} aria-label="View Growth Investments">
+                      <Button variant="secondary" size="sm" onClick={() => onNavigate('investments')} aria-label="View Growth Investments">
                         Investments
                         <ChevronRight className="size-3.5" aria-hidden="true" />
                       </Button>
                     )}
                     {bucket.name === 'Stability' && onNavigate && (
-                      <Button variant="tertiary" size="sm" onClick={() => onNavigate('stability')} aria-label="View Stability fund plan">
+                      <Button variant="secondary" size="sm" onClick={() => onNavigate('stability')} aria-label="View Stability fund plan">
                         Fund plan
                         <ChevronRight className="size-3.5" aria-hidden="true" />
                       </Button>
                     )}
                     {onNavigateToLedger && (
                       <Button
-                        variant="tertiary"
+                        variant="secondary"
                         size="sm"
                         onClick={() => onNavigateToLedger({
                           category: bucket.name,

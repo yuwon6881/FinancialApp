@@ -6,7 +6,7 @@ import type {
 } from '../../types'
 import { getActiveWishlistItem } from '../../lib/wishlist'
 import { pendingBucketBills, pendingRecurringAmount, rewardFundingProgress } from '../../lib/freeRewards'
-import { calculateEssentialsMetric, calculateGrowthMetric, calculateStabilityMetric } from '../../lib/financialPlanMetrics'
+import { calculateEssentialsMetric, calculateStabilityMetric } from '../../lib/financialPlanMetrics'
 import {
   formatCompactSensitiveAmount,
   formatCurrencyAmount,
@@ -121,13 +121,6 @@ export function useDashboardView(options: UseDashboardViewOptions) {
     [hideSensitive, activeSettings.currency]
   )
 
-  // Growth Achieved
-  const growthMetric = useMemo(() => {
-    const growthCat = categories.find(c => c.name === 'Growth')
-    const pending = pendingDeductionsByCategory['Growth'] || 0
-    return calculateGrowthMetric(growthCat, pending)
-  }, [categories, stats, pendingDeductionsByCategory])
-
   // Essentials Remaining
   const essentialsMetric = useMemo(() => {
     const essentialsCat = categories.find(c => c.name === 'Essentials')
@@ -170,7 +163,6 @@ export function useDashboardView(options: UseDashboardViewOptions) {
     areBalanceAmountsMasked,
     pendingDeductionsByCategory,
     activeWishlistItem,
-    growthMetric,
     essentialsMetric,
     stabilityMetric,
     wishlistGoal,

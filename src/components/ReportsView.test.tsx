@@ -21,7 +21,6 @@ vi.mock('./dashboard/useDashboardView', () => ({
     stats: { monthlyIncome: 1000, monthlyInflow: 1200, monthlyExpenses: 300, activeRecurringTotal: 80 },
     pendingDeductionsByCategory: {},
     areBalanceAmountsMasked: false,
-    growthMetric: {},
     essentialsMetric: {},
     stabilityMetric: {},
     activeRecurring: [],
@@ -301,7 +300,8 @@ describe('ReportsView', () => {
             discretionarySpend: 450,
           },
         } as any}
-        transactions={[tx]}
+        // The same repair in another cycle, and earlier in this one: the figure names the last.
+        transactions={[{ ...tx, id: 'last-year', date: '2025-06-15' }, { ...tx, id: 'earlier', date: '2026-06-02' }, tx]}
         hideBalanceAmounts={false}
         onNavigateToLedger={onNavigateToLedger}
       />,
@@ -328,6 +328,15 @@ describe('CycleReportHero', () => {
     hero({})
     expect(screen.getByText('Bills RM 45')).toBeTruthy()
     expect(screen.getByText('Average per day').nextElementSibling?.textContent).toBe('RM 0')
+  })
+
+  it('does not wait for more to come in once the cycle is over', () => {
+    const nothingIn = { monthlyIncome: 0, monthlyInflow: 0, monthlyExpenses: 45 }
+    const { unmount } = hero({ stats: nothingIn })
+    expect(screen.getByText('Nothing has come in yet this cycle.')).toBeTruthy()
+    unmount()
+    hero({ stats: nothingIn, hasEnded: true })
+    expect(screen.getByText('Nothing came in this cycle.')).toBeTruthy()
   })
 
   it('draws the same bar for every cycle while amounts are hidden', () => {
