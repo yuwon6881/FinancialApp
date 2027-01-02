@@ -13,7 +13,7 @@ const CONTROL_IMPLEMENTATIONS = new Set([
   'src/components/ui/RangeInput.tsx',
 ])
 
-const BUTTON_VARIANTS = new Set(['primary', 'secondary', 'tertiary', 'destructive'])
+const BUTTON_VARIANTS = new Set(['primary', 'secondary', 'tertiary', 'destructive', 'destructive-outline'])
 const BUTTON_SIZES = new Set(['sm', 'md', 'lg', 'icon'])
 
 // The three primitives where a raw <button> *is* the implementation boundary. Named explicitly
@@ -191,7 +191,9 @@ const AUTHORED_PADDING = /(^|\s|:)(p-\d|px-\d|pl-\d|pr-\d|p-0|px-0)/
 // dropdown option turned dark-on-dark exactly this way.
 const AUTHORED_BACKGROUND = /(^|\s)bg-(?!transparent(?:\s|$))[\w./[\]-]+/
 const HOVER_BACKGROUND = /(^|\s)hover:bg-/
-const VARIANT_BACKGROUND = { primary: 'bg-ink', secondary: 'bg-background', tertiary: null, destructive: 'bg-destructive' }
+const VARIANT_BACKGROUND = {
+  primary: 'bg-ink', secondary: 'bg-background', tertiary: null, destructive: 'bg-destructive', 'destructive-outline': null,
+}
 // `Button` centres its label, which is right for an action and wrong for a row. A call site that
 // says `text-left` and stops there gets a left-aligned *text run* inside a centred flex line.
 // A control stretched over the content it activates -- the clickable face of a card, a bill node,
@@ -213,16 +215,109 @@ const FORM_FIELD_CONTROLS = new Set([
   'CurrencySelect', 'SmartAmountInput', 'CategoryReplacementSelect',
 ])
 
-for (const file of allSourceFiles(SRC)) {
+const parsedFiles = new Map(allSourceFiles(SRC).map(file => [file, ts.createSourceFile(
+  file,
+  fs.readFileSync(file, 'utf8'),
+  ts.ScriptTarget.Latest,
+  true,
+  file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+)]))
+
+// On a page a `tertiary` action sits beside a heading or in a toolbar, and its neighbours say what
+// it is. Inside a sheet or popover nothing does: "Skip", "View bill" and "Delete" shipped as loose
+// words in the middle of the content. So a labelled action there has to have an edge. What may stay
+// bare is a control that is not a lone label: an icon, one choice of a set (its track is the edge),
+// or a row or overlay whose class list states its own shape.
+const CHOICE_ROLES = new Set(['radio', 'tab', 'option', 'menuitem'])
+const OVERLAY_SURFACES = new Set(['BottomSheet', 'AnchoredPopover'])
+const STATES_OWN_SHAPE = /(^|\s|:)(w-full|size-full|flex-1|flex-col|inset-0|inset-y-0|text-left|justify-(?:start|between)|border(?:-|\s|$)|bg-(?!transparent(?:\s|$)))/
+
+function resolveImport(fromFile, specifier) {
+  if (!specifier.startsWith('.')) return undefined
+  const target = path.resolve(path.dirname(fromFile), specifier)
+  return ['', '.tsx', '.ts', `${path.sep}index.tsx`, `${path.sep}index.ts`]
+    .map(suffix => target + suffix)
+    .find(candidate => parsedFiles.has(candidate))
+}
+
+function rendersOverlay(sourceFile) {
+  let found = false
+  const scan = node => {
+    if (found) return
+    if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) && OVERLAY_SURFACES.has(jsxTagName(node))) {
+      found = true
+      return
+    }
+    ts.forEachChild(node, scan)
+  }
+  scan(sourceFile)
+  return found
+}
+
+/**
+ * The component files whose whole output lands inside a sheet: the sheets themselves, by name, and
+ * every component that nothing but those files imports. A component also used on a page stays out,
+ * because there a bare action can be right.
+ */
+function overlayOnlyFiles() {
+  const importers = new Map([...parsedFiles.keys()].map(file => [file, new Set()]))
+  for (const [file, sourceFile] of parsedFiles) {
+    const scan = node => {
+      const specifier = ts.isImportDeclaration(node) || ts.isExportDeclaration(node)
+        ? node.moduleSpecifier
+        : ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword ? node.arguments[0] : undefined
+      if (specifier && ts.isStringLiteral(specifier)) {
+        const target = resolveImport(file, specifier.text)
+        if (target) importers.get(target).add(file)
+      }
+      ts.forEachChild(node, scan)
+    }
+    scan(sourceFile)
+  }
+  const overlay = new Set([...parsedFiles].filter(([file, sourceFile]) =>
+    /(?:Sheet|Sheets|Modal|Modals)\.tsx$/.test(file) && rendersOverlay(sourceFile)).map(([file]) => file))
+  for (let grew = true; grew;) {
+    grew = false
+    for (const [file, from] of importers) {
+      if (overlay.has(file) || !file.endsWith('.tsx') || from.size === 0) continue
+      if ([...from].every(importer => overlay.has(importer))) {
+        overlay.add(file)
+        grew = true
+      }
+    }
+  }
+  return overlay
+}
+
+function isInsideOverlay(node) {
+  for (let parent = node.parent; parent; parent = parent.parent) {
+    if (ts.isJsxElement(parent) && parent.openingElement !== node && OVERLAY_SURFACES.has(jsxTagName(parent.openingElement))) return true
+    // Content handed over as a prop, such as a sheet's footer.
+    if ((ts.isJsxOpeningElement(parent) || ts.isJsxSelfClosingElement(parent)) && OVERLAY_SURFACES.has(jsxTagName(parent))) return true
+  }
+  return false
+}
+
+/** Every value a `variant={...}` can take, so a tertiary branch of a conditional is still seen. */
+function variantValues(node) {
+  const property = attribute(node, 'variant')
+  if (!property?.initializer) return []
+  if (ts.isStringLiteral(property.initializer)) return [property.initializer.text]
+  const values = []
+  const scan = current => {
+    if (ts.isConditionalExpression(current)) { scan(current.whenTrue); scan(current.whenFalse); return }
+    if (ts.isStringLiteral(current)) { values.push(current.text); return }
+    if (ts.isJsxExpression(current) || ts.isParenthesizedExpression(current)) scan(current.expression)
+  }
+  scan(property.initializer)
+  return values
+}
+
+const OVERLAY_FILES = overlayOnlyFiles()
+
+for (const [file, sourceFile] of parsedFiles) {
   const fileName = relative(file)
-  const sourceText = fs.readFileSync(file, 'utf8')
-  const sourceFile = ts.createSourceFile(
-    file,
-    sourceText,
-    ts.ScriptTarget.Latest,
-    true,
-    file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
-  )
+  const sourceText = sourceFile.text
   // Any unit, not just px: two nav labels sat at text-[0.625rem] (10px) and one at
   // text-[0.6875rem] (11px), under the 12px minimum, because the rule only looked for px.
   if (/text-\[[\d.]+(?:px|rem|em|pt|%)\]/.test(sourceText)) {
@@ -308,6 +403,12 @@ for (const file of allSourceFiles(SRC)) {
         }
         if (size && !BUTTON_SIZES.has(size)) {
           report(file, sourceFile, node, `Unsupported Button size "${size}"; use the shared control scale.`)
+        }
+        if (size !== 'icon' && variantValues(node).includes('tertiary') && !CHOICE_ROLES.has(stringAttributeValue(node, 'role'))
+          && !STATES_OWN_SHAPE.test(classNameLiterals(node, constants))
+          && (OVERLAY_FILES.has(file) || isInsideOverlay(node))) {
+          report(file, sourceFile, node,
+            'A labelled action in a sheet or popover reads as loose text when it is tertiary; use variant="secondary", or "destructive-outline" when it leads to a delete.')
         }
       }
 

@@ -24,7 +24,7 @@ import { SectionHeader } from './SectionHeader'
  * once, in terms of the shared token rather than the resolved value.
  */
 
-const VARIANTS: ButtonVariant[] = ['primary', 'secondary', 'tertiary', 'destructive']
+const VARIANTS: ButtonVariant[] = ['primary', 'secondary', 'tertiary', 'destructive', 'destructive-outline']
 const BUTTON_SIZES: ButtonSize[] = ['sm', 'md', 'lg', 'icon']
 const CONTROL_SIZES: ControlSize[] = ['sm', 'md', 'lg']
 

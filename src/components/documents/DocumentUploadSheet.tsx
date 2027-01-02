@@ -385,7 +385,7 @@ export function DocumentUploadSheet({ currentYear = Number(financialDate().slice
                   : 'Add a tax relief category in Tax relief → Manage limits before uploading.'}
               </span>
               {categoryLoadFailed && (
-                <Button type="button" variant="tertiary" size="sm" onClick={() => setCategoryRetryAttempt(value => value + 1)}>
+                <Button type="button" variant="secondary" size="sm" onClick={() => setCategoryRetryAttempt(value => value + 1)}>
                   Retry
                 </Button>
               )}

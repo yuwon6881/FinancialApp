@@ -74,7 +74,7 @@ export function BucketAccountsSheet({
               Manage {bucket.name} in Settings
             </Button>
           )}
-          <Button variant="tertiary" size="sm" onClick={onClose} className="ml-auto">
+          <Button variant="secondary" size="sm" onClick={onClose} className="ml-auto">
             Close
           </Button>
         </div>
@@ -129,7 +129,7 @@ export function BucketAccountsSheet({
                     </span>
                     {onNavigateToAccounts && (
                       <Button
-                        variant="tertiary"
+                        variant="secondary"
                         size="sm"
                         onClick={() => {
                           onNavigateToAccounts(account.id)
@@ -137,7 +137,6 @@ export function BucketAccountsSheet({
                         }}
                         title={`Edit ${account.name} in Settings`}
                         aria-label={`Edit ${account.name} in Settings`}
-                        className="px-2.5"
                       >
                         Edit
                       </Button>

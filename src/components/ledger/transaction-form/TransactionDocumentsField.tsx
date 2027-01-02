@@ -403,7 +403,7 @@ export const TransactionDocumentsField = React.forwardRef<
               : 'Add a tax relief category in the Vault before attaching documents.'}
           </span>
           {categoryLoadFailed && (
-            <Button type="button" variant="tertiary" size="sm" onClick={() => setReloadAttempt(value => value + 1)}>
+            <Button type="button" variant="secondary" size="sm" onClick={() => setReloadAttempt(value => value + 1)}>
               Retry
             </Button>
           )}

@@ -74,7 +74,7 @@ export function FiledDocumentRow({
           </p>
         </div>
         {isDetaching ? (
-          <Button variant="tertiary" size="sm" onClick={onUndoDetach} disabled={disabled} className="shrink-0">
+          <Button variant="secondary" size="sm" onClick={onUndoDetach} disabled={disabled} className="shrink-0">
             <Undo2 className="size-3.5" aria-hidden="true" />
             Undo
           </Button>

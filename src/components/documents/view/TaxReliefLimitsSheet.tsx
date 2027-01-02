@@ -261,7 +261,7 @@ export function TaxReliefLimitsSheet({
                           Unsaved changes
                         </span>
                       )}
-                      <Button variant="tertiary" size="sm" onClick={() => setEditingId(null)} aria-label="Close category editor">Cancel</Button>
+                      <Button variant="secondary" size="sm" onClick={() => setEditingId(null)} aria-label="Close category editor">Cancel</Button>
                       <Button size="sm" onClick={() => void saveEdit(category.id)} loading={savingId === category.id}>Save</Button>
                     </div>
                   </div>
@@ -279,7 +279,7 @@ export function TaxReliefLimitsSheet({
                       </p>
                     )}
                     <div className="flex items-center justify-end gap-2">
-                      <Button variant="tertiary" size="sm" className="shrink-0 whitespace-nowrap" onClick={() => { setConfirmingDeleteId(null); setDeleteError(null) }}>Cancel</Button>
+                      <Button variant="secondary" size="sm" className="shrink-0 whitespace-nowrap" onClick={() => { setConfirmingDeleteId(null); setDeleteError(null) }}>Cancel</Button>
                       <Button
                         variant="destructive"
                         size="sm"
@@ -308,7 +308,7 @@ export function TaxReliefLimitsSheet({
                       <p className="mt-0.5 text-caption text-muted-foreground tabular-nums">Up to {money(category.limit)}{cap && ` · shares ${cap.name}`}</p>
                     </div>
                     {!readOnlyReason && <div className="flex shrink-0 items-center gap-0.5">
-                      <Button variant="tertiary" size="sm" onClick={() => beginEdit(category)} className="text-muted-foreground hover:text-foreground">
+                      <Button variant="secondary" size="sm" onClick={() => beginEdit(category)}>
                         <Pencil className="size-3.5" aria-hidden="true" /> Edit
                       </Button>
                       <IconButton
@@ -339,12 +339,12 @@ export function TaxReliefLimitsSheet({
                   }}
                 />
                 <div className="flex items-center justify-end gap-2 sm:col-span-2">
-                  <Button variant="tertiary" size="sm" className="shrink-0 whitespace-nowrap" onClick={closeAdd} aria-label="Close add category form">Cancel</Button>
+                  <Button variant="secondary" size="sm" className="shrink-0 whitespace-nowrap" onClick={closeAdd} aria-label="Close add category form">Cancel</Button>
                   <Button size="sm" className="shrink-0 whitespace-nowrap" onClick={() => void addCategory()} loading={isAddingBusy}>Add</Button>
                 </div>
               </div>
             ) : (
-              <Button variant="tertiary" size="sm" onClick={() => setIsAdding(true)} className="-ml-2 text-accent-ink">
+              <Button variant="secondary" size="sm" onClick={() => setIsAdding(true)}>
                 <Plus className="size-4" aria-hidden="true" /> Add category
               </Button>
             )}

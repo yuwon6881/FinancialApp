@@ -99,11 +99,10 @@ function BillItemRow({
 
         <Button
           type="button"
-          variant="tertiary"
+          variant="secondary"
           size="sm"
           onClick={() => onNavigate(payment.id)}
           aria-label={`View ${payment.name} in recurring bills`}
-          className="-mr-1 h-7 px-2 text-xs"
         >
           View bill
         </Button>

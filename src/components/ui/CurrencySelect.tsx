@@ -217,7 +217,7 @@ export function CurrencySelect({
           {loadFailed && !catalog.length && (
             <div className="p-3 text-xs text-amber-600 dark:text-amber-300">
               <p className="flex items-start gap-2"><AlertCircle className="mt-0.5 size-3.5 shrink-0" /> Currency list unavailable. Reconnect and try again.</p>
-              <Button variant="tertiary" type="button" onClick={() => load()} className="mt-2 font-semibold text-accent-ink">Retry</Button>
+              <Button variant="secondary" size="sm" type="button" onClick={() => load()} className="mt-2">Retry</Button>
             </div>
           )}
           {results.map((item, index) => (

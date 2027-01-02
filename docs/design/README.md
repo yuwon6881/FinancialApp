@@ -193,8 +193,8 @@ card, the hub section row — is loaded lazily with a same-size placeholder.
 Shared primitives live in `src/components/ui/`. `UiSpecimen.tsx` renders all of them and is covered
 by `tests/visual/design-system.spec.ts`.
 
-- **Actions:** `Button` (`primary` ink, `secondary`, `tertiary`, `destructive`; `sm`/`md`/`lg`/
-  `icon`), `IconButton` (owns the accessible name and tooltip), `PillSwitch`, `ToggleButton`,
+- **Actions:** `Button` (`primary` ink, `secondary`, `tertiary`, `destructive`, `destructive-outline`;
+  `sm`/`md`/`lg`/`icon`; in a sheet or popover a labelled action is never `tertiary`), `IconButton` (owns the accessible name and tooltip), `PillSwitch`, `ToggleButton`,
   `OverflowMenu`.
 - **Money:** `AmountText` (marker, units and cents as spans; `tone`, `signDisplay`, `animate`,
   masking through `SensitiveMask`), `AnimatedNumber`, `SensitiveAmount`.
@@ -231,7 +231,7 @@ asset come from one source, `scripts/brand-mark.mjs`:
 ## How the contract is enforced
 
 1. **`npm run check:design-system`** — an AST linter over `src/`: no raw feature buttons or native
-   controls, canonical `Button` variants and sizes only, no `text-[Npx]`, no focus suppression on
+   controls, canonical `Button` variants and sizes only, no bare text action inside a sheet, no `text-[Npx]`, no focus suppression on
    primitives, no hand-rolled panel shells (`app-panel` outside `panelStyles`), no literal colours,
    palette steps mapped for both themes.
 2. **`src/lib/surfaceContrast.test.ts`** — reads the real tokens and fails if the inset, a nested

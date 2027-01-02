@@ -54,7 +54,7 @@ export function SourceAppsSheet({ isOpen, onClose, applications, loading, busy, 
           <p className="text-xs text-muted-foreground" role="status">
             {selected.length === 0 ? 'No apps selected' : `${selected.length} ${selected.length === 1 ? 'app' : 'apps'} selected`}
           </p>
-          {selected.length > 0 && <Button variant="tertiary" size="sm" onClick={() => setSelected([])}>Clear</Button>}
+          {selected.length > 0 && <Button variant="secondary" size="sm" onClick={() => setSelected([])}>Clear</Button>}
         </div>
         {loading ? (
           <div className="space-y-2" role="status" aria-label="Loading installed apps">
