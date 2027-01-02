@@ -447,12 +447,12 @@ export function computeOptimisticDashboard(
     const { balances } = point
     return {
       ...point,
-      balance: point.balance + delta.Growth,
+      balance: roundMoney(point.balance + delta.Growth),
       ...(balances && { balances: {
-        Essentials: balances.Essentials + delta.Essentials,
-        Growth: balances.Growth + delta.Growth,
-        Stability: balances.Stability + delta.Stability,
-        Rewards: balances.Rewards + delta.Rewards,
+        Essentials: roundMoney(balances.Essentials + delta.Essentials),
+        Growth: roundMoney(balances.Growth + delta.Growth),
+        Stability: roundMoney(balances.Stability + delta.Stability),
+        Rewards: roundMoney(balances.Rewards + delta.Rewards),
       } }),
     }
   })

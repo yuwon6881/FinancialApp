@@ -84,8 +84,9 @@ describe('TrendLineChart ranges', () => {
 
     fireEvent.click(picker.getByRole('button', { name: 'Essentials' }))
     const chart = within(screen.getByRole('region', { name: 'Essentials over time' }))
-    expect(chart.getByRole('img').getAttribute('aria-label')).toContain('Essentials balance over the full year, from Jan 2026 at USD 300 to Feb 2026 at USD -50')
-    expect(chart.getByText('Balance').parentElement?.textContent).toMatch(/−\$50\.00/)
+    expect(chart.getByRole('img').getAttribute('aria-label')).toBe('Essentials balance from Jan 2026 at USD 300 to Feb 2026 at USD -50.')
+    expect(chart.getByText('Balance · Feb 2026').parentElement?.textContent).toMatch(/−\$50\.00/)
+    expect(chart.getByText(/^Jan 2026 to Feb 2026/).textContent).toBe('Jan 2026 to Feb 2026 · −$350.00')
     const table = within(screen.getByRole('region', { name: 'Month by month' }))
     expect(table.getAllByRole('row').slice(1).map(row => [...row.children].map(cell => cell.textContent))).toEqual([
       ['Feb 2026', '−$50.00', '−$350.00'],
@@ -118,9 +119,16 @@ describe('TrendLineChart ranges', () => {
       ],
     })
     fireEvent.click(screen.getByRole('button', { name: 'All time' }))
-    expect(screen.getByText('Since Dec 2016, one point per year-end')).toBeTruthy()
+    expect(screen.getByText(/^Dec 2016 to Jan 2026/).textContent).toBe('Dec 2016 to Jan 2026, one point per year-end · +$900.00')
     expect(screen.getByRole('region', { name: 'Year by year' })).toBeTruthy()
-    expect(screen.getByRole('img').getAttribute('aria-label')).toContain('over all time, from Dec 2016 at USD 100 to Jan 2026 at USD 1000')
+    expect(screen.getByRole('img').getAttribute('aria-label')).toContain('from Dec 2016 at USD 100 to Jan 2026 at USD 1000')
+  })
+
+  it('names the cycle its balance is for, which the year can run on past', () => {
+    renderChart({ ...allBuckets, last3TrendPoints: [allBuckets.trendPoints[0]] })
+    const chart = within(screen.getByRole('region', { name: 'Growth over time' }))
+    expect(chart.getByText('Balance · Jan 2026').nextElementSibling?.textContent).toBe('$1,000.00')
+    expect(chart.getByText(/^Jan 2026 to Feb 2026/)).toBeTruthy()
   })
 
   it('says there is no history instead of claiming to calculate forever', () => {

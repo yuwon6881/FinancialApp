@@ -570,6 +570,14 @@ describe('computeOptimisticDashboard', () => {
     expect(source.trendPoints[1].balances).toEqual(balances)
   })
 
+  it('leaves no fraction of a cent on a trend, which would read as a balance below zero', () => {
+    const source = dashboard()
+    source.trendPoints = [{ cycleKey: '2026-08', month: 'Aug', balance: 0.3, balances: { Essentials: 0, Growth: 0.3, Stability: 0, Rewards: 0 } }]
+    const out = (id: string, amount: number) => op({ id, targetId: id, payload: { ...transaction({ id, amount, ledgerCategory: 'Growth' }) } })
+    const [point] = computeOptimisticDashboard(source, { activeOps: [out('fee', -0.1), out('fee-2', -0.2)], transactions: baseTransactions() })!.trendPoints
+    expect([point.balance, point.balances!.Growth]).toEqual([0, 0])
+  })
+
   it.each([false, true])('projects a selected-cycle recurring settlement and clears its alert (variable %s)', variable => {
     const source = dashboard()
     source.activeRecurringPayments = [{

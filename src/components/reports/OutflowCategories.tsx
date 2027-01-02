@@ -13,7 +13,7 @@ const RANGE_OPTIONS = [
   { value: 'monthly', label: 'Cycle', ariaLabel: 'Selected cycle' },
   { value: '3month', label: '3 cycles', ariaLabel: 'Last 3 cycles' },
   { value: '6month', label: '6 cycles', ariaLabel: 'Last 6 cycles' },
-  { value: 'yearly', label: 'Year', ariaLabel: 'Full year' },
+  { value: 'yearly', label: 'Year', ariaLabel: 'Selected year' },
 ] as const
 
 type Range = (typeof RANGE_OPTIONS)[number]['value']
@@ -43,7 +43,7 @@ export function OutflowCategories({ dashboardData, selectedYear, onNavigateToLed
         ? dashboardData?.last6CategoryBreakdown
         : dashboardData?.monthlyCategoryBreakdown) ?? []), [dashboardData, range])
   const shown = showAll ? rows : rows.slice(0, TOP_CATEGORIES)
-  const rangeLabel = range === 'yearly' ? `in ${selectedYear}` : range === 'monthly' ? 'this cycle' : `in the last ${range[0]} cycles`
+  const rangeLabel = range === 'yearly' ? `in ${selectedYear}` : range === 'monthly' ? 'this cycle' : `over ${range[0]} cycles, this one included`
 
   return (
     <div className="min-w-0">
@@ -64,7 +64,7 @@ export function OutflowCategories({ dashboardData, selectedYear, onNavigateToLed
               <InteractiveCard
                 surface="plain"
                 aria-label={`${row.category}: ${masked ? 'hidden' : `${formatSensitive(row.amount)}, ${row.share}`}`}
-                onClick={() => onNavigateToLedger?.({ category: row.category, range })}
+                onClick={() => onNavigateToLedger?.({ category: row.category, range, txType: 'outflow' })}
                 className="flex items-center gap-3 rounded-control px-2 py-1.5 hover:bg-surface-2 @4xl:py-2 focus-visible:outline-offset-[-2px]"
               >
                 <CategoryIcon category={row.category} size="sm" />

@@ -22,9 +22,10 @@ export function calendarBillStatus(bill: ActiveRecurringPayment) {
   return bill.status === 'PartiallyPaid' ? 'PartiallyPaid' : 'Pending'
 }
 
+/** A paused bill keeps its place in the cycle but asks for nothing, as everywhere bills are counted. */
 export function isPendingCalendarBill(bill: ActiveRecurringPayment) {
   const status = calendarBillStatus(bill)
-  return status === 'Pending' || status === 'PartiallyPaid'
+  return bill.isActiveSchedule !== false && (status === 'Pending' || status === 'PartiallyPaid')
 }
 
 export interface CycleCalendarDay {
@@ -129,7 +130,7 @@ export function buildCycleCalendar(options: {
     const net = netByDay.get(dateKey)
 
     const pendingBills = dayRecurring.filter(isPendingCalendarBill)
-    const projectedBillsAmount = pendingBills.filter(bill => bill.isActiveSchedule !== false).reduce((sum, p) => sum + Math.abs(p.remainingAmount ?? p.scheduledAmount ?? p.amount ?? 0), 0)
+    const projectedBillsAmount = pendingBills.reduce((sum, p) => sum + Math.abs(p.remainingAmount ?? p.scheduledAmount ?? p.amount ?? 0), 0)
     const hasPendingBills = pendingBills.length > 0
     const hasPaidBills = dayRecurring.some(bill => ['Paid', 'SettledByLoanPayoff'].includes(calendarBillStatus(bill)))
 

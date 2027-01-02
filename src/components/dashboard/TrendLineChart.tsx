@@ -4,8 +4,9 @@ import type { CategorySummary, DashboardData, SavingsGoalFundingBucket } from '.
 import { cn, formatCurrencyVal } from '../../lib/utils'
 import { getCategoryChartColor } from '../../lib/categoryColors'
 import { nearestDatedChartIndex } from '../../lib/chartSeries'
-import { TREND_PLOT, trendAxisLabels, trendChanges, trendPointLabel, trendPositions, trendZeroLine } from '../../lib/growthTrendChart'
+import { TREND_PLOT, trendAxisLabels, trendChanges, trendPath, trendPointLabel, trendPositions, trendSpan, trendZeroLine } from '../../lib/growthTrendChart'
 import { SAVINGS_GOAL_FUNDING_BUCKETS } from '../../lib/ledgerCategories'
+import { roundMoney } from '../../lib/money'
 import { useAppPrefs } from '../../contexts/AppContext'
 import { AmountText } from '../ui/AmountText'
 import { SectionHeader } from '../ui/SectionHeader'
@@ -18,37 +19,15 @@ type TrendRange = '3month' | '6month' | 'yearly' | 'all'
 const RANGE_OPTIONS = [
   { value: '3month', label: '3 cycles', ariaLabel: 'Last 3 cycles' },
   { value: '6month', label: '6 cycles', ariaLabel: 'Last 6 cycles' },
-  { value: 'yearly', label: 'Year', ariaLabel: 'Full year' },
+  { value: 'yearly', label: 'Year', ariaLabel: 'Selected year' },
   { value: 'all', label: 'All', ariaLabel: 'All time' },
 ] as const
 const BUCKET_OPTIONS = SAVINGS_GOAL_FUNDING_BUCKETS.map(bucket => ({ value: bucket, label: bucket }))
 
-const buildSmoothSpline = (positions: Array<{ x: number; y: number }>) => {
-  if (positions.length === 0) return ''
-  if (positions.length === 1) return `M ${positions[0].x},${positions[0].y}`
-  if (positions.length === 2) return `M ${positions[0].x},${positions[0].y} L ${positions[1].x},${positions[1].y}`
-
-  let d = `M ${positions[0].x.toFixed(1)},${positions[0].y.toFixed(1)}`
-  for (let i = 0; i < positions.length - 1; i++) {
-    const p0 = positions[i === 0 ? 0 : i - 1]
-    const p1 = positions[i]
-    const p2 = positions[i + 1]
-    const p3 = positions[i + 2 < positions.length ? i + 2 : i + 1]
-
-    const cp1x = p1.x + (p2.x - p0.x) / 6
-    const cp1y = p1.y + (p2.y - p0.y) / 6
-    const cp2x = p2.x - (p3.x - p1.x) / 6
-    const cp2y = p2.y - (p3.y - p1.y) / 6
-
-    d += ` C ${cp1x.toFixed(1)},${cp1y.toFixed(1)} ${cp2x.toFixed(1)},${cp2y.toFixed(1)} ${p2.x.toFixed(1)},${p2.y.toFixed(1)}`
-  }
-  return d
-}
-
 /** One bucket's balance over time: the line, then the same points cycle by cycle with what each one changed. */
 export function TrendLineChart({ dashboardData, categories }: {
   dashboardData: DashboardData | null
-  /** What each bucket holds in the selected cycle. */
+  /** What each bucket holds in the selected cycle, for figures that came without a trend. */
   categories: ReadonlyArray<Pick<CategorySummary, 'name' | 'remaining'>>
 }) {
   const reduceMotion = useReducedMotion()
@@ -65,7 +44,12 @@ export function TrendLineChart({ dashboardData, categories }: {
   ].every(series => (series ?? []).every(point => point.balances))
   const bucket = hasEveryBucket ? pickedBucket : 'Growth'
   const color = getCategoryChartColor(bucket)
-  const balance = categories.find(category => category.name === bucket)?.remaining ?? 0
+  // The recent ranges end on the selected cycle, or on today's for one that has not started; the year
+  // can run on past it, so the figure says which cycle it is for.
+  const selected = dashboardData?.last3TrendPoints?.at(-1)
+  const balance = selected
+    ? selected.balances?.[bucket] ?? selected.balance
+    : categories.find(category => category.name === bucket)?.remaining ?? 0
   const points = useMemo(() => {
     const series = (range === '3month'
       ? dashboardData?.last3TrendPoints
@@ -80,7 +64,7 @@ export function TrendLineChart({ dashboardData, categories }: {
   const positions = useMemo(() => trendPositions(points), [points])
   const axisLabels = useMemo(() => trendAxisLabels(points, positions), [points, positions])
   const zeroLine = useMemo(() => trendZeroLine(points), [points])
-  const splinePath = useMemo(() => buildSmoothSpline(positions), [positions])
+  const splinePath = useMemo(() => trendPath(positions), [positions])
   const fillPath = useMemo(() => {
     if (positions.length <= 1) return ''
     return `${splinePath} L ${positions[positions.length - 1].x.toFixed(1)},${zeroLine.toFixed(1)} L ${positions[0].x.toFixed(1)},${zeroLine.toFixed(1)} Z`
@@ -88,20 +72,11 @@ export function TrendLineChart({ dashboardData, categories }: {
 
   // Below zero is the one balance that is coloured, and only while the figure itself shows.
   const amountTone = (value: number) => !hideSensitive && value < 0 ? 'text-red-600 dark:text-red-400' : 'text-foreground'
-  const rangeLabel = range === '3month' ? 'the last 3 cycles' : range === '6month' ? 'the last 6 cycles' : range === 'all' ? 'all time' : 'the full year'
   const chartSummary = points.length > 0
-    ? `${bucket} balance over ${rangeLabel}, from ${trendPointLabel(points[0])} at ${formatSensitive(points[0].balance)} to ${trendPointLabel(points[points.length - 1])} at ${formatSensitive(points[points.length - 1].balance)}.`
+    ? `${bucket} balance from ${trendPointLabel(points[0])} at ${formatSensitive(points[0].balance)} to ${trendPointLabel(points[points.length - 1])} at ${formatSensitive(points[points.length - 1].balance)}.`
     : `No ${bucket} history in this range yet.`
   const isYearEndSeries = range === 'all' && points.length > 2 && points.slice(0, -1).every(point => point.cycleKey?.endsWith('-12'))
-  const footerLabel = range === '3month'
-    ? 'Last 3 cycles'
-    : range === '6month'
-      ? 'Last 6 cycles'
-      : range === 'all'
-        ? points.length > 0
-          ? `Since ${trendPointLabel(points[0])}${isYearEndSeries ? ', one point per year-end' : ''}`
-          : 'All time'
-        : `${dashboardData?.setting.selectedYear || new Date().getFullYear()} full year`
+  const change = points.length > 1 ? roundMoney(points[points.length - 1].balance - points[0].balance) : null
 
   const selectNearest = (clientX: number) => {
     if (!svgRef.current || points.length === 0) return
@@ -124,7 +99,7 @@ export function TrendLineChart({ dashboardData, categories }: {
           <ReportSegmented label="Trend range" value={range} onChange={next => { setRange(next); setHoveredIndex(null) }} options={RANGE_OPTIONS} className="ml-auto max-sm:w-full" />
         </div>
         <div className="mt-4 min-w-0">
-          <p className="text-label text-muted-foreground">Balance</p>
+          <p className="text-label text-muted-foreground">Balance{selected && ` · ${trendPointLabel(selected)}`}</p>
           <AmountText value={balance} currency={currency} isMasked={hideSensitive} className={cn('mt-0.5 text-title', amountTone(balance))} />
         </div>
         {hideSensitive && <p className="sr-only">{bucket} balances are hidden.</p>}
@@ -225,7 +200,14 @@ export function TrendLineChart({ dashboardData, categories }: {
             </>
           )}
         </ChartPointReadout>
-        <p className="pt-3 text-caption text-muted-foreground">{footerLabel}</p>
+        {points.length > 0 && (
+          <p className="pt-3 text-caption text-muted-foreground">
+            {trendSpan(points)}{isYearEndSeries && ', one point per year-end'}
+            {change !== null && !hideSensitive && <>
+              {' · '}{change === 0 ? 'No change' : <AmountText value={change} currency={currency} signDisplay="always" tone="positive" />}
+            </>}
+          </p>
+        )}
       </div>
     </section>
 

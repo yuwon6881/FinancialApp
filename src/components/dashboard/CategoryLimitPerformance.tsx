@@ -119,7 +119,7 @@ export function CategoryLimitPerformance({
               <InteractiveCard
                 surface="plain"
                 id={getCategoryLimitCardId(item.category)}
-                onClick={() => onNavigateToLedger?.({ category: item.category })}
+                onClick={() => onNavigateToLedger?.({ category: item.category, txType: 'outflow' })}
                 disabled={!onNavigateToLedger}
                 className={cn(
                   'rounded-control px-2 py-2.5 hover:bg-surface-2 focus-visible:outline-offset-[-2px]',

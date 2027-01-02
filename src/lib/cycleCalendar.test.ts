@@ -70,6 +70,17 @@ describe('buildCycleCalendar', () => {
     expect(day?.projectedBillsAmount).toBe(10)
   })
 
+  it('asks nothing for a paused bill', () => {
+    const result = buildCycleCalendar({
+      selectedMonth: 'Jun', selectedYear: 2026, cycleDay: 28, transactions: [],
+      recurringPayments: [{
+        id: 'bill1', recurringPaymentId: 'rp1', name: 'Gym', amount: 50, category: 'Fitness', ledgerCategory: 'Essentials',
+        dueDate: '2026-07-01', status: 'Pending', isPaid: false, isDiscarded: false, isActiveSchedule: false,
+      }],
+    })
+    expect(result.days.find(day => day.dateKey === '2026-07-01')).toMatchObject({ hasPendingBills: false, projectedBillsAmount: 0, recurringNames: ['Gym'] })
+  })
+
   it('distinguishes future days and aggregates weekly subtotals and stats', () => {
     const today = new Date(2026, 6, 15) // 2026-07-15
     const result = buildCycleCalendar({
