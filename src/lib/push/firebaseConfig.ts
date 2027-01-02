@@ -11,13 +11,14 @@ export interface FirebaseWebConfig {
 // client bundle, same as any other Firebase web app. The public VAPID key identifies the
 // Web Push application server and is passed separately to getToken(), not initializeApp().
 export function getFirebaseConfig(): FirebaseWebConfig | null {
-  const env = import.meta.env
-  const apiKey = env.VITE_FIREBASE_API_KEY
-  const authDomain = env.VITE_FIREBASE_AUTH_DOMAIN
-  const projectId = env.VITE_FIREBASE_PROJECT_ID
-  const storageBucket = env.VITE_FIREBASE_STORAGE_BUCKET
-  const messagingSenderId = env.VITE_FIREBASE_MESSAGING_SENDER_ID
-  const appId = env.VITE_FIREBASE_APP_ID
+  // Each one by its full name: naming `import.meta.env` alone writes every setting into the file, the
+  // host's own included, so the size of a build would depend on the length of its commit message.
+  const apiKey = import.meta.env.VITE_FIREBASE_API_KEY
+  const authDomain = import.meta.env.VITE_FIREBASE_AUTH_DOMAIN
+  const projectId = import.meta.env.VITE_FIREBASE_PROJECT_ID
+  const storageBucket = import.meta.env.VITE_FIREBASE_STORAGE_BUCKET
+  const messagingSenderId = import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID
+  const appId = import.meta.env.VITE_FIREBASE_APP_ID
 
   if (!apiKey || !authDomain || !projectId || !storageBucket || !messagingSenderId || !appId) {
     return null
