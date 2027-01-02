@@ -126,7 +126,8 @@ test('Forecast opens from its own shortcut and keeps what-ifs out of the records
   const cover = page.getByRole('dialog', { name: 'Cover the shortfall' })
   await expect(cover.getByRole('combobox', { name: 'Move from' })).toContainText('Growth')
   await expect(cover.getByRole('combobox', { name: 'Move to' })).toContainText('Essentials')
-  await expect(cover.getByRole('textbox', { name: 'Amount (MYR)' })).toHaveValue('800.00')
+  // 800 short after the crown, and the next cycle's 230 in bills before its pay.
+  await expect(cover.getByRole('textbox', { name: 'Amount (MYR)' })).toHaveValue('1030.00')
   await cover.getByRole('button', { name: 'Cancel' }).click()
   await expect(cover).toHaveCount(0)
   const rowSizes = () => cycles.getByRole('listitem').evaluateAll(elements => elements.map(({ clientWidth, clientHeight }) => [clientWidth, clientHeight]))
