@@ -1,12 +1,20 @@
 import type { CategorySummary } from '../types'
 import { roundMoney } from './money'
 
+/** A bucket's share of income. A plan changed between two salaries gives one that is not whole. */
+export const sharePercent = (allocation: number) => `${Number((allocation * 100).toFixed(1))}%`
+
 const clampPercent = (value: number) => Math.max(0, Math.min(1, value))
 
-export function calculateGrowthMetric(category: CategorySummary | undefined, pending: number) {
+/**
+ * How much of its planned share of income Growth kept. A balance correction is not money saved: an
+ * account added with what it already held would otherwise read as the whole plan achieved.
+ */
+export function calculateGrowthMetric(category: CategorySummary | undefined, pending: number, corrections = 0) {
   const target = category?.target ?? 0
-  const currentRaw = target > 0 ? (category?.netChange ?? 0) / target : 0
-  const projectedRaw = target > 0 ? ((category?.netChange ?? 0) - pending) / target : 0
+  const kept = (category?.netChange ?? 0) - corrections
+  const currentRaw = target > 0 ? kept / target : 0
+  const projectedRaw = target > 0 ? (kept - pending) / target : 0
   const currentPct = clampPercent(currentRaw)
   const safePct = clampPercent(projectedRaw)
   return {

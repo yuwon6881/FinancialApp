@@ -13,7 +13,8 @@ import { CycleCalendar } from './dashboard/CycleCalendar'
 import { getCategoryLimitCardId } from './dashboard/types'
 import { useHighlightedElement } from './ui/useHighlightedElement'
 import { useFinancialToday } from '../lib/useFinancialToday'
-import { calculateStabilityMetric } from '../lib/financialPlanMetrics'
+import { splitBucketMoves } from '../lib/bucketMoves'
+import { calculateGrowthMetric, calculateStabilityMetric } from '../lib/financialPlanMetrics'
 import { buildBillTimelineModel } from '../lib/billTimeline'
 import { isReportableOutflow } from '../lib/transactionReportSemantics'
 import { PageHeader } from './ui/PageHeader'
@@ -136,12 +137,17 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     const insights = dashboardData?.cycleSummaryInsights
     const amount = insights?.largestExpenseAmount
     if (amount == null) return undefined
-    return reportTransactions.find(transaction =>
+    // Of two alike, the later one is the one the figures name.
+    return cycleTransactions.reduce<Transaction | undefined>((latest, transaction) =>
       isReportableOutflow(transaction) &&
       Math.abs(Math.abs(transaction.amount) - Math.abs(amount)) < 0.005 &&
-      (transaction.description || '') === (insights?.largestExpenseDescription || ''),
-    )
-  }, [reportTransactions, dashboardData?.cycleSummaryInsights])
+      (transaction.description || '') === (insights?.largestExpenseDescription || '') &&
+      (!latest || transaction.date.slice(0, 10) > latest.date.slice(0, 10)) ? transaction : latest, undefined)
+  }, [cycleTransactions, dashboardData?.cycleSummaryInsights])
+
+  const growth = view.categories.find(category => category.name === 'Growth')
+  const growthMetric = calculateGrowthMetric(growth, view.pendingDeductionsByCategory.Growth ?? 0, growth
+    && splitBucketMoves(growth, cycleTransactions).find(move => move.kind === 'corrections')?.amount)
 
   const historicalStabilityTarget = dashboardData?.stats?.stabilityTargetAtCycleClose
   const stabilityMetric = historicalStabilityTarget == null ? view.stabilityMetric : calculateStabilityMetric(
@@ -199,6 +205,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             stats={view.stats}
             insights={dashboardData?.cycleSummaryInsights}
             stabilitySpent={view.categories.find(category => category.name === 'Stability')?.spent}
+            hasEnded={selectedCycleEnded}
             currency={currency}
             isMasked={hideSensitive}
             formatSensitive={view.formatSensitive}
@@ -221,7 +228,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           amountsMasked={view.areBalanceAmountsMasked}
           formatCurrency={view.formatCurrency}
           formatSensitive={view.formatSensitive}
-          growthMetric={view.growthMetric}
+          growthMetric={growthMetric}
           essentialsMetric={view.essentialsMetric}
           stabilityMetric={stabilityMetric}
           targetStabilityFund={historicalStabilityTarget ?? view.activeSettings.targetStabilityFund}
